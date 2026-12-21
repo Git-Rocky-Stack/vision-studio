@@ -136,7 +136,15 @@ describe('ReferenceMediaPanel', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Remove Hero still' }));
+    // Flat section inside its host panel, words only: no card border, no icons.
+    const panel = screen.getByTestId('scene-reference-panel');
+    expect(panel).not.toHaveClass('rounded-md');
+    expect(panel.querySelector('svg')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Scene References' })).toHaveClass('type-section');
+
+    const remove = screen.getByRole('button', { name: 'Remove Hero still' });
+    expect(remove).toHaveTextContent('Remove');
+    fireEvent.click(remove);
 
     const state = useAppStore.getState();
     const storedReferenceSet = state.referenceSets.find((item) => item.id === referenceSet.id);
@@ -218,6 +226,6 @@ describe('ReferenceMediaPanel', () => {
 
     const storedProject = useAppStore.getState().projects.find((item) => item.id === project.id);
     expect(storedProject?.elements?.[0]?.referenceSetIds).toEqual(['reference-set-1']);
-    expect(screen.getByLabelText('Unlink Captain Nova')).toBeInTheDocument();
+    expect(screen.getByLabelText('Unlink Captain Nova')).toHaveTextContent('Unlink');
   });
 });

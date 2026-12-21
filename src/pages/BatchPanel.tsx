@@ -22,37 +22,16 @@ import type { BatchQueuePrompt, BatchSeedMode } from '@/store/appStore.types';
 import { BATCH_SEED_MAX, resolveBatchSeeds } from '@/store/slices/batchQueueSlice';
 import { cn } from '@/utils/cn';
 import { Button } from '@/components/ui/Button';
+import { DisclosureState } from '@/components/ui/DisclosureState';
+import { SEGMENT_GROUP_CLASS, segmentClass } from '@/components/ui/segment';
 import { Slider } from '@/components/ui/Slider';
 import { ResultsGrid } from '@/components/batch/ResultsGrid';
 import { ImagePreviewModal } from '@/components/shared/ImagePreviewModal';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import type { ViewMode, SortBy, FilterBy } from '@/components/batch/ResultsGrid';
 import type { BatchParams, UserAccountSummary } from '@/types/electron';
-import {
-  AlertCircle,
-  Layers,
-  Plus,
-  Trash2,
-  Play,
-  Pause,
-  Sparkles,
-  CheckCircle2,
-  XCircle,
-  Loader2,
-  Wand2,
-  FileJson,
-  GripVertical,
-  Grid3X3,
-  List,
-  Maximize2,
-  ArrowUpDown,
-  Download,
-  Copy,
-  FileUp,
-  ListX,
-} from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ChromeButton } from '@/components/hardware';
+import { ChromeButton, Led } from '@/components/hardware';
 import { RouteStatusCard } from '@/components/generate/RouteStatusCard';
 import { appJobWatcher } from '@/features/jobs/appJobWatcher';
 import {
@@ -92,21 +71,33 @@ function nearestOption(value: number) {
 }
 
 /* -----------------------------------------------------------
-   BatchPromptQueue - The right panel (400px) in batch mode
-   Contains results toolbar + batch generation controls
+   BatchPromptQueue - The batch dock panel. One column: results
+   filter row, prompt list, queue actions, settings summary and
+   the primary action.
    ----------------------------------------------------------- */
 
-const VIEW_MODE_OPTIONS: { value: ViewMode; icon: React.ElementType; label: string }[] = [
-  { value: 'grid', icon: Grid3X3, label: 'Grid view' },
-  { value: 'list', icon: List, label: 'List view' },
-  { value: 'large', icon: Maximize2, label: 'Large view' },
+const VIEW_MODE_OPTIONS: { value: ViewMode; word: string; label: string }[] = [
+  { value: 'grid', word: 'Grid', label: 'Grid view' },
+  { value: 'list', word: 'List', label: 'List view' },
+  { value: 'large', word: 'Large', label: 'Large view' },
 ];
 
+// Short option words: the select shares a 320px dock row with the view
+// segments, and a select is as wide as its longest option.
 const SORT_OPTIONS: { value: SortBy; label: string }[] = [
-  { value: 'created', label: 'Creation Time' },
-  { value: 'prompt', label: 'Prompt Order' },
+  { value: 'created', label: 'Newest' },
+  { value: 'prompt', label: 'Prompt' },
   { value: 'status', label: 'Status' },
 ];
+
+const PROMPT_STATUS: Record<
+  Exclude<BatchQueuePrompt['status'], 'pending'>,
+  { word: string; led: 'cue' | 'play' | 'rec'; text: string }
+> = {
+  generating: { word: 'Generating', led: 'cue', text: 'text-status-warning' },
+  completed: { word: 'Completed', led: 'play', text: 'text-status-success' },
+  failed: { word: 'Failed', led: 'rec', text: 'text-status-error' },
+};
 
 const FILTER_OPTIONS: { value: FilterBy; label: string }[] = [
   { value: 'all', label: 'All' },
@@ -126,10 +117,12 @@ interface PromptCardProps {
 }
 
 /**
- * One queue card. The grip is the real drag handle (#J14): pointer drag, or
- * keyboard - focus it, Space to pick up, arrow keys to move, Space to drop -
- * with dnd-kit's screen-reader announcements. Reordering is locked while a
- * batch runs, since card order is the submission order.
+ * One queue card: a header row (queue number, then Move / Duplicate / Remove),
+ * the prompt, and a status line once the prompt has run. Move is the real
+ * drag handle (#J14): pointer drag, or keyboard - focus it, Space to pick up,
+ * arrow keys to move, Space to drop - with dnd-kit's screen-reader
+ * announcements. Reordering is locked while a batch runs, since card order is
+ * the submission order.
  */
 function SortablePromptCard({
   prompt,
@@ -144,6 +137,7 @@ function SortablePromptCard({
     id: prompt.id,
     disabled: isGenerating,
   });
+  const status = prompt.status === 'pending' ? null : PROMPT_STATUS[prompt.status];
 
   return (
     <div
@@ -152,79 +146,72 @@ function SortablePromptCard({
       data-testid="batch-prompt-card"
       className={cn(promptCardClassName(prompt.status), isDragging && 'z-10 shadow-overlay')}
     >
-      <div className="flex items-start gap-3">
-        <div className="flex flex-col items-center gap-1 pt-1">
-          <button
+      <div className="flex items-center gap-2">
+        <span className="data-mono text-text-muted">{index + 1}</span>
+        <div className="ml-auto flex items-center gap-1">
+          <Button
             type="button"
+            variant="ghost"
+            size="xs"
             {...attributes}
             {...listeners}
             disabled={isGenerating}
             aria-label={`Reorder prompt ${index + 1}`}
             title={isGenerating ? 'Reordering is locked while the batch runs' : 'Drag, or press Space and use the arrow keys, to reorder'}
-            className={cn(
-              'icon-button flex h-7 w-7 items-center justify-center rounded-md text-text-muted transition',
-              isGenerating
-                ? 'cursor-not-allowed opacity-40'
-                : 'cursor-grab hover:bg-surface hover:text-text-primary active:cursor-grabbing',
-            )}
+            className="cursor-grab hover:bg-surface active:cursor-grabbing"
           >
-            <GripVertical className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
-          <span className="type-meta text-text-muted">{index + 1}</span>
-        </div>
-
-        <div className="flex-1">
-          <textarea
-            aria-label={`Prompt ${index + 1}`}
-            value={prompt.prompt}
-            onChange={(e) => onChange(prompt.id, e.target.value)}
-            placeholder="Enter prompt..."
-            disabled={isGenerating}
-            rows={2}
-            className="recessed-well w-full resize-none px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:border-accent-primary disabled:opacity-50"
-          />
-          {prompt.seed !== undefined && prompt.status !== 'pending' ? (
-            <p className="mt-1 data-mono text-text-muted">Seed {prompt.seed}</p>
-          ) : null}
-        </div>
-
-        <div className="flex flex-col gap-1 pt-1">
-          {prompt.status === 'generating' && (
-            <Loader2 className="h-4 w-4 animate-spin text-status-warning" aria-label="Generating" />
-          )}
-          {prompt.status === 'completed' && (
-            <CheckCircle2 className="h-4 w-4 text-status-success" aria-label="Completed" />
-          )}
-          {prompt.status === 'failed' && (
-            <XCircle className="h-4 w-4 text-status-error" aria-label="Failed" />
-          )}
-
+            Move
+          </Button>
           {!isGenerating && (
             <>
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="xs"
                 onClick={() => onDuplicate(prompt.id)}
                 aria-label={`Duplicate prompt ${index + 1}`}
-                title="Duplicate prompt"
-                className="icon-button rounded-md p-1 text-text-muted transition hover:bg-surface hover:text-text-primary"
+                className="hover:bg-surface"
               >
-                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
+                Duplicate
+              </Button>
               {canRemove ? (
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="xs"
                   onClick={() => onRemove(prompt.id)}
                   aria-label={`Remove prompt ${index + 1}`}
-                  title="Remove prompt"
-                  className="icon-button rounded-md p-1 text-text-muted transition hover:bg-status-error-muted hover:text-status-error"
+                  className="hover:bg-status-error-muted hover:text-status-error"
                 >
-                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
+                  Remove
+                </Button>
               ) : null}
             </>
           )}
         </div>
       </div>
+
+      <textarea
+        aria-label={`Prompt ${index + 1}`}
+        value={prompt.prompt}
+        onChange={(e) => onChange(prompt.id, e.target.value)}
+        placeholder="Describe the image"
+        disabled={isGenerating}
+        rows={2}
+        className="recessed-well mt-2 w-full resize-none px-3 py-2 text-text-primary placeholder:text-text-muted focus:border-accent-primary disabled:opacity-50"
+      />
+
+      {status ? (
+        <div className="mt-2 flex items-center gap-3">
+          <span className="inline-flex items-center gap-2">
+            <Led color={status.led} pulse={prompt.status === 'generating'} size={6} />
+            <span className={cn('mono-label', status.text)}>{status.word}</span>
+          </span>
+          {prompt.seed !== undefined ? (
+            <span className="data-mono text-text-muted">Seed {prompt.seed}</span>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -303,7 +290,7 @@ export function BatchPromptQueue() {
   const promptVirtualizer = useVirtualizer({
     count: prompts.length,
     getScrollElement: () => promptListRef.current,
-    estimateSize: () => 96,
+    estimateSize: () => 128,
     overscan: 4,
     enabled: virtualizePrompts,
   });
@@ -632,7 +619,7 @@ export function BatchPromptQueue() {
           p.status === 'generating' ? { id: p.id, prompt: p.prompt, status: 'pending' as const } : p,
         ),
     );
-    setBatchNotice({ tone: 'info', message: 'Cancelling the batch...' });
+    setBatchNotice({ tone: 'info', message: 'Cancelling the batch' });
     const outcomes = await Promise.allSettled(
       inFlight.map((p) => appJobWatcher.cancel(p.jobId as string)),
     );
@@ -739,125 +726,104 @@ export function BatchPromptQueue() {
         ? `seed ${seedStrategy.baseSeed}`
         : `seeds from ${seedStrategy.baseSeed}`;
 
+  const hasResults = batchResults.length > 0;
+  const lastPrompt = prompts[prompts.length - 1]?.prompt.trim() ?? '';
+  const settingsSummary = `${width}x${height}, ${steps} steps, ${seedSummary}`;
+
   return (
     <div className="h-full flex flex-col bg-surface" data-testid="batch-panel">
-      {/* Results Toolbar */}
-      <div className="p-3 border-b border-border space-y-3">
-        {/* View / Sort row */}
-        <div className="flex items-center gap-2">
-          {/* View mode toggle */}
-          <div className="recessed-well flex items-center p-0.5">
-            {VIEW_MODE_OPTIONS.map((opt) => {
-              const Icon = opt.icon;
-              return (
+      {/* Heading */}
+      <div className="px-4 pt-4 pb-3">
+        <h2 className="type-section">Batch Generation</h2>
+        <p className="mt-1 type-caption">One image per prompt, run in queue order.</p>
+      </div>
+
+      {/* Results filter row. Every control in it acts on results, so with
+          none yet the group is replaced by one line saying what enables it. */}
+      <div className="border-b border-border px-4 pb-3">
+        {hasResults ? (
+          <div className="space-y-2" data-testid="batch-results-toolbar">
+            <div className="flex items-center gap-2">
+              <span className="mono-label text-text-muted">
+                {batchResults.length} result{batchResults.length !== 1 ? 's' : ''}
+              </span>
+              <div className="ml-auto flex items-center gap-1">
+                <Button variant="ghost" size="xs" onClick={() => void handleBulkExportAll()}>
+                  Export all
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  onClick={() => setShowDeleteConfirm(true)}
+                  className="text-status-error hover:bg-status-error-muted hover:text-status-error"
+                >
+                  Delete all
+                </Button>
+              </div>
+            </div>
+
+            <div className={SEGMENT_GROUP_CLASS} role="group" aria-label="Filter results">
+              {FILTER_OPTIONS.map((opt) => (
                 <button
                   key={opt.value}
                   type="button"
-                  onClick={() => setBatchViewMode(opt.value)}
-                  aria-label={opt.label}
-                  aria-pressed={batchViewMode === opt.value}
-                  className={cn(
-                    'p-2 rounded-md transition',
-                    batchViewMode === opt.value
-                      ? 'bg-accent-primary-muted text-accent-primary border border-accent-primary-border'
-                      : 'text-text-muted hover:text-text-primary'
-                  )}
+                  onClick={() => setBatchFilterBy(opt.value)}
+                  aria-pressed={batchFilterBy === opt.value}
+                  className={segmentClass(batchFilterBy === opt.value)}
                 >
-                  <Icon className="w-3.5 h-3.5" />
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Sort dropdown */}
-          <div className="flex items-center gap-2 ml-auto">
-            <ArrowUpDown className="w-3.5 h-3.5 text-text-muted" aria-hidden="true" />
-            <select
-              aria-label="Sort results"
-              value={batchSortBy}
-              onChange={(e) => setBatchSortBy(e.target.value as SortBy)}
-              className="bg-elevated border border-border rounded-md px-2 py-1 text-xs text-text-primary focus:border-accent-primary transition"
-            >
-              {SORT_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
                   {opt.label}
-                </option>
+                </button>
               ))}
-            </select>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <div className={SEGMENT_GROUP_CLASS} role="group" aria-label="Result view">
+                {VIEW_MODE_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => setBatchViewMode(opt.value)}
+                    aria-label={opt.label}
+                    aria-pressed={batchViewMode === opt.value}
+                    className={segmentClass(batchViewMode === opt.value)}
+                  >
+                    {opt.word}
+                  </button>
+                ))}
+              </div>
+              <label htmlFor="batch-sort" className="mono-label ml-auto text-text-muted">
+                Sort
+              </label>
+              <select
+                id="batch-sort"
+                aria-label="Sort results"
+                value={batchSortBy}
+                onChange={(e) => setBatchSortBy(e.target.value as SortBy)}
+                className="h-7 rounded-md border border-border bg-elevated px-2 text-text-primary transition focus:border-accent-primary"
+              >
+                {SORT_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
-        </div>
-
-        {/* Filter pills */}
-        <div className="flex flex-wrap gap-2">
-          {FILTER_OPTIONS.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => setBatchFilterBy(opt.value)}
-              aria-pressed={batchFilterBy === opt.value}
-              className={cn(
-                'px-2.5 py-1 rounded-md text-xs transition',
-                batchFilterBy === opt.value
-                  ? 'bg-accent-primary-muted text-accent-primary border border-accent-primary-border'
-                  : 'bg-elevated text-text-body border border-border hover:border-border-hover hover:text-text-primary'
-              )}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
-
-        {/* Bulk actions */}
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-text-muted">
-            {batchResults.length} result{batchResults.length !== 1 ? 's' : ''}
-          </span>
-          <div className="flex-1" />
-          <button
-            onClick={handleBulkExportAll}
-            disabled={batchResults.length === 0}
-            className="flex items-center gap-2 px-2.5 py-1 rounded-md text-xs text-text-body hover:text-text-primary hover:bg-elevated transition disabled:opacity-30 disabled:cursor-not-allowed"
-          >
-            <Download className="w-3.5 h-3.5" />
-            Export All
-          </button>
-          <button
-            onClick={() => setShowDeleteConfirm(true)}
-            disabled={batchResults.length === 0}
-            className="flex items-center gap-2 px-2.5 py-1 rounded-md text-xs text-status-error hover:bg-status-error-muted transition disabled:opacity-30 disabled:cursor-not-allowed"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-            Delete All
-          </button>
-        </div>
-      </div>
-
-      {/* Batch Generation Header */}
-      <div className="p-4 border-b border-border">
-        <div className="flex items-center gap-2 mb-1">
-          <div className="raised-control flex h-8 w-8 flex-shrink-0 items-center justify-center text-accent-primary">
-            <Layers className="w-4 h-4" />
-          </div>
-          <h2 className="type-section text-text-primary">
-            Batch Generation
-          </h2>
-        </div>
-        <p className="text-sm text-text-body">
-          Generate multiple images at once with different prompts
-        </p>
+        ) : (
+          <p className="type-caption">Filter, sort and export appear once the batch has results.</p>
+        )}
       </div>
 
       {(openRouterImageEnabled || batchNotice) && (
         <div className="space-y-3 border-b border-border px-4 py-3">
           {openRouterImageEnabled && (
             <RouteStatusCard title="OpenRouter Batch Route" ready={openRouterRouteReady}>
-              <p className="mt-1 text-xs text-text-body">
+              <p className="mt-1 type-caption">
                 Account: {activeAccount?.name ?? 'No active account'}.
                 {' '}Model: {openRouterImageModel || 'Not set in Settings'}.
               </p>
-              <p className="mt-1 text-xs text-text-muted">
-                Hosted still-image batches can run even when the local backend is offline.
-                Local-only controls like steps and CFG stay disabled while this route is active.
+              <p className="mt-1 type-caption">
+                Runs while the local backend is offline. Steps and CFG are local only.
               </p>
             </RouteStatusCard>
           )}
@@ -866,16 +832,14 @@ export function BatchPromptQueue() {
             <div
               role={batchNotice.tone === 'error' ? 'alert' : 'status'}
               className={cn(
-                'rounded-md border px-3 py-2 text-xs',
+                'flex items-start gap-2 rounded-md border px-3 py-2',
                 batchNotice.tone === 'error'
                   ? 'border-status-error-border bg-status-error-muted text-status-error'
                   : 'border-border bg-elevated text-text-body',
               )}
             >
-              <div className="flex items-start gap-2">
-                <AlertCircle className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" aria-hidden="true" />
-                <span>{batchNotice.message}</span>
-              </div>
+              <Led color={batchNotice.tone === 'error' ? 'rec' : 'jog'} size={6} className="mt-1.5" />
+              <span>{batchNotice.message}</span>
             </div>
           )}
         </div>
@@ -884,11 +848,12 @@ export function BatchPromptQueue() {
       {/* Progress Bar */}
       {isGenerating && (
         <div className="px-4 py-3 border-b border-border bg-elevated">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-sm text-text-body" aria-live="polite">
-              Progress: {completedCount} / {prompts.length}
+          <div className="flex items-center gap-2 mb-2" aria-live="polite">
+            <span className="mono-label text-text-body">Progress</span>
+            <span className="data-mono text-text-body">
+              {completedCount} of {prompts.length}
             </span>
-            <span className="type-meta text-accent-primary" aria-live="polite">
+            <span className="ml-auto data-mono text-accent-primary">
               {Math.round(progress)}%
             </span>
           </div>
@@ -952,27 +917,32 @@ export function BatchPromptQueue() {
           </SortableContext>
         </DndContext>
 
-        {/* Add / import / clear */}
+        {/* Queue actions: one row in the 320px dock, so the words are short
+            and each keeps its full name for assistive tech. */}
         {!isGenerating && (
-          <div className="flex flex-wrap gap-2 mt-4">
-            <Button variant="secondary" size="sm" icon={Plus} onClick={() => addBatchQueuePrompt()}>
-              Add Prompt
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <Button
+              variant="secondary"
+              size="xs"
+              onClick={() => addBatchQueuePrompt()}
+              aria-label="Add prompt"
+            >
+              Add
             </Button>
             <Button
               variant="ghost"
-              size="sm"
-              icon={Wand2}
+              size="xs"
+              disabled={!lastPrompt}
               onClick={() => {
-                const lastPrompt = prompts[prompts.length - 1]?.prompt || '';
                 if (lastPrompt) generateVariations(lastPrompt);
               }}
+              title={lastPrompt ? 'Add four variations of the last prompt' : 'Write a prompt first'}
             >
               Variations
             </Button>
             <Button
               variant="ghost"
-              size="sm"
-              icon={FileUp}
+              size="xs"
               onClick={() => fileInputRef.current?.click()}
               title="Import prompts: .txt (one per line), .csv (first column) or .json"
             >
@@ -980,12 +950,12 @@ export function BatchPromptQueue() {
             </Button>
             <Button
               variant="ghost"
-              size="sm"
-              icon={ListX}
+              size="xs"
               onClick={() => setShowClearConfirm(true)}
               disabled={queueIsBlank && prompts.length === 1}
+              aria-label="Clear all prompts"
             >
-              Clear All
+              Clear
             </Button>
             <input
               ref={fileInputRef}
@@ -1000,21 +970,21 @@ export function BatchPromptQueue() {
         )}
       </div>
 
-      {/* Settings */}
+      {/* Settings summary: the label, the values that will run, and the
+          disclosure word. One line; the values truncate rather than wrap. */}
       <div className="border-t border-border">
         <button
+          type="button"
           onClick={() => setShowSettings(!showSettings)}
           aria-expanded={showSettings}
           aria-controls="batch-settings-panel"
-          className="w-full flex items-center justify-between p-4 text-sm text-text-body hover:text-text-primary transition"
+          className="flex w-full items-center gap-3 px-4 py-3 text-left text-text-body transition hover:text-text-primary"
         >
-          <span className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4" />
-            Generation Settings
+          <span className="mono-label flex-shrink-0">Settings</span>
+          <span className="min-w-0 flex-1 truncate data-mono text-text-muted" title={settingsSummary}>
+            {settingsSummary}
           </span>
-          <span className="type-meta text-text-muted">
-            {width}x{height} - {steps} steps - {seedSummary}
-          </span>
+          <DisclosureState open={showSettings} />
         </button>
 
         <AnimatePresence>
@@ -1029,14 +999,14 @@ export function BatchPromptQueue() {
               <div className="px-4 pb-4 space-y-4">
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label htmlFor="batch-width" className="text-label text-text-body mb-1 block">
+                    <label htmlFor="batch-width" className="mono-label text-text-body mb-1 block">
                       Width
                     </label>
                     <select
                       id="batch-width"
                       value={width}
                       onChange={(e) => setWidth(Number(e.target.value))}
-                      className="w-full rounded-md border border-border bg-elevated px-3 py-2 text-sm text-text-primary"
+                      className="w-full rounded-md border border-border bg-elevated px-3 py-2 text-text-primary"
                     >
                       {BATCH_WIDTH_HEIGHT_OPTIONS.map((option) => (
                         <option key={option} value={option}>{option}px</option>
@@ -1044,14 +1014,14 @@ export function BatchPromptQueue() {
                     </select>
                   </div>
                   <div>
-                    <label htmlFor="batch-height" className="text-label text-text-body mb-1 block">
+                    <label htmlFor="batch-height" className="mono-label text-text-body mb-1 block">
                       Height
                     </label>
                     <select
                       id="batch-height"
                       value={height}
                       onChange={(e) => setHeight(Number(e.target.value))}
-                      className="w-full rounded-md border border-border bg-elevated px-3 py-2 text-sm text-text-primary"
+                      className="w-full rounded-md border border-border bg-elevated px-3 py-2 text-text-primary"
                     >
                       {BATCH_WIDTH_HEIGHT_OPTIONS.map((option) => (
                         <option key={option} value={option}>{option}px</option>
@@ -1067,7 +1037,7 @@ export function BatchPromptQueue() {
                   <div
                     role="radiogroup"
                     aria-labelledby="batch-seed-mode-label"
-                    className="recessed-well flex p-0.5"
+                    className={cn(SEGMENT_GROUP_CLASS, 'flex w-full flex-nowrap')}
                   >
                     {SEED_MODE_OPTIONS.map((option) => (
                       <button
@@ -1077,21 +1047,16 @@ export function BatchPromptQueue() {
                         aria-checked={seedStrategy.mode === option.value}
                         disabled={isGenerating}
                         onClick={() => setBatchSeedStrategy({ mode: option.value })}
-                        className={cn(
-                          'flex-1 rounded-md px-2 py-1.5 text-xs transition disabled:cursor-not-allowed disabled:opacity-50',
-                          seedStrategy.mode === option.value
-                            ? 'bg-accent-primary-muted text-accent-primary border border-accent-primary-border'
-                            : 'text-text-muted hover:text-text-primary',
-                        )}
+                        className={segmentClass(seedStrategy.mode === option.value, 'flex-1')}
                       >
                         {option.label}
                       </button>
                     ))}
                   </div>
-                  <p className="text-xs text-text-muted">{activeSeedMode.hint}</p>
+                  <p className="type-caption">{activeSeedMode.hint}</p>
                   {seedStrategy.mode !== 'random' ? (
                     <div>
-                      <label htmlFor="batch-base-seed" className="text-label text-text-body mb-1 block">
+                      <label htmlFor="batch-base-seed" className="mono-label text-text-body mb-1 block">
                         {seedStrategy.mode === 'fixed' ? 'Seed' : 'Base seed'}
                       </label>
                       <input
@@ -1115,27 +1080,17 @@ export function BatchPromptQueue() {
                 {/* A titled group of route controls, not a single form field. */}
                 <div className="space-y-2" role="group" aria-labelledby={modelRouterLabelId}>
                   <div>
-                    <span id={modelRouterLabelId} className="text-label text-text-body mb-1 block">
+                    <span id={modelRouterLabelId} className="mono-label text-text-body mb-1 block">
                       Model Router
                     </span>
-                    <p className="text-xs text-text-muted">
+                    <p className="type-caption">
                       {openRouterImageEnabled
-                        ? 'This batch will use the active account\'s hosted OpenRouter still-image model.'
-                        : 'Use the local still-image stack for this batch.'}
+                        ? `Hosted OpenRouter model: ${openRouterImageModel || 'none selected in Settings'}. Set the still-image provider to Local in Settings to use the controls below.`
+                        : 'Runs on the local still-image stack.'}
                     </p>
                   </div>
 
-                  {openRouterImageEnabled ? (
-                    <RouteStatusCard title="OpenRouter Hosted Model" ready={openRouterRouteReady}>
-                      <p className="mt-1 text-xs text-text-body">
-                        {openRouterImageModel || 'Select an OpenRouter still-image model in Settings.'}
-                      </p>
-                      <p className="mt-1 text-xs text-text-muted">
-                        Switch the active account&apos;s still-image provider back to Local in
-                        Settings to pick a backend model and use local sampling controls here.
-                      </p>
-                    </RouteStatusCard>
-                  ) : (
+                  {openRouterImageEnabled ? null : (
                     <>
                       <Slider
                         label="Steps"
@@ -1155,14 +1110,14 @@ export function BatchPromptQueue() {
                       />
 
                       <div>
-                        <label htmlFor="batch-model" className="text-label text-text-body mb-1 block">
+                        <label htmlFor="batch-model" className="mono-label text-text-body mb-1 block">
                           Model
                         </label>
                         <select
                           id="batch-model"
                           value={model}
                           onChange={(e) => setModel(e.target.value)}
-                          className="w-full rounded-md border border-border bg-elevated px-3 py-2 text-sm text-text-primary"
+                          className="w-full rounded-md border border-border bg-elevated px-3 py-2 text-text-primary"
                         >
                           <option value="flux-dev">FLUX.1 [dev]</option>
                           <option value="sd3.5-large">Stable Diffusion 3.5 Large</option>
@@ -1191,12 +1146,11 @@ export function BatchPromptQueue() {
         </AnimatePresence>
       </div>
 
-      {/* Actions */}
+      {/* Primary action */}
       <div className="p-4 border-t border-border flex gap-2">
         {isGenerating ? (
           <Button
             variant="danger"
-            icon={Pause}
             fullWidth
             onClick={() => void handleCancel()}
             disabled={activeBatchId === null}
@@ -1205,15 +1159,14 @@ export function BatchPromptQueue() {
           </Button>
         ) : (
           <>
-            {/* Icon only: spelled out beside Start Batch, the two labels do not
-                fit the dock and the primary one broke onto two lines. */}
             <Button
               variant="secondary"
-              icon={FileJson}
               onClick={handleExport}
               aria-label="Export batch"
-              title="Export batch"
-            />
+              title="Export the prompts and settings as JSON"
+            >
+              Export
+            </Button>
             <ChromeButton
               variant="chrome"
               onClick={() => void handleStartBatch()}
@@ -1221,7 +1174,6 @@ export function BatchPromptQueue() {
               size="lg"
               className="flex-1"
             >
-              <Play className="w-4 h-4" />
               Start Batch ({filledCount})
             </ChromeButton>
           </>

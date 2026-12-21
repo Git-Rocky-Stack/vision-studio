@@ -1,23 +1,16 @@
-import { memo, useCallback } from 'react';
-import {
-  Eye,
-  EyeOff,
-  ZoomIn,
-  ZoomOut,
-  RotateCcw,
-  Maximize,
-  Frame,
-  Image,
-} from 'lucide-react';
+import { memo, useCallback, useId } from 'react';
 import { cn } from '@/utils/cn';
 import { useAppStore } from '@/store/appStore';
 import type { CompositionLayerState } from '@/types/promptStudio';
-import { Slider } from '@/components/ui/Slider';
 import { Button } from '@/components/ui/Button';
+import { SEGMENT_GROUP_CLASS, segmentClass } from '@/components/ui/segment';
 
 interface CompositionLayerBarProps {
   /** Callback fired when the Generate button is clicked. */
   onGenerate: () => void;
+}
+
+interface CompositionZoomBarProps {
   /** Current zoom level. */
   zoom: number;
   /** Callback fired when zoom changes. */
@@ -34,35 +27,124 @@ interface CompositionLayerBarProps {
 const LAYER_CONFIG: {
   key: keyof CompositionLayerState;
   label: string;
-  icon: typeof Eye;
 }[] = [
-  { key: 'aspectFrame', label: 'Frame', icon: Frame },
-  { key: 'reference', label: 'Reference', icon: Image },
+  { key: 'aspectFrame', label: 'Frame' },
+  { key: 'reference', label: 'Reference' },
 ];
 
 const ZOOM_STEP = 0.25;
 const ZOOM_MIN = 0.25;
 const ZOOM_MAX = 8;
 
+/** Compact word button for the preview toolbars. */
+const TOOL_BUTTON_CLASS =
+  'mono-label h-7 rounded-md px-2 text-text-body transition-colors hover:bg-elevated hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40';
+
+/** One hairline between control groups. */
+function GroupDivider() {
+  return <div className="h-5 w-px flex-shrink-0 bg-border" aria-hidden="true" />;
+}
+
 /**
- * Floating toolbar at the top of the composition preview.
- * Contains layer toggles, opacity slider, zoom controls, and Generate button.
+ * Toolbar at the top of the composition preview: which overlays are drawn,
+ * the opacity of the first visible one, and Generate. Zoom lives in its own
+ * bar under the canvas (CompositionZoomBar), so this row stays one line in
+ * the centre column at a 1200px window.
  */
 export const CompositionLayerBar = memo(function CompositionLayerBar({
   onGenerate,
-  zoom,
-  onZoomChange,
-  onResetView,
 }: CompositionLayerBarProps) {
   const compositionLayers = useAppStore((s) => s.compositionLayers);
   const setCompositionLayerVisibility = useAppStore((s) => s.setCompositionLayerVisibility);
   const setCompositionLayerOpacity = useAppStore((s) => s.setCompositionLayerOpacity);
+  const opacityId = useId();
 
-  // Find the first visible layer for the opacity slider
-  const firstVisibleLayer = LAYER_CONFIG.find(
-    (cfg) => compositionLayers[cfg.key].visible,
-  )?.key ?? null;
+  // The opacity control drives the first visible layer.
+  const firstVisibleLayer =
+    LAYER_CONFIG.find((cfg) => compositionLayers[cfg.key].visible) ?? null;
 
+  const handleOpacityChange = useCallback(
+    (value: number) => {
+      if (firstVisibleLayer) {
+        setCompositionLayerOpacity(firstVisibleLayer.key, value / 100);
+      }
+    },
+    [firstVisibleLayer, setCompositionLayerOpacity],
+  );
+
+  const opacityValue = firstVisibleLayer
+    ? Math.round(compositionLayers[firstVisibleLayer.key].opacity * 100)
+    : 100;
+
+  return (
+    <div className="raised-panel relative flex max-w-full items-center gap-3 px-2 py-1.5">
+      {/* Layer toggles */}
+      <div className={SEGMENT_GROUP_CLASS} role="group" aria-label="Preview layers">
+        {LAYER_CONFIG.map(({ key, label }) => {
+          const isVisible = compositionLayers[key].visible;
+
+          return (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setCompositionLayerVisibility(key, !isVisible)}
+              className={segmentClass(isVisible)}
+              aria-label={`${isVisible ? 'Hide' : 'Show'} ${label} layer`}
+              aria-pressed={isVisible}
+              title={`${isVisible ? 'Hide' : 'Show'} ${label}`}
+            >
+              {label}
+            </button>
+          );
+        })}
+      </div>
+
+      <GroupDivider />
+
+      {/* Opacity of the first visible layer: label, slider and value on one
+          line, so the label belongs to the control instead of floating above. */}
+      {firstVisibleLayer ? (
+        <div className="flex items-center gap-2">
+          <label htmlFor={opacityId} className="mono-label whitespace-nowrap text-text-muted">
+            Opacity
+          </label>
+          <input
+            id={opacityId}
+            type="range"
+            min={0}
+            max={100}
+            step={1}
+            value={opacityValue}
+            onChange={(event) => handleOpacityChange(Number(event.target.value))}
+            aria-label={`${firstVisibleLayer.label} opacity`}
+            className="w-20"
+          />
+          <span className="data-mono w-9 text-right tabular-nums text-text-body" aria-hidden="true">
+            {opacityValue}%
+          </span>
+        </div>
+      ) : (
+        <span className="type-caption whitespace-nowrap">Show a layer to set its opacity</span>
+      )}
+
+      <GroupDivider />
+
+      <Button variant="primary" size="xs" onClick={onGenerate}>
+        Generate
+      </Button>
+    </div>
+  );
+});
+
+/**
+ * View controls under the composition canvas: zoom out, the zoom readout,
+ * zoom in, Reset (back to the default view) and Fit (the whole frame at 100%).
+ */
+export const CompositionZoomBar = memo(function CompositionZoomBar({
+  zoom,
+  onZoomChange,
+  onResetView,
+}: CompositionZoomBarProps) {
   const handleZoomIn = useCallback(() => {
     onZoomChange(Math.min(zoom + ZOOM_STEP, ZOOM_MAX));
   }, [zoom, onZoomChange]);
@@ -75,144 +157,55 @@ export const CompositionLayerBar = memo(function CompositionLayerBar({
     onZoomChange(1);
   }, [onZoomChange]);
 
-  const handleOpacityChange = useCallback(
-    (value: number) => {
-      if (firstVisibleLayer) {
-        setCompositionLayerOpacity(firstVisibleLayer, value / 100);
-      }
-    },
-    [firstVisibleLayer, setCompositionLayerOpacity],
-  );
-
-  const opacityValue = firstVisibleLayer
-    ? Math.round(compositionLayers[firstVisibleLayer].opacity * 100)
-    : 100;
-
   return (
-    <div
-      className={cn(
-        'flex items-center gap-1 rounded-md border border-border bg-elevated/95 px-2 py-1.5',
-        'backdrop-blur-sm shadow-lg',
-      )}
-    >
-      {/* Layer toggle buttons */}
-      <div className={cn('flex items-center gap-0.5')}>
-        {LAYER_CONFIG.map(({ key, label, icon: Icon }) => {
-          const layer = compositionLayers[key];
-          const isVisible = layer.visible;
-          const ToggleIcon = isVisible ? Eye : EyeOff;
+    <div className="flex items-center gap-1" role="group" aria-label="Zoom">
+      <button
+        type="button"
+        onClick={handleZoomOut}
+        className={TOOL_BUTTON_CLASS}
+        disabled={zoom <= ZOOM_MIN}
+        aria-label="Zoom out"
+        title="Zoom out"
+      >
+        Out
+      </button>
 
-          return (
-            <button
-              key={key}
-              type="button"
-              onClick={() => setCompositionLayerVisibility(key, !isVisible)}
-              className={cn(
-                'flex min-h-6 items-center gap-1 rounded px-1.5 py-1 text-xs transition-colors',
-                isVisible
-                  ? 'bg-accent-primary/20 text-text-primary'
-                  : 'text-text-muted hover:text-text-body',
-              )}
-              aria-label={`${isVisible ? 'Hide' : 'Show'} ${label} layer`}
-              aria-pressed={isVisible}
-              title={`${isVisible ? 'Hide' : 'Show'} ${label}`}
-            >
-              <Icon className={cn('h-3.5 w-3.5')} />
-              <ToggleIcon className={cn('h-3 w-3 opacity-60')} />
-            </button>
-          );
-        })}
-      </div>
+      <span className={cn('data-mono w-12 text-center tabular-nums text-text-body')} aria-live="polite">
+        {Math.round(zoom * 100)}%
+      </span>
 
-      {/* Divider */}
-      <div className={cn('mx-1 h-5 w-px bg-border')} aria-hidden="true" />
+      <button
+        type="button"
+        onClick={handleZoomIn}
+        className={TOOL_BUTTON_CLASS}
+        disabled={zoom >= ZOOM_MAX}
+        aria-label="Zoom in"
+        title="Zoom in"
+      >
+        In
+      </button>
 
-      {/* Opacity slider for active layer */}
-      <div className={cn('flex items-center gap-1.5')}>
-        <span className={cn('type-caption whitespace-nowrap')}>
-          {firstVisibleLayer
-            ? `${LAYER_CONFIG.find((c) => c.key === firstVisibleLayer)?.label ?? 'Layer'}`
-            : 'No layer'}
-        </span>
-        <Slider
-          label="Opacity"
-          value={opacityValue}
-          onChange={handleOpacityChange}
-          min={0}
-          max={100}
-          step={1}
-          showValue={false}
-        />
-        <span className={cn('type-meta text-text-muted w-7 text-right tabular-nums')} aria-hidden="true">
-          {opacityValue}%
-        </span>
-      </div>
+      <GroupDivider />
 
-      {/* Divider */}
-      <div className={cn('mx-1 h-5 w-px bg-border')} aria-hidden="true" />
+      <button
+        type="button"
+        onClick={onResetView}
+        className={TOOL_BUTTON_CLASS}
+        aria-label="Reset view"
+        title="Reset view"
+      >
+        Reset
+      </button>
 
-      {/* Zoom controls */}
-      <div className={cn('flex items-center gap-0.5')}>
-        <button
-          type="button"
-          onClick={handleZoomOut}
-          className={cn(
-            'icon-button rounded p-1 text-text-muted transition-colors hover:bg-surface hover:text-text-body',
-            zoom <= ZOOM_MIN && 'pointer-events-none opacity-40',
-          )}
-          disabled={zoom <= ZOOM_MIN}
-          aria-label="Zoom out"
-          title="Zoom out"
-        >
-          <ZoomOut className={cn('h-3.5 w-3.5')} />
-        </button>
-
-        <span className={cn('type-meta text-text-body w-10 text-center tabular-nums')} aria-hidden="true">
-          {Math.round(zoom * 100)}%
-        </span>
-
-        <button
-          type="button"
-          onClick={handleZoomIn}
-          className={cn(
-            'icon-button rounded p-1 text-text-muted transition-colors hover:bg-surface hover:text-text-body',
-            zoom >= ZOOM_MAX && 'pointer-events-none opacity-40',
-          )}
-          disabled={zoom >= ZOOM_MAX}
-          aria-label="Zoom in"
-          title="Zoom in"
-        >
-          <ZoomIn className={cn('h-3.5 w-3.5')} />
-        </button>
-
-        <button
-          type="button"
-          onClick={onResetView}
-          className={cn('icon-button rounded p-1 text-text-muted transition-colors hover:bg-surface hover:text-text-body')}
-          aria-label="Reset view"
-          title="Reset view"
-        >
-          <RotateCcw className={cn('h-3.5 w-3.5')} />
-        </button>
-
-        <button
-          type="button"
-          onClick={handleZoom1x}
-          className={cn('icon-button rounded p-1 text-text-muted transition-colors hover:bg-surface hover:text-text-body')}
-          aria-label="Zoom to 100%"
-          title="Zoom to 100%"
-        >
-          <Maximize className={cn('h-3.5 w-3.5')} />
-        </button>
-      </div>
-
-      {/* Divider */}
-      <div className={cn('mx-1 h-5 w-px bg-border')} aria-hidden="true" />
-
-      {/* Generate button */}
-      <Button variant="primary" size="xs" onClick={onGenerate}>
-        Generate
-      </Button>
+      <button
+        type="button"
+        onClick={handleZoom1x}
+        className={TOOL_BUTTON_CLASS}
+        aria-label="Zoom to 100%"
+        title="Zoom to 100%"
+      >
+        Fit
+      </button>
     </div>
   );
 });

@@ -42,6 +42,17 @@ describe('ModelSelector', () => {
     expect(useAppStore.getState().activeTab).toBe('foundry');
   });
 
+  // The empty state is a sentence, so it is set in sans body copy; only the
+  // action that resolves it is a mono label.
+  it('says what is missing in sans and offers one word action', () => {
+    useAppStore.setState({ availableModels: [] });
+    const { container } = render(<ModelSelector value="" generationType="image" onChange={vi.fn()} />);
+
+    expect(screen.getByText(/No models installed/)).toHaveClass('type-caption');
+    expect(screen.getByTestId('model-selector-trigger')).toHaveTextContent('Open Foundry');
+    expect(container.querySelector('svg')).toBeNull();
+  });
+
   it('lists capability-filtered video models and keeps ids on select', async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
@@ -59,8 +70,9 @@ describe('ModelSelector', () => {
   });
 
   it('marks a selected model whose weights are not on disk', () => {
-    render(<ModelSelector value="sdxl-base" generationType="image" onChange={vi.fn()} />);
-    expect(screen.getByText('Not installed')).toBeInTheDocument();
+    const { container } = render(<ModelSelector value="sdxl-base" generationType="image" onChange={vi.fn()} />);
+    expect(screen.getByText('Not installed')).toHaveClass('mono-label');
+    expect(container.querySelector('svg')).toBeNull();
   });
 
   describe('first-load correction onto an installed model', () => {

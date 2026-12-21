@@ -1,9 +1,9 @@
 import { memo, useCallback, useId, useRef, useState, useMemo, type FormEvent } from 'react';
-import { BookmarkPlus, Search } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { SEGMENT_GROUP_CLASS, segmentClass } from '@/components/ui/segment';
 import { useAppStore } from '@/store/appStore';
 import { useFocusWhen } from '@/hooks/useFocusWhen';
 import type { PromptTemplate, PromptTemplateCategory } from '@/types/promptStudio';
@@ -45,10 +45,17 @@ const SAVE_CATEGORIES = CATEGORIES.filter(
 const TEMPLATE_NAME_MAX = 60;
 const DESCRIPTION_MAX = 140;
 
-/** One-line description derived from the saved prompt (the card clamps it to two lines). */
+/**
+ * One-line description derived from the saved prompt. A long prompt is cut at
+ * the last word boundary inside the limit, never mid-word; the card clamps the
+ * text to two lines and draws its own ellipsis there.
+ */
 export function describeSavedPrompt(prompt: string): string {
   const flat = prompt.replace(/\s+/g, ' ').trim();
-  return flat.length > DESCRIPTION_MAX ? `${flat.slice(0, DESCRIPTION_MAX - 3).trimEnd()}...` : flat;
+  if (flat.length <= DESCRIPTION_MAX) return flat;
+  const cut = flat.slice(0, DESCRIPTION_MAX);
+  const lastSpace = cut.lastIndexOf(' ');
+  return (lastSpace > 0 ? cut.slice(0, lastSpace) : cut).trimEnd();
 }
 
 /** Builds a user template from the current draft. */
@@ -230,9 +237,9 @@ export const PromptTemplateLibrary = memo(function PromptTemplateLibrary({
                 }}
                 aria-invalid={nameError !== null}
                 aria-describedby={nameError ? `${formId}-error` : undefined}
-                placeholder="e.g. Moody product hero"
+                placeholder="Moody product hero"
                 className={cn(
-                  'w-full rounded-md border bg-void px-2 py-1.5 text-xs text-text-primary placeholder:text-text-muted transition-colors duration-normal focus:border-accent-primary-border',
+                  'w-full rounded-md border bg-void px-2 py-1.5 text-sm text-text-primary placeholder:text-text-muted transition-colors duration-normal focus:border-accent-primary-border',
                   nameError ? 'border-status-error-border' : 'border-border hover:border-border-hover',
                 )}
               />
@@ -250,7 +257,7 @@ export const PromptTemplateLibrary = memo(function PromptTemplateLibrary({
                 id={`${formId}-category`}
                 value={templateCategory}
                 onChange={(e) => setTemplateCategory(e.target.value as PromptTemplateCategory)}
-                className="w-full rounded-md border border-border bg-void px-2 py-1.5 text-xs text-text-primary focus:border-accent-primary-border"
+                className="w-full rounded-md border border-border bg-void px-2 py-1.5 text-sm text-text-primary focus:border-accent-primary-border"
               >
                 {SAVE_CATEGORIES.map((cat) => (
                   <option key={cat.value} value={cat.value}>
@@ -274,7 +281,6 @@ export const PromptTemplateLibrary = memo(function PromptTemplateLibrary({
               type="button"
               variant="secondary"
               size="xs"
-              icon={BookmarkPlus}
               onClick={() => setIsSaving(true)}
               disabled={!hasPrompt}
               aria-describedby={hasPrompt ? undefined : `${formId}-save-hint`}
@@ -282,7 +288,7 @@ export const PromptTemplateLibrary = memo(function PromptTemplateLibrary({
               Save prompt as template
             </Button>
             {hasPrompt ? null : (
-              <p id={`${formId}-save-hint`} className="type-caption text-text-muted">
+              <p id={`${formId}-save-hint`} className="type-caption">
                 Write a prompt in the editor to save it as a template.
               </p>
             )}
@@ -290,36 +296,24 @@ export const PromptTemplateLibrary = memo(function PromptTemplateLibrary({
         )
       ) : null}
 
-      {/* Search input */}
-      <div className="relative">
-        <Search
-          size={14}
-          className="absolute left-2.5 top-1/2 -translate-y-1/2 text-text-muted/50"
-        />
-        <input
-          type="text"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search templates..."
-          aria-label="Search templates"
-          className="w-full rounded-md border border-border bg-void py-1.5 pl-8 pr-3 text-xs text-text-primary placeholder:text-text-muted/40 transition-colors duration-normal hover:border-border-hover focus:border-accent-primary-border"
-        />
-      </div>
+      <input
+        type="text"
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+        placeholder="Search templates"
+        aria-label="Search templates"
+        className="w-full rounded-md border border-border bg-void px-3 py-1.5 text-sm text-text-primary placeholder:text-text-muted transition-colors duration-normal hover:border-border-hover focus:border-accent-primary-border"
+      />
 
-      {/* Category filter pills */}
-      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter by category">
+      {/* Category filter: toggles over one grid, so aria-pressed, not tabs. */}
+      <div className={SEGMENT_GROUP_CLASS} role="group" aria-label="Filter by category">
         {CATEGORIES.map((cat) => (
           <button
             key={cat.value}
             type="button"
             onClick={() => setActiveCategory(cat.value)}
             aria-pressed={activeCategory === cat.value}
-            className={cn(
-              'rounded-full border px-2.5 py-0.5 mono-label transition-colors duration-normal',
-              activeCategory === cat.value
-                ? 'border-accent-primary-border bg-accent-primary/15 text-accent-primary'
-                : 'border-border text-text-muted hover:border-border-hover hover:text-text-primary',
-            )}
+            className={segmentClass(activeCategory === cat.value)}
           >
             {cat.label}
           </button>
@@ -341,9 +335,8 @@ export const PromptTemplateLibrary = memo(function PromptTemplateLibrary({
         </div>
       ) : (
         <EmptyState
-          icon={Search}
           title="No templates found"
-          description="Try a different search or category"
+          description="Try a different search or category."
           className="h-auto"
         />
       )}

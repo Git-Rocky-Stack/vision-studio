@@ -52,8 +52,9 @@ describe('ProgressivePreview', () => {
 
     render(<ProgressivePreview />);
 
-    // When no step image is available, shows the initializing spinner
-    expect(screen.getByText('Initializing generation...')).toBeInTheDocument();
+    // When no step image is available, shows the shared busy indicator
+    expect(screen.getByText('Initializing generation')).toBeInTheDocument();
+    expect(screen.getByTestId('busy-indicator')).toBeInTheDocument();
   });
 
   it('renders step image when available for current step', () => {
@@ -72,19 +73,22 @@ describe('ProgressivePreview', () => {
     expect(screen.getByAltText('Generation step 3')).toBeInTheDocument();
   });
 
-  it('renders the progress ring overlay with cancel button', () => {
+  it('renders the step readout and a worded cancel button, with no icon svg', () => {
     useAppStore.setState({
       currentStep: 7,
       totalSteps: 25,
       isPreviewActive: true,
     });
 
-    render(<ProgressivePreview />);
+    const { container } = render(<ProgressivePreview />);
 
-    // The step counter should show the progress
-    expect(screen.getByText('Step 7 / 25')).toBeInTheDocument();
-    // Cancel button should always be present during generation
-    expect(screen.getByLabelText('Cancel generation')).toBeInTheDocument();
+    // The step counter is the progress readout
+    expect(screen.getByText('Step 7 / 25')).toHaveClass('data-mono');
+    // Cancel button should always be present during generation, as a word
+    const cancel = screen.getByLabelText('Cancel generation');
+    expect(cancel).toHaveTextContent('Cancel');
+    expect(cancel).toHaveClass('mono-label');
+    expect(container.querySelector('svg')).toBeNull();
   });
 
   it('shows the latest available frame when the counter runs ahead of the decoder', () => {
@@ -102,7 +106,7 @@ describe('ProgressivePreview', () => {
 
     // The step-1 frame stays visible instead of regressing to the spinner.
     expect(screen.getByAltText('Generation step 1')).toBeInTheDocument();
-    expect(screen.queryByText('Initializing generation...')).not.toBeInTheDocument();
+    expect(screen.queryByText('Initializing generation')).not.toBeInTheDocument();
   });
 
   it('shows the honest decoder-less state once steps tick with no frames', () => {
@@ -115,12 +119,12 @@ describe('ProgressivePreview', () => {
     render(<ProgressivePreview />);
 
     expect(
-      screen.getByText('Rendering - step preview unavailable on this run.'),
+      screen.getByText('Rendering. Step preview is not available on this run.'),
     ).toBeInTheDocument();
-    expect(screen.queryByText('Initializing generation...')).not.toBeInTheDocument();
+    expect(screen.queryByText('Initializing generation')).not.toBeInTheDocument();
   });
 
-  it('keeps the initializing spinner before the first step', () => {
+  it('keeps the initializing busy state before the first step', () => {
     useAppStore.setState({
       currentStep: 0,
       totalSteps: 10,
@@ -129,7 +133,7 @@ describe('ProgressivePreview', () => {
 
     render(<ProgressivePreview />);
 
-    expect(screen.getByText('Initializing generation...')).toBeInTheDocument();
+    expect(screen.getByText('Initializing generation')).toBeInTheDocument();
   });
 
   it('cancel calls the backend for the tracked job before clearing', async () => {

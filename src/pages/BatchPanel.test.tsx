@@ -102,18 +102,95 @@ describe('BatchPromptQueue', () => {
     expect(screen.getByText(/google\/gemini-2.5-flash-image/)).toBeInTheDocument();
   });
 
-  // Export and Start Batch do not fit side by side in the dock with both
-  // labels spelled out, which is what broke "START BATCH (0)" onto two lines.
-  // The secondary action yields: an icon button that still has its name.
-  it('keeps Export reachable by name without spending the footer on its label', () => {
+  // The footer is one row: a short Export word beside the primary action,
+  // in the shared mono label. No icon stands in for either.
+  it('labels Export with a word beside Start Batch, keeping its accessible name', () => {
     installElectronMock({});
 
     render(<BatchPromptQueue />);
 
     const exportButton = screen.getByRole('button', { name: 'Export batch' });
-    expect(exportButton).toHaveAttribute('title', 'Export batch');
-    expect(exportButton.textContent?.trim()).toBe('');
+    expect(exportButton.textContent?.trim()).toBe('Export');
+    expect(exportButton).toHaveClass('mono-label');
     expect(screen.getByRole('button', { name: /Start Batch/i })).toBeInTheDocument();
+  });
+
+  it('ships no icons: every control is a word', () => {
+    useAppStore.getState().appendBatchQueuePrompts(['a', 'b']);
+    render(<BatchPromptQueue />);
+
+    expect(screen.getByTestId('batch-panel').querySelector('svg')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Reorder prompt 1' })).toHaveTextContent('Move');
+    expect(screen.getByRole('button', { name: 'Duplicate prompt 1' })).toHaveTextContent('Duplicate');
+    expect(screen.getByRole('button', { name: 'Remove prompt 1' })).toHaveTextContent('Remove');
+    expect(screen.getByRole('button', { name: 'Add prompt' })).toHaveTextContent('Add');
+  });
+
+  it('sets the prompt in sans, not mono', () => {
+    render(<BatchPromptQueue />);
+    const prompt = screen.getByRole('textbox', { name: 'Prompt 1' });
+    expect(prompt).not.toHaveClass('font-mono');
+    expect(prompt).not.toHaveClass('data-mono');
+  });
+
+  it('summarises the settings on one line with a disclosure word', () => {
+    render(<BatchPromptQueue />);
+    const toggle = screen.getByRole('button', { name: /Settings/ });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(toggle).toHaveTextContent('1024x1024, 25 steps, random seeds');
+    expect(toggle).toHaveTextContent('Show');
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(toggle).toHaveTextContent('Hide');
+  });
+
+  describe('results filter row', () => {
+    it('is replaced by one caption until the batch has results', () => {
+      render(<BatchPromptQueue />);
+      expect(screen.queryByTestId('batch-results-toolbar')).not.toBeInTheDocument();
+      expect(screen.getByText('Filter, sort and export appear once the batch has results.')).toBeInTheDocument();
+    });
+
+    it('uses the shared segment look for filters and views, with ghost bulk actions', () => {
+      useAppStore.setState({
+        batchResults: [
+          {
+            id: 'r1',
+            batchId: 'b1',
+            promptIndex: 0,
+            prompt: 'p',
+            imagePath: 'http://localhost/r1.png',
+            assetPath: 'C:/out/r1.png',
+            seed: 1,
+            generationTime: 1,
+            params: {},
+            createdAt: new Date(),
+            isFavorite: false,
+          },
+        ],
+      });
+      render(<BatchPromptQueue />);
+
+      const filters = within(screen.getByRole('group', { name: 'Filter results' }));
+      const all = filters.getByRole('button', { name: 'All' });
+      expect(all).toHaveClass('vs-segment', 'selected-cap');
+      expect(all).toHaveAttribute('aria-pressed', 'true');
+
+      fireEvent.click(filters.getByRole('button', { name: 'Favorites' }));
+      expect(useAppStore.getState().batchFilterBy).toBe('favorites');
+      expect(filters.getByRole('button', { name: 'Favorites' })).toHaveClass('selected-cap');
+
+      const grid = screen.getByRole('button', { name: 'Grid view' });
+      expect(grid).toHaveTextContent('Grid');
+      expect(grid).toHaveClass('vs-segment');
+      fireEvent.click(screen.getByRole('button', { name: 'Large view' }));
+      expect(useAppStore.getState().batchViewMode).toBe('large');
+
+      expect(screen.getByRole('button', { name: 'Export all' })).toHaveClass('mono-label');
+      expect(screen.getByRole('button', { name: 'Delete all' })).toHaveClass('mono-label');
+      expect(screen.getByTestId('batch-results-toolbar').querySelector('svg')).toBeNull();
+    });
   });
 
   it('allows OpenRouter batches to start while the local backend is offline', async () => {
@@ -130,7 +207,7 @@ describe('BatchPromptQueue', () => {
 
     render(<BatchPromptQueue />);
 
-    fireEvent.change(screen.getByPlaceholderText('Enter prompt...'), {
+    fireEvent.change(screen.getByPlaceholderText('Describe the image'), {
       target: { value: 'hero portrait in warm light' },
     });
     fireEvent.click(screen.getByRole('button', { name: /Start Batch/i }));
@@ -165,7 +242,7 @@ describe('BatchPromptQueue', () => {
       for (let i = 1; i < jobIds.length; i++) {
         fireEvent.click(screen.getByRole('button', { name: /Add Prompt/i }));
       }
-      screen.getAllByPlaceholderText('Enter prompt...').forEach((input, index) => {
+      screen.getAllByPlaceholderText('Describe the image').forEach((input, index) => {
         fireEvent.change(input, { target: { value: `prompt ${index}` } });
       });
       fireEvent.click(screen.getByRole('button', { name: /Start Batch/i }));
@@ -212,18 +289,19 @@ describe('BatchPromptQueue', () => {
       expect(getStatus).toHaveBeenCalledTimes(callsBeforeCancel);
     });
 
-    it('cancels every submitted job, queued ones included, and clears their spinners', async () => {
+    it('cancels every submitted job, queued ones included, and clears their Generating status', async () => {
       window.electron.generation.getStatus = vi.fn().mockResolvedValue({ status: 'pending', progress: 0 });
       const cancel = vi.fn().mockResolvedValue({ success: true });
       window.electron.generation.cancel = cancel;
       await startBatch(['job-a', 'job-b', 'job-c']);
+      expect(screen.getAllByText('Generating')).toHaveLength(3);
 
       fireEvent.click(screen.getByRole('button', { name: /Cancel Batch/i }));
       for (let i = 0; i < 3; i++) await flush();
 
       expect(cancel.mock.calls.map(([id]) => id).sort()).toEqual(['job-a', 'job-b', 'job-c']);
       expect(screen.getByText('Batch cancelled (3 prompts).')).toBeInTheDocument();
-      expect(document.querySelectorAll('.animate-spin')).toHaveLength(0);
+      expect(screen.queryAllByText('Generating')).toHaveLength(0);
     });
 
     it('says which prompts could not be cancelled', async () => {
@@ -250,12 +328,14 @@ describe('BatchPromptQueue', () => {
       useAppStore.getState().appendBatchQueuePrompts(values);
     }
 
-    it('renders the grip as a real, named drag handle wired to dnd-kit', () => {
+    it('renders Move as a real, named drag handle wired to dnd-kit', () => {
       fillPrompts(['a', 'b']);
       render(<BatchPromptQueue />);
       const grip = screen.getByRole('button', { name: 'Reorder prompt 1' });
       expect(grip).toHaveAttribute('aria-roledescription', 'sortable');
       expect(grip).toBeEnabled();
+      expect(grip).toHaveTextContent('Move');
+      expect(grip).toHaveClass('cursor-grab');
     });
 
     it('duplicates a card in place', () => {

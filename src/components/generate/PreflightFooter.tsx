@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Loader2, PackageX, ShieldAlert } from 'lucide-react';
 import { useAppStore } from '@/store/appStore';
 import { Led } from '@/components/hardware';
+import { BusyIndicator } from '@/components/ui/BusyIndicator';
 import { UI_STRINGS } from '@/constants/strings';
 import type { RuntimePlan } from '@/types/model';
 
@@ -98,27 +98,23 @@ export function PreflightFooter({ modelId }: PreflightFooterProps) {
       <p className="mono-label text-text-muted">Run Readiness</p>
 
       {status === 'empty' && (
-        <p data-testid="preflight-empty" className="mono-label mt-1.5 text-text-muted">
+        <p data-testid="preflight-empty" className="mt-1.5 type-caption">
           No local model selected
         </p>
       )}
 
       {status === 'loading' && (
-        <p
-          data-testid="preflight-loading"
-          className="mt-1.5 flex items-center gap-2 text-xs text-text-muted"
-        >
-          <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin" />
-          Resolving runtime plan...
-        </p>
+        <div data-testid="preflight-loading" className="mt-1.5">
+          <BusyIndicator label="Resolving runtime plan" />
+        </div>
       )}
 
       {status === 'error' && (
-        <div data-testid="preflight-error" className="mt-1.5 text-xs text-text-muted">
+        <div data-testid="preflight-error" className="mt-1.5 type-caption">
           <p>Preflight unavailable. Run readiness could not be verified.</p>
           {errorDetail ? (
             <details className="mt-1">
-              <summary className="cursor-pointer text-text-muted">
+              <summary className="mono-label cursor-pointer text-text-muted hover:text-text-body">
                 {UI_STRINGS.errors.technicalDetails}
               </summary>
               <p className="mt-1 break-words text-text-muted">{errorDetail}</p>
@@ -132,7 +128,7 @@ export function PreflightFooter({ modelId }: PreflightFooterProps) {
           data-testid="preflight-refusal"
           className="mt-1.5 flex items-start gap-2 text-xs text-status-error"
         >
-          <ShieldAlert aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />
+          <Led color="rec" className="mt-1.5" />
           <span>{refusal}</span>
         </p>
       )}
@@ -142,7 +138,7 @@ export function PreflightFooter({ modelId }: PreflightFooterProps) {
           data-testid="preflight-missing"
           className="mt-1.5 flex items-start gap-2 text-xs text-status-warning"
         >
-          <PackageX aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />
+          <Led color="cue" className="mt-1.5" />
           <span>{plan.readiness}</span>
         </p>
       )}
@@ -150,9 +146,9 @@ export function PreflightFooter({ modelId }: PreflightFooterProps) {
       {status === 'ready' && plan && !refusal && !missingComponents && (
         <p
           data-testid="preflight-ready"
-          className="mt-1.5 flex items-center gap-2 text-xs text-text-body"
+          className="mt-1.5 flex items-start gap-2 text-xs text-text-body"
         >
-          {fitLedColor ? <Led color={fitLedColor} size={6} /> : null}
+          {fitLedColor ? <Led color={fitLedColor} size={6} className="mt-1.5" /> : null}
           <span>{plan.readiness}</span>
         </p>
       )}

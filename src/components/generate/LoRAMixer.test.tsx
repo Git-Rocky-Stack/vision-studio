@@ -68,6 +68,22 @@ describe('LoRAMixer', () => {
     expect(onInsertTrigger).toHaveBeenCalledWith('det_sdxl');
   });
 
+  // Reorder and remove keep their names but say what they do in words.
+  it('labels the stacked LoRA controls with words', () => {
+    const { container } = render(
+      <LoRAMixer
+        configs={[{ id: 'l1', name: 'Detail SDXL', triggerWord: 'det_sdxl', weight: 1, color: '#000' }]}
+        onChange={vi.fn()}
+        baseArchitecture="sdxl"
+        onInsertTrigger={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Drag to reorder' })).toHaveTextContent('Move');
+    expect(screen.getByRole('button', { name: 'Drag to reorder' })).toHaveClass('cursor-grab');
+    expect(screen.getByRole('button', { name: 'Remove Detail SDXL' })).toHaveTextContent('Remove');
+    expect(container.querySelector('svg')).toBeNull();
+  });
+
   it('renders a disabled reason instead of the picker', () => {
     render(
       <LoRAMixer configs={[]} onChange={vi.fn()} baseArchitecture="svd" onInsertTrigger={vi.fn()}

@@ -24,14 +24,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import {
-  Plus,
-  X,
-  GripVertical,
-  Search,
-  Layers,
-  ChevronDown,
-} from 'lucide-react';
+import { Button } from '@/components/ui/Button';
 import { motion, AnimatePresence } from 'framer-motion';
 
 // Identity dots for stacked LoRAs: chrome, then the LED and capability hues.
@@ -82,45 +75,45 @@ function SortableLoRACard({
     transition,
   };
 
+  // A row in the mixer's well, not a card of its own: hairlines separate the
+  // stacked LoRAs so the section never holds a card inside a card.
   return (
     <div
       ref={setNodeRef}
       style={style}
       className={cn(
-        'relative flex items-start gap-2 p-2.5 rounded-md bg-elevated border transition',
-        isDragging
-          ? 'border-accent-primary/40 shadow-overlay z-10'
-          : 'border-border hover:border-border-hover'
+        'relative flex items-start gap-2 border-t border-border pt-2 first:border-t-0 first:pt-0',
+        isDragging && 'z-10 bg-elevated shadow-overlay'
       )}
     >
-      {/* Color bar + drag handle */}
-      <div className="flex flex-col items-center gap-1">
-        <div
-          className="w-1 h-8 rounded-full"
-          style={{ backgroundColor: config.color }}
-        />
-        <button
-          {...attributes}
-          {...listeners}
-          aria-label="Drag to reorder"
-          className="p-0.5 rounded text-text-muted hover:text-text-primary cursor-grab active:cursor-grabbing"
-        >
-          <GripVertical className="w-3.5 h-3.5" />
-        </button>
-      </div>
+      {/* Identity colour: the same hue marks this LoRA wherever it is listed. */}
+      <div
+        className="mt-1 h-8 w-1 flex-shrink-0 rounded-full"
+        style={{ backgroundColor: config.color }}
+        aria-hidden="true"
+      />
 
-      {/* Content */}
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center justify-between mb-1">
-          <span className="text-sm font-medium text-text-primary truncate">
+      <div className="min-w-0 flex-1">
+        <div className="mb-1 flex items-center gap-1">
+          <span className="min-w-0 flex-1 truncate font-medium text-text-primary" title={config.name}>
             {config.name}
           </span>
           <button
+            type="button"
+            {...attributes}
+            {...listeners}
+            aria-label="Drag to reorder"
+            className="mono-label h-7 flex-shrink-0 cursor-grab rounded-md px-1.5 text-text-muted transition hover:bg-elevated hover:text-text-primary active:cursor-grabbing"
+          >
+            Move
+          </button>
+          <button
+            type="button"
             onClick={onRemove}
             aria-label={`Remove ${config.name}`}
-            className="p-0.5 rounded text-text-muted hover:text-status-error hover:bg-status-error-muted transition"
+            className="mono-label h-7 flex-shrink-0 rounded-md px-1.5 text-text-muted transition hover:bg-status-error-muted hover:text-status-error"
           >
-            <X className="w-3 h-3" />
+            Remove
           </button>
         </div>
         <Slider
@@ -136,10 +129,10 @@ function SortableLoRACard({
             type="button"
             onClick={onInsertTrigger}
             aria-label={`Insert trigger ${config.triggerWord}`}
-            className="mt-2 inline-flex items-center gap-1 rounded px-1.5 py-0.5 type-badge text-text-muted hover:text-text-primary hover:bg-elevated transition"
+            className="mt-2 inline-flex h-7 max-w-full items-center gap-2 rounded-md px-1.5 text-text-muted transition hover:bg-elevated hover:text-text-primary"
           >
-            <Plus className="w-3 h-3" />
-            {config.triggerWord}
+            <span className="mono-label">Insert</span>
+            <span className="truncate data-mono">{config.triggerWord}</span>
           </button>
         )}
       </div>
@@ -226,36 +219,34 @@ export function LoRAMixer({
 
   if (disabledReason) {
     return (
-      <div className="rounded-md border border-dashed border-border bg-elevated/40 px-3 py-3">
-        <p className="text-xs text-text-muted">{disabledReason}</p>
-      </div>
+      <p className="type-caption">{disabledReason}</p>
     );
   }
 
   if (!isExpanded && configs.length === 0) {
     return (
-      <button
+      <Button
+        type="button"
+        variant="secondary"
+        size="sm"
+        fullWidth
         onClick={() => {
           setIsExpanded(true);
           setShowBrowser(true);
         }}
         aria-expanded={isExpanded}
         aria-controls="lora-mixer-panel"
-        className="flex items-center gap-2 w-full py-3 px-3 rounded-md border border-dashed border-border text-text-body hover:text-text-primary hover:border-border-hover transition text-sm"
       >
-        <Layers className="w-4 h-4" />
-        Add LoRA Models
-        <ChevronDown className="w-3.5 h-3.5 ml-auto" />
-      </button>
+        Add LoRA
+      </Button>
     );
   }
 
   return (
-    <div className="rounded-md border border-border bg-elevated/50 overflow-hidden">
+    <div id="lora-mixer-panel" className="recessed-well overflow-hidden">
       {/* Header */}
       <div className="flex items-center gap-2 px-3 py-2">
-        <Layers className="w-3.5 h-3.5 text-accent-primary" />
-        <span className="text-label text-text-primary">LoRA Models</span>
+        <span className="mono-label text-text-primary">LoRA Models</span>
         <span className="data-mono text-text-muted ml-auto">
           {configs.length}
         </span>
@@ -297,18 +288,17 @@ export function LoRAMixer({
               exit={{ height: 0, opacity: 0 }}
               className="overflow-hidden"
             >
-              <div className="rounded-md border border-border bg-surface p-2 space-y-2">
+              <div className={cn('space-y-2', configs.length > 0 && 'border-t border-border pt-2')}>
                 {/* Search */}
-                <div className="relative">
-                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-text-muted" aria-hidden="true" />
+                <div>
                   <input
                     ref={searchInputRef}
                     type="search"
                     aria-label="Search LoRAs"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search LoRAs..."
-                    className="w-full bg-elevated border border-border rounded-md pl-8 pr-3 py-1.5 text-xs text-text-primary placeholder:text-text-muted focus:border-accent-primary transition"
+                    placeholder="Search LoRAs"
+                    className="w-full bg-elevated border border-border rounded-md px-3 py-1.5 text-text-primary placeholder:text-text-muted focus:border-accent-primary transition"
                   />
                 </div>
 
@@ -319,25 +309,29 @@ export function LoRAMixer({
                     return (
                       <button
                         key={record.id}
+                        type="button"
                         onClick={() => addLoRA(record)}
-                        className="w-full flex items-center justify-between px-2.5 py-2 rounded-md hover:bg-elevated transition text-left"
+                        className="group w-full flex items-center justify-between gap-3 px-2.5 py-2 rounded-md hover:bg-elevated transition text-left"
                       >
-                        <div>
-                          <p className="text-xs font-medium text-text-primary">
+                        <div className="min-w-0">
+                          <p className="truncate text-text-primary" title={record.name}>
                             {record.name}
                           </p>
-                          <p className="type-badge text-text-muted">
-                            {record.size}{!compatible ? ' - incompatible' : ''}
+                          <p className="flex flex-wrap items-center gap-x-2">
+                            <span className="data-mono text-text-muted">{record.size}</span>
+                            {!compatible ? (
+                              <span className="mono-label text-status-warning">Incompatible</span>
+                            ) : null}
                           </p>
                         </div>
-                        <Plus className="w-3.5 h-3.5 text-text-muted" />
+                        <span className="mono-label flex-shrink-0 text-text-muted group-hover:text-text-primary">Add</span>
                       </button>
                     );
                   })}
                   {browserLoras.length === 0 && (
-                    <p className="text-xs text-text-muted text-center py-3">
+                    <p className="type-caption text-center py-3">
                       {installed.length === 0
-                        ? 'No LoRAs installed - add some in the Foundry'
+                        ? 'No LoRAs installed. Add some in the Foundry.'
                         : 'No compatible LoRAs found'}
                     </p>
                   )}
@@ -347,33 +341,31 @@ export function LoRAMixer({
                   <button
                     type="button"
                     onClick={() => setShowIncompatible((v) => !v)}
-                    className="w-full text-xs text-text-muted hover:text-text-primary text-center py-1"
+                    title="Incompatible LoRAs may fail on this model"
+                    className="mono-label w-full h-7 rounded-md text-text-muted hover:bg-elevated hover:text-text-primary text-center"
                   >
                     {showIncompatible
                       ? 'Hide incompatible'
-                      : `Show incompatible (may fail) (${incompatibleLoras.length})`}
+                      : `Show incompatible (${incompatibleLoras.length})`}
                   </button>
                 )}
 
                 <button
+                  type="button"
                   onClick={() => {
                     setShowBrowser(false);
                     setSearchQuery('');
                   }}
-                  className="w-full text-xs text-text-muted hover:text-text-primary text-center py-1"
+                  className="mono-label w-full h-7 rounded-md text-text-muted hover:bg-elevated hover:text-text-primary text-center"
                 >
                   Cancel
                 </button>
               </div>
             </motion.div>
           ) : (
-            <button
-              onClick={() => setShowBrowser(true)}
-              className="flex items-center gap-2 w-full py-2 px-2.5 rounded-md border border-dashed border-border text-text-body hover:text-text-primary hover:border-border-hover transition text-xs"
-            >
-              <Plus className="w-3 h-3" />
+            <Button type="button" variant="secondary" size="xs" onClick={() => setShowBrowser(true)}>
               Add LoRA
-            </button>
+            </Button>
           )}
         </AnimatePresence>
       </div>

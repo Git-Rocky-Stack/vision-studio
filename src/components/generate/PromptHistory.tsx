@@ -5,14 +5,8 @@ import { useAppStore } from '@/store/appStore';
 import { useShallow } from 'zustand/react/shallow';
 import { ImageWithFallback } from '@/components/ui/ImageWithFallback';
 import { useDialogFocus } from '@/hooks/useDialogFocus';
-import {
-  Clock,
-  Search,
-  Heart,
-  X,
-  ArrowUpRight,
-  Sparkles,
-} from 'lucide-react';
+import { DialogCloseButton } from '@/components/ui/DialogCloseButton';
+import { SEGMENT_GROUP_CLASS, segmentClass } from '@/components/ui/segment';
 import { motion, AnimatePresence } from 'framer-motion';
 import type { PromptHistoryEntry } from '@/types/generation';
 
@@ -122,51 +116,30 @@ export function PromptHistory({
           className="absolute left-0 right-0 top-full mt-2 z-40 bg-elevated border border-border rounded-xl shadow-overlay overflow-hidden"
         >
           {/* Header */}
-          <div className="flex items-center justify-between px-4 py-3 border-b border-border">
-            <div className="flex items-center gap-2">
-              <Clock className="w-4 h-4 text-accent-primary" />
-              <span className="text-label text-text-primary">
-                Prompt History
-              </span>
-              <span className="type-badge text-text-muted">
-                {promptHistory.length}
-              </span>
+          <div className="flex items-center justify-between gap-3 border-b border-border py-2 pl-3 pr-2">
+            <div className="flex min-w-0 items-baseline gap-2">
+              <h2 className="type-section">Prompt History</h2>
+              <span className="data-mono text-text-muted">{promptHistory.length}</span>
             </div>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close prompt history"
-              title="Close prompt history"
-              className="icon-button p-1 rounded-md text-text-muted hover:text-text-primary hover:bg-surface transition"
-            >
-              <X className="w-3.5 h-3.5" aria-hidden="true" />
-            </button>
+            <DialogCloseButton label="Close prompt history" onClick={onClose} />
           </div>
 
           {/* Search + Filter */}
-          <div className="px-4 py-2 border-b border-border flex items-center gap-2">
-            <div className="flex-1 relative">
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-text-muted pointer-events-none" />
-              <input
-                type="search"
-                aria-label="Search prompt history"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search prompts..."
-                className="w-full bg-surface border border-border rounded-md pl-8 pr-3 py-2 text-xs text-text-primary placeholder:text-text-muted focus:border-accent-primary"
-              />
-            </div>
-            <div className="flex gap-1">
+          <div className="flex items-center gap-2 border-b border-border px-3 py-2">
+            <input
+              type="search"
+              aria-label="Search prompt history"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search prompts"
+              className="min-w-0 flex-1 bg-surface border border-border rounded-md px-3 py-1.5 text-text-primary placeholder:text-text-muted focus:border-accent-primary"
+            />
+            <div className={cn(SEGMENT_GROUP_CLASS, 'flex-nowrap')} role="group" aria-label="Filter prompt history">
               <button
                 type="button"
                 onClick={() => setFilter('all')}
                 aria-pressed={filter === 'all'}
-                className={cn(
-                  'px-2.5 py-2 rounded-md type-ui transition',
-                  filter === 'all'
-                    ? 'bg-accent-primary-muted text-accent-primary'
-                    : 'text-text-muted hover:text-text-primary hover:bg-surface'
-                )}
+                className={segmentClass(filter === 'all')}
               >
                 All
               </button>
@@ -174,14 +147,8 @@ export function PromptHistory({
                 type="button"
                 onClick={() => setFilter('favorites')}
                 aria-pressed={filter === 'favorites'}
-                className={cn(
-                  'px-2.5 py-2 rounded-md type-ui flex items-center gap-1 transition',
-                  filter === 'favorites'
-                    ? 'bg-accent-primary-muted text-accent-primary'
-                    : 'text-text-muted hover:text-text-primary hover:bg-surface'
-                )}
+                className={segmentClass(filter === 'favorites')}
               >
-                <Heart className="w-2.5 h-2.5" />
                 Favorites
               </button>
             </div>
@@ -190,14 +157,13 @@ export function PromptHistory({
           {/* List */}
           <div ref={listRef} className="max-h-[320px] overflow-y-auto scrollbar-hide">
             {filtered.length === 0 ? (
-              <div className="py-10 text-center">
-                <Sparkles className="w-8 h-8 text-text-muted mx-auto mb-2 opacity-20" />
-                <p className="text-xs text-text-muted">
+              <div className="px-4 py-8 text-center">
+                <p className="type-section">
                   {promptHistory.length === 0
                     ? 'No history yet'
                     : 'No matching prompts'}
                 </p>
-                <p className="text-xs text-text-muted mt-0.5">
+                <p className="mt-1 type-caption">
                   {promptHistory.length === 0
                     ? 'Generate an image to build your history'
                     : 'Try a different search term'}
@@ -246,81 +212,67 @@ function PromptHistoryRow({
   formatTimestamp: (ts: Date) => string;
 }) {
   return (
-    <div
-      className="group flex items-start gap-3 px-4 py-3 hover:bg-surface/60 transition border-b border-border/50 last:border-b-0"
-    >
-      {/* Thumbnail */}
+    <div className="flex items-start gap-3 border-b border-border/50 px-3 py-2.5 transition last:border-b-0 hover:bg-surface/60">
       {entry.result ? (
-        <div className="w-10 h-10 rounded-md bg-surface border border-border flex-shrink-0 overflow-hidden">
+        <div className="h-10 w-10 flex-shrink-0 overflow-hidden rounded-md border border-border bg-surface">
           <ImageWithFallback
             src={entry.result}
             alt=""
-            className="w-full h-full object-cover"
-            fallbackClassName="w-10 h-10"
+            className="h-full w-full object-cover"
+            fallbackClassName="h-10 w-10"
             loading="lazy"
           />
         </div>
-      ) : (
-        <div className="w-10 h-10 rounded-md bg-surface border border-border flex-shrink-0 flex items-center justify-center">
-          <Sparkles className="w-4 h-4 text-text-muted/30" />
-        </div>
-      )}
+      ) : null}
 
-      {/* Content - clickable area */}
-      <button
-        onClick={onSelect}
-        className="flex-1 min-w-0 text-left bg-transparent border-0 p-0 cursor-pointer hover:text-text-primary transition-colors rounded"
-      >
-        <p className="text-xs text-text-primary line-clamp-2 leading-relaxed">
-          {entry.prompt}
-        </p>
-        <div className="flex items-center gap-2 mt-1">
-          <span className="type-badge text-text-muted">
+      <div className="min-w-0 flex-1">
+        {/* The prompt itself is the main target: click it to reuse it. */}
+        <button
+          type="button"
+          onClick={onSelect}
+          className="block w-full cursor-pointer rounded border-0 bg-transparent p-0 text-left text-text-primary transition-colors hover:text-text-primary"
+        >
+          <span className="line-clamp-2">{entry.prompt}</span>
+        </button>
+        <div className="mt-1 flex items-center gap-2">
+          <span className="data-mono flex-shrink-0 text-text-muted">
             {formatTimestamp(entry.timestamp)}
           </span>
-          {entry.model && (
-            <>
-              <span className="h-3 w-px bg-border" aria-hidden="true" />
-              <span className="type-badge text-text-muted">
-                {entry.model}
-              </span>
-            </>
-          )}
+          {entry.model ? (
+            <span className="min-w-0 truncate data-mono text-text-muted" title={entry.model}>
+              {entry.model}
+            </span>
+          ) : null}
+          <span className="flex-1" />
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleFavorite();
+            }}
+            aria-pressed={isFavorite}
+            className={cn(
+              'mono-label h-7 flex-shrink-0 rounded-md px-1.5 transition hover:bg-elevated',
+              isFavorite ? 'text-accent-primary' : 'text-text-muted hover:text-text-primary'
+            )}
+            title={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+            aria-label={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+          >
+            {isFavorite ? 'Favorited' : 'Favorite'}
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onSelect();
+            }}
+            className="mono-label h-7 flex-shrink-0 rounded-md px-1.5 text-text-muted transition hover:bg-elevated hover:text-text-primary"
+            title="Use this prompt"
+            aria-label="Use this prompt"
+          >
+            Use
+          </button>
         </div>
-      </button>
-
-      {/* Actions */}
-      <div className="flex items-center gap-1 flex-shrink-0">
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            onToggleFavorite();
-          }}
-          className={cn(
-            'icon-button p-1 rounded-md transition focus-visible:opacity-100',
-            isFavorite
-              ? 'text-accent-primary'
-              : 'text-text-muted hover:text-accent-primary'
-          )}
-          title={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
-          aria-label={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
-        >
-          <Heart
-            className="w-3 h-3"
-            fill={isFavorite ? 'currentColor' : 'none'}
-          />
-        </button>
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            onSelect();
-          }}
-          className="icon-button p-1 rounded-md text-text-muted hover:text-text-primary transition focus-visible:opacity-100"
-          title="Use this prompt"
-          aria-label="Use this prompt"
-        >
-          <ArrowUpRight className="w-3 h-3" />
-        </button>
       </div>
     </div>
   );

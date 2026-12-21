@@ -60,6 +60,18 @@ describe('StylePresetsBar', () => {
     expect(chip.getAttribute('style')).toContain('color-mix(in srgb, var(--color-feature-03) 9%, transparent)');
   });
 
+  it('opens a category with a word, not a chevron', () => {
+    const { container } = render(<StylePresetsBar activePresets={[]} onTogglePreset={vi.fn()} />);
+    const header = screen.getByRole('button', { name: 'Cinematic styles' });
+
+    expect(header).toHaveAttribute('aria-expanded', 'false');
+    expect(header).toHaveTextContent('Show');
+    fireEvent.click(header);
+    expect(header).toHaveAttribute('aria-expanded', 'true');
+    expect(header).toHaveTextContent('Hide');
+    expect(container.querySelector('svg')).toBeNull();
+  });
+
   it('removes a custom style', () => {
     useAppStore.setState({
       customStylePresets: [{ id: 'c1', name: 'Mine', modifier: 'm', color: CUSTOM_STYLE_COLOR, category: 'creative', isCustom: true }],

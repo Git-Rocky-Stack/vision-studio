@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { cn } from '@/utils/cn';
 import { Textarea } from '@/components/ui/Textarea';
-import { PromptToolbar } from './PromptToolbar';
-import { ChevronDown } from 'lucide-react';
+import { DisclosureState } from '@/components/ui/DisclosureState';
+import { PromptLibraryActions, PromptToolbar } from './PromptToolbar';
 import { AnimatePresence, motion } from 'framer-motion';
 
 interface PromptAreaProps {
@@ -35,12 +35,18 @@ export function PromptArea({
 
   return (
     <div className="space-y-3">
-      {/* Label */}
-      <div className="flex items-center justify-between">
-        <label htmlFor="prompt-input" className="text-label text-text-body">
+      {/* Label row: the field name, its length, and the library actions. */}
+      <div className="flex items-center gap-2">
+        <label htmlFor="prompt-input" className="mono-label text-text-body">
           Prompt
         </label>
         <span className="data-mono text-text-muted" aria-live="polite">{prompt.length}</span>
+        <span className="flex-1" />
+        <PromptLibraryActions
+          isFavorited={isFavorited}
+          onShowHistory={onShowHistory}
+          onToggleFavorite={onToggleFavorite}
+        />
       </div>
 
       {/* Prompt textarea with focus glow wrapper */}
@@ -59,8 +65,8 @@ export function PromptArea({
           onBlur={() => setIsFocused(false)}
           placeholder={
             generationType === 'image'
-              ? 'Describe the image you want to create...'
-              : 'Describe the video you want to create...'
+              ? 'Describe the image you want to create'
+              : 'Describe the video you want to create'
           }
           rows={6}
           className="resize-none"
@@ -68,28 +74,18 @@ export function PromptArea({
       </div>
 
       {/* Toolbar */}
-      <PromptToolbar
-        prompt={prompt}
-        isFavorited={isFavorited}
-        onRandomize={onRandomize}
-        onEnhance={onEnhance}
-        onShowHistory={onShowHistory}
-        onToggleFavorite={onToggleFavorite}
-      />
+      <PromptToolbar prompt={prompt} onRandomize={onRandomize} onEnhance={onEnhance} />
 
-      {/* Negative prompt toggle */}
+      {/* Negative prompt disclosure: the field label is the header, and the
+          state word at its right end says what a click will do. */}
       <button
+        type="button"
         onClick={() => setShowNegative(!showNegative)}
         aria-expanded={showNegative}
-        className="flex min-h-6 items-center gap-2 text-xs text-text-muted hover:text-text-body transition-colors"
+        className="flex h-8 w-full items-center justify-between gap-2 border-t border-border pt-1 text-text-body transition-colors hover:text-text-primary"
       >
-        <ChevronDown
-          className={cn(
-            'w-3.5 h-3.5 transition-transform duration-200',
-            showNegative && 'rotate-180'
-          )}
-        />
-        Negative prompt
+        <span className="mono-label">Negative prompt</span>
+        <DisclosureState open={showNegative} />
       </button>
 
       <AnimatePresence>
@@ -104,9 +100,10 @@ export function PromptArea({
             <Textarea
               id="negative-prompt-input"
               data-testid="negative-prompt-input"
+              aria-label="Negative prompt"
               value={negativePrompt}
               onChange={(e) => onNegativePromptChange(e.target.value)}
-              placeholder="Things to avoid in the generation..."
+              placeholder="Things to avoid in the generation"
               rows={3}
               className="resize-none"
             />

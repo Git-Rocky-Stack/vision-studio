@@ -5,14 +5,8 @@ import { ResultCard } from './ResultCard';
 import { RESULT_GRID_GAP_PX, resultGridColumns, useContentWidth } from './resultGridLayout';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/appStore';
-import {
-  Download,
-  Trash2,
-  Pencil,
-  Heart,
-  Layers,
-} from 'lucide-react';
 import { AnimatePresence } from 'framer-motion';
+import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { pushNotice, reportActionError, runExport } from '@/features/notices';
@@ -324,9 +318,8 @@ export function ResultsGrid({
         {sortedResults.length === 0 ? (
           <div className="flex h-full items-center justify-center">
             <EmptyState
-              icon={Layers}
               title="No results yet"
-              description="Generate a batch to see results here. Results will appear as each image completes."
+              description="Start a batch from the queue. Each image appears here as it finishes."
             />
           </div>
         ) : (
@@ -396,41 +389,35 @@ export function ResultsGrid({
       {/* Bulk Actions Bar */}
       <AnimatePresence>
         {selectedIds.size > 0 && (
-          <div aria-live="polite" className="px-4 py-3 border-t border-border bg-elevated flex items-center gap-3">
-            <span className="text-xs text-text-primary font-medium">
+          <div aria-live="polite" className="px-4 py-3 border-t border-border bg-elevated flex items-center gap-2">
+            <span className="mono-label text-text-primary">
               {selectedIds.size} selected
             </span>
-            <div className="flex-1" />
-            <button
-              onClick={handleBulkFavorite}
-              className="flex items-center gap-2 px-3 py-2 rounded-md text-xs text-text-body hover:text-status-warning hover:bg-status-warning-muted transition"
-            >
-              <Heart className="w-3.5 h-3.5" />
-              Favorite
-            </button>
-            <button
-              onClick={handleExportAll}
-              className="flex items-center gap-2 px-3 py-2 rounded-md text-xs text-text-body hover:text-text-primary hover:bg-surface transition"
-            >
-              <Download className="w-3.5 h-3.5" />
-              Export
-            </button>
-            <button
-              onClick={() => {
-                selectedIds.forEach((id) => handleSendToEdit(id));
-              }}
-              className="flex items-center gap-2 px-3 py-2 rounded-md text-xs text-text-body hover:text-text-primary hover:bg-surface transition"
-            >
-              <Pencil className="w-3.5 h-3.5" />
-              Edit
-            </button>
-            <button
-              onClick={() => setConfirmBulkDelete(true)}
-              className="flex items-center gap-2 px-3 py-2 rounded-md text-xs text-status-error hover:bg-status-error-muted transition"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              Delete
-            </button>
+            <div className="ml-auto flex items-center gap-1">
+              <Button variant="ghost" size="sm" onClick={handleBulkFavorite}>
+                Favorite
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => void handleExportAll()}>
+                Export
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  selectedIds.forEach((id) => handleSendToEdit(id));
+                }}
+              >
+                Edit
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setConfirmBulkDelete(true)}
+                className="text-status-error hover:bg-status-error-muted hover:text-status-error"
+              >
+                Delete
+              </Button>
+            </div>
           </div>
         )}
       </AnimatePresence>

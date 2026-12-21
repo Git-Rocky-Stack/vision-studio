@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { AlertTriangle } from 'lucide-react';
+import { Led } from '@/components/hardware';
 import { Button } from '@/components/ui/Button';
 import { useDialogFocus } from '@/hooks/useDialogFocus';
 import type { ProviderId } from '../../../shared/providerRouting';
@@ -62,18 +62,14 @@ export function OverBudgetFallbackDialog({
             onClick={(event) => event.stopPropagation()}
             className="raised-panel dialog-shell relative mx-4 w-full max-w-md p-6"
           >
-            <div className="flex items-start gap-4">
-              <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-md bg-status-warning-muted">
-                <AlertTriangle className="h-5 w-5 text-status-warning" />
-              </div>
-              <div className="min-w-0">
-                <h3 className="type-section text-text-primary">This run is over your GPU budget</h3>
-                <p className="mt-1 type-ui leading-relaxed text-text-body">
-                  The selected model is unlikely to fit in VRAM. Route it to a configured hosted
-                  provider, or run locally anyway.
-                </p>
-              </div>
+            <div className="flex items-center gap-2">
+              <Led color="cue" />
+              <h3 className="type-section">This run is over your GPU budget</h3>
             </div>
+            <p className="mt-2 text-text-body">
+              The selected model is unlikely to fit in VRAM. Route it to a configured hosted
+              provider, or run locally anyway.
+            </p>
 
             <div className="mt-5 flex flex-col gap-2">
               {hosted.length > 0 ? (
@@ -89,7 +85,7 @@ export function OverBudgetFallbackDialog({
                   </Button>
                 ))
               ) : (
-                <p data-testid="fallback-no-candidates" className="type-caption text-text-muted">
+                <p data-testid="fallback-no-candidates" className="type-caption">
                   No configured hosted provider can run this request. Add a key and model in
                   Settings, or run locally anyway.
                 </p>

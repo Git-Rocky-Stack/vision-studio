@@ -11,16 +11,16 @@ import { Button } from '@/components/ui/Button';
 import { ModelSelector } from '@/components/generate/ModelSelector';
 import { cn } from '@/utils/cn';
 import type { UserAccountSummary } from '@/types/electron';
-import { Wand2, Loader2, CheckCircle2, AlertCircle, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ChromeButton } from '@/components/hardware';
+import { ChromeButton, Led } from '@/components/hardware';
+import { BusyIndicator } from '@/components/ui/BusyIndicator';
 import { RouteStatusCard } from '@/components/generate/RouteStatusCard';
 
 const ASPECT_RATIOS = [
-  { name: 'Square', width: 1024, height: 1024, icon: '1:1' },
-  { name: 'Portrait', width: 768, height: 1344, icon: '9:16' },
-  { name: 'Landscape', width: 1344, height: 768, icon: '16:9' },
-  { name: 'Widescreen', width: 1920, height: 1080, icon: '21:9' },
+  { name: 'Square', width: 1024, height: 1024, ratio: '1:1' },
+  { name: 'Portrait', width: 768, height: 1344, ratio: '9:16' },
+  { name: 'Landscape', width: 1344, height: 768, ratio: '16:9' },
+  { name: 'Widescreen', width: 1920, height: 1080, ratio: '21:9' },
 ] as const;
 
 interface GenStatus {
@@ -281,18 +281,16 @@ export function QuickGeneratePanel() {
       <h1 className="sr-only">Quick Generate</h1>
       {/* Header */}
       <div className="px-4 py-3 border-b border-border flex items-center justify-between flex-shrink-0">
-        <div className="flex items-center gap-2">
-          <Wand2 className="w-4 h-4 text-accent-primary" aria-hidden="true" />
-          <h2 className="type-section">Quick Generate</h2>
-        </div>
+        <h2 className="type-section">Quick Generate</h2>
         {genStatus.status === 'success' && (
           <motion.div
-            initial={{ scale: 0.8, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            className="flex items-center gap-1.5 type-ui text-status-success"
+            role="status"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            className="flex items-center gap-2 text-status-success"
           >
-            <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-            Done
+            <Led color="play" />
+            <span className="mono-label">Done</span>
           </motion.div>
         )}
       </div>
@@ -302,18 +300,18 @@ export function QuickGeneratePanel() {
         <div className="p-4 space-y-4">
           {/* Prompt */}
           <div className="space-y-1.5">
-            <label htmlFor="quick-prompt" className="type-ui text-text-muted">
+            <label htmlFor="quick-prompt" className="block mono-label text-text-muted">
               Prompt
             </label>
             <textarea
               id="quick-prompt"
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
-              placeholder="Describe what you want to generate..."
+              placeholder="Describe what you want to generate"
               rows={4}
               className={cn(
                 'recessed-well w-full resize-none',
-                'px-3 py-2.5 text-sm text-text-primary placeholder:text-text-muted/50',
+                'px-3 py-2.5 text-text-primary placeholder:text-text-muted/50',
                 'focus:border-accent-primary'
               )}
               disabled={genStatus.isGenerating}
@@ -322,18 +320,18 @@ export function QuickGeneratePanel() {
 
           {/* Negative Prompt */}
           <div className="space-y-1.5">
-            <label htmlFor="quick-neg-prompt" className="type-ui text-text-muted">
+            <label htmlFor="quick-neg-prompt" className="block mono-label text-text-muted">
               Negative Prompt
             </label>
             <textarea
               id="quick-neg-prompt"
               value={negativePrompt}
               onChange={(e) => setNegativePrompt(e.target.value)}
-              placeholder="What to avoid..."
+              placeholder="What to avoid"
               rows={2}
               className={cn(
                 'recessed-well w-full resize-none',
-                'px-3 py-2.5 text-sm text-text-primary placeholder:text-text-muted/50',
+                'px-3 py-2.5 text-text-primary placeholder:text-text-muted/50',
                 'focus:border-accent-primary'
               )}
               disabled={genStatus.isGenerating}
@@ -346,7 +344,7 @@ export function QuickGeneratePanel() {
               <span id={modelRouterLabelId} className="block mono-label text-text-muted">
                 Model Router
               </span>
-              <p className="mt-1 text-xs text-text-muted">
+              <p className="mt-1 type-caption">
                 {hostedRoute
                   ? `The active account is routing still images through ${hostedRoute.provider}.`
                   : 'Route this quick image through a model profile.'}
@@ -357,11 +355,17 @@ export function QuickGeneratePanel() {
                 title={hostedRoute.title}
                 ready={Boolean(hostedRoute.model) && hostedRoute.credentialStored}
               >
-                <p className="mt-1 text-xs text-text-body">
-                  Account: {activeAccount?.name ?? 'No active account'}.
-                  {' '}Model: {hostedRoute.model || 'Not set in Settings'}.
-                </p>
-                <p className="mt-1 text-xs text-text-muted">
+                <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1">
+                  <dt className="mono-label text-text-muted">Account</dt>
+                  <dd className="truncate text-text-body" title={activeAccount?.name ?? undefined}>
+                    {activeAccount?.name ?? 'No active account'}
+                  </dd>
+                  <dt className="mono-label text-text-muted">Model</dt>
+                  <dd className="truncate data-mono text-text-body" title={hostedRoute.model || undefined}>
+                    {hostedRoute.model || 'Not set in Settings'}
+                  </dd>
+                </dl>
+                <p className="mt-2 type-caption">
                   Quick Generate uses the account&apos;s hosted still-image model until you switch the account back to Local.
                 </p>
               </RouteStatusCard>
@@ -380,15 +384,17 @@ export function QuickGeneratePanel() {
             <span id={aspectRatioLabelId} className="block mono-label text-text-muted">
               Aspect Ratio
             </span>
-            <div className="grid grid-cols-4 gap-1.5" role="group" aria-labelledby={aspectRatioLabelId}>
+            {/* Two columns: four pads in a row clipped WIDESCREEN mid-word. */}
+            <div className="grid grid-cols-2 gap-1.5" role="group" aria-labelledby={aspectRatioLabelId}>
               {ASPECT_RATIOS.map((ratio) => (
                 <button
                   key={ratio.name}
+                  type="button"
                   onClick={() => setSelectedRatio(ratio)}
                   disabled={genStatus.isGenerating}
                   aria-pressed={selectedRatio.name === ratio.name}
                   className={cn(
-                    'vx-pad raised-control flex flex-col items-center justify-center gap-0.5 px-2 py-2 text-xs',
+                    'vx-pad raised-control flex h-9 min-w-0 items-center justify-between gap-2 px-3',
                     selectedRatio.name === ratio.name
                       ? 'selected-cap text-accent-primary'
                       : 'text-text-body hover:text-text-primary'
@@ -397,8 +403,8 @@ export function QuickGeneratePanel() {
                     selectedRatio.name === ratio.name ? { borderColor: 'var(--color-chrome)' } : undefined
                   }
                 >
-                  <span className="type-ui">{ratio.icon}</span>
-                  <span className="type-caption">{ratio.name}</span>
+                  <span className="mono-label truncate" title={ratio.name}>{ratio.name}</span>
+                  <span className="data-mono flex-shrink-0">{ratio.ratio}</span>
                 </button>
               ))}
             </div>
@@ -416,9 +422,9 @@ export function QuickGeneratePanel() {
             transition={{ duration: 0.15 }}
             className="px-4 overflow-hidden"
           >
-            <div className="flex items-start gap-2 py-2 px-3 rounded-md bg-status-error-muted border border-status-error-border text-status-error">
-              <AlertCircle className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" aria-hidden="true" />
-              <p className="type-ui">{genStatus.errorMessage}</p>
+            <div role="alert" className="flex items-start gap-2 py-2 px-3 rounded-md bg-status-error-muted border border-status-error-border text-status-error">
+              <Led color="rec" className="mt-1.5" />
+              <p className="min-w-0 break-words text-xs">{genStatus.errorMessage}</p>
             </div>
           </motion.div>
         )}
@@ -435,17 +441,16 @@ export function QuickGeneratePanel() {
           >
             <div className="px-4 pt-2 pb-1">
               <div className="flex items-center justify-between gap-2 mb-1">
-                <span className="type-caption">Generating...</span>
+                <BusyIndicator label="Generating" />
                 <span className="flex-1" />
-                <span className="type-caption">{Math.round(genStatus.progress)}%</span>
+                <span className="data-mono text-text-body">{Math.round(genStatus.progress)}%</span>
                 {activeJobId ? (
                   <button
                     type="button"
                     onClick={handleCancel}
                     data-testid="quick-cancel"
-                    className="flex min-h-[28px] items-center gap-1 rounded-md px-2 type-caption text-text-body transition hover:bg-elevated hover:text-text-primary"
+                    className="mono-label h-7 rounded-md px-2 text-text-body transition hover:bg-elevated hover:text-text-primary"
                   >
-                    <X className="h-3 w-3" aria-hidden="true" />
                     Cancel
                   </button>
                 ) : null}
@@ -467,13 +472,13 @@ export function QuickGeneratePanel() {
       <div className="px-4 py-3 border-t border-border flex gap-2 flex-shrink-0">
         <Button
           variant="ghost"
-          size="sm"
+          size="lg"
           onClick={handleClear}
           disabled={genStatus.isGenerating || (!prompt && !negativePrompt)}
           aria-label="Clear prompts"
-          className="text-text-muted"
+          title="Clear prompts"
         >
-          <X className="w-4 h-4" aria-hidden="true" />
+          Clear
         </Button>
         <ChromeButton
           variant="chrome"
@@ -482,17 +487,7 @@ export function QuickGeneratePanel() {
           size="lg"
           className="flex-1"
         >
-          {genStatus.isGenerating ? (
-            <>
-              <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-              Generating...
-            </>
-          ) : (
-            <>
-              <Wand2 className="w-4 h-4" aria-hidden="true" />
-              Generate
-            </>
-          )}
+          {genStatus.isGenerating ? 'Generating' : 'Generate'}
         </ChromeButton>
       </div>
     </div>

@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import { Cloud, type LucideIcon } from 'lucide-react';
 import { Led } from '@/components/hardware';
 
 interface RouteStatusCardProps {
@@ -14,39 +13,30 @@ interface RouteStatusCardProps {
   /** Spoken in place of the LED, which is decorative to assistive tech. */
   readyLabel?: string;
   notReadyLabel?: string;
-  icon?: LucideIcon;
   children?: ReactNode;
 }
 
 /**
  * The hosted-route summary shown where a panel would otherwise offer its
  * local model picker (Generate, Quick Generate, Batch). One recipe: a
- * recessed well holding a raised icon cap, a status LED, the route name and
- * its details.
+ * recessed well holding a status LED, the route name and its details. Words
+ * only: the raised icon cap that used to lead it said nothing the name did not.
  */
 export function RouteStatusCard({
   title,
   ready,
   readyLabel = 'Ready',
   notReadyLabel = 'Not configured',
-  icon: Icon = Cloud,
   children,
 }: RouteStatusCardProps) {
   return (
-    <div className="recessed-well px-4 py-3" data-route-ready={ready ? 'true' : 'false'}>
-      <div className="flex items-start gap-3">
-        <div className="raised-control mt-0.5 flex h-8 w-8 flex-shrink-0 items-center justify-center text-accent-primary">
-          <Icon className="h-4 w-4" aria-hidden="true" />
-        </div>
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <Led color={ready ? 'play' : 'cue'} size={7} />
-            <p className="type-section text-text-primary">{title}</p>
-            <span className="sr-only">{ready ? readyLabel : notReadyLabel}</span>
-          </div>
-          {children}
-        </div>
+    <div className="recessed-well px-3 py-3" data-route-ready={ready ? 'true' : 'false'}>
+      <div className="flex items-center gap-2">
+        <Led color={ready ? 'play' : 'cue'} size={7} />
+        <p className="min-w-0 truncate type-section" title={title}>{title}</p>
+        <span className="sr-only">{ready ? readyLabel : notReadyLabel}</span>
       </div>
+      {children}
     </div>
   );
 }

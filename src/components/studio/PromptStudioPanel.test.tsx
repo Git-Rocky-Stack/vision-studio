@@ -82,17 +82,17 @@ describe('PromptStudioPanel', () => {
     expect(await screen.findByText('Local Prompt Tools')).toBeInTheDocument();
   });
 
-  // The route chip names where prompt tools run. A cloud glyph beside "Local
-  // Prompt Tools" contradicted the one fact the chip exists to state.
-  it('draws the local route with a local glyph, not a cloud', async () => {
+  // The route chip names where prompt tools run, in words. It used to lead
+  // with a decorative CPU or cloud tile; the label and the caption say it.
+  it('names the local route in words, with no icon', async () => {
     render(<PromptStudioPanel />);
 
     const chip = (await screen.findByText('Local Prompt Tools')).closest('.recessed-well');
-    expect(chip?.querySelector('svg.lucide-cpu')).not.toBeNull();
-    expect(chip?.querySelector('svg.lucide-cloud')).toBeNull();
+    expect(chip).toHaveTextContent('Prompt tools run on this machine');
+    expect(chip?.querySelector('svg')).toBeNull();
   });
 
-  it('keeps the cloud glyph for a hosted prompt route', async () => {
+  it('names a hosted prompt route in words, with no icon', async () => {
     const accounts = {
       activeAccountId: 'account-primary',
       accounts: [
@@ -116,16 +116,44 @@ describe('PromptStudioPanel', () => {
 
     const label = await screen.findByText(/OpenRouter/, { selector: 'p.type-section' });
     const chip = label.closest('.recessed-well');
-    expect(chip?.querySelector('svg.lucide-cloud')).not.toBeNull();
-    expect(chip?.querySelector('svg.lucide-cpu')).toBeNull();
+    expect(chip).toHaveTextContent('Account Primary');
+    expect(chip?.querySelector('svg')).toBeNull();
+  });
+
+  it('toggles each section from a heading button that states Show or Hide', async () => {
+    const user = userEvent.setup();
+    render(<PromptStudioPanel />);
+
+    const editor = screen.getByRole('button', { name: 'Prompt Editor' });
+    const enhancement = screen.getByRole('button', { name: 'Enhancement' });
+    expect(editor).toHaveAttribute('aria-expanded', 'true');
+    expect(editor).toHaveTextContent('Hide');
+    expect(enhancement).toHaveAttribute('aria-expanded', 'false');
+    expect(enhancement).toHaveTextContent('Show');
+    expect(editor.closest('h2')).not.toBeNull();
+    expect(editor.querySelector('svg')).toBeNull();
+
+    await user.click(enhancement);
+    expect(enhancement).toHaveAttribute('aria-expanded', 'true');
+    expect(enhancement).toHaveTextContent('Hide');
+  });
+
+  it('sets the prompt editors in the sans, not mono', () => {
+    render(<PromptStudioPanel />);
+
+    for (const placeholder of ['Describe what you want to generate', 'What to avoid in the generation']) {
+      const textarea = screen.getByPlaceholderText(placeholder);
+      expect(textarea).not.toHaveClass('font-mono');
+      expect(textarea).toHaveClass('text-sm');
+    }
   });
 
   it('keeps the editors bound to the shared generation draft', async () => {
     const user = userEvent.setup();
     render(<PromptStudioPanel />);
 
-    const positiveTextarea = screen.getByPlaceholderText('Describe what you want to generate...');
-    const negativeTextarea = screen.getByPlaceholderText('What to avoid in the generation...');
+    const positiveTextarea = screen.getByPlaceholderText('Describe what you want to generate');
+    const negativeTextarea = screen.getByPlaceholderText('What to avoid in the generation');
 
     await user.type(positiveTextarea, 'a beautiful landscape');
     await user.type(negativeTextarea, 'blurry, low quality');
@@ -154,7 +182,7 @@ describe('PromptStudioPanel', () => {
     const user = userEvent.setup();
     render(<PromptStudioPanel />);
 
-    await user.type(screen.getByPlaceholderText('Describe what you want to generate...'), 'hero portrait');
+    await user.type(screen.getByPlaceholderText('Describe what you want to generate'), 'hero portrait');
     await user.click(screen.getByRole('button', { name: /Enhancement/ }));
     await user.click(screen.getByTitle('Automatically improve prompt quality with AI'));
 
@@ -162,7 +190,7 @@ describe('PromptStudioPanel', () => {
       expect(window.electron.generation.enhancePrompt).toHaveBeenCalledWith(
         expect.objectContaining({ prompt: 'hero portrait', mode: 'clarify' }),
       );
-      expect(screen.getByPlaceholderText('Describe what you want to generate...')).toHaveValue(
+      expect(screen.getByPlaceholderText('Describe what you want to generate')).toHaveValue(
         'enhanced prompt from service',
       );
     });
@@ -180,7 +208,7 @@ describe('PromptStudioPanel', () => {
 
     render(<PromptStudioPanel />);
 
-    await user.type(screen.getByPlaceholderText('Describe what you want to generate...'), 'hero portrait');
+    await user.type(screen.getByPlaceholderText('Describe what you want to generate'), 'hero portrait');
     await user.click(screen.getByRole('button', { name: /Enhancement/ }));
     await user.click(screen.getByTitle('Expand prompt with additional detail keywords'));
 
@@ -188,7 +216,7 @@ describe('PromptStudioPanel', () => {
       expect(window.electron.generation.enhancePrompt).toHaveBeenCalledWith(
         expect.objectContaining({ prompt: 'hero portrait', mode: 'expand' }),
       );
-      expect(screen.getByPlaceholderText('Describe what you want to generate...')).toHaveValue(
+      expect(screen.getByPlaceholderText('Describe what you want to generate')).toHaveValue(
         'expanded hero portrait with layered wardrobe detail',
       );
     });
@@ -206,7 +234,7 @@ describe('PromptStudioPanel', () => {
 
     render(<PromptStudioPanel />);
 
-    await user.type(screen.getByPlaceholderText('Describe what you want to generate...'), 'hero portrait');
+    await user.type(screen.getByPlaceholderText('Describe what you want to generate'), 'hero portrait');
     await user.click(screen.getByRole('button', { name: /Enhancement/ }));
     await user.click(screen.getByTitle('Automatically improve prompt quality with AI'));
 
@@ -218,7 +246,7 @@ describe('PromptStudioPanel', () => {
     const user = userEvent.setup();
     render(<PromptStudioPanel />);
 
-    await user.type(screen.getByPlaceholderText('Describe what you want to generate...'), 'hero portrait');
+    await user.type(screen.getByPlaceholderText('Describe what you want to generate'), 'hero portrait');
     await user.click(screen.getByRole('button', { name: /Enhancement/ }));
     await user.click(screen.getByTitle('Generate smart negative prompt suggestions'));
 
@@ -226,7 +254,7 @@ describe('PromptStudioPanel', () => {
       expect(window.electron.generation.suggestNegativePrompt).toHaveBeenCalledWith(
         expect.objectContaining({ prompt: 'hero portrait', negativePrompt: '' }),
       );
-      expect(screen.getByPlaceholderText('What to avoid in the generation...')).toHaveValue(
+      expect(screen.getByPlaceholderText('What to avoid in the generation')).toHaveValue(
         'blurry, low quality',
       );
     });
@@ -236,13 +264,13 @@ describe('PromptStudioPanel', () => {
     const user = userEvent.setup();
     render(<PromptStudioPanel />);
 
-    await user.type(screen.getByPlaceholderText('Describe what you want to generate...'), 'hero portrait');
+    await user.type(screen.getByPlaceholderText('Describe what you want to generate'), 'hero portrait');
     await user.click(screen.getByRole('button', { name: /Enhancement/ }));
     await user.click(screen.getByTitle('Apply artistic style modifiers to prompt'));
     await user.click(await screen.findByRole('button', { name: 'Cinematic' }));
 
     const promptInput = screen.getByPlaceholderText(
-      'Describe what you want to generate...',
+      'Describe what you want to generate',
     ) as HTMLTextAreaElement;
     expect(promptInput.value).toContain('cinematic lighting');
   });
@@ -253,7 +281,7 @@ describe('PromptStudioPanel', () => {
 
     await user.click(screen.getByRole('button', { name: /Templates/ }));
 
-    expect(screen.getByPlaceholderText('Search templates...')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Search templates')).toBeInTheDocument();
   });
 
   it('shows the OpenRouter prompt route summary when the active account uses BYOK prompt tooling', async () => {
@@ -320,7 +348,7 @@ describe('PromptStudioPanel', () => {
   it('saves the current prompt as a user template and confirms it', async () => {
     const user = userEvent.setup();
     render(<PromptStudioPanel />);
-    await user.type(screen.getByPlaceholderText('Describe what you want to generate...'), 'neon alley at dusk');
+    await user.type(screen.getByPlaceholderText('Describe what you want to generate'), 'neon alley at dusk');
     await user.click(screen.getByRole('button', { name: /Templates/ }));
     await user.click(screen.getByRole('button', { name: /Save prompt as template/ }));
 

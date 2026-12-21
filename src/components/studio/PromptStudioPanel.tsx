@@ -1,5 +1,4 @@
 import { memo, type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertCircle, ChevronDown, Cloud, Cpu } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 
 import { getActiveUserAccount, resolvePromptEnhancementRoute } from '@/features/accounts/providerRouting';
@@ -11,6 +10,8 @@ import { BUILT_IN_STYLE_PRESETS } from '@/types/generation';
 import { computeDimensions } from '@/types/resolution';
 import { cn } from '@/utils/cn';
 import { Led } from '@/components/hardware';
+import { DisclosureState } from '@/components/ui/DisclosureState';
+import { SEGMENT_GROUP_CLASS, segmentClass } from '@/components/ui/segment';
 import { PromptEnhancementToolkit } from './PromptEnhancementToolkit';
 import { PromptTemplateLibrary } from './PromptTemplateLibrary';
 import { TokenWeightedEditor } from './TokenWeightedEditor';
@@ -54,26 +55,28 @@ function CollapsibleSection({
   const [isOpen, setIsOpen] = useState(defaultOpen);
 
   return (
-    <div className="flex flex-col">
-      <button
-        type="button"
-        onClick={() => setIsOpen((prev) => !prev)}
-        className="mono-label flex min-h-6 w-full items-center gap-1.5 py-1 text-text-muted transition-colors duration-normal hover:text-text-primary"
-        aria-expanded={isOpen}
-      >
-        <ChevronDown
-          size={14}
-          className={cn(
-            'shrink-0 transition-transform duration-normal',
-            isOpen ? 'rotate-0' : '-rotate-90',
-          )}
-        />
-        {title}
-      </button>
-      {isOpen && <div className="mt-2">{children}</div>}
-    </div>
+    <section className="flex flex-col border-t border-border pt-3">
+      <h2>
+        <button
+          type="button"
+          onClick={() => setIsOpen((prev) => !prev)}
+          className="flex min-h-7 w-full items-center justify-between gap-3 text-left transition-colors duration-normal hover:text-text-primary"
+          aria-expanded={isOpen}
+        >
+          <span className="type-section">{title}</span>
+          <DisclosureState open={isOpen} />
+        </button>
+      </h2>
+      {isOpen && <div className="mt-3">{children}</div>}
+    </section>
   );
 }
+
+const BANNER_LED: Record<StudioBannerState['tone'], 'play' | 'rec' | 'jog'> = {
+  success: 'play',
+  error: 'rec',
+  info: 'jog',
+};
 
 export const PromptStudioPanel = memo(function PromptStudioPanel() {
   const {
@@ -390,48 +393,47 @@ export const PromptStudioPanel = memo(function PromptStudioPanel() {
 
   return (
     <div className="flex h-full flex-col gap-4 overflow-y-auto p-3">
-      <div className="recessed-well px-3 py-3">
-        <div className="flex items-start gap-3">
-          <div className="raised-control mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center text-text-body">
-            {promptRoute.provider === 'local' ? (
-              <Cpu className="h-4 w-4" />
-            ) : (
-              <Cloud className="h-4 w-4" />
-            )}
-          </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <Led color={promptRoute.error ? 'cue' : 'play'} size={7} />
-              <p className="type-section text-text-primary">{promptRoute.providerLabel}</p>
-            </div>
-            <p className="mt-1 type-caption text-text-body">
-              {promptRoute.provider === 'openrouter'
-                ? `Account ${activeAccount?.name ?? 'No active account'} / Model ${promptRoute.model || 'OpenRouter default router'}`
-                : promptRoute.provider === 'huggingface'
-                  ? `Account ${activeAccount?.name ?? 'No active account'} / Model ${promptRoute.model || 'HuggingFace default model'}`
-                  : 'Prompt Studio stays connected to the local draft and local prompt helpers by default.'}
-            </p>
-            {promptRoute.error ? (
-              <p className="mt-2 type-caption text-status-warning">{promptRoute.error}</p>
-            ) : null}
-          </div>
+      <h1 className="sr-only">Prompt Studio</h1>
+      <div className="recessed-well p-3">
+        <div className="flex min-w-0 items-center gap-2">
+          <Led color={promptRoute.error ? 'cue' : 'play'} className="shrink-0" />
+          <p className="type-section min-w-0 truncate" title={promptRoute.providerLabel}>
+            {promptRoute.providerLabel}
+          </p>
         </div>
+        <p className="mt-1 type-caption">
+          {promptRoute.provider === 'openrouter'
+            ? `Account ${activeAccount?.name ?? 'No active account'} / Model ${promptRoute.model || 'OpenRouter default router'}`
+            : promptRoute.provider === 'huggingface'
+              ? `Account ${activeAccount?.name ?? 'No active account'} / Model ${promptRoute.model || 'HuggingFace default model'}`
+              : 'Prompt tools run on this machine against the current draft.'}
+        </p>
+        {promptRoute.error ? (
+          <p className="mt-2 type-caption text-status-warning">{promptRoute.error}</p>
+        ) : null}
       </div>
 
       {banner ? (
         <div
           role="status"
           className={cn(
-            'rounded-md border px-3 py-3 type-caption',
-            banner.tone === 'success' && 'border-status-success-border bg-status-success-muted text-status-success',
-            banner.tone === 'error' && 'border-status-error-border bg-status-error-muted text-status-error',
-            banner.tone === 'info' && 'border-border bg-elevated text-text-body',
+            'flex items-start gap-2 rounded-md border px-3 py-2',
+            banner.tone === 'success' && 'border-status-success-border bg-status-success-muted',
+            banner.tone === 'error' && 'border-status-error-border bg-status-error-muted',
+            banner.tone === 'info' && 'border-border bg-elevated',
           )}
         >
-          <div className="flex items-start gap-2">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-            <p>{banner.message}</p>
-          </div>
+          <Led color={BANNER_LED[banner.tone]} className="mt-1.5 shrink-0" />
+          <p
+            className={cn(
+              'type-caption',
+              banner.tone === 'success' && 'text-status-success',
+              banner.tone === 'error' && 'text-status-error',
+              banner.tone === 'info' && 'text-text-body',
+            )}
+          >
+            {banner.message}
+          </p>
         </div>
       ) : null}
 
@@ -441,13 +443,13 @@ export const PromptStudioPanel = memo(function PromptStudioPanel() {
             value={draft.prompt}
             onChange={(value) => updateDraft({ prompt: value })}
             label="Positive Prompt"
-            placeholder="Describe what you want to generate..."
+            placeholder="Describe what you want to generate"
           />
           <TokenWeightedEditor
             value={draft.negativePrompt}
             onChange={(value) => updateDraft({ negativePrompt: value })}
             label="Negative Prompt"
-            placeholder="What to avoid in the generation..."
+            placeholder="What to avoid in the generation"
           />
         </div>
       </CollapsibleSection>
@@ -466,15 +468,15 @@ export const PromptStudioPanel = memo(function PromptStudioPanel() {
           />
 
           {contextProvenance.length > 0 ? (
-            <div className="recessed-well mt-2 px-3 py-3">
+            <div className="recessed-well p-3">
               <p className="mono-label text-text-muted">
                 Context used: {contextProvenance.length} reference{contextProvenance.length === 1 ? '' : 's'}
                 {contextMode === 'lexical' ? ' (lexical match)' : ''}
               </p>
-              <ul className="mt-1 space-y-1">
+              <ul className="mt-2 space-y-1">
                 {contextProvenance.map((item, index) => (
                   <li key={index} className="type-caption text-text-body">
-                    <span className="text-text-muted">[{item.label}]</span> {item.preview}
+                    <span className="data-mono text-text-muted">{item.label}</span> {item.preview}
                   </li>
                 ))}
               </ul>
@@ -482,12 +484,10 @@ export const PromptStudioPanel = memo(function PromptStudioPanel() {
           ) : null}
 
           {isStyleTransferOpen ? (
-            <div className="recessed-well px-3 py-3">
-              <p className="type-ui text-text-primary">Style Presets</p>
-              <p className="mt-1 type-caption text-text-body">
-                Apply or remove built-in modifiers without leaving Prompt Studio.
-              </p>
-              <div className="mt-3 flex flex-wrap gap-2">
+            <div className="recessed-well p-3">
+              <p className="mono-label text-text-muted">Style presets</p>
+              <p className="mt-1 type-caption">Add or remove a built-in style modifier.</p>
+              <div className={cn(SEGMENT_GROUP_CLASS, 'mt-3')} role="group" aria-label="Style presets">
                 {featuredStylePresets.map((preset) => {
                   const isActive = activeStylePresets.includes(preset.id);
 
@@ -497,12 +497,7 @@ export const PromptStudioPanel = memo(function PromptStudioPanel() {
                       type="button"
                       onClick={() => handleToggleStylePreset(preset)}
                       aria-pressed={isActive}
-                      className={cn(
-                        'rounded-md border px-3 py-2 type-ui transition',
-                        isActive
-                          ? 'border-accent-primary-border bg-accent-primary-muted text-accent-primary'
-                          : 'border-border bg-surface text-text-body hover:border-border-hover hover:text-text-primary',
-                      )}
+                      className={segmentClass(isActive)}
                     >
                       {preset.name}
                     </button>

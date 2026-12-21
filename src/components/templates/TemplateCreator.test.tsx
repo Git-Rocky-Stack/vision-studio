@@ -16,6 +16,10 @@ describe('TemplateCreator', () => {
 
     const dialog = screen.getByRole('dialog', { name: 'Create Template' });
     expect(dialog).toHaveAttribute('aria-modal', 'true');
+    // Words only: the step indicator, category picker and footer carry no icons.
+    expect(dialog.querySelector('svg')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Create Template' })).toHaveClass('type-title');
+    expect(screen.getByRole('button', { name: /Details/ })).toHaveAttribute('aria-current', 'step');
     expect(screen.getByRole('button', { name: 'Close template creator' })).toBeInTheDocument();
   });
 

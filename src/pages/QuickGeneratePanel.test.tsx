@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { appJobWatcher } from '@/features/jobs/appJobWatcher';
 
@@ -76,6 +76,25 @@ describe('QuickGeneratePanel', () => {
     expect(screen.getByLabelText('Prompt')).toHaveClass('focus:border-accent-primary');
     expect(screen.getByText('Model Router')).toBeInTheDocument();
     expect(container.querySelector('.text-red-primary, .bg-red-aura')).not.toBeInTheDocument();
+  });
+
+  // Field labels are the mono instrument label here as on Generate, prompts
+  // are typed in sans, and the footer's clear control says what it does.
+  it('labels fields in mono, keeps prompts sans and ships no icons', () => {
+    const { container } = render(<QuickGeneratePanel />);
+
+    expect(container.querySelector('svg')).toBeNull();
+    expect(screen.getByText('Prompt', { selector: 'label' })).toHaveClass('mono-label');
+    expect(screen.getByText('Negative Prompt', { selector: 'label' })).toHaveClass('mono-label');
+    expect(screen.getByLabelText('Prompt')).not.toHaveClass('font-mono');
+    expect(screen.getByLabelText('Prompt')).not.toHaveClass('data-mono');
+
+    const clear = screen.getByRole('button', { name: 'Clear prompts' });
+    expect(clear).toHaveTextContent('Clear');
+    expect(clear).toHaveClass('mono-label');
+
+    const square = screen.getByRole('button', { name: /Square/ });
+    expect(within(square).getByText('1:1')).toHaveClass('data-mono');
   });
 
   it('shows the hosted route summary when the active account uses OpenRouter for still images', async () => {

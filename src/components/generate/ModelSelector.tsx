@@ -1,45 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { CSSProperties, ElementType, ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import {
-  Boxes,
-  Check,
-  ChevronDown,
-  Cloud,
-  Cpu,
-  Download,
-  Gauge,
-  HardDrive,
-  Image as ImageIcon,
-  MonitorCog,
-  Sparkles,
-  Video,
-  Zap,
-} from 'lucide-react';
 
+import { Button } from '@/components/ui/Button';
 import { cn } from '@/utils/cn';
 import { useAppStore } from '@/store/appStore';
 import { selectModelsByCapability } from '@/store/slices/modelsSlice';
 import type { ModelRecord } from '@/types/model';
 
-const capabilityMeta: Record<
-  ModelRecord['capability'],
-  { label: string; icon: ElementType; className: string }
-> = {
-  image: { label: 'Image', icon: ImageIcon, className: 'text-capability-image bg-capability-image/10 border-capability-image/20' },
-  video: { label: 'Video', icon: Video, className: 'text-capability-video bg-capability-video/10 border-capability-video/20' },
-  edit: { label: 'Edit', icon: Sparkles, className: 'text-capability-edit bg-capability-edit/10 border-capability-edit/20' },
-  inpaint: { label: 'Inpaint', icon: Sparkles, className: 'text-capability-edit bg-capability-edit/10 border-capability-edit/20' },
+const capabilityMeta: Record<ModelRecord['capability'], { label: string; className: string }> = {
+  image: { label: 'Image', className: 'text-capability-image bg-capability-image/10 border-capability-image/20' },
+  video: { label: 'Video', className: 'text-capability-video bg-capability-video/10 border-capability-video/20' },
+  edit: { label: 'Edit', className: 'text-capability-edit bg-capability-edit/10 border-capability-edit/20' },
+  inpaint: { label: 'Inpaint', className: 'text-capability-edit bg-capability-edit/10 border-capability-edit/20' },
 };
 
-const runtimeMeta: Record<
-  ModelRecord['runtime'],
-  { label: string; icon: ElementType; className: string }
-> = {
-  local: { label: 'Local', icon: HardDrive, className: 'text-capability-local bg-capability-local/10 border-capability-local/20' },
-  comfyui: { label: 'ComfyUI', icon: MonitorCog, className: 'text-capability-cloud bg-capability-cloud/10 border-capability-cloud/20' },
-  cloud: { label: 'Cloud', icon: Cloud, className: 'text-capability-cloud bg-capability-cloud/10 border-capability-cloud/20' },
-  byom: { label: 'BYOM', icon: Cpu, className: 'text-accent-primary bg-accent-primary-muted border-accent-primary-border' },
+const runtimeMeta: Record<ModelRecord['runtime'], { label: string; className: string }> = {
+  local: { label: 'Local', className: 'text-capability-local bg-capability-local/10 border-capability-local/20' },
+  comfyui: { label: 'ComfyUI', className: 'text-capability-cloud bg-capability-cloud/10 border-capability-cloud/20' },
+  cloud: { label: 'Cloud', className: 'text-capability-cloud bg-capability-cloud/10 border-capability-cloud/20' },
+  byom: { label: 'BYOM', className: 'text-accent-primary bg-accent-primary-muted border-accent-primary-border' },
 };
 
 const hardwareLabel: Record<ModelRecord['hardware_class'], string> = {
@@ -57,6 +37,7 @@ const qualityLabel: Record<ModelRecord['quality'], string> = {
   local: 'Local',
 };
 
+/** A word tag: capability, runtime or install state. Words only, no glyph. */
 function Badge({
   children,
   className,
@@ -65,7 +46,7 @@ function Badge({
   className?: string;
 }) {
   return (
-    <span className={cn('inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 type-badge', className)}>
+    <span className={cn('mono-label inline-flex items-center rounded-md border px-1.5 py-0.5', className)}>
       {children}
     </span>
   );
@@ -75,7 +56,6 @@ function Badge({
 function NotInstalledBadge() {
   return (
     <Badge className="border-status-warning/30 bg-status-warning/10 text-status-warning">
-      <Download className="h-2.5 w-2.5" />
       Not installed
     </Badge>
   );
@@ -164,72 +144,54 @@ export function ModelSelector({ value, onChange, generationType }: ModelSelector
   }, [models, value, firstReady, onChange]);
 
   if (!selected) {
+    // Nothing to pick from: say so in a sentence and offer the one way out.
     return (
-      <div ref={containerRef} className="relative">
-        <button
+      <div ref={containerRef} className="recessed-well flex items-center justify-between gap-3 px-3 py-2.5">
+        <p className="min-w-0 type-caption">No models installed. Add one in the Foundry.</p>
+        <Button
           data-testid="model-selector-trigger"
           type="button"
+          variant="secondary"
+          size="xs"
           onClick={() => setActiveTab('foundry')}
-          className="w-full flex items-center gap-3 px-3 py-3 rounded-md border border-border bg-panel-raised text-left transition hover:border-border-hover hover:bg-elevated"
         >
-          <Boxes className="w-4 h-4 text-text-muted" />
-          <span className="type-meta text-text-muted">
-            No models installed - open the Foundry to add one
-          </span>
-        </button>
+          Open Foundry
+        </Button>
       </div>
     );
   }
 
   const selectedCapability = capabilityMeta[selected.capability];
   const selectedRuntime = runtimeMeta[selected.runtime];
-  const SelectedCapabilityIcon = selectedCapability.icon;
-  const SelectedRuntimeIcon = selectedRuntime.icon;
 
   return (
     <div ref={containerRef} className="relative">
+      {/* A field, so it takes the field recipe (a recessed well), not a second
+          raised card inside the section faceplate. */}
       <button
         data-testid="model-selector-trigger"
+        type="button"
         onClick={toggleOpen}
         aria-haspopup="listbox"
         aria-expanded={isOpen}
         className={cn(
-          'w-full flex items-start gap-3 px-3 py-3 rounded-md border transition text-left bg-panel-raised',
-          isOpen
-            ? 'border-accent-primary-border shadow-accent-subtle'
-            : 'border-border hover:border-border-hover'
+          'recessed-well w-full px-3 py-2.5 text-left transition',
+          isOpen ? 'border-accent-primary' : 'hover:border-border-hover'
         )}
       >
-        <div className="mt-0.5 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md border border-border bg-canvas">
-          <Gauge className="h-4 w-4 text-accent-primary" />
-        </div>
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-semibold text-text-primary truncate">
-              {selected.name}
-            </span>
-          </div>
-          <div className="mt-1.5 flex flex-wrap gap-1.5">
-            <Badge className={selectedCapability.className}>
-              <SelectedCapabilityIcon className="h-2.5 w-2.5" />
-              {selectedCapability.label}
-            </Badge>
-            <Badge className={selectedRuntime.className}>
-              <SelectedRuntimeIcon className="h-2.5 w-2.5" />
-              {selectedRuntime.label}
-            </Badge>
-            {selected.status !== 'ready' && <NotInstalledBadge />}
-          </div>
-          <p className="mt-1.5 type-meta text-text-muted">
-            {selected.tier} / {hardwareLabel[selected.hardware_class]} / {selected.vram}
-          </p>
-        </div>
-        <ChevronDown
-          className={cn(
-            'mt-1 h-4 w-4 flex-shrink-0 text-text-muted transition-transform',
-            isOpen && 'rotate-180'
-          )}
-        />
+        <span className="block truncate font-medium text-text-primary" title={selected.name}>
+          {selected.name}
+        </span>
+        <span className="mt-1.5 flex flex-wrap gap-1.5">
+          <Badge className={selectedCapability.className}>{selectedCapability.label}</Badge>
+          <Badge className={selectedRuntime.className}>{selectedRuntime.label}</Badge>
+          {selected.status !== 'ready' && <NotInstalledBadge />}
+        </span>
+        <span className="mt-1.5 flex flex-wrap gap-x-3 data-mono text-text-muted">
+          <span>{selected.tier}</span>
+          <span>{hardwareLabel[selected.hardware_class]}</span>
+          <span>{selected.vram}</span>
+        </span>
       </button>
 
       <AnimatePresence>
@@ -247,7 +209,7 @@ export function ModelSelector({ value, onChange, generationType }: ModelSelector
                 <p className="mono-label text-text-muted">
                   {generationType === 'image' ? 'Image routing' : 'Video routing'}
                 </p>
-                <p className="type-meta text-text-muted">
+                <p className="data-mono text-text-muted">
                   {models.length} profiles
                 </p>
               </div>
@@ -255,59 +217,39 @@ export function ModelSelector({ value, onChange, generationType }: ModelSelector
               {models.map((model) => {
                 const modelCapability = capabilityMeta[model.capability];
                 const modelRuntime = runtimeMeta[model.runtime];
-                const CapabilityIcon = modelCapability.icon;
-                const RuntimeIcon = modelRuntime.icon;
                 const isSelected = model.id === value;
 
                 return (
                   <button
                     key={model.id}
+                    type="button"
                     onClick={() => handleSelect(model.id)}
                     role="option"
                     aria-selected={isSelected}
                     className={cn(
-                      'w-full flex items-start gap-3 rounded-md border px-2.5 py-3 text-left transition',
+                      'w-full rounded-md border px-2.5 py-2.5 text-left transition',
                       isSelected
                         ? 'border-accent-primary-border bg-accent-primary-muted'
                         : 'border-transparent hover:border-border hover:bg-surface'
                     )}
                   >
-                    <div className="mt-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-md border border-border bg-canvas">
-                      {model.capability === 'video' ? (
-                        <Video className="h-3.5 w-3.5 text-capability-video" />
-                      ) : (
-                        <ImageIcon className="h-3.5 w-3.5 text-capability-image" />
-                      )}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-start justify-between gap-2">
-                        <span className="text-sm font-medium text-text-primary">
-                          {model.name}
-                        </span>
-                        {isSelected && <Check className="mt-0.5 h-4 w-4 flex-shrink-0 text-accent-primary" />}
-                      </div>
-                      <p className="mt-1 line-clamp-2 text-xs text-text-body">
-                        {model.description}
-                      </p>
-                      <div className="mt-2 flex flex-wrap gap-1.5">
-                        <Badge className={modelCapability.className}>
-                          <CapabilityIcon className="h-2.5 w-2.5" />
-                          {modelCapability.label}
-                        </Badge>
-                        <Badge className={modelRuntime.className}>
-                          <RuntimeIcon className="h-2.5 w-2.5" />
-                          {modelRuntime.label}
-                        </Badge>
-                        <Badge className="border-border bg-canvas text-text-muted">
-                          <Zap className="h-2.5 w-2.5" />
-                          {qualityLabel[model.quality]}
-                        </Badge>
-                        <Badge className="border-border bg-canvas text-text-muted">
-                          {hardwareLabel[model.hardware_class]}
-                        </Badge>
-                        {model.status !== 'ready' && <NotInstalledBadge />}
-                      </div>
-                    </div>
+                    <span className="block type-section">{model.name}</span>
+                    <span className="mt-1 line-clamp-2 type-caption">{model.description}</span>
+                    <span className="mt-2 flex flex-wrap gap-1.5">
+                      {/* The list is already filtered to this capability, so
+                          its tag only shows when it says something new. */}
+                      {model.capability !== generationType ? (
+                        <Badge className={modelCapability.className}>{modelCapability.label}</Badge>
+                      ) : null}
+                      <Badge className={modelRuntime.className}>{modelRuntime.label}</Badge>
+                      <Badge className="border-border bg-canvas text-text-muted">
+                        {qualityLabel[model.quality]}
+                      </Badge>
+                      <Badge className="border-border bg-canvas text-text-muted">
+                        {hardwareLabel[model.hardware_class]}
+                      </Badge>
+                      {model.status !== 'ready' && <NotInstalledBadge />}
+                    </span>
                   </button>
                 );
               })}

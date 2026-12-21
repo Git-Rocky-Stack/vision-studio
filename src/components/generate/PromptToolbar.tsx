@@ -1,57 +1,52 @@
 import { cn } from '@/utils/cn';
-import {
-  Dice5,
-  Wand2,
-  Clock,
-  Heart,
-  Copy,
-} from 'lucide-react';
 import { useState } from 'react';
 
-interface PromptToolbarProps {
-  prompt: string;
-  isFavorited: boolean;
-  onRandomize: () => void;
-  onEnhance: () => void;
-  onShowHistory: () => void;
-  onToggleFavorite: () => void;
-}
-
 interface ToolbarButtonProps {
-  icon: React.ElementType;
+  /** The visible word. Sentence case in source; .mono-label sets it in caps. */
+  label: string;
+  /** The accessible name, kept from the icon era so assistive names stay stable. */
   title: string;
   onClick: () => void;
   active?: boolean;
-  activeColor?: string;
+  /** Toggles report their state; one-shot actions do not. */
+  pressed?: boolean;
 }
 
-function ToolbarButton({ icon: Icon, title, onClick, active, activeColor }: ToolbarButtonProps) {
+/**
+ * A compact word button for the prompt's tool rows: the 11px instrument label
+ * on a 28px cap, so five of them read as one family with the rest of the dock.
+ */
+function ToolbarButton({ label, title, onClick, active, pressed }: ToolbarButtonProps) {
   return (
     <button
+      type="button"
       onClick={onClick}
       className={cn(
-        'w-7 h-7 flex items-center justify-center rounded-md transition',
+        'mono-label h-7 flex-shrink-0 rounded-md px-2 transition',
         active
           ? 'text-accent-primary bg-accent-primary-muted'
-          : 'text-text-muted hover:text-text-primary hover:bg-elevated'
+          : 'text-text-body hover:bg-elevated hover:text-text-primary'
       )}
-      style={active && activeColor ? { color: activeColor } : undefined}
+      title={title}
       aria-label={title}
-      aria-pressed={active}
+      aria-pressed={pressed}
     >
-      <Icon className="w-3.5 h-3.5" />
+      {label}
     </button>
   );
 }
 
-export function PromptToolbar({
-  prompt,
-  isFavorited,
-  onRandomize,
-  onEnhance,
-  onShowHistory,
-  onToggleFavorite,
-}: PromptToolbarProps) {
+interface PromptToolbarProps {
+  prompt: string;
+  onRandomize: () => void;
+  onEnhance: () => void;
+}
+
+/**
+ * Actions that write the prompt text: a random starter, the AI enhancer, and
+ * copy. Sits under the textarea.
+ */
+export function PromptToolbar({ prompt, onRandomize, onEnhance }: PromptToolbarProps) {
   const [copied, setCopied] = useState(false);
 
   const handleCopy = async () => {
@@ -62,21 +57,40 @@ export function PromptToolbar({
   };
 
   return (
-    <div className="flex items-center gap-1 pt-2" role="toolbar" aria-label="Prompt actions">
-      <ToolbarButton icon={Dice5} title="Randomize prompt" onClick={onRandomize} />
-      <ToolbarButton icon={Wand2} title="AI enhance prompt" onClick={onEnhance} />
-      <ToolbarButton icon={Clock} title="Prompt history" onClick={onShowHistory} />
+    <div className="flex items-center gap-1" role="toolbar" aria-label="Prompt actions">
+      <ToolbarButton label="Random" title="Randomize prompt" onClick={onRandomize} />
+      <ToolbarButton label="Enhance" title="AI enhance prompt" onClick={onEnhance} />
       <ToolbarButton
-        icon={Heart}
-        title={isFavorited ? 'Remove from favorites' : 'Save to favorites'}
-        onClick={onToggleFavorite}
-        active={isFavorited}
-      />
-      <ToolbarButton
-        icon={Copy}
+        label={copied ? 'Copied' : 'Copy'}
         title={copied ? 'Copied!' : 'Copy prompt'}
         onClick={handleCopy}
         active={copied}
+      />
+    </div>
+  );
+}
+
+interface PromptLibraryActionsProps {
+  isFavorited: boolean;
+  onShowHistory: () => void;
+  onToggleFavorite: () => void;
+}
+
+/**
+ * Actions on the saved-prompt library: open the history, and favorite the
+ * current prompt. They ride the label row, beside the field they act on, so
+ * the prompt's five actions fit a 320px dock without wrapping.
+ */
+export function PromptLibraryActions({ isFavorited, onShowHistory, onToggleFavorite }: PromptLibraryActionsProps) {
+  return (
+    <div className="flex items-center gap-1" role="toolbar" aria-label="Prompt library">
+      <ToolbarButton label="History" title="Prompt history" onClick={onShowHistory} />
+      <ToolbarButton
+        label={isFavorited ? 'Favorited' : 'Favorite'}
+        title={isFavorited ? 'Remove from favorites' : 'Save to favorites'}
+        onClick={onToggleFavorite}
+        active={isFavorited}
+        pressed={isFavorited}
       />
     </div>
   );

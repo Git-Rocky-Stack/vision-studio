@@ -1,9 +1,9 @@
 import { memo, useState } from 'react';
 import { cn } from '@/utils/cn';
-import { Heart, Download, Pencil, AlertTriangle, Clock, Hash, Check, Maximize2 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import type { BatchResult } from '@/types/generation';
 import { ImageWithFallback } from '@/components/ui/ImageWithFallback';
+import { Led } from '@/components/hardware';
 
 type SelectEvent = React.MouseEvent | React.KeyboardEvent | React.PointerEvent;
 
@@ -31,6 +31,14 @@ interface ResultCardProps {
 
 /** Buttons inside the card must not also run the card body's pointer selection. */
 const stopPointer = (e: React.PointerEvent) => e.stopPropagation();
+
+/** A word action on the list row (Preview, Favorite, Download, Edit). */
+const LIST_ACTION_CLASS =
+  'mono-label inline-flex h-7 items-center rounded-md px-2 text-text-body transition hover:bg-surface hover:text-text-primary';
+
+/** A word action on the image overlay: it needs a dark backing over the picture. */
+const OVERLAY_ACTION_CLASS =
+  'mono-label inline-flex h-7 w-full items-center justify-center rounded-md bg-void/60 px-2 text-text-primary backdrop-blur-sm transition hover:bg-void/80';
 
 /**
  * One generated result. The card is a plain article (aria-selected is not
@@ -100,17 +108,16 @@ export const ResultCard = memo(function ResultCard({
         viewMode !== 'list' && !isSelected && 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100',
       )}
     >
+      {/* Selected reads as a filled chrome dot, an empty ring otherwise. */}
       <span
         className={cn(
-          'flex h-5 w-5 items-center justify-center rounded-full border',
+          'block h-4 w-4 rounded-full border-2',
           isSelected
-            ? 'border-accent-primary bg-accent-primary text-void'
-            : 'border-border-hover bg-void/60 text-transparent',
+            ? 'border-accent-primary bg-accent-primary'
+            : 'border-border-hover bg-void/60',
         )}
         aria-hidden="true"
-      >
-        <Check className="h-3 w-3" strokeWidth={3} />
-      </span>
+      />
     </button>
   );
 
@@ -140,7 +147,7 @@ export const ResultCard = memo(function ResultCard({
         <div className="w-16 h-16 rounded-sm overflow-hidden flex-shrink-0 bg-surface">
           {isFailed ? (
             <div className="w-full h-full flex items-center justify-center bg-status-error-muted">
-              <AlertTriangle className="w-5 h-5 text-status-error" aria-hidden="true" />
+              <span className="mono-label text-status-error">Failed</span>
             </div>
           ) : (
             <ImageWithFallback
@@ -155,18 +162,12 @@ export const ResultCard = memo(function ResultCard({
 
         {/* Info */}
         <div className="flex-1 min-w-0">
-          <p className="text-sm text-text-primary line-clamp-1">
+          <p className="truncate text-text-primary" title={result.prompt}>
             {result.prompt}
           </p>
           <div className="flex items-center gap-3 mt-1">
-            <span className="flex items-center gap-1 type-badge text-text-muted">
-              <Hash className="w-3 h-3" aria-hidden="true" />
-              {result.seed}
-            </span>
-            <span className="flex items-center gap-1 type-badge text-text-muted">
-              <Clock className="w-3 h-3" aria-hidden="true" />
-              {result.generationTime.toFixed(1)}s
-            </span>
+            <span className="data-mono text-text-muted">Seed {result.seed}</span>
+            <span className="data-mono text-text-muted">{result.generationTime.toFixed(1)}s</span>
           </div>
         </div>
 
@@ -178,9 +179,9 @@ export const ResultCard = memo(function ResultCard({
               onPointerDown={stopPointer}
               onClick={(e) => { e.stopPropagation(); onPreview(result.id); }}
               aria-label="Open preview"
-              className="p-2 rounded-md text-text-muted hover:text-text-primary hover:bg-surface transition"
+              className={LIST_ACTION_CLASS}
             >
-              <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
+              Preview
             </button>
           )}
           <button
@@ -188,32 +189,31 @@ export const ResultCard = memo(function ResultCard({
             onPointerDown={stopPointer}
             onClick={(e) => { e.stopPropagation(); onToggleFavorite(result.id); }}
             aria-label={result.isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+            aria-pressed={result.isFavorite}
             className={cn(
-              'p-2 rounded-md transition',
-              result.isFavorite
-                ? 'text-status-warning bg-status-warning-muted'
-                : 'text-text-muted hover:text-text-primary hover:bg-surface'
+              LIST_ACTION_CLASS,
+              result.isFavorite && 'bg-status-warning-muted text-status-warning hover:text-status-warning',
             )}
           >
-            <Heart className={cn('w-3.5 h-3.5', result.isFavorite && 'fill-current')} aria-hidden="true" />
+            {result.isFavorite ? 'Favorited' : 'Favorite'}
           </button>
           <button
             type="button"
             onPointerDown={stopPointer}
             onClick={(e) => { e.stopPropagation(); onDownload(result.id); }}
             aria-label="Download image"
-            className="p-2 rounded-md text-text-muted hover:text-text-primary hover:bg-surface transition"
+            className={LIST_ACTION_CLASS}
           >
-            <Download className="w-3.5 h-3.5" aria-hidden="true" />
+            Download
           </button>
           <button
             type="button"
             onPointerDown={stopPointer}
             onClick={(e) => { e.stopPropagation(); onSendToEdit(result.id); }}
             aria-label="Send to edit"
-            className="p-2 rounded-md text-text-muted hover:text-text-primary hover:bg-surface transition"
+            className={LIST_ACTION_CLASS}
           >
-            <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+            Edit
           </button>
         </div>
       </motion.div>
@@ -247,9 +247,9 @@ export const ResultCard = memo(function ResultCard({
         viewMode === 'large' ? 'aspect-square' : 'aspect-[4/3]'
       )}>
         {isFailed ? (
-          <div className="w-full h-full flex flex-col items-center justify-center bg-status-error-muted">
-            <AlertTriangle className="w-8 h-8 text-status-error mb-2" aria-hidden="true" />
-            <span className="text-xs text-status-error">Failed</span>
+          <div className="w-full h-full flex items-center justify-center gap-2 bg-status-error-muted">
+            <Led color="rec" size={6} />
+            <span className="mono-label text-status-error">Failed</span>
           </div>
         ) : (
           <ImageWithFallback
@@ -264,11 +264,11 @@ export const ResultCard = memo(function ResultCard({
         {/* Selection control: shown when selected, on hover, and on focus. */}
         <div className="absolute top-1 left-1 z-10">{selectToggle}</div>
 
-        {/* Favorite badge */}
+        {/* Favorite badge: the state, in words, while the overlay is hidden. */}
         {result.isFavorite && (
-          <div className="absolute top-2 right-2">
-            <Heart className="w-4 h-4 text-status-warning fill-current drop-shadow-lg" aria-hidden="true" />
-          </div>
+          <span className="mono-label absolute top-2 right-2 rounded-md bg-void/70 px-1.5 py-0.5 text-status-warning">
+            Favorite
+          </span>
         )}
 
         {/* Hover overlay */}
@@ -279,50 +279,45 @@ export const ResultCard = memo(function ResultCard({
               isHovered ? 'opacity-100' : 'opacity-0 focus-within:opacity-100'
             )}
           >
-            <p className="text-xs text-text-primary line-clamp-3 mb-2">
-              {result.prompt}
-            </p>
-            <div className="flex items-center gap-1">
+            {/* The prompt is in the footer below, so the overlay holds only
+                the actions: a 2x2 grid on a grid card, one row on a large one. */}
+            <div className={cn('grid gap-1', viewMode === 'large' ? 'grid-cols-4' : 'grid-cols-2')}>
               <button
                 type="button"
                 onPointerDown={stopPointer}
                 onClick={(e) => { e.stopPropagation(); onPreview(result.id); }}
                 aria-label="Open preview"
-                className="p-2 rounded-md bg-void/40 text-text-primary hover:bg-void/60 backdrop-blur-sm transition focus-visible:opacity-100"
+                className={OVERLAY_ACTION_CLASS}
               >
-                <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
+                Preview
               </button>
               <button
                 type="button"
                 onPointerDown={stopPointer}
                 onClick={(e) => { e.stopPropagation(); onToggleFavorite(result.id); }}
                 aria-label={result.isFavorite ? 'Remove from favorites' : 'Add to favorites'}
-                className={cn(
-                  'p-2 rounded-md backdrop-blur-sm transition focus-visible:opacity-100',
-                  result.isFavorite
-                    ? 'bg-status-warning-muted text-status-warning'
-                    : 'bg-void/40 text-text-primary hover:bg-void/60'
-                )}
+                aria-pressed={result.isFavorite}
+                className={cn(OVERLAY_ACTION_CLASS, result.isFavorite && 'text-status-warning')}
               >
-                <Heart className={cn('w-3.5 h-3.5', result.isFavorite && 'fill-current')} aria-hidden="true" />
+                {result.isFavorite ? 'Favorited' : 'Favorite'}
               </button>
               <button
                 type="button"
                 onPointerDown={stopPointer}
                 onClick={(e) => { e.stopPropagation(); onDownload(result.id); }}
                 aria-label="Download image"
-                className="p-2 rounded-md bg-void/40 text-text-primary hover:bg-void/60 backdrop-blur-sm transition focus-visible:opacity-100"
+                className={OVERLAY_ACTION_CLASS}
               >
-                <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                Download
               </button>
               <button
                 type="button"
                 onPointerDown={stopPointer}
                 onClick={(e) => { e.stopPropagation(); onSendToEdit(result.id); }}
                 aria-label="Send to edit"
-                className="p-2 rounded-md bg-void/40 text-text-primary hover:bg-void/60 backdrop-blur-sm transition focus-visible:opacity-100"
+                className={OVERLAY_ACTION_CLASS}
               >
-                <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                Edit
               </button>
             </div>
           </div>
@@ -331,16 +326,12 @@ export const ResultCard = memo(function ResultCard({
 
       {/* Card footer */}
       <div className="px-2.5 py-2 bg-elevated">
-        <p className="text-xs text-text-primary line-clamp-2 leading-relaxed">
+        <p className="type-caption line-clamp-2" title={result.prompt}>
           {result.prompt}
         </p>
         <div className="flex items-center gap-3 mt-1.5">
-          <span className="type-badge text-text-muted">
-            seed:{result.seed}
-          </span>
-          <span className="type-badge text-text-muted">
-            {result.generationTime.toFixed(1)}s
-          </span>
+          <span className="data-mono text-text-muted">Seed {result.seed}</span>
+          <span className="data-mono text-text-muted">{result.generationTime.toFixed(1)}s</span>
         </div>
       </div>
     </motion.div>

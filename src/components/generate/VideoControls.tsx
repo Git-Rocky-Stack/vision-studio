@@ -1,7 +1,8 @@
 import { memo, useId, useState } from 'react';
 import { cn } from '@/utils/cn';
 import { Slider } from '@/components/ui/Slider';
-import { ChevronDown, Video } from 'lucide-react';
+import { DisclosureState } from '@/components/ui/DisclosureState';
+import { SEGMENT_GROUP_CLASS, segmentClass } from '@/components/ui/segment';
 import { motion, AnimatePresence } from 'framer-motion';
 
 /**
@@ -44,18 +45,14 @@ export const VideoControls = memo(function VideoControls({
         onClick={() => setIsExpanded((expanded) => !expanded)}
         aria-expanded={isExpanded}
         aria-controls={bodyId}
-        className="flex w-full items-center gap-2 px-3 py-3 text-left"
+        className="flex w-full items-center gap-3 px-3 py-2.5 text-left"
       >
-        <Video className="h-3.5 w-3.5 text-accent-primary" aria-hidden="true" />
         <span className="mono-label text-text-primary">Video Settings</span>
         <span className="flex-1" />
         <span className="data-mono text-text-muted">
-          {duration}s / {fps} fps
+          {duration}s, {fps} fps
         </span>
-        <ChevronDown
-          aria-hidden="true"
-          className={cn('h-3.5 w-3.5 text-text-muted transition-transform', isExpanded && 'rotate-180')}
-        />
+        <DisclosureState open={isExpanded} />
       </button>
 
       <AnimatePresence initial={false}>
@@ -87,7 +84,7 @@ export const VideoControls = memo(function VideoControls({
                     <span className="data-mono text-text-muted">{fps} fps</span>
                   ) : null}
                 </div>
-                <div role="group" aria-labelledby={fpsLabelId} className="flex gap-1">
+                <div role="group" aria-labelledby={fpsLabelId} className={cn(SEGMENT_GROUP_CLASS, 'flex w-full flex-nowrap')}>
                   {VIDEO_FPS_OPTIONS.map((option) => (
                     <button
                       key={option}
@@ -96,12 +93,7 @@ export const VideoControls = memo(function VideoControls({
                       aria-pressed={option === fps}
                       data-active={option === fps}
                       onClick={() => onFpsChange(option)}
-                      className={cn(
-                        'raised-control flex-1 py-1 type-ui transition',
-                        option === fps
-                          ? 'selected-cap text-accent-primary'
-                          : 'text-text-body hover:text-text-primary',
-                      )}
+                      className={segmentClass(option === fps, 'flex-1')}
                     >
                       {option}
                     </button>

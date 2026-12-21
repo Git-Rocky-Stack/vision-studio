@@ -1,4 +1,5 @@
 import { memo, useState, useCallback, useMemo, useRef } from 'react';
+import { BusyIndicator } from '@/components/ui/BusyIndicator';
 import { useAppStore } from '@/store/appStore';
 import { ProgressiveStepOverlay } from './ProgressiveStepOverlay';
 
@@ -17,8 +18,8 @@ const OPACITY_TRANSITION_MS = 150;
  * - Displays the newest decoded step frame with a smooth opacity transition
  * - Shows ProgressiveStepOverlay with cancel and step counter
  * - Ctrl+scroll to zoom (0.25x to 8x) with percentage display
- * - Spinner before the first step; an honest counter-only state when steps
- *   tick without any decoded frames (decoder-less / hosted runs)
+ * - A busy LED before the first step; an honest counter-only state when
+ *   steps tick without any decoded frames (decoder-less / hosted runs)
  */
 export const ProgressivePreview = memo(function ProgressivePreview() {
   const stepImages = useAppStore((s) => s.stepImages);
@@ -31,7 +32,7 @@ export const ProgressivePreview = memo(function ProgressivePreview() {
 
   // #33: show the newest decoded frame. The poll-driven counter legitimately
   // runs ahead of the 0.5s-throttled decoder, so an exact-key lookup would
-  // blank the image back to the spinner between frames.
+  // blank the image back to the busy state between frames.
   const latestFrame = useMemo(() => {
     let latest: { step: number; image: string } | null = null;
     for (const [step, image] of stepImages) {
@@ -100,36 +101,18 @@ export const ProgressivePreview = memo(function ProgressivePreview() {
         />
       ) : currentStep >= 2 ? (
         /* ---- Decoder-less / hosted run: honest counter-only state ---- */
-        <div className="flex flex-col items-center gap-3">
-          <span className="text-sm text-text-body" role="status">
-            Rendering - step preview unavailable on this run.
-          </span>
-        </div>
+        <p className="text-text-body" role="status">
+          Rendering. Step preview is not available on this run.
+        </p>
       ) : (
-        /* ---- Initializing spinner ---- */
-        <div className="flex flex-col items-center gap-3">
-          <div
-            className="
-              h-10 w-10 animate-spin rounded-full
-              border-3 border-border border-t-accent-primary
-            "
-            aria-hidden="true"
-          />
-          <span className="text-sm text-text-body" role="status">
-            Initializing generation...
-          </span>
-        </div>
+        /* ---- Before the first step ---- */
+        <BusyIndicator label="Initializing generation" />
       )}
 
       {/* Zoom percentage badge */}
       {zoom !== 1 && (
         <div
-          className="
-            pointer-events-none absolute bottom-3 left-3
-            rounded-md bg-surface/80 px-2 py-0.5
-            text-xs font-medium text-text-body
-            backdrop-blur-sm
-          "
+          className="data-mono pointer-events-none absolute bottom-3 left-3 rounded-md bg-surface/80 px-2 py-0.5 tabular-nums text-text-body backdrop-blur-sm"
           aria-hidden="true"
         >
           {zoomPercent}%

@@ -4,7 +4,8 @@ import { withAlpha } from '@/utils/colorUtils';
 import { useAppStore } from '@/store/appStore';
 import { Button } from '@/components/ui/Button';
 import { useFocusWhen } from '@/hooks/useFocusWhen';
-import { Plus, ChevronDown, ChevronRight, Trash2 } from 'lucide-react';
+import { Led } from '@/components/hardware';
+import { DisclosureState } from '@/components/ui/DisclosureState';
 
 interface StylePresetsBarProps {
   activePresets: string[];
@@ -108,9 +109,9 @@ export function StylePresetsBar({ activePresets, onTogglePreset }: StylePresetsB
 
   return (
     <div className="space-y-2">
-      <span id={styleLabelId} className="block text-label text-text-body">Style</span>
+      <span id={styleLabelId} className="block mono-label text-text-body">Style</span>
 
-      <div className="space-y-1.5" role="group" aria-labelledby={styleLabelId}>
+      <div className="space-y-0.5" role="group" aria-labelledby={styleLabelId}>
         {Object.entries(grouped).map(([cat, presets]) => {
           const isCollapsed = collapsed[cat] !== false;
           const hasActivePreset = presets.some((p) => activePresets.includes(p.id));
@@ -120,23 +121,20 @@ export function StylePresetsBar({ activePresets, onTogglePreset }: StylePresetsB
               <button
                 type="button"
                 onClick={() => toggleGroup(cat)}
-                className="flex min-h-6 w-full items-center gap-1.5 px-1 py-1 type-ui text-text-body hover:text-text-primary transition-colors"
+                className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-text-body transition-colors hover:bg-elevated hover:text-text-primary"
                 aria-expanded={!isCollapsed}
                 aria-label={`${CATEGORY_LABELS[cat] ?? cat} styles`}
               >
-                {isCollapsed ? (
-                  <ChevronRight className="h-3 w-3 flex-shrink-0" aria-hidden="true" />
-                ) : (
-                  <ChevronDown className="h-3 w-3 flex-shrink-0" aria-hidden="true" />
-                )}
-                <span>{CATEGORY_LABELS[cat] ?? cat}</span>
-                {hasActivePreset && (
-                  <span className="ml-auto h-1.5 w-1.5 rounded-full bg-accent-primary" aria-hidden="true" />
-                )}
+                <span className="mono-label truncate">{CATEGORY_LABELS[cat] ?? cat}</span>
+                {/* Lit while a style in this group is applied, so a closed group
+                    still reports that it is shaping the prompt. */}
+                {hasActivePreset && <Led color="var(--color-accent-primary)" size={5} />}
+                <span className="flex-1" />
+                <DisclosureState open={!isCollapsed} />
               </button>
 
               {!isCollapsed && (
-                <div className="flex flex-wrap gap-2 pl-5 pt-1">
+                <div className="flex flex-wrap gap-1.5 px-2 pt-1 pb-2">
                   {presets.map((preset) => {
                     const isActive = activePresets.includes(preset.id);
                     return (
@@ -148,7 +146,7 @@ export function StylePresetsBar({ activePresets, onTogglePreset }: StylePresetsB
                           aria-pressed={isActive}
                           title={preset.modifier}
                           className={cn(
-                            'flex-shrink-0 flex items-center gap-2 px-3 py-2 rounded-md border transition text-xs',
+                            'mono-label flex h-7 flex-shrink-0 items-center rounded-md border px-2.5 transition',
                             isActive
                               ? 'text-text-primary'
                               : 'bg-elevated border-border text-text-body hover:text-text-primary'
@@ -166,10 +164,6 @@ export function StylePresetsBar({ activePresets, onTogglePreset }: StylePresetsB
                               : undefined
                           }
                         >
-                          <span
-                            className="w-1.5 h-1.5 rounded-full flex-shrink-0"
-                            style={{ backgroundColor: preset.color }}
-                          />
                           {preset.name}
                         </button>
                         {preset.isCustom && (
@@ -177,9 +171,9 @@ export function StylePresetsBar({ activePresets, onTogglePreset }: StylePresetsB
                             type="button"
                             onClick={() => removeCustomStylePreset(preset.id)}
                             aria-label={`Remove style ${preset.name}`}
-                            className="ml-0.5 rounded-md p-1 text-text-muted transition hover:text-status-error"
+                            className="mono-label ml-0.5 h-7 rounded-md px-1.5 text-text-muted transition hover:bg-elevated hover:text-status-error"
                           >
-                            <Trash2 className="h-3 w-3" aria-hidden="true" />
+                            Remove
                           </button>
                         )}
                       </span>
@@ -194,17 +188,17 @@ export function StylePresetsBar({ activePresets, onTogglePreset }: StylePresetsB
 
       {/* Add custom preset */}
       <div className="relative" ref={popoverRef}>
-        <button
+        <Button
           type="button"
+          variant="secondary"
+          size="xs"
           onClick={() => setIsAdding((open) => !open)}
           aria-expanded={isAdding}
           aria-haspopup="true"
-          className="flex-shrink-0 flex items-center gap-1 px-3 py-2 rounded-md border border-dashed border-border text-text-muted hover:text-text-body hover:border-border-hover transition text-xs"
           aria-label="Add style preset"
         >
-          <Plus className="w-3 h-3" />
           Add Style
-        </button>
+        </Button>
         {isAdding && (
           <form
             role="dialog"
@@ -223,7 +217,7 @@ export function StylePresetsBar({ activePresets, onTogglePreset }: StylePresetsB
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Moody neon"
-                className="recessed-well w-full px-2 py-1.5 text-xs text-text-primary placeholder:text-text-muted"
+                className="recessed-well w-full px-2 py-1.5 text-text-primary placeholder:text-text-muted"
               />
             </label>
             <label className="block space-y-1">
@@ -233,7 +227,7 @@ export function StylePresetsBar({ activePresets, onTogglePreset }: StylePresetsB
                 onChange={(e) => setModifier(e.target.value)}
                 placeholder="neon lighting, wet streets, high contrast"
                 rows={2}
-                className="recessed-well w-full resize-none px-2 py-1.5 text-xs text-text-primary placeholder:text-text-muted"
+                className="recessed-well w-full resize-none px-2 py-1.5 text-text-primary placeholder:text-text-muted"
               />
             </label>
             {addError && (

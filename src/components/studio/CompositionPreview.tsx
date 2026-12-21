@@ -1,11 +1,12 @@
 import { useState, useRef, useEffect, useCallback, memo } from 'react';
 import { cn } from '@/utils/cn';
 import { useAppStore } from '@/store/appStore';
-import { CompositionLayerBar } from '@/components/studio/CompositionLayerBar';
+import { CompositionLayerBar, CompositionZoomBar } from '@/components/studio/CompositionLayerBar';
 import { AspectRatioFrame } from '@/components/studio/AspectRatioFrame';
 import { ReferenceOverlay } from '@/components/studio/ReferenceOverlay';
 import { ProgressivePreview } from '@/components/studio/ProgressivePreview';
-import { AlertCircle, ImagePlus, X } from 'lucide-react';
+import { Led } from '@/components/hardware';
+import { Button } from '@/components/ui/Button';
 import { MediaPreview, isLikelyVideoPath } from '@/components/ui/MediaPreview';
 import { extractFrameToEdit } from '@/features/media/frameExtraction';
 import { runStudioGeneration } from '@/features/studio/runStudioGeneration';
@@ -103,13 +104,8 @@ export const CompositionPreview = memo(function CompositionPreview() {
   return (
     <div className={cn('flex h-full w-full flex-col overflow-hidden bg-void')}>
       {/* Layer bar */}
-      <div className={cn('flex items-center justify-center px-3 pt-2')}>
-        <CompositionLayerBar
-          onGenerate={handleGenerate}
-          zoom={zoom}
-          onZoomChange={handleZoomChange}
-          onResetView={handleResetView}
-        />
+      <div className="flex items-center justify-center px-3 pt-2">
+        <CompositionLayerBar onGenerate={handleGenerate} />
       </div>
 
       {/* #33: last run failure - dismissible, survives preview teardown */}
@@ -117,17 +113,17 @@ export const CompositionPreview = memo(function CompositionPreview() {
         <div
           role="alert"
           data-testid="studio-preview-error"
-          className="mx-3 mt-2 flex items-start gap-2 rounded-sm border border-status-error-border bg-status-error-muted px-3 py-2"
+          className="mx-3 mt-2 flex items-center gap-2 rounded-sm border border-status-error-border bg-status-error-muted px-3 py-2"
         >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-status-error" aria-hidden="true" />
+          <Led color="rec" className="shrink-0" />
           <p className="flex-1 type-caption text-status-error">{previewError}</p>
           <button
             type="button"
             aria-label="Dismiss generation error"
             onClick={() => setPreviewError(null)}
-            className="raised-control p-1 text-status-error hover:text-text-primary"
+            className="mono-label h-7 shrink-0 rounded-md px-2 text-status-error transition-colors hover:bg-elevated hover:text-text-primary"
           >
-            <X className="h-3.5 w-3.5" aria-hidden="true" />
+            Dismiss
           </button>
         </div>
       ) : null}
@@ -167,7 +163,7 @@ export const CompositionPreview = memo(function CompositionPreview() {
               />
             </div>
           ) : hasReferenceImage && isVideoSource ? (
-            <div className="flex w-full max-w-2xl flex-col items-center gap-4 rounded-sm border border-border bg-surface/50 px-6 py-6 text-center">
+            <div className="flex w-full max-w-2xl flex-col items-center gap-4 text-center">
               <div
                 ref={(node) => {
                   videoPreviewRef.current = node;
@@ -185,39 +181,35 @@ export const CompositionPreview = memo(function CompositionPreview() {
                   showPlayBadge
                 />
               </div>
-              <div className="space-y-2">
-                <p className={cn('text-sm font-medium text-text-primary')}>
-                  Video source loaded
+              <div className="space-y-1">
+                <p className="type-section">Video source loaded</p>
+                <p className="type-caption">
+                  Overlays apply to stills. Extract a frame to continue in Canvas and reuse it as a reference.
                 </p>
-                <p className={cn('text-sm text-text-muted')}>
-                  Composition overlays still apply to frames and still references. Extract a frame to continue in Canvas and use the same still in reference workflows.
-                </p>
-                {frameStatus ? <p className={cn('text-xs text-text-primary')}>{frameStatus}</p> : null}
+                {frameStatus ? <p className="type-caption text-text-body">{frameStatus}</p> : null}
               </div>
-              <button
+              <Button
                 type="button"
+                variant="secondary"
+                size="sm"
                 onClick={() => void handleExtractFrame()}
-                disabled={isExtractingFrame}
-                className="inline-flex items-center rounded-md border border-accent-primary-border bg-accent-primary-muted px-3 py-2 type-ui text-accent-primary transition hover:bg-elevated disabled:cursor-not-allowed disabled:opacity-50"
+                isLoading={isExtractingFrame}
+                loadingLabel="Extracting"
               >
-                {isExtractingFrame ? 'Extracting...' : 'Extract frame to Edit'}
-              </button>
+                Extract frame to Edit
+              </Button>
             </div>
           ) : (
-            <div
-              className={cn(
-                'flex flex-col items-center justify-center gap-3 rounded-md',
-                'border-2 border-dashed border-border bg-surface/50',
-                'px-8 py-16 text-center',
-              )}
-            >
-              <ImagePlus className={cn('h-10 w-10 text-text-muted')} aria-hidden="true" />
-              <p className={cn('text-sm text-text-muted')}>
-                Drop a reference image or start generating
-              </p>
-            </div>
+            <p className="type-caption max-w-[42ch] text-center">
+              Drop a reference image or start generating
+            </p>
           )}
         </div>
+      </div>
+
+      {/* View controls */}
+      <div className="flex items-center justify-center border-t border-border px-3 py-1.5">
+        <CompositionZoomBar zoom={zoom} onZoomChange={handleZoomChange} onResetView={handleResetView} />
       </div>
     </div>
   );

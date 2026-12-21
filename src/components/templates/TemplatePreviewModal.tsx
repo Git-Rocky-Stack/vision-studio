@@ -1,16 +1,6 @@
 import { useRef } from 'react';
 import { Button } from '@/components/ui/Button';
 import { motion, AnimatePresence } from 'framer-motion';
-import {
-  ArrowRight,
-  Pencil,
-  Monitor,
-  Cpu,
-  Sliders,
-  Scale,
-  MessageSquare,
-  MessageSquareX,
-} from 'lucide-react';
 import type { ProjectTemplate } from '@/types/template';
 import { DialogCloseButton } from '@/components/ui/DialogCloseButton';
 import { useDialogFocus } from '@/hooks/useDialogFocus';
@@ -75,42 +65,29 @@ export function TemplatePreviewModal({
 
             {/* Header. The category is named by its label; it carries no hue
                 of its own (one accent - see category-hue.test.ts). */}
-            <div className="p-6 pb-4 border-b border-border">
-              <div className="flex items-start gap-4">
-                {/* Thumbnail */}
-                <div className="recessed-well w-16 h-16 flex items-center justify-center flex-shrink-0 text-3xl">
-                  {template.thumbnail}
-                </div>
-
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 mb-1">
-                    <h2 className="text-xl font-bold text-text-primary">
-                      {template.name}
-                    </h2>
-                    <span className="px-2 py-0.5 rounded-full mono-label bg-elevated text-text-body">
-                      {categoryLabels[template.category] || template.category}
-                    </span>
-                    {template.isCustom && (
-                      <span className="px-2 py-0.5 rounded-full mono-label bg-elevated text-text-muted">
-                        Custom
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-sm text-text-body leading-relaxed">
-                    {template.description}
-                  </p>
-                </div>
+            <div className="border-b border-border p-6 pb-4 pr-24">
+              <h2 className="type-title truncate" title={template.name}>
+                {template.name}
+              </h2>
+              <div className="mt-1 flex items-center gap-3">
+                <span className="mono-label text-text-body">
+                  {categoryLabels[template.category] || template.category}
+                </span>
+                {template.isCustom && <span className="mono-label text-text-muted">Custom</span>}
               </div>
+              {template.description ? (
+                <p className="mt-2 text-text-body">{template.description}</p>
+              ) : null}
             </div>
 
             {/* Settings Breakdown */}
-            <div className="flex-1 overflow-y-auto p-6 space-y-5 scrollbar-hide">
+            <div className="flex-1 space-y-5 overflow-y-auto p-6 scrollbar-hide">
               {/* Dimensions */}
               <div className="flex items-center gap-6">
-                {/* Aspect ratio preview */}
-                <div className="relative w-24 h-24 flex items-center justify-center">
+                {/* Aspect ratio preview: the frame is drawn at the template's ratio */}
+                <div className="relative flex h-24 w-24 flex-shrink-0 items-center justify-center">
                   <div
-                    className="border-2 border-border rounded-md flex items-center justify-center"
+                    className="flex items-center justify-center rounded-md border-2 border-border"
                     style={{
                       width:
                         template.settings.width >= template.settings.height
@@ -121,80 +98,51 @@ export function TemplatePreviewModal({
                           ? '80px'
                           : `${(template.settings.height / template.settings.width) * 80}px`,
                     }}
-                  >
-                    <span className="type-badge text-text-muted">
-                      {template.settings.width}x{template.settings.height}
-                    </span>
-                  </div>
+                    aria-hidden="true"
+                  />
                 </div>
 
-                {/* Settings grid */}
-                <div className="flex-1 grid grid-cols-2 gap-3">
+                {/* Settings readout */}
+                <dl className="recessed-well grid flex-1 grid-cols-2 gap-x-4 gap-y-3 p-3">
                   {[
-                    { icon: Monitor, label: 'Resolution', value: `${template.settings.width} x ${template.settings.height}` },
-                    { icon: Cpu, label: 'Model', value: template.settings.model },
-                    { icon: Sliders, label: 'Steps', value: String(template.settings.steps) },
-                    { icon: Scale, label: 'CFG Scale', value: String(template.settings.cfgScale) },
-                  ].map(({ icon: Icon, label, value }) => (
-                    <div
-                      key={label}
-                      className="flex items-center gap-3 p-3 rounded-md bg-elevated border border-border"
-                    >
-                      <Icon className="w-4 h-4 text-text-muted flex-shrink-0" />
-                      <div>
-                        <span className="mono-label text-text-muted block">
-                          {label}
-                        </span>
-                        <span className="text-sm text-text-primary font-mono">
-                          {value}
-                        </span>
-                      </div>
+                    { label: 'Resolution', value: `${template.settings.width}x${template.settings.height}` },
+                    { label: 'Model', value: template.settings.model },
+                    { label: 'Steps', value: String(template.settings.steps) },
+                    { label: 'CFG Scale', value: String(template.settings.cfgScale) },
+                  ].map(({ label, value }) => (
+                    <div key={label} className="min-w-0">
+                      <dt className="mono-label text-text-muted">{label}</dt>
+                      <dd className="data-mono mt-0.5 truncate text-text-primary" title={value}>
+                        {value}
+                      </dd>
                     </div>
                   ))}
-                </div>
+                </dl>
               </div>
 
               {/* Prompt */}
               <div className="space-y-2">
-                <div className="flex items-center gap-2">
-                  <MessageSquare className="w-3.5 h-3.5 text-text-muted" />
-                  <span className="mono-label text-text-muted">
-                    Prompt
-                  </span>
-                </div>
-                <div className="p-4 rounded-md bg-elevated border border-border">
-                  <p className="text-sm text-text-primary leading-relaxed">
-                    {template.settings.prompt}
-                  </p>
-                </div>
+                <p className="mono-label text-text-muted">Prompt</p>
+                <p className="recessed-well p-3 leading-relaxed text-text-primary">
+                  {template.settings.prompt}
+                </p>
               </div>
 
               {/* Negative Prompt */}
               {template.settings.negativePrompt && (
                 <div className="space-y-2">
-                  <div className="flex items-center gap-2">
-                    <MessageSquareX className="w-3.5 h-3.5 text-text-muted" />
-                    <span className="mono-label text-text-muted">
-                      Negative Prompt
-                    </span>
-                  </div>
-                  <div className="p-4 rounded-md bg-elevated border border-border">
-                    <p className="text-sm text-text-body leading-relaxed">
-                      {template.settings.negativePrompt}
-                    </p>
-                  </div>
+                  <p className="mono-label text-text-muted">Negative Prompt</p>
+                  <p className="recessed-well p-3 leading-relaxed text-text-body">
+                    {template.settings.negativePrompt}
+                  </p>
                 </div>
               )}
             </div>
 
             {/* Actions */}
-            <div className="p-6 pt-4 border-t border-border flex gap-3">
+            <div className="flex gap-3 border-t border-border p-6 pt-4">
               {template.isCustom && (
-                <Button
-                  variant="ghost"
-                  icon={Pencil}
-                  onClick={() => onEditTemplate(template)}
-                >
+                <Button variant="ghost" onClick={() => onEditTemplate(template)}>
                   Edit Template
                 </Button>
               )}
@@ -202,12 +150,7 @@ export function TemplatePreviewModal({
               <Button variant="ghost" onClick={onClose}>
                 Cancel
               </Button>
-              <Button
-                variant="cinema"
-                icon={ArrowRight}
-                iconPosition="right"
-                onClick={() => onUseTemplate(template)}
-              >
+              <Button variant="cinema" onClick={() => onUseTemplate(template)}>
                 Use Template
               </Button>
             </div>

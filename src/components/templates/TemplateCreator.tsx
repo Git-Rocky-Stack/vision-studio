@@ -1,38 +1,24 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { cn } from '@/utils/cn';
 import { Button } from '@/components/ui/Button';
+import { segmentClass } from '@/components/ui/segment';
 import { Slider } from '@/components/ui/Slider';
 import { useAppStore } from '@/store/appStore';
 import { useShallow } from 'zustand/react/shallow';
 import type { ProjectTemplate } from '@/types/template';
 import type { ModelRecord } from '@/types/model';
 import { motion, AnimatePresence } from 'framer-motion';
-import {
-  ChevronRight,
-  ChevronLeft,
-  Check,
-  MonitorPlay,
-  Share2,
-  ShoppingBag,
-  Palette,
-  Monitor,
-  Type,
-  Cpu,
-  Sliders,
-  MessageSquare,
-} from 'lucide-react';
 import { DialogCloseButton } from '@/components/ui/DialogCloseButton';
 import { useDialogFocus } from '@/hooks/useDialogFocus';
 
 const CATEGORIES: {
   id: ProjectTemplate['category'];
   label: string;
-  icon: React.ElementType;
 }[] = [
-  { id: 'social', label: 'Social Media', icon: Share2 },
-  { id: 'youtube', label: 'YouTube', icon: MonitorPlay },
-  { id: 'marketing', label: 'Marketing', icon: ShoppingBag },
-  { id: 'art', label: 'Art & Creative', icon: Palette },
+  { id: 'social', label: 'Social Media' },
+  { id: 'youtube', label: 'YouTube' },
+  { id: 'marketing', label: 'Marketing' },
+  { id: 'art', label: 'Art & Creative' },
 ];
 
 const DIMENSION_PRESETS = [
@@ -121,10 +107,10 @@ export function TemplateCreator({ onClose, editingTemplate }: TemplateCreatorPro
   }, [step]);
 
   const STEPS = [
-    { label: 'Details', icon: Type },
-    { label: 'Dimensions', icon: Monitor },
-    { label: 'Settings', icon: Sliders },
-    { label: 'Prompts', icon: MessageSquare },
+    { label: 'Details' },
+    { label: 'Dimensions' },
+    { label: 'Settings' },
+    { label: 'Prompts' },
   ];
 
   const canProceed = () => {
@@ -197,51 +183,43 @@ export function TemplateCreator({ onClose, editingTemplate }: TemplateCreatorPro
         />
 
         {/* Header */}
-        <div className="p-6 pb-4 border-b border-border">
-          <h2 id={titleId} className="text-lg font-bold text-text-primary">
+        <div className="border-b border-border p-6 pb-4 pr-24">
+          <h2 id={titleId} className="type-title">
             {editingTemplate ? 'Edit Template' : 'Create Template'}
           </h2>
-          <p className="text-sm text-text-body mt-1">
-            {editingTemplate ? 'Update your custom template' : 'Build a reusable generation preset'}
+          <p className="mt-1 type-caption">
+            {editingTemplate ? 'Update your custom template.' : 'A reusable set of size, model and prompt settings.'}
           </p>
         </div>
 
-        {/* Step Indicator */}
-        <div className="flex items-center gap-1 px-6 py-3 border-b border-border">
+        {/* Step Indicator: completed steps can be revisited; later ones
+            unlock through Next. */}
+        <ol className="flex items-center gap-1 border-b border-border px-6 py-3">
           {STEPS.map((s, i) => {
-            const Icon = s.icon;
             const isActive = step === i;
             const isComplete = step > i;
             return (
-              <div key={i} className="flex items-center gap-1 flex-1">
+              <li key={s.label} className="flex flex-1 items-center gap-1">
                 <button
+                  type="button"
                   onClick={() => i < step && setStep(i)}
-                  className={cn(
-                    'flex items-center gap-2 px-2 py-1 rounded-md text-xs font-medium transition',
-                    isActive && 'bg-accent-primary-muted text-accent-primary border border-accent-primary-border',
-                    isComplete && 'text-text-primary cursor-pointer hover:bg-elevated',
-                    !isActive && !isComplete && 'text-text-muted'
-                  )}
+                  disabled={!isComplete && !isActive}
+                  aria-current={isActive ? 'step' : undefined}
+                  className={segmentClass(isActive, cn(isComplete && 'text-text-primary', 'disabled:opacity-60'))}
                 >
-                  {isComplete ? (
-                    <Check className="w-3 h-3 text-status-success" />
-                  ) : (
-                    <Icon className="w-3 h-3" />
-                  )}
+                  <span className="data-mono">{i + 1}</span>
                   {s.label}
                 </button>
                 {i < STEPS.length - 1 && (
                   <div
-                    className={cn(
-                      'flex-1 h-px',
-                      isComplete ? 'bg-accent-primary-border' : 'bg-border'
-                    )}
+                    className={cn('h-px flex-1', isComplete ? 'bg-accent-primary-border' : 'bg-border')}
+                    aria-hidden="true"
                   />
                 )}
-              </div>
+              </li>
             );
           })}
-        </div>
+        </ol>
 
         {/* Step Content */}
         <div className="flex-1 overflow-y-auto p-6 scrollbar-hide">
@@ -256,7 +234,7 @@ export function TemplateCreator({ onClose, editingTemplate }: TemplateCreatorPro
                 className="space-y-4"
               >
                 <div>
-                  <label htmlFor={nameId} className="text-label text-text-body mb-1.5 block">
+                  <label htmlFor={nameId} className="mono-label mb-1.5 block text-text-body">
                     Template Name
                   </label>
                   <input
@@ -264,13 +242,13 @@ export function TemplateCreator({ onClose, editingTemplate }: TemplateCreatorPro
                     id={nameId}
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder="e.g., My YouTube Thumbnail"
-                    className="w-full bg-elevated border border-border rounded-md px-4 py-3 text-sm text-text-primary placeholder:text-text-muted focus:border-accent-primary transition"
+                    placeholder="My YouTube Thumbnail"
+                    className="w-full bg-elevated border border-border rounded-md px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:border-accent-primary transition"
                   />
                 </div>
 
                 <div>
-                  <label htmlFor={descriptionId} className="text-label text-text-body mb-1.5 block">
+                  <label htmlFor={descriptionId} className="mono-label mb-1.5 block text-text-body">
                     Description
                   </label>
                   <textarea
@@ -279,35 +257,27 @@ export function TemplateCreator({ onClose, editingTemplate }: TemplateCreatorPro
                     onChange={(e) => setDescription(e.target.value)}
                     placeholder="What is this template for?"
                     rows={3}
-                    className="w-full bg-elevated border border-border rounded-md px-4 py-3 text-sm text-text-primary placeholder:text-text-muted focus:border-accent-primary resize-none transition"
+                    className="w-full bg-elevated border border-border rounded-md px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:border-accent-primary resize-none transition"
                   />
                 </div>
 
                 <div>
-                  <span id={categoryId} className="text-label text-text-body mb-2 block">
+                  <span id={categoryId} className="mono-label mb-2 block text-text-body">
                     Category
                   </span>
                   <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-labelledby={categoryId}>
                     {CATEGORIES.map((cat) => {
                       const isSelected = category === cat.id;
-                      const Icon = cat.icon;
                       return (
                         <button
                           key={cat.id}
+                          type="button"
                           onClick={() => setCategory(cat.id)}
                           role="radio"
                           aria-checked={isSelected}
-                          className={cn(
-                            'flex items-center gap-3 p-3 rounded-md border transition text-left',
-                            isSelected
-                              ? 'border-accent-primary-border bg-accent-primary-muted text-accent-primary'
-                              : 'border-border bg-elevated hover:border-border-hover'
-                          )}
+                          className={segmentClass(isSelected, 'h-9 w-full')}
                         >
-                          <Icon className="w-4 h-4 flex-shrink-0" />
-                          <span className="text-sm font-medium">
-                            {cat.label}
-                          </span>
+                          {cat.label}
                         </button>
                       );
                     })}
@@ -326,7 +296,7 @@ export function TemplateCreator({ onClose, editingTemplate }: TemplateCreatorPro
                 className="space-y-4"
               >
                 <div>
-                  <span id={dimensionPresetsId} className="text-label text-text-body mb-2 block">
+                  <span id={dimensionPresetsId} className="mono-label mb-2 block text-text-body">
                     Dimension Presets
                   </span>
                   <div className="grid grid-cols-3 gap-2" role="group" aria-labelledby={dimensionPresetsId}>
@@ -345,17 +315,10 @@ export function TemplateCreator({ onClose, editingTemplate }: TemplateCreatorPro
                             setHeight(preset.height);
                             setUseCustomDimensions(false);
                           }}
-                          className={cn(
-                            'p-3 rounded-md border text-center transition',
-                            isSelected
-                              ? 'border-accent-primary-border bg-accent-primary-muted text-accent-primary'
-                              : 'border-border bg-elevated text-text-body hover:border-border-hover'
-                          )}
+                          className={segmentClass(isSelected, 'h-auto w-full flex-col gap-0.5 py-2')}
                         >
-                          <span className="text-xs font-medium block">
-                            {preset.label}
-                          </span>
-                          <span className="type-badge text-text-muted mt-0.5 block">
+                          <span className="block">{preset.label}</span>
+                          <span className="data-mono block text-text-muted">
                             {preset.width}x{preset.height}
                           </span>
                         </button>
@@ -365,17 +328,20 @@ export function TemplateCreator({ onClose, editingTemplate }: TemplateCreatorPro
                 </div>
 
                 <div>
-                  <button
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    aria-pressed={useCustomDimensions}
                     onClick={() => setUseCustomDimensions(!useCustomDimensions)}
-                    className="text-xs text-text-body hover:text-accent-primary transition"
                   >
                     {useCustomDimensions ? 'Use presets' : 'Custom dimensions'}
-                  </button>
+                  </Button>
 
                   {useCustomDimensions && (
                     <div className="grid grid-cols-2 gap-3 mt-3">
                       <div>
-                        <label htmlFor={widthId} className="text-label text-text-body mb-1 block">
+                        <label htmlFor={widthId} className="mono-label mb-1 block text-text-body">
                           Width
                         </label>
                         <input
@@ -386,11 +352,11 @@ export function TemplateCreator({ onClose, editingTemplate }: TemplateCreatorPro
                           min={256}
                           max={4096}
                           step={64}
-                          className="w-full bg-elevated border border-border rounded-md px-3 py-2 text-sm font-mono text-text-primary focus:border-accent-primary transition"
+                          className="data-mono w-full bg-elevated border border-border rounded-md px-3 py-2 text-text-primary focus:border-accent-primary transition"
                         />
                       </div>
                       <div>
-                        <label htmlFor={heightId} className="text-label text-text-body mb-1 block">
+                        <label htmlFor={heightId} className="mono-label mb-1 block text-text-body">
                           Height
                         </label>
                         <input
@@ -401,7 +367,7 @@ export function TemplateCreator({ onClose, editingTemplate }: TemplateCreatorPro
                           min={256}
                           max={4096}
                           step={64}
-                          className="w-full bg-elevated border border-border rounded-md px-3 py-2 text-sm font-mono text-text-primary focus:border-accent-primary transition"
+                          className="data-mono w-full bg-elevated border border-border rounded-md px-3 py-2 text-text-primary focus:border-accent-primary transition"
                         />
                       </div>
                     </div>
@@ -417,7 +383,7 @@ export function TemplateCreator({ onClose, editingTemplate }: TemplateCreatorPro
                       height: height >= width ? '120px' : `${(height / width) * 120}px`,
                     }}
                   >
-                    <span className="font-mono text-xs text-text-muted">
+                    <span className="data-mono text-text-muted">
                       {width}x{height}
                     </span>
                   </div>
@@ -435,35 +401,21 @@ export function TemplateCreator({ onClose, editingTemplate }: TemplateCreatorPro
                 className="space-y-4"
               >
                 <div>
-                  <span id={modelId} className="text-label text-text-body mb-1.5 block">
+                  <span id={modelId} className="mono-label mb-1.5 block text-text-body">
                     Model
                   </span>
                   <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-labelledby={modelId}>
                     {models.map((m) => (
                       <button
                         key={m.id}
+                        type="button"
                         onClick={() => setModel(m.id)}
                         role="radio"
                         aria-checked={model === m.id}
-                        className={cn(
-                          'p-3 rounded-md border text-left transition',
-                          model === m.id
-                            ? 'border-accent-primary-border bg-accent-primary-muted'
-                            : 'border-border bg-elevated hover:border-border-hover'
-                        )}
+                        title={m.name}
+                        className={segmentClass(model === m.id, 'h-9 w-full min-w-0 justify-start')}
                       >
-                        <div className="flex items-center gap-2">
-                          <Cpu className={cn(
-                            'w-4 h-4',
-                            model === m.id ? 'text-accent-primary' : 'text-text-muted'
-                          )} />
-                          <span className={cn(
-                            'text-sm font-medium',
-                            model === m.id ? 'text-accent-primary' : 'text-text-primary'
-                          )}>
-                            {m.name}
-                          </span>
-                        </div>
+                        <span className="truncate">{m.name}</span>
                       </button>
                     ))}
                   </div>
@@ -498,7 +450,7 @@ export function TemplateCreator({ onClose, editingTemplate }: TemplateCreatorPro
                 className="space-y-4"
               >
                 <div>
-                  <label htmlFor={promptId} className="text-label text-text-body mb-1.5 block">
+                  <label htmlFor={promptId} className="mono-label mb-1.5 block text-text-body">
                     Default Prompt
                   </label>
                   <textarea
@@ -506,26 +458,26 @@ export function TemplateCreator({ onClose, editingTemplate }: TemplateCreatorPro
                     id={promptId}
                     value={prompt}
                     onChange={(e) => setPrompt(e.target.value)}
-                    placeholder="Describe the default generation style and content..."
+                    placeholder="Describe the default style and content"
                     rows={4}
-                    className="w-full bg-elevated border border-border rounded-md px-4 py-3 text-sm text-text-primary placeholder:text-text-muted focus:border-accent-primary resize-none transition"
+                    className="w-full bg-elevated border border-border rounded-md px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:border-accent-primary resize-none transition"
                   />
                   <p className="type-caption mt-1">
-                    This prompt will be pre-filled when using the template
+                    Pre-filled when the template is used.
                   </p>
                 </div>
 
                 <div>
-                  <label htmlFor={negativePromptId} className="text-label text-text-body mb-1.5 block">
+                  <label htmlFor={negativePromptId} className="mono-label mb-1.5 block text-text-body">
                     Negative Prompt
                   </label>
                   <textarea
                     id={negativePromptId}
                     value={negativePrompt}
                     onChange={(e) => setNegativePrompt(e.target.value)}
-                    placeholder="What to avoid in generation..."
+                    placeholder="What to avoid in generation"
                     rows={3}
-                    className="w-full bg-elevated border border-border rounded-md px-4 py-3 text-sm text-text-primary placeholder:text-text-muted focus:border-accent-primary resize-none transition"
+                    className="w-full bg-elevated border border-border rounded-md px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:border-accent-primary resize-none transition"
                   />
                 </div>
               </motion.div>
@@ -536,11 +488,7 @@ export function TemplateCreator({ onClose, editingTemplate }: TemplateCreatorPro
         {/* Footer Navigation */}
         <div className="p-6 pt-4 border-t border-border flex items-center gap-3">
           {step > 0 ? (
-            <Button
-              variant="ghost"
-              icon={ChevronLeft}
-              onClick={() => setStep(step - 1)}
-            >
+            <Button variant="ghost" onClick={() => setStep(step - 1)}>
               Back
             </Button>
           ) : (
@@ -551,15 +499,13 @@ export function TemplateCreator({ onClose, editingTemplate }: TemplateCreatorPro
 
           <div className="flex-1" />
 
-          <span className="text-xs text-text-muted font-mono">
-            {step + 1} / {STEPS.length}
+          <span className="data-mono text-text-muted">
+            {step + 1} of {STEPS.length}
           </span>
 
           {step < STEPS.length - 1 ? (
             <Button
               variant="primary"
-              icon={ChevronRight}
-              iconPosition="right"
               onClick={() => setStep(step + 1)}
               disabled={!canProceed()}
             >
@@ -568,7 +514,6 @@ export function TemplateCreator({ onClose, editingTemplate }: TemplateCreatorPro
           ) : (
             <Button
               variant="cinema"
-              icon={Check}
               onClick={handleSave}
               disabled={!canProceed()}
             >

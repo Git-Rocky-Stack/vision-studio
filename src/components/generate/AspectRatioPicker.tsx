@@ -1,5 +1,4 @@
 import { memo, useMemo } from 'react';
-import { ArrowLeftRight } from 'lucide-react';
 import { useAppStore } from '@/store/appStore';
 import { cn } from '@/utils/cn';
 import { ASPECT_RATIOS, computeDimensions, type ResolutionTier } from '@/types/resolution';
@@ -27,7 +26,7 @@ export const AspectRatioPicker = memo(function AspectRatioPicker() {
 
   return (
     <div className="space-y-3">
-      <span className="text-label text-text-body">Aspect Ratio</span>
+      <span className="block mono-label text-text-body">Aspect Ratio</span>
 
       {/* Ratio grid */}
       <div className="grid grid-cols-4 gap-1.5">
@@ -42,7 +41,7 @@ export const AspectRatioPicker = memo(function AspectRatioPicker() {
               title={opt.description}
               onClick={() => setAspectRatio(opt.id)}
               className={cn(
-                'flex flex-col items-center justify-center rounded-md border py-2 px-1 transition',
+                'flex min-h-14 flex-col items-center justify-center rounded-md border py-2 px-1 transition',
                 isActive
                   ? 'border-accent-primary-border bg-accent-primary-muted text-accent-primary'
                   : 'border-border text-text-body hover:border-border-hover hover:bg-elevated hover:text-text-primary'
@@ -59,7 +58,7 @@ export const AspectRatioPicker = memo(function AspectRatioPicker() {
                   height: `${Math.min(24, 24 * (opt.ratio >= 1 ? 1 / opt.ratio : 1))}px`,
                 }}
               />
-              <span className="type-badge leading-none">{opt.label}</span>
+              <span className="data-mono leading-none">{opt.label}</span>
             </button>
           );
         })}
@@ -71,14 +70,13 @@ export const AspectRatioPicker = memo(function AspectRatioPicker() {
           data-active={aspectRatio === 'custom'}
           onClick={() => setAspectRatio('custom')}
           className={cn(
-            'flex flex-col items-center justify-center rounded-md border py-2 px-1 transition',
+            'flex min-h-14 flex-col items-center justify-center rounded-md border py-2 px-1 transition',
             aspectRatio === 'custom'
               ? 'border-accent-primary-border bg-accent-primary-muted text-accent-primary'
               : 'border-border text-text-body hover:border-border-hover hover:bg-elevated hover:text-text-primary'
           )}
         >
-          <ArrowLeftRight className="mb-1 h-3.5 w-3.5" aria-hidden="true" />
-          <span className="type-badge leading-none">Custom</span>
+          <span className="mono-label leading-none">Custom</span>
         </button>
       </div>
 
@@ -100,16 +98,16 @@ export const AspectRatioPicker = memo(function AspectRatioPicker() {
                   : 'border-border text-text-body hover:border-border-hover hover:bg-elevated hover:text-text-primary'
               )}
             >
-              <div className="type-ui font-medium">{tier.label}</div>
-              <div className="type-badge text-text-muted">{tier.px}px</div>
+              <div className="mono-label">{tier.label}</div>
+              <div className="data-mono text-text-muted">{tier.px}px</div>
             </button>
           );
         })}
       </div>
 
       {/* Dimensions display */}
-      <div className="flex items-center justify-between rounded-md bg-elevated/50 px-3 py-2 border border-border">
-        <span className="text-label text-text-body">Output</span>
+      <div className="recessed-well flex items-center justify-between px-3 py-2">
+        <span className="mono-label text-text-body">Size</span>
         <span className="data-mono text-text-primary">{dimensions.width} x {dimensions.height}</span>
       </div>
 
@@ -117,7 +115,7 @@ export const AspectRatioPicker = memo(function AspectRatioPicker() {
       {aspectRatio === 'custom' && (
         <div className="flex gap-2">
           <div className="flex-1">
-            <span className="text-label text-text-body mb-1 block">Width</span>
+            <span className="mono-label text-text-body mb-1 block">Width</span>
             <input
               type="number"
               aria-label="Custom width"
@@ -126,11 +124,11 @@ export const AspectRatioPicker = memo(function AspectRatioPicker() {
               min={256}
               max={2048}
               step={64}
-              className="w-full rounded-md border border-border bg-surface px-2 py-1.5 type-ui text-text-primary focus:border-accent-primary"
+              className="w-full rounded-md border border-border bg-surface px-2 py-1.5 data-mono text-text-primary focus:border-accent-primary"
             />
           </div>
           <div className="flex-1">
-            <span className="text-label text-text-body mb-1 block">Height</span>
+            <span className="mono-label text-text-body mb-1 block">Height</span>
             <input
               type="number"
               aria-label="Custom height"
@@ -139,7 +137,7 @@ export const AspectRatioPicker = memo(function AspectRatioPicker() {
               min={256}
               max={2048}
               step={64}
-              className="w-full rounded-md border border-border bg-surface px-2 py-1.5 type-ui text-text-primary focus:border-accent-primary"
+              className="w-full rounded-md border border-border bg-surface px-2 py-1.5 data-mono text-text-primary focus:border-accent-primary"
             />
           </div>
         </div>

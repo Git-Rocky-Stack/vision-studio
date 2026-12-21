@@ -41,7 +41,7 @@ export const TokenWeightedEditor = memo(function TokenWeightedEditor({
         <span
           id={countId}
           className={cn(
-            'font-mono text-xs tabular-nums',
+            'data-mono tabular-nums',
             // text-text-muted/60 fails WCAG AA contrast (~2.7:1); muted is ~5.2:1.
             isOverLimit ? 'text-status-warning' : 'text-text-muted',
           )}
@@ -56,7 +56,9 @@ export const TokenWeightedEditor = memo(function TokenWeightedEditor({
         <TokenHighlighter tokens={parsed.tokens} />
 
         {/* Textarea - transparent text so overlay highlights show through,
-            but visible when no tokens are parsed */}
+            but visible when no tokens are parsed. Prompt text is body copy, so
+            it is set in the sans; the overlay in TokenHighlighter uses the same
+            font, size, leading and padding so the highlights stay aligned. */}
         <textarea
           id={textareaId}
           aria-describedby={countId}
@@ -65,8 +67,8 @@ export const TokenWeightedEditor = memo(function TokenWeightedEditor({
           placeholder={placeholder}
           spellCheck={false}
           className={cn(
-            'relative z-10 h-32 w-full resize-y rounded-md border bg-transparent p-2 font-mono text-xs leading-relaxed',
-            'placeholder:text-text-muted/40',
+            'relative z-10 h-32 w-full resize-y rounded-md border bg-transparent p-2 text-sm leading-relaxed text-text-primary',
+            'placeholder:text-text-muted',
             'focus-visible:border-accent-primary-border',
             'transition-colors duration-normal',
             isOverLimit ? 'border-status-warning/60' : 'border-border hover:border-border-hover',
@@ -76,8 +78,8 @@ export const TokenWeightedEditor = memo(function TokenWeightedEditor({
 
       {/* Over-limit warning */}
       {isOverLimit && (
-        <p className="text-status-warning text-xs">
-          Token limit exceeded. Consider shortening or using weights to prioritize key terms.
+        <p className="type-caption text-status-warning">
+          Over the token limit. Shorten the prompt or weight the key terms.
         </p>
       )}
     </div>

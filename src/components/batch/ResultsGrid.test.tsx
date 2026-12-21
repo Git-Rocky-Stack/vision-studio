@@ -57,7 +57,10 @@ describe('ResultsGrid bulk actions', () => {
     render(<ResultsGrid onPreviewImage={vi.fn()} />);
     selectAll();
 
-    fireEvent.click(screen.getByRole('button', { name: /^delete$/i }));
+    const bulkDelete = screen.getByRole('button', { name: /^delete$/i });
+    expect(bulkDelete).toHaveClass('mono-label');
+    expect(bulkDelete.querySelector('svg')).toBeNull();
+    fireEvent.click(bulkDelete);
     expect(screen.getByRole('dialog')).toHaveTextContent('Delete 2 results?');
     fireEvent.click(screen.getByRole('button', { name: /cancel/i }));
 
@@ -131,6 +134,56 @@ describe('ResultCard selection semantics', () => {
     render(<ResultsGrid onPreviewImage={onPreviewImage} />);
     fireEvent.click(screen.getAllByRole('button', { name: 'Open preview' })[0]);
     expect(onPreviewImage).toHaveBeenCalledWith('a');
+  });
+});
+
+describe('ResultCard words, not icons', () => {
+  beforeEach(() => {
+    useAppStore.setState(useAppStore.getInitialState(), true);
+    useAppStore.setState({ batchResults: [result('a')] });
+  });
+  afterEach(cleanup);
+
+  it.each(['grid', 'list'] as const)('labels every %s card action with a mono word and draws no svg', (viewMode) => {
+    render(<ResultsGrid onPreviewImage={vi.fn()} viewMode={viewMode} />);
+    const card = screen.getByTestId('result-card-a');
+    expect(card.querySelector('svg')).toBeNull();
+    for (const [name, word] of [
+      ['Open preview', 'Preview'],
+      ['Add to favorites', 'Favorite'],
+      ['Download image', 'Download'],
+      ['Send to edit', 'Edit'],
+    ]) {
+      const button = screen.getByRole('button', { name });
+      expect(button).toHaveTextContent(word);
+      expect(button).toHaveClass('mono-label');
+    }
+  });
+
+  it('toggles Favorite as a pressed word', () => {
+    render(<ResultsGrid onPreviewImage={vi.fn()} viewMode="list" />);
+    const favorite = screen.getByRole('button', { name: 'Add to favorites' });
+    expect(favorite).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(favorite);
+
+    const favorited = screen.getByRole('button', { name: 'Remove from favorites' });
+    expect(favorited).toHaveAttribute('aria-pressed', 'true');
+    expect(favorited).toHaveTextContent('Favorited');
+  });
+
+  it('says a failed result failed, in words', () => {
+    useAppStore.setState({ batchResults: [{ ...result('x'), imagePath: undefined as unknown as string }] });
+    render(<ResultsGrid onPreviewImage={vi.fn()} />);
+    expect(screen.getByTestId('result-card-x')).toHaveTextContent('Failed');
+    expect(screen.getByTestId('result-card-x').querySelector('svg')).toBeNull();
+  });
+
+  it('says what to do when there are no results, with no icon tile', () => {
+    useAppStore.setState({ batchResults: [] });
+    render(<ResultsGrid onPreviewImage={vi.fn()} />);
+    const empty = screen.getByTestId('empty-state');
+    expect(empty).toHaveTextContent('No results yet');
+    expect(empty.querySelector('svg')).toBeNull();
   });
 });
 

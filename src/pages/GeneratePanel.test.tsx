@@ -518,9 +518,11 @@ describe('GeneratePanel', () => {
     const { unmount } = render(<GeneratePanel />);
 
     expect(screen.queryByText('Advanced Settings Content')).not.toBeInTheDocument();
-    expect(screen.getByTestId('generate-preflight-summary')).toHaveTextContent(
-      `flux-dev / ${dimensions.width} x ${dimensions.height}`,
-    );
+    // The run summary is a labelled readout, one fact per row.
+    const summary = screen.getByTestId('generate-preflight-summary');
+    expect(within(summary).getByText('flux-dev')).toHaveClass('data-mono');
+    expect(within(summary).getByText(`${dimensions.width} x ${dimensions.height}`)).toHaveClass('data-mono');
+    expect(within(summary).getByText('Model')).toHaveClass('mono-label');
 
     fireEvent.click(screen.getByTestId('toggle-generate-section-advanced'));
 
@@ -556,6 +558,30 @@ describe('GeneratePanel', () => {
       'title',
       hint.textContent,
     );
+  });
+
+  // Icon-free, one faceplate per section: the workflow switch is a segment
+  // pair, collapsible sections say SHOW / HIDE, and no raised card sits inside
+  // another.
+  it('uses words, segments and a single depth layer', () => {
+    const { container } = render(<GeneratePanel />);
+
+    expect(container.querySelector('svg')).toBeNull();
+
+    const image = screen.getByRole('button', { name: 'Image' });
+    const video = screen.getByRole('button', { name: 'Video' });
+    expect(image).toHaveClass('vs-segment', 'selected-cap');
+    expect(image).toHaveAttribute('aria-pressed', 'true');
+    expect(video).toHaveAttribute('aria-pressed', 'false');
+
+    const toggle = screen.getByTestId('toggle-generate-section-advanced');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(toggle).toHaveTextContent('Show');
+
+    expect(container.querySelector('.raised-panel .raised-panel')).toBeNull();
+    for (const heading of screen.getAllByRole('heading', { level: 2 })) {
+      expect(heading).toHaveClass('type-section');
+    }
   });
 
   it('shows a collapsed section its current values, not an instruction', () => {

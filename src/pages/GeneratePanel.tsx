@@ -1,6 +1,5 @@
 import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { cn } from '@/utils/cn';
 import { useAppStore } from '@/store/appStore';
 import type { AppState } from '@/store/appStore.types';
 import { PromptArea } from '@/components/generate/PromptArea';
@@ -43,27 +42,11 @@ import type { ProviderId, FitVerdict } from '../../shared/providerRouting';
 import type { GenerateCollapsibleSectionId } from '@/store/layoutPreferences';
 import type { UserAccountSummary } from '@/types/electron';
 import type { MediaAsset, ReferenceSet } from '@/types/media';
-import {
-  AlertCircle,
-  Check,
-  ChevronDown,
-  Clapperboard,
-  Clock,
-  Film,
-  Frame,
-  Image as ImageIcon,
-  ImagePlus,
-  Layers3,
-  Loader2,
-  Settings2,
-  SlidersHorizontal,
-  Wand2,
-  X,
-  Zap,
-  type LucideIcon,
-} from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ChromeButton, Lcd } from '@/components/hardware';
+import { ChromeButton, Led } from '@/components/hardware';
+import { BusyIndicator } from '@/components/ui/BusyIndicator';
+import { DisclosureState } from '@/components/ui/DisclosureState';
+import { SEGMENT_GROUP_CLASS, segmentClass } from '@/components/ui/segment';
 import { RouteStatusCard } from '@/components/generate/RouteStatusCard';
 import { Slider } from '@/components/ui/Slider';
 import { useMotionConfig } from '@/utils/animation';
@@ -89,22 +72,23 @@ interface GenerateSectionCardProps {
   sectionId: string;
   title: string;
   description: string;
-  icon: LucideIcon;
   summary?: string;
-  badge?: string;
   collapsible?: boolean;
   collapsed?: boolean;
   onToggle?: () => void;
   children: ReactNode;
 }
 
+/**
+ * One faceplate per section, and only one: the controls inside sit on the
+ * plate directly or in a recessed well, never in a second raised card. The
+ * header is the title alone; a decorative icon tile used to sit beside it.
+ */
 function GenerateSectionCard({
   sectionId,
   title,
   description,
-  icon: Icon,
   summary,
-  badge,
   collapsible = false,
   collapsed = false,
   onToggle,
@@ -121,25 +105,14 @@ function GenerateSectionCard({
       {/* The description is a hint, not a label: it rides the header as a
           tooltip and stays readable to assistive tech. Printed under every
           title it cost three or four lines per section in a 270px column. */}
-      <div className="flex items-center gap-3 px-4 py-3" title={description}>
-        <div className="raised-control flex h-9 w-9 flex-shrink-0 items-center justify-center text-text-body">
-          <Icon className="h-4 w-4" />
-        </div>
-
+      <div className="flex min-h-11 items-center gap-3 px-3 py-2" title={description}>
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="type-section">{title}</h2>
-            {badge ? (
-              <span className="recessed-well rounded-full px-2 py-0.5 type-caption text-text-body">
-                {badge}
-              </span>
-            ) : null}
-          </div>
+          <h2 className="type-section">{title}</h2>
           <p id={hintId} className="sr-only">
             {description}
           </p>
           {collapsible && collapsed && summary ? (
-            <p className="mt-1 type-caption">{summary}</p>
+            <p className="mt-0.5 truncate type-caption" title={summary}>{summary}</p>
           ) : null}
         </div>
 
@@ -151,15 +124,15 @@ function GenerateSectionCard({
             aria-label={`${collapsed ? 'Expand' : 'Collapse'} ${title} section`}
             data-testid={`toggle-generate-section-${sectionId}`}
             onClick={onToggle}
-            className="raised-control vx-knob p-2 text-text-body hover:text-text-primary"
+            className="flex h-7 flex-shrink-0 items-center rounded-md px-2 text-text-muted transition hover:bg-elevated hover:text-text-primary"
           >
-            <ChevronDown className={cn('h-4 w-4 transition-transform', collapsed ? '' : 'rotate-180')} />
+            <DisclosureState open={!collapsed} className="text-current" />
           </button>
         ) : null}
       </div>
 
       {(!collapsible || !collapsed) && (
-        <div id={`generate-section-body-${sectionId}`} className="border-t border-border/80 px-4 py-4">
+        <div id={`generate-section-body-${sectionId}`} className="border-t border-border px-3 py-3">
           {children}
         </div>
       )}
@@ -287,6 +260,7 @@ function selectActiveTimelineBinding(s: AppState) {
 
 export function GeneratePanel() {
   const modelRouterLabelId = useId();
+  const workflowLabelId = useId();
   const {
     addJob,
     backendConnected,
@@ -1313,19 +1287,23 @@ export function GeneratePanel() {
             : huggingFaceVideoEnabled
               ? 'Ready to generate video with HuggingFace'
               : `Ready to generate ${imageConfig.generationType}`;
-  const footerMeta = `${currentModel} / ${dimensions.width} x ${dimensions.height}`;
   const byokSupportLabel = openRouterImageEnabled
     ? 'OpenRouter BYOK'
     : huggingFaceImageEnabled || huggingFaceVideoEnabled
       ? 'HuggingFace BYOK'
       : null;
-  const footerSupportMeta = [
-    byokSupportLabel ?? `${isGpuAvailable ? 'GPU' : 'CPU'} mode`,
-    `~${estimatedDuration}`,
-    genStatus.isGenerating && !hostedRouteEnabled
-      ? `Step ${Math.max(genStatus.step, 1)}/${advancedGeneration.steps}`
-      : null,
-  ].filter(Boolean).join(' / ');
+  // The run summary is a labelled readout: one row per fact, the label in the
+  // instrument mono, the value in data mono. It replaces a line of values
+  // joined by slashes, which read as one long string in a narrow dock.
+  const runSummaryRows: Array<{ label: string; value: string }> = [
+    { label: 'Model', value: currentModel },
+    { label: 'Size', value: `${dimensions.width} x ${dimensions.height}` },
+    { label: 'Runtime', value: byokSupportLabel ?? (isGpuAvailable ? 'GPU' : 'CPU') },
+    { label: 'Estimate', value: estimatedDuration },
+    ...(genStatus.isGenerating && !hostedRouteEnabled
+      ? [{ label: 'Step', value: `${Math.max(genStatus.step, 1)}/${advancedGeneration.steps}` }]
+      : []),
+  ];
   const generateActionLabel = activeTimelineClip
     ? 'Generate Clip Variant'
     : activeTimelineSequence
@@ -1347,65 +1325,36 @@ export function GeneratePanel() {
         onCancel={handleOverBudgetCancel}
       />
 
-      <div className="h-0 flex-1 overflow-y-auto p-4 space-y-4">
-        {/* Pinned inside the scroller rather than above it: here the mode card
-            sits in the same content box as the section cards, so the two share
-            edges whatever width the scrollbar takes. The negative margins undo
-            the scroller's padding so the band spans the dock. */}
-        <div className="sticky top-0 z-10 -mx-4 -mt-4 border-b border-border bg-panel px-4 py-3">
-          <div className="raised-panel px-3 py-2.5">
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <p className="type-section text-text-primary">Workflow</p>
-              <Lcd color={imageConfig.generationType === 'image' ? 'jog' : 'time'} size="sm">
-                {imageConfig.generationType === 'image' ? 'Still' : 'Motion'}
-              </Lcd>
-            </div>
-
-            <div className="recessed-well relative flex p-1">
-              <motion.div
-                layoutId="modeGlow"
-                className="absolute top-1 bottom-1 rounded-md border border-accent-primary-border bg-accent-primary-muted"
-                style={{ width: 'calc(50% - 4px)' }}
-                animate={{
-                  x: imageConfig.generationType === 'image' ? 0 : 'calc(100% + 4px)',
-                }}
-                transition={reduced ? { duration: 0 } : { type: 'spring', stiffness: 400, damping: 30 }}
-              />
-              <button
-                type="button"
-                onClick={() => updateImageConfig({ generationType: 'image' })}
-                className={cn(
-                  'relative z-10 flex flex-1 items-center justify-center gap-1.5 rounded-md py-1.5 transition-colors',
-                  imageConfig.generationType === 'image'
-                    ? 'text-accent-primary'
-                    : 'text-text-muted hover:text-text-body'
-                )}
-              >
-                <ImageIcon className="h-3.5 w-3.5" />
-                <span className="text-xs font-semibold leading-none">Image</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => updateImageConfig({ generationType: 'video' })}
-                className={cn(
-                  'relative z-10 flex flex-1 items-center justify-center gap-1.5 rounded-md py-1.5 transition-colors',
-                  imageConfig.generationType === 'video'
-                    ? 'text-accent-primary'
-                    : 'text-text-muted hover:text-text-body'
-                )}
-              >
-                <Film className="h-3.5 w-3.5" />
-                <span className="text-xs font-semibold leading-none">Video</span>
-              </button>
-            </div>
+      <div className="h-0 flex-1 overflow-y-auto p-3 space-y-3">
+        {/* Pinned inside the scroller rather than above it: here the mode
+            switch sits in the same content box as the section cards, so the
+            two share edges whatever width the scrollbar takes. The negative
+            margins undo the scroller's padding so the band spans the dock.
+            The switch is the whole band: its selected segment already says
+            Image or Video, so no separate STILL / MOTION readout repeats it. */}
+        <div className="sticky top-0 z-10 -mx-3 -mt-3 flex items-center justify-between gap-3 border-b border-border bg-panel px-3 py-2">
+          <h2 id={workflowLabelId} className="type-section">Workflow</h2>
+          <div className={SEGMENT_GROUP_CLASS} role="group" aria-labelledby={workflowLabelId}>
+            {(['image', 'video'] as const).map((type) => {
+              const isActive = imageConfig.generationType === type;
+              return (
+                <button
+                  key={type}
+                  type="button"
+                  aria-pressed={isActive}
+                  onClick={() => updateImageConfig({ generationType: type })}
+                  className={segmentClass(isActive, 'min-w-16')}
+                >
+                  {type === 'image' ? 'Image' : 'Video'}
+                </button>
+              );
+            })}
           </div>
         </div>
         <GenerateSectionCard
           sectionId="prompt"
           title="Prompt"
           description="Set the creative direction first, then keep your negative prompt close for cleanup passes."
-          icon={Wand2}
-          badge={imageConfig.generationType === 'image' ? 'Image' : 'Video'}
         >
           <div className="relative">
             <PromptArea
@@ -1435,7 +1384,6 @@ export function GeneratePanel() {
           sectionId="style-model"
           title="Style + Model"
           description="Pick the visual treatment and runtime profile for this pass before you add heavier control layers."
-          icon={SlidersHorizontal}
         >
           <div className="space-y-4">
             <StylePresetsBar
@@ -1446,8 +1394,8 @@ export function GeneratePanel() {
             {/* A titled group of route controls, not a single form field. */}
             <div className="space-y-3" role="group" aria-labelledby={modelRouterLabelId}>
               <div>
-                <span id={modelRouterLabelId} className="block text-label text-text-body">Model Router</span>
-                <p className="mt-1 text-xs text-text-muted">
+                <span id={modelRouterLabelId} className="block mono-label text-text-body">Model Router</span>
+                <p className="mt-1 type-caption">
                   {openRouterImageEnabled
                     ? 'The active account is routing still images through OpenRouter. Local advanced canvas controls stay on the Local provider.'
                     : 'Pick the capability, runtime, and hardware profile for this generation.'}
@@ -1458,11 +1406,17 @@ export function GeneratePanel() {
                   title="OpenRouter Still Image Route"
                   ready={Boolean(openRouterImageModel) && Boolean(activeAccount?.openRouter.apiKeyStored)}
                 >
-                  <p className="mt-1 text-xs text-text-body">
-                    Account: {activeAccount?.name ?? 'No active account'}.
-                    {' '}Model: {openRouterImageModel || 'Not set in Settings'}.
-                  </p>
-                  <p className="mt-2 text-xs text-text-muted">
+                  <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1">
+                    <dt className="mono-label text-text-muted">Account</dt>
+                    <dd className="truncate text-text-body" title={activeAccount?.name ?? undefined}>
+                      {activeAccount?.name ?? 'No active account'}
+                    </dd>
+                    <dt className="mono-label text-text-muted">Model</dt>
+                    <dd className="truncate data-mono text-text-body" title={openRouterImageModel || undefined}>
+                      {openRouterImageModel || 'Not set in Settings'}
+                    </dd>
+                  </dl>
+                  <p className="mt-2 type-caption">
                     Prompt, negative prompt, aspect ratio, and seed flow through OpenRouter.
                     ControlNet, inpaint, and canvas-guided passes remain local-only for now.
                   </p>
@@ -1486,7 +1440,6 @@ export function GeneratePanel() {
           title="Reference Inputs"
           description="Attach reusable guide media for the current pass, the active scene, and the broader board."
           summary={referenceSummary}
-          icon={ImagePlus}
           collapsible
           collapsed={isGenerateSectionCollapsed('reference-inputs')}
           onToggle={() => toggleGenerateSection('reference-inputs')}
@@ -1540,19 +1493,20 @@ export function GeneratePanel() {
                 />
               </div>
             ) : (
-              <div className="recessed-well px-3 py-3 text-sm text-text-body">
+              <p className="type-caption">
                 {startFrameImage
                   ? 'The Start Frame in Motion drives this run; references stay attached for later passes.'
                   : motionReferenceImage
                     ? `Primary motion reference ready${motionReferenceLabel ? `: ${motionReferenceLabel}` : ''}.`
                     : 'Attach at least one reference image when you need shot continuity or motion steering.'}
-              </div>
+              </p>
             )}
 
             {videoModelRequiresReference && !videoSourceImage && (
-              <div className="rounded-md border border-status-warning-border bg-status-warning-muted px-3 py-2 text-xs text-status-warning">
+              <p className="flex items-start gap-2 text-xs text-status-warning">
+                <Led color="cue" className="mt-1" />
                 Stable Video Diffusion requires a start frame or reference image before launch.
-              </div>
+              </p>
             )}
           </div>
         </GenerateSectionCard>
@@ -1562,7 +1516,6 @@ export function GeneratePanel() {
             sectionId="motion"
             title="Motion"
             description="Set the start frame and timing for motion generation so the run stays bounded."
-            icon={Clapperboard}
           >
             <div className="space-y-4">
               <div>
@@ -1571,7 +1524,7 @@ export function GeneratePanel() {
                   image={startFrameImage}
                   onImageChange={setStartFrameImage}
                 />
-                <p data-testid="start-frame-hint" className="mt-1.5 type-caption text-text-muted">
+                <p data-testid="start-frame-hint" className="mt-1.5 type-caption">
                   {huggingFaceVideoEnabled
                     ? 'Hosted video routes are prompt-only; the start frame is used on the Local route.'
                     : 'Animates from this image (image-to-video). Leave empty to use the primary reference or run text-to-video.'}
@@ -1604,7 +1557,6 @@ export function GeneratePanel() {
             title="Control Layers"
             description="Layer structural guidance and LoRAs only when the base prompt is already close."
             summary={controlLayersSummary}
-            icon={Layers3}
             collapsible
             collapsed={isGenerateSectionCollapsed('control-layers')}
             onToggle={() => toggleGenerateSection('control-layers')}
@@ -1627,28 +1579,10 @@ export function GeneratePanel() {
           title="Output"
           description="Dial the frame and expected runtime before you send the job."
           summary={`${dimensions.width} x ${dimensions.height}, ${estimatedDuration}, ${isGpuAvailable ? 'GPU' : 'CPU'} mode`}
-          icon={Frame}
         >
-          <div className="space-y-4">
-            <AspectRatioPicker />
-
-            <div className="recessed-well px-3 py-3">
-              <div className="flex flex-wrap items-center gap-4 type-ui text-text-body">
-                <div className="flex items-center gap-2">
-                  <Frame className="h-3.5 w-3.5" />
-                  <span>{dimensions.width} x {dimensions.height}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Clock className="h-3.5 w-3.5" />
-                  <span>~{estimatedDuration}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Zap className="h-3.5 w-3.5" />
-                  <span>{isGpuAvailable ? 'GPU Accelerated' : 'CPU Mode'}</span>
-                </div>
-              </div>
-            </div>
-          </div>
+          {/* The picker carries the output size; runtime and estimate live in
+              the run summary below, so this section no longer repeats them. */}
+          <AspectRatioPicker />
         </GenerateSectionCard>
 
         {imageConfig.generationType === 'image' && (
@@ -1657,7 +1591,6 @@ export function GeneratePanel() {
             title="Advanced"
             description="Tune sampler behavior and seed only when the default pass is not enough."
             summary={advancedSummary}
-            icon={Settings2}
             collapsible
             collapsed={isGenerateSectionCollapsed('advanced')}
             onToggle={() => toggleGenerateSection('advanced')}
@@ -1668,25 +1601,27 @@ export function GeneratePanel() {
 
         {genStatus.status === 'error' && (
           <motion.div
+            role="alert"
             initial={reduced ? {} : { opacity: 0, y: -10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={transition}
             className="flex items-start gap-2 rounded-md border border-status-error-border bg-status-error-muted p-3"
           >
-            <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0 text-status-error" />
-            <p className="text-xs text-status-error">{genStatus.errorMessage}</p>
+            <Led color="rec" className="mt-1.5" />
+            <p className="min-w-0 break-words text-xs text-status-error">{genStatus.errorMessage}</p>
           </motion.div>
         )}
 
         {genStatus.status === 'success' && (
           <motion.div
+            role="status"
             initial={reduced ? {} : { opacity: 0, y: -10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={transition}
             className="flex items-start gap-2 rounded-md border border-status-success-border bg-status-success-muted p-3"
           >
-            <Check className="mt-0.5 h-4 w-4 flex-shrink-0 text-status-success" />
-            <p className="text-xs text-status-success">
+            <Led color="play" className="mt-1.5" />
+            <p className="min-w-0 text-xs text-status-success">
               {successMessage}
             </p>
           </motion.div>
@@ -1699,27 +1634,35 @@ export function GeneratePanel() {
           data-testid="generate-preflight-summary"
           className="recessed-well px-3 py-3"
         >
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <p className="type-caption">{footerStatusLabel}</p>
-              <p className="truncate type-section text-text-primary">{footerMeta}</p>
-            </div>
-            <span className="rounded-full border border-border bg-elevated px-2 py-0.5 type-caption text-text-body">
-              {imageConfig.generationType === 'image' ? 'Image' : 'Video'}
-            </span>
-          </div>
-          <p className="mt-2 type-caption text-text-body">{footerSupportMeta}</p>
-          {timelineTargetSummary ? (
-            <p data-testid="generate-target-summary" className="mt-2 text-xs text-text-body">
-              Target: {timelineTargetSummary}
-            </p>
-          ) : null}
+          <p className="type-caption">{footerStatusLabel}</p>
+          <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1">
+            {runSummaryRows.map((row) => (
+              <div key={row.label} className="contents">
+                <dt className="mono-label text-text-muted">{row.label}</dt>
+                <dd className="truncate data-mono text-text-primary" title={row.value}>
+                  {row.value}
+                </dd>
+              </div>
+            ))}
+            {timelineTargetSummary ? (
+              <div className="contents">
+                <dt className="mono-label text-text-muted">Target</dt>
+                <dd
+                  data-testid="generate-target-summary"
+                  className="truncate text-xs text-text-body"
+                  title={timelineTargetSummary}
+                >
+                  {timelineTargetSummary}
+                </dd>
+              </div>
+            ) : null}
+          </dl>
           {lastGuidedNotices.length > 0 && (
-            <div data-testid="guided-notices" className="recessed-well mt-2 px-3 py-2">
+            <div data-testid="guided-notices" className="mt-3 border-t border-border pt-2">
               <span className="mono-label text-text-muted">Pass Notices</span>
               <ul className="mt-1 space-y-1">
                 {lastGuidedNotices.map((notice) => (
-                  <li key={notice} className="type-caption text-text-body">
+                  <li key={notice} className="type-caption">
                     {notice}
                   </li>
                 ))}
@@ -1737,19 +1680,20 @@ export function GeneratePanel() {
 
       <div className="flex-shrink-0 border-t border-border bg-panel p-3">
         {footerWarning && (
-          <p data-testid="generate-preflight-warning" className="mb-2 text-xs text-status-warning">
-            {footerWarning}
+          <div data-testid="generate-preflight-warning" className="mb-2 flex items-start gap-2">
+            <Led color="cue" className="mt-1.5" />
+            <p className="min-w-0 flex-1 text-xs text-status-warning">{footerWarning}</p>
             {(controlNetPreflight.missingRecordIds.length > 0 ||
               referencePreflight.missingRecordIds.length > 0) && (
               <button
                 type="button"
                 onClick={() => setActiveTab('foundry')}
-                className="ml-2 underline underline-offset-2 text-status-warning hover:text-text-primary transition-colors"
+                className="mono-label flex-shrink-0 rounded-md px-2 py-1 text-status-warning transition hover:bg-elevated hover:text-text-primary"
               >
                 Manage in Foundry
               </button>
             )}
-          </p>
+          </div>
         )}
         <AnimatePresence mode="wait">
           {genStatus.isGenerating ? (
@@ -1779,25 +1723,25 @@ export function GeneratePanel() {
                 }}
               />
 
-              <div className="relative flex items-center justify-between px-4 py-3.5">
-                <div className="flex items-center gap-2">
-                  <Loader2 className="h-4 w-4 animate-spin text-text-primary" />
-                  <span className="type-section">
+              <div className="relative flex h-11 items-center justify-between gap-3 px-3">
+                <div className="flex min-w-0 items-center gap-2">
+                  <BusyIndicator label="Generating" labelHidden />
+                  <span className="data-mono text-text-primary">
                     Step {genStatus.step}/{advancedGeneration.steps}
                   </span>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={handleCancel}
-                  disabled={!genStatus.isGenerating}
-                  className="flex items-center gap-2 rounded-md bg-void/40 px-3 py-1 type-ui text-text-body transition hover:bg-void/60 hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-30"
-                >
-                  <X className="h-3 w-3" />
-                  Cancel
-                </button>
-
-                <span className="type-section">{Math.round(genStatus.progress)}%</span>
+                <div className="flex flex-shrink-0 items-center gap-3">
+                  <span className="data-mono text-text-primary">{Math.round(genStatus.progress)}%</span>
+                  <button
+                    type="button"
+                    onClick={handleCancel}
+                    disabled={!genStatus.isGenerating}
+                    className="mono-label h-7 rounded-md bg-void/40 px-2 text-text-body transition hover:bg-void/60 hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    Cancel
+                  </button>
+                </div>
               </div>
             </motion.div>
           ) : (
@@ -1811,7 +1755,6 @@ export function GeneratePanel() {
               size="lg"
               className="w-full"
             >
-              <Wand2 className="h-4.5 w-4.5" />
               {generateActionLabel}
             </ChromeButton>
           )}

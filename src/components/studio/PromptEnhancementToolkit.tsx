@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import { Wand2, Sparkles, ArrowDownToLine, Shuffle } from 'lucide-react';
+import { Button } from '@/components/ui/Button';
 import { cn } from '@/utils/cn';
 
 interface PromptEnhancementToolkitProps {
@@ -16,17 +16,19 @@ interface PromptEnhancementToolkitProps {
 interface ToolButtonConfig {
   id: string;
   label: string;
-  icon: React.ElementType;
   onClick: () => void;
   isLoading: boolean;
   description: string;
+  /** Set only on the one tool that toggles a panel open. */
   isActive?: boolean;
 }
 
 /**
- * Grid of 4 enhancement tool buttons:
- * AI Enhance, Style Transfer, Expand, Negative Suggest.
- * Each button shows icon + label, uses design tokens, and supports loading state.
+ * The four prompt tools as one 2x2 bank of word buttons: AI Enhance, Style
+ * Transfer, Expand and Negatives (suggest negative prompt terms; the short
+ * label keeps the bank two columns wide in the dock). A running tool shows the busy LED and
+ * "Working" in place of its label; Style Transfer is a toggle and carries
+ * aria-pressed with the selected cap while its preset row is open.
  */
 export const PromptEnhancementToolkit = memo(
   function PromptEnhancementToolkit({
@@ -43,7 +45,6 @@ export const PromptEnhancementToolkit = memo(
       {
         id: 'enhance',
         label: 'AI Enhance',
-        icon: Wand2,
         onClick: onEnhance,
         isLoading: isEnhancing,
         description: 'Automatically improve prompt quality with AI',
@@ -51,7 +52,6 @@ export const PromptEnhancementToolkit = memo(
       {
         id: 'style-transfer',
         label: 'Style Transfer',
-        icon: Sparkles,
         onClick: onStyleTransfer,
         isLoading: false,
         description: 'Apply artistic style modifiers to prompt',
@@ -60,15 +60,13 @@ export const PromptEnhancementToolkit = memo(
       {
         id: 'expand',
         label: 'Expand',
-        icon: ArrowDownToLine,
         onClick: onExpand,
         isLoading: isExpanding,
         description: 'Expand prompt with additional detail keywords',
       },
       {
         id: 'negative-suggest',
-        label: 'Negative Suggest',
-        icon: Shuffle,
+        label: 'Negatives',
         onClick: onNegativeSuggest,
         isLoading: isNegativeSuggesting,
         description: 'Generate smart negative prompt suggestions',
@@ -77,36 +75,22 @@ export const PromptEnhancementToolkit = memo(
 
     return (
       <div className="grid grid-cols-2 gap-2">
-        {tools.map((tool) => {
-          const Icon = tool.icon;
-          return (
-            <button
-              key={tool.id}
-              type="button"
-              onClick={tool.onClick}
-              disabled={tool.isLoading}
-              title={tool.description}
-              className={cn(
-                'flex flex-col items-center gap-1.5 rounded-md border p-3 transition duration-normal',
-                tool.isLoading
-                  ? 'cursor-wait border-border bg-elevated/50 text-text-muted/50'
-                  : tool.isActive
-                    ? 'border-accent-primary-border bg-accent-primary-muted/50 text-accent-primary'
-                  : 'border-border bg-surface text-text-muted hover:border-border-hover hover:bg-elevated hover:text-text-primary active:bg-void',
-              )}
-            >
-              <Icon
-                size={18}
-                className={cn(
-                  tool.isLoading && 'animate-pulse',
-                )}
-              />
-              <span className="mono-label">
-                {tool.isLoading ? 'Working...' : tool.label}
-              </span>
-            </button>
-          );
-        })}
+        {tools.map((tool) => (
+          <Button
+            key={tool.id}
+            type="button"
+            variant="secondary"
+            size="sm"
+            fullWidth
+            onClick={tool.onClick}
+            isLoading={tool.isLoading}
+            title={tool.description}
+            aria-pressed={tool.isActive === undefined ? undefined : tool.isActive}
+            className={cn(tool.isActive && 'selected-cap text-accent-primary')}
+          >
+            {tool.label}
+          </Button>
+        ))}
       </div>
     );
   },

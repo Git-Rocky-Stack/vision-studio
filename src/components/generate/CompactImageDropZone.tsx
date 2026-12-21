@@ -1,7 +1,6 @@
 import { memo, useId, useRef, useState, useCallback } from 'react';
 import { readFileAsDataUrl } from '@/utils/readFileAsDataUrl';
 import { cn } from '@/utils/cn';
-import { Upload, X } from 'lucide-react';
 
 interface CompactImageDropZoneProps {
   label: string;
@@ -56,7 +55,7 @@ export const CompactImageDropZone = memo(function CompactImageDropZone({
   return (
     <div>
       {/* Names the file input, which stays mounted while an image is set. */}
-      <label htmlFor={fileInputId} className="text-label text-text-body mb-1.5 block">{label}</label>
+      <label htmlFor={fileInputId} className="mono-label text-text-body mb-1.5 block">{label}</label>
 
       {image ? (
         <div className="relative w-full aspect-video rounded-md overflow-hidden border border-border bg-void">
@@ -65,9 +64,9 @@ export const CompactImageDropZone = memo(function CompactImageDropZone({
             type="button"
             onClick={handleRemove}
             aria-label={`Remove ${label}`}
-            className="absolute top-1.5 right-1.5 icon-button p-1 rounded-md bg-void/80 text-text-primary hover:bg-status-error transition"
+            className="mono-label absolute top-1.5 right-1.5 h-7 rounded-md bg-void/80 px-2 text-text-primary transition hover:bg-status-error"
           >
-            <X className="w-3.5 h-3.5" aria-hidden="true" />
+            Remove
           </button>
         </div>
       ) : (
@@ -86,14 +85,13 @@ export const CompactImageDropZone = memo(function CompactImageDropZone({
             }
           }}
           className={cn(
-            'flex flex-col items-center justify-center gap-1 rounded-md border border-dashed py-4 cursor-pointer transition',
+            'flex items-center justify-center rounded-md border border-dashed px-3 py-4 cursor-pointer transition',
             isDragOver
               ? 'border-accent-primary bg-accent-primary-muted/20'
               : 'border-border hover:border-border-hover hover:bg-elevated/30'
           )}
         >
-          <Upload className="w-4 h-4 text-text-muted" aria-hidden="true" />
-          <span className="text-xs text-text-body">Drop image or click</span>
+          <span className="type-caption">Drop image or click</span>
         </div>
       )}
       <input

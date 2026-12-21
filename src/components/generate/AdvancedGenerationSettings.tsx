@@ -2,7 +2,8 @@ import { useId } from 'react';
 import { useAppStore } from '@/store/appStore';
 import { useShallow } from 'zustand/react/shallow';
 import { Slider } from '@/components/ui/Slider';
-import { Dice5 } from 'lucide-react';
+import { SEGMENT_GROUP_CLASS, segmentClass } from '@/components/ui/segment';
+import { cn } from '@/utils/cn';
 
 const SCHEDULERS = [
   'Euler',
@@ -57,12 +58,12 @@ export function AdvancedGenerationSettings() {
       />
 
       <div className="space-y-1.5">
-        <label htmlFor={schedulerId} className="text-label text-text-body">Scheduler</label>
+        <label htmlFor={schedulerId} className="block mono-label text-text-body">Scheduler</label>
         <select
           id={schedulerId}
           value={advancedGeneration.scheduler}
           onChange={(e) => updateAdvancedGeneration({ scheduler: e.target.value })}
-          className="w-full bg-elevated border border-border rounded-md px-3 py-2 text-sm text-text-primary focus:border-accent-primary transition"
+          className="w-full bg-elevated border border-border rounded-md px-3 py-2 text-text-primary focus:border-accent-primary transition"
         >
           {SCHEDULERS.map((scheduler) => (
             <option key={scheduler} value={scheduler}>
@@ -74,19 +75,15 @@ export function AdvancedGenerationSettings() {
 
       <div className="space-y-1.5">
         {/* A button group, not a form field: the visible name labels the group. */}
-        <span id={clipSkipLabelId} className="block text-label text-text-body">CLIP Skip</span>
-        <div className="flex gap-2" role="group" aria-labelledby={clipSkipLabelId}>
+        <span id={clipSkipLabelId} className="block mono-label text-text-body">CLIP Skip</span>
+        <div className={cn(SEGMENT_GROUP_CLASS, 'flex w-full')} role="group" aria-labelledby={clipSkipLabelId}>
           {[1, 2].map((value) => (
             <button
               key={value}
               type="button"
               aria-pressed={advancedGeneration.clipSkip === value}
               onClick={() => updateAdvancedGeneration({ clipSkip: value })}
-              className={
-                advancedGeneration.clipSkip === value
-                  ? 'flex-1 py-2 rounded-md data-mono font-medium transition bg-accent-primary text-void shadow-accent-subtle'
-                  : 'flex-1 py-2 rounded-md data-mono font-medium transition bg-elevated text-text-body border border-border hover:border-border-hover'
-              }
+              className={segmentClass(advancedGeneration.clipSkip === value, 'flex-1')}
             >
               {value}
             </button>
@@ -96,15 +93,15 @@ export function AdvancedGenerationSettings() {
 
       <div className="space-y-1.5">
         <div className="flex items-center justify-between">
-          <label htmlFor={seedInputId} className="text-label text-text-body">Seed</label>
+          <label htmlFor={seedInputId} className="mono-label text-text-body">Seed</label>
           <button
             type="button"
             onClick={randomizeSeed}
-            className="icon-button p-1 rounded text-text-muted hover:text-accent-primary transition"
+            className="mono-label h-7 rounded-md px-2 text-text-body transition hover:bg-elevated hover:text-text-primary"
             title="Randomize seed"
             aria-label="Randomize seed"
           >
-            <Dice5 className="w-4 h-4" aria-hidden="true" />
+            Random
           </button>
         </div>
         <input
@@ -115,7 +112,7 @@ export function AdvancedGenerationSettings() {
           onChange={(e) => updateAdvancedGeneration({ seed: Number(e.target.value) })}
           className="w-full bg-elevated border border-border rounded-md px-3 py-2 data-mono text-text-primary focus:border-accent-primary transition"
         />
-        <p id={`${seedInputId}-hint`} className="text-xs text-text-muted">
+        <p id={`${seedInputId}-hint`} className="type-caption">
           Use -1 for random seed
         </p>
       </div>
