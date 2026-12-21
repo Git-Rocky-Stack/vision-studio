@@ -56,7 +56,7 @@ const TIMELINE_SELECT_CLASS = fieldClass('compact', 'flex-none');
 const TIMELINE_MODES = [
   { id: 'storyboard', label: 'Storyboard' },
   { id: 'animation', label: 'Animation' },
-  { id: 'canvas', label: 'Canvas' },
+  { id: 'canvas', label: 'Clips' },
 ] as const;
 
 interface TimelineRetakeDraftRange {

@@ -85,7 +85,7 @@ export function TimelineGuideSection() {
           items={[
             <span>
               The mode switch in the timeline header picks <strong>Storyboard</strong>,{' '}
-              <strong>Animation</strong>, or <strong>Canvas</strong>. Canvas is the clip timeline
+              <strong>Animation</strong>, or <strong>Clips</strong>. Clips is the clip timeline
               with tracks and the Clip Inspector described above.
             </span>,
             <span>

@@ -68,7 +68,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
   },
   {
     title: 'Timeline',
-    scope: 'Generate tab, Canvas view',
+    scope: 'Generate tab, Stage view',
     shortcuts: [
       { chords: [['Space']], description: 'Play / pause' },
       { chords: [['Home'], ['End']], description: 'Jump to start / end of the play range' },

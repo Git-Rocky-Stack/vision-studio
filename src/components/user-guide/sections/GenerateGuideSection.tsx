@@ -79,12 +79,12 @@ export function GenerateGuideSection() {
         />
       </GuideCallout>
 
-      <GuideCallout title="Canvas, Viewer, Workflow, and Launchpad Views" tone="info">
+      <GuideCallout title="Stage, Viewer, Workflow, and Launchpad Views" tone="info">
         <GuideList
           items={[
             <span>
               The tab bar above the Generate workspace switches the centre view.{' '}
-              <strong>Canvas</strong> holds the timeline playback surface and the Timeline;{' '}
+              <strong>Stage</strong> holds the timeline playback surface and the Timeline;{' '}
               <strong>Workflow</strong> opens the node graph editor. In the Studio sub-mode the
               centre shows the Prompt Studio composition preview instead.
             </span>,

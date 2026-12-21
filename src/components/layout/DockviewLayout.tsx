@@ -213,7 +213,7 @@ interface CenterTabDef {
 }
 
 const CENTER_VIEW_LABELS: Record<CenterView, string> = {
-  canvas: 'Canvas',
+  canvas: 'Stage',
   viewer: 'Viewer',
   workflow: 'Workflow',
   launchpad: 'Launchpad',

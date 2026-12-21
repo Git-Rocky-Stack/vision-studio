@@ -18,7 +18,7 @@ accept either modifier.
   tab tools exist only on the Canvas tab. The generation canvas, with its zoom,
   context-menu and region-mask keys, is shown only on the Story tab. The
   Timeline keys exist only while the Generate tab shows its timeline workspace
-  (the **Canvas** centre view, which holds the playback preview with the
+  (the **Stage** centre view, which holds the playback preview with the
   timeline under it; not in Studio mode).
 - **Packaged builds lock down reload and DevTools.** See
   [Window and menu keys](#window-and-menu-keys).

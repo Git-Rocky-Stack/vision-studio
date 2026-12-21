@@ -245,10 +245,10 @@ describe('KeyboardShortcuts', () => {
       group(title).shortcuts.find((item) => item.description === description)!;
 
     it('scopes each group to the surface whose handler binds it', () => {
-      // Timeline mounts only in the Generate tab's Canvas view; the preview
+      // Timeline mounts only in the Generate tab's Stage view; the preview
       // Canvas only on the Story tab; mask letters in EditCanvas (Control /
       // Region) and the Story canvas while region mode is on.
-      expect(group('Timeline').scope).toBe('Generate tab, Canvas view');
+      expect(group('Timeline').scope).toBe('Generate tab, Stage view');
       expect(group('Preview Canvas').scope).toBe('Story tab canvas');
       expect(group('Region Mask').scope).toBe('Canvas tab (Control/Region) or Story tab canvas, region mode');
     });

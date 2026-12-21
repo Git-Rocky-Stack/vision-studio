@@ -681,7 +681,7 @@ where each key is active, is [`KEYBOARD_SHORTCUTS.md`](./KEYBOARD_SHORTCUTS.md).
 
 Single-letter keys do nothing while you are typing in a text field, and are
 not triggered by Ctrl/Cmd chords. The timeline keys work while the Generate tab
-shows its timeline (the **Canvas** view, outside Studio mode); its Space,
+shows its timeline (the **Stage** view, outside Studio mode); its Space,
 Home/End and arrow keys are left to a focused button, slider, tab or menu
 outside the timeline.
 
