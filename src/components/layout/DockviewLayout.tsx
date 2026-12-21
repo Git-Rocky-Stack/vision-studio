@@ -572,7 +572,7 @@ export const DockviewLayout = memo(function DockviewLayout() {
               {/* Iteration view selector for generate/canvas */}
               {showIterationView && (
                 <div className="ml-auto">
-                  <IterationViewSelector />
+                  <IterationViewSelector labelled />
                 </div>
               )}
             </div>

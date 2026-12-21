@@ -6,6 +6,12 @@ import type { IterationView } from '@/types/iteration';
 
 interface IterationViewSelectorProps {
   className?: string;
+  /**
+   * Show the visible "History" name. On in the center tab bar, where
+   * Panel / Timeline / Overlay sit beside unrelated view tabs; off inside the
+   * History dock, whose own title already names the group.
+   */
+  labelled?: boolean;
 }
 
 const VIEWS: { id: IterationView; label: string }[] = [
@@ -14,12 +20,12 @@ const VIEWS: { id: IterationView; label: string }[] = [
   { id: 'overlay', label: 'Overlay' },
 ];
 
-export const IterationViewSelector = memo(function IterationViewSelector({ className }: IterationViewSelectorProps) {
+export const IterationViewSelector = memo(function IterationViewSelector({ className, labelled = false }: IterationViewSelectorProps) {
   const iterationView = useAppStore((s) => s.iterationView);
   const setIterationView = useAppStore((s) => s.setIterationView);
 
-  return (
-    <div className={cn(SEGMENT_GROUP_CLASS, 'flex-nowrap', className)} role="tablist" aria-label="Iteration view">
+  const tabs = (
+    <div className={cn(SEGMENT_GROUP_CLASS, 'flex-nowrap', !labelled && className)} role="tablist" aria-label="Iteration view">
       {VIEWS.map(({ id, label }) => (
         <button
           key={id}
@@ -32,6 +38,19 @@ export const IterationViewSelector = memo(function IterationViewSelector({ class
           {label}
         </button>
       ))}
+    </div>
+  );
+
+  if (!labelled) return tabs;
+
+  // A visible name for the group: Panel / Timeline / Overlay alone did not
+  // say they choose where the iteration history shows.
+  return (
+    <div className={cn('flex items-center gap-2', className)}>
+      <span className="mono-label text-text-muted" aria-hidden="true">
+        History
+      </span>
+      {tabs}
     </div>
   );
 });
