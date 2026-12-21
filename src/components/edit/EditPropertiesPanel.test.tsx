@@ -132,10 +132,29 @@ describe('EditPropertiesPanel', () => {
      * and would have reported the defect as fixed at 1 commit either way.
      * Warming first is what makes the assertions below exact.
      */
-    async function warmStoreSubscription() {
+    async function warmStoreSubscription(commits: () => number) {
       await act(async () => {
         useAppStore.setState({ promptHistory: useAppStore.getState().promptHistory });
       });
+      await settleCommits(commits);
+    }
+
+    /**
+     * Waits until no commit lands across two macrotask turns, so a late
+     * commit from mount work (an image decode, a child effect) cannot fall
+     * between the baseline read and the write under test. Under full-suite
+     * load that late commit arrived after the baseline and failed the
+     * isolation assertion although the panel was correctly isolated.
+     */
+    async function settleCommits(commits: () => number) {
+      let stableTurns = 0;
+      for (let turn = 0; turn < 50 && stableTurns < 2; turn += 1) {
+        const before = commits();
+        await act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+        stableTurns = commits() === before ? stableTurns + 1 : 0;
+      }
     }
 
     it('does not re-render when an unrelated project mutates', async () => {
@@ -147,7 +166,7 @@ describe('EditPropertiesPanel', () => {
       // commits of the live panel rather than an early-returned placeholder.
       expect(screen.getByRole('tab', { name: /region/i })).toHaveAttribute('aria-selected', 'true');
 
-      await warmStoreSubscription();
+      await warmStoreSubscription(commits);
       const baseline = commits();
       await act(async () => {
         useAppStore.getState().updateProject(unrelatedId, { name: 'Renamed' });
@@ -169,7 +188,7 @@ describe('EditPropertiesPanel', () => {
       const commits = renderCounted();
       await act(async () => {});
 
-      await warmStoreSubscription();
+      await warmStoreSubscription(commits);
       const baseline = commits();
       await act(async () => {
         useAppStore.getState().createRegionLock(otherScene.id, 'frame-1', { name: 'Elsewhere' });
