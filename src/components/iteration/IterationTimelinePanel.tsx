@@ -17,7 +17,7 @@ export const IterationTimelinePanel = memo(function IterationTimelinePanel() {
       </div>
 
       <div className="flex-shrink-0 border-b border-border">
-        <IterationTimeline className="h-20" />
+        <IterationTimeline className="h-24" />
       </div>
 
       <div className="min-h-0 flex-1">

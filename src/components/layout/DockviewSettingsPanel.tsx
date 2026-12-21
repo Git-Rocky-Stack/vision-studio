@@ -198,7 +198,7 @@ export const DockviewSettingsPanel = memo(function DockviewSettingsPanel() {
         iterationBranches.length > 0 &&
         iterationView !== 'timeline' && (
         <div className="flex-shrink-0 border-t border-border">
-          <IterationTimeline className="h-16" />
+          <IterationTimeline className="h-24" />
         </div>
       )}
     </div>

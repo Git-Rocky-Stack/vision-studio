@@ -79,9 +79,10 @@ describe('DockviewSettingsPanel', () => {
 
     render(<DockviewSettingsPanel />);
 
-    // h-16 is the footer slot's sizing. Asserting only that the timeline exists
-    // would pass if it were mounted in the main body instead of the footer.
-    expect(screen.getByTestId('mock-iteration-timeline')).toHaveClass('h-16');
+    // h-24 is the footer slot's sizing (room for the branch header and a row of
+    // 36px steps). Asserting only that the timeline exists would pass if it
+    // were mounted in the main body instead of the footer.
+    expect(screen.getByTestId('mock-iteration-timeline')).toHaveClass('h-24');
   });
 
   it('hides the footer timeline when iteration timeline mode is active', () => {
