@@ -146,7 +146,7 @@ describe('Workbench review surfaces', () => {
     render(<WorkbenchBoardsDock />);
 
     for (const name of ['Open Storyboard', 'Add Scene', 'New Board']) {
-      expect(screen.getByRole('button', { name })).toHaveClass('text-xs');
+      expect(screen.getByRole('button', { name })).toHaveClass('h-7', 'mono-label');
     }
   });
 
@@ -167,13 +167,12 @@ describe('Workbench review surfaces', () => {
     const viewer = render(<WorkbenchViewer />);
     const viewerButton = screen.getByRole('button', { name });
     const viewerClasses = viewerButton.className;
-    const viewerLabelStyle = viewerButton.style.textTransform;
     viewer.unmount();
 
     render(<WorkbenchGalleryDock />);
     const galleryButton = screen.getByRole('button', { name });
 
-    expect(viewerLabelStyle).toBe('uppercase');
+    expect(viewerClasses).toContain('mono-label');
     expect(viewerClasses).toBe(galleryButton.className);
   });
 });

@@ -22,14 +22,13 @@ describe('DialogCloseButton', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('draws one glyph at one size, as decoration', () => {
-    render(<DialogCloseButton label="Close" onClick={() => {}} />);
+  it('says Close in the shared mono label, with no icon', () => {
+    render(<DialogCloseButton label="Close shortcuts" onClick={() => {}} />);
 
-    const button = screen.getByRole('button', { name: 'Close' });
-    const icon = button.querySelector('svg');
-    expect(icon).toHaveClass('h-4', 'w-4');
-    expect(icon).toHaveAttribute('aria-hidden', 'true');
-    expect(button).toHaveClass('h-8', 'w-8');
+    const button = screen.getByRole('button', { name: 'Close shortcuts' });
+    expect(button.querySelector('svg')).toBeNull();
+    expect(button).toHaveTextContent('Close');
+    expect(button).toHaveClass('mono-label', 'h-8');
   });
 
   it('can be disabled while the dialog is busy', () => {
@@ -57,8 +56,8 @@ describe('every dialog closes with the shared button', () => {
   const expectSharedClose = (name: string | RegExp) => {
     const button = screen.getByRole('button', { name });
     expect(button).toHaveAttribute('data-dialog-close');
-    expect(button.querySelector('svg')).toHaveClass('h-4', 'w-4');
-    expect(button.textContent?.trim()).toBe('');
+    expect(button.querySelector('svg')).toBeNull();
+    expect(button.textContent?.trim()).toBe('Close');
   };
 
   it('keyboard shortcuts', () => {

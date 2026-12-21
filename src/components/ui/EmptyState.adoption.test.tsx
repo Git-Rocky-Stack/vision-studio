@@ -31,7 +31,7 @@ describe('empty states share one treatment', () => {
     const states = screen.getAllByTestId('empty-state');
     expect(states).toHaveLength(1);
     expect(within(states[0]).getByText(title)).toHaveClass('type-section');
-    expect(states[0].querySelector('.raised-control > svg')).not.toBeNull();
+    expect(states[0].querySelector('svg')).toBeNull();
     return states[0];
   };
 

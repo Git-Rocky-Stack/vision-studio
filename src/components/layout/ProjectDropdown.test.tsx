@@ -73,13 +73,31 @@ describe('ProjectDropdown', () => {
       expect(screen.getByText('Sci-Fi Short Film')).toBeInTheDocument();
     });
 
-    it('renders "No Project" when no active project', () => {
+    it('says no project is open, and how to change that', () => {
       vi.mocked(useAppStore).mockReturnValue({
         ...mockStoreValue,
         activeProjectId: null,
       });
       render(<ProjectDropdown />);
-      expect(screen.getByText('No Project')).toBeInTheDocument();
+      expect(screen.getByText('No project')).toBeInTheDocument();
+      expect(screen.getByTestId('header-project-status')).toHaveTextContent('Open or create one');
+    });
+
+    // The header's separate status block is gone; the trigger's second line
+    // says how fresh the open project is.
+    it('reads the status line from the project that is actually open', () => {
+      render(<ProjectDropdown />);
+
+      const expected = new Date('2026-04-13T00:00:00.000Z').toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+      expect(screen.getByTestId('header-project-status')).toHaveTextContent(`Edited ${expected}`);
+    });
+
+    it('draws no icons', () => {
+      const { container } = render(<ProjectDropdown />);
+      expect(container.querySelector('svg')).toBeNull();
     });
 
     it('renders dropdown trigger button', () => {

@@ -1013,6 +1013,46 @@ input[type="range"]::-webkit-slider-thumb:hover {
   letter-spacing: 0;
 }
 
+/* Segment - the one tab / filter / mode-switch treatment. Every tab strip,
+   segmented control and filter row in the app uses it through
+   segmentClass() (src/components/ui/segment.ts), so a tab reads the same on
+   every surface: mono UPPERCASE label, control radius, and the selected cap
+   recipe when it is the current choice. The type is unlayered, like
+   .mono-label, so it beats the base `button { font: inherit }` reset and no
+   utility can drift it; the box is layered so a padding or width utility on
+   the element still wins. */
+.vs-segment {
+  font-family: var(--font-mono);
+  font-weight: var(--font-weight-medium);
+  font-size: 0.6875rem;        /* 11px */
+  line-height: 1.27;
+  text-transform: uppercase;
+  letter-spacing: 0.66px;
+  white-space: nowrap;
+}
+@layer components {
+  .vs-segment {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    min-height: 1.75rem;       /* 28px */
+    padding: 0 0.625rem;       /* 10px */
+    border-radius: var(--radius-control);
+    transition: color var(--duration-click) var(--ease-click), background-color var(--duration-click) var(--ease-click);
+  }
+  .vs-segment:disabled {
+    cursor: not-allowed;
+    opacity: 0.4;
+  }
+  .vs-segment-group {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1);
+  }
+}
+
 /* Condensed display - every type >=48px. */
 .cond-display {
   font-family: var(--font-cond);

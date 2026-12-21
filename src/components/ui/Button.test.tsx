@@ -35,32 +35,41 @@ describe('Button', () => {
 
     const button = screen.getByRole('button');
     expect(button).toBeDisabled();
-    expect(button).toHaveTextContent('Loading...');
+    expect(button).toHaveTextContent('Working');
+    expect(button).toHaveAttribute('aria-busy', 'true');
+    expect(button.querySelector('svg')).toBeNull();
 
     await user.click(button);
     expect(onClick).not.toHaveBeenCalled();
   });
 
-  it('renders an icon on the left by default', () => {
+  // The app ships no icons: a button is its words. A caller still passing the
+  // deprecated icon prop gets the label alone, never an SVG.
+  it('renders words only, never an icon', () => {
     const TestIcon = ({ className }: { className?: string }) => (
       <svg data-testid="test-icon" className={className} />
     );
-    render(<Button icon={TestIcon}>With Icon</Button>);
+    render(<Button icon={TestIcon}>Save</Button>);
 
-    expect(screen.getByTestId('test-icon')).toBeInTheDocument();
-    expect(screen.getByRole('button')).toHaveTextContent('With Icon');
+    const button = screen.getByRole('button', { name: 'Save' });
+    expect(screen.queryByTestId('test-icon')).toBeNull();
+    expect(button.querySelector('svg')).toBeNull();
   });
 
-  it('renders an icon on the right when iconPosition is right', () => {
-    const TestIcon = ({ className }: { className?: string }) => (
-      <svg data-testid="test-icon" className={className} />
+  it('sets every label in the mono instrument label at every size', () => {
+    render(
+      <>
+        <Button size="xs">Xs</Button>
+        <Button size="sm">Sm</Button>
+        <Button size="md">Md</Button>
+        <Button size="lg">Lg</Button>
+      </>,
     );
-    render(<Button icon={TestIcon} iconPosition="right">Right Icon</Button>);
-
-    const button = screen.getByRole('button');
-    const icon = screen.getByTestId('test-icon');
-    // Icon should come after the text in DOM order
-    expect(button.lastElementChild).toBe(icon);
+    for (const name of ['Xs', 'Sm', 'Md', 'Lg']) {
+      const button = screen.getByRole('button', { name });
+      expect(button).toHaveClass('mono-label');
+      expect(button.className).not.toMatch(/\btext-(xs|sm|base|lg)\b/);
+    }
   });
 
   it('applies fullWidth class when prop is set', () => {
@@ -84,8 +93,8 @@ describe('Button', () => {
   it('offers a compact size for dock toolbars', () => {
     render(<Button size="xs">Add Scene</Button>);
     const button = screen.getByRole('button', { name: 'Add Scene' });
-    expect(button).toHaveClass('text-xs');
-    expect(button).not.toHaveClass('text-sm');
+    expect(button).toHaveClass('h-7');
+    expect(button).not.toHaveClass('h-9');
   });
 
   it('keeps danger actions on the status error color', () => {

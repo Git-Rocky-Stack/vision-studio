@@ -1,9 +1,7 @@
 import { memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { PanelRightClose, PanelRightOpen } from 'lucide-react';
 import { useAppStore } from '@/store/appStore';
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
 import { retryableLazy } from '@/components/ui/ErrorBoundaryLazy';
-import { NavBar } from '@/components/layout/NavBar';
 import { Canvas } from '@/components/layout/Canvas';
 import { LaunchpadPanel } from '@/components/layout/LaunchpadPanel';
 import { DockviewSettingsPanel } from '@/components/layout/DockviewSettingsPanel';
@@ -472,7 +470,6 @@ export const DockviewLayout = memo(function DockviewLayout() {
   if (!preset.hasLeftDock && !preset.hasRightDock) {
     return (
       <div className="flex h-full min-h-0">
-        <NavBar />
         <main className="flex min-h-0 min-w-0 flex-1 flex-col bg-void">
           <section
             id={`panel-${activeTab}`}
@@ -514,8 +511,6 @@ export const DockviewLayout = memo(function DockviewLayout() {
 
   return (
     <div className="flex h-full min-h-0">
-      <NavBar />
-
       <div ref={workspaceRef} className="relative flex min-h-0 flex-1 min-w-0">
         {/* Left dock - settings panel */}
         <aside
@@ -644,11 +639,10 @@ export const DockviewLayout = memo(function DockviewLayout() {
           // it never sits on top of a control at the edge of the centre.
           className="hidden w-6 flex-shrink-0 items-center justify-center border-l border-border bg-surface text-text-muted transition-colors hover:bg-elevated hover:text-text-primary sm:flex xl:hidden"
         >
-          {reviewDockOpen ? (
-            <PanelRightClose className="h-4 w-4" aria-hidden="true" />
-          ) : (
-            <PanelRightOpen className="h-4 w-4" aria-hidden="true" />
-          )}
+          {/* The rail is 24px wide, so its word runs down it. */}
+          <span aria-hidden="true" className="mono-label [writing-mode:vertical-rl]">
+            {reviewDockOpen ? 'Hide review' : 'Review'}
+          </span>
         </button>
         <aside
           ref={rightDockRef}

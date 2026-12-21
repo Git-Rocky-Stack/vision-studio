@@ -170,8 +170,8 @@ describe('Header', () => {
     resetBackendStatusErrorForTests();
   });
 
-  // The nav rail is icons only, so the header is where the current workspace
-  // is named. It used to read "Workspace" on every tab.
+  // The workspaces are named in the header, in words. The active one is the
+  // selected tab; there is no separate title block repeating it.
   it.each([
     ['generate', 'Generate'],
     ['canvas', 'Canvas'],
@@ -181,42 +181,15 @@ describe('Header', () => {
     ['collections', 'Collections'],
     ['foundry', 'Foundry'],
     ['settings', 'Settings'],
-  ])('titles the bar with the active workspace (%s)', (activeTab, label) => {
+  ])('names the active workspace as the selected header tab (%s)', (activeTab, label) => {
     mockStore({ activeTab });
 
     render(<Header />);
 
-    expect(screen.getByTestId('header-workspace-title')).toHaveTextContent(label);
-    expect(screen.queryByText('Workspace')).not.toBeInTheDocument();
-  });
-
-  // The status line read a legacy field nothing sets when a project is opened,
-  // so an open project showed the no-project tagline.
-  it('reads the status line from the project that is actually open', () => {
-    mockStore({
-      activeProjectId: 'project-2',
-      projects: [
-        { id: 'project-1', name: 'Other', modified: '2026-04-20T09:00:00.000Z' },
-        { id: 'project-2', name: 'Open one', modified: '2026-04-22T12:34:00.000Z' },
-      ],
-    });
-
-    render(<Header />);
-
-    const expected = new Date('2026-04-22T12:34:00.000Z').toLocaleTimeString([], {
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-    expect(screen.getByTestId('header-project-status')).toHaveTextContent(`Edited ${expected}`);
-  });
-
-  it('says no project is open rather than showing a tagline', () => {
-    mockStore();
-
-    render(<Header />);
-
-    expect(screen.getByTestId('header-project-status')).toHaveTextContent('No project open');
-    expect(screen.queryByText(/Build images, scenes, and workflows/)).not.toBeInTheDocument();
+    const nav = screen.getByRole('navigation', { name: 'Workspace' });
+    expect(screen.getByRole('tab', { name: label, selected: true })).toBeInTheDocument();
+    expect(nav.querySelector('svg')).toBeNull();
+    expect(screen.queryByTestId('header-workspace-title')).toBeNull();
   });
 
   // The wordmark is light silver. Hardware surfaces stay carbon in both themes

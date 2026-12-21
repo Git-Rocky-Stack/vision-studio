@@ -1,5 +1,3 @@
-import { X } from 'lucide-react';
-
 import { cn } from '@/utils/cn';
 
 interface DialogCloseButtonProps {
@@ -12,12 +10,13 @@ interface DialogCloseButtonProps {
 }
 
 /**
- * The one way a dialog is closed from its corner: a 32px button with a 16px X.
+ * The one way a dialog is closed from its corner: a compact CLOSE button.
  *
  * Dialogs had drifted into three affordances - a bare X in the header row, an
- * X on a tinted chip in two different icon sizes, and a text pill reading
- * "Close". Escape and the backdrop still close a dialog; this is the visible
- * control, and it should look the same wherever it appears.
+ * X on a tinted chip in two different icon sizes, and a text pill. The app
+ * ships no icons, so the corner control says what it does in the same mono
+ * label every other button uses. Escape and the backdrop still close a
+ * dialog; this is the visible control, and it looks the same everywhere.
  */
 export function DialogCloseButton({ label, onClick, disabled, className }: DialogCloseButtonProps) {
   return (
@@ -29,12 +28,12 @@ export function DialogCloseButton({ label, onClick, disabled, className }: Dialo
       onClick={onClick}
       disabled={disabled}
       className={cn(
-        'flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md text-text-muted transition',
+        'mono-label flex h-8 flex-shrink-0 items-center justify-center rounded-md px-2.5 text-text-muted transition',
         'hover:bg-surface hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40',
         className,
       )}
     >
-      <X className="h-4 w-4" aria-hidden="true" />
+      Close
     </button>
   );
 }

@@ -17,43 +17,34 @@ describe('NavBar', () => {
 
   afterEach(cleanup);
 
-  it('renders all 6 tab icons', () => {
-    render(<NavBar />);
-
-    expect(screen.getByLabelText('Generate')).toBeInTheDocument();
-    expect(screen.getByLabelText('Canvas')).toBeInTheDocument();
-    expect(screen.getByLabelText('Story')).toBeInTheDocument();
-    expect(screen.getByLabelText('Workflows')).toBeInTheDocument();
-    expect(screen.getByLabelText('Assets')).toBeInTheDocument();
-    expect(screen.getByLabelText('Foundry')).toBeInTheDocument();
-    expect(screen.getByLabelText('Settings')).toBeInTheDocument();
-  });
-
-  // The badge above the tabs drew the same wand as the Generate tab directly
-  // under it, so it read as a second, dead Generate button.
-  it('marks the maker with the product monogram, not a tab icon', () => {
+  // The rail was icon-only pads named in tooltips. Every workspace is now a
+  // word you can read at a glance, and nothing in the bar is an icon.
+  it('names every workspace in words, with no icons', () => {
     const { container } = render(<NavBar />);
 
-    const mark = screen.getByRole('img', { name: 'Vision Studio' });
-    expect(mark).toHaveTextContent('VS');
-    expect(mark.querySelector('svg')).toBeNull();
+    for (const name of ['Generate', 'Canvas', 'Story', 'Workflows', 'Assets', 'Collections', 'Foundry', 'Settings']) {
+      expect(screen.getByRole('tab', { name })).toHaveTextContent(name);
+    }
+    expect(container.querySelector('svg')).toBeNull();
+  });
 
-    const generateIcon = screen.getByLabelText('Generate').querySelector('svg');
-    const sameGlyph = [...container.querySelectorAll('svg')].filter(
-      (svg) => svg.getAttribute('class')?.split(' ')[1] === generateIcon?.getAttribute('class')?.split(' ')[1],
-    );
-    expect(sameGlyph).toHaveLength(1);
+  it('uses the shared segment treatment for its tabs', () => {
+    render(<NavBar />);
+
+    expect(screen.getByRole('tab', { name: 'Generate' })).toHaveClass('vs-segment', 'selected-cap');
+    expect(screen.getByRole('tab', { name: 'Canvas' })).toHaveClass('vs-segment');
+    expect(screen.getByRole('tab', { name: 'Canvas' })).not.toHaveClass('selected-cap');
   });
 
   it('highlights the active tab with data-active="true"', () => {
     useAppStore.setState({ activeTab: 'canvas' });
     render(<NavBar />);
 
-    const canvasButton = screen.getByLabelText('Canvas');
+    const canvasButton = screen.getByRole('tab', { name: 'Canvas' });
     expect(canvasButton).toHaveAttribute('data-active', 'true');
 
     // Other tabs should NOT have data-active
-    const generateButton = screen.getByLabelText('Generate');
+    const generateButton = screen.getByRole('tab', { name: 'Generate' });
     expect(generateButton).not.toHaveAttribute('data-active');
   });
 
@@ -64,7 +55,7 @@ describe('NavBar', () => {
     // Default is 'generate'
     expect(useAppStore.getState().activeTab).toBe('generate');
 
-    await user.click(screen.getByLabelText('Workflows'));
+    await user.click(screen.getByRole('tab', { name: 'Workflows' }));
 
     expect(useAppStore.getState().activeTab).toBe('workflows');
   });
@@ -74,13 +65,13 @@ describe('NavBar', () => {
     render(<NavBar />);
 
     // Switching to 'story' should set sub-mode to 'storyboard'
-    await user.click(screen.getByLabelText('Story'));
+    await user.click(screen.getByRole('tab', { name: 'Story' }));
 
     expect(useAppStore.getState().activeTab).toBe('story');
     expect(useAppStore.getState().activeSubMode).toBe('storyboard');
 
     // Switching to 'canvas' should set sub-mode to null
-    await user.click(screen.getByLabelText('Canvas'));
+    await user.click(screen.getByRole('tab', { name: 'Canvas' }));
 
     expect(useAppStore.getState().activeTab).toBe('canvas');
     expect(useAppStore.getState().activeSubMode).toBeNull();
@@ -90,54 +81,27 @@ describe('NavBar', () => {
     const user = userEvent.setup();
     render(<NavBar />);
 
-    await user.click(screen.getByLabelText('Foundry'));
+    await user.click(screen.getByRole('tab', { name: 'Foundry' }));
 
     expect(useAppStore.getState().activeTab).toBe('foundry');
     expect(useAppStore.getState().activeSubMode).toBeNull();
   });
 
-  it('shows GPU status indicator', () => {
-    useAppStore.setState({
-      systemInfo: {
-        ...useAppStore.getState().systemInfo,
-        gpuAvailable: true,
-      },
-    });
-    render(<NavBar />);
-
-    expect(screen.getByTestId('gpu-status')).toBeInTheDocument();
-    expect(screen.getByLabelText('GPU available')).toBeInTheDocument();
-  });
-
-  it('shows warning indicator when GPU is unavailable', () => {
-    useAppStore.setState({
-      systemInfo: {
-        ...useAppStore.getState().systemInfo,
-        gpuAvailable: false,
-      },
-    });
-    render(<NavBar />);
-
-    expect(screen.getByTestId('gpu-status')).toBeInTheDocument();
-    expect(screen.getByLabelText('GPU unavailable')).toBeInTheDocument();
-  });
-
-  it('renders bottom cluster below the divider', () => {
+  it('renders the library cluster after the divider', () => {
     render(<NavBar />);
 
     const separator = screen.getByRole('separator');
     expect(separator).toBeInTheDocument();
 
     // Assets and Settings should appear in the bottom cluster
-    const assetsButton = screen.getByLabelText('Assets');
-    const settingsButton = screen.getByLabelText('Settings');
+    const assetsButton = screen.getByRole('tab', { name: 'Assets' });
+    const settingsButton = screen.getByRole('tab', { name: 'Settings' });
 
     // Both should exist in the document
     expect(assetsButton).toBeInTheDocument();
     expect(settingsButton).toBeInTheDocument();
 
-    // The separator should come before the bottom cluster items in DOM order
-    // (separator is between the spacer and bottom nav)
+    // The separator sits between the making and the library workspaces.
     expect(separator.compareDocumentPosition(assetsButton)).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING
     );

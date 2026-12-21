@@ -147,10 +147,12 @@ describe('DockviewLayout', () => {
     expect(screen.queryByTestId('mock-edit-canvas')).not.toBeInTheDocument();
   });
 
-  it('renders NavBar', () => {
+  // Navigation lives in the header now; the workspace gives the rail's
+  // column back to the docks.
+  it('leaves workspace navigation to the header', () => {
     render(<DockviewLayout />);
 
-    expect(screen.getByLabelText('Generate')).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Workspace' })).toBeNull();
   });
 
   it('renders left dock for generate tab', () => {

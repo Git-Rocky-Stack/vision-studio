@@ -2,10 +2,15 @@ import { memo, useState, useRef, useEffect } from 'react';
 import { useAppStore } from '@/store/appStore';
 import { useShallow } from 'zustand/react/shallow';
 import { cn } from '@/utils/cn';
-import { ChevronDown, FolderOpen, Pencil, Plus, Trash2 } from 'lucide-react';
 import { Led } from '@/components/hardware';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { useFocusWhen } from '@/hooks/useFocusWhen';
+
+function formatEdited(modified: string) {
+  const date = new Date(modified);
+  if (Number.isNaN(date.getTime())) return 'Unsaved changes';
+  return `Edited ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+}
 
 // Open-state trigger cap: chrome edge-ring + glow (DESIGN.md section depth system).
 const OPEN_RING_SHADOW =
@@ -96,31 +101,28 @@ export const ProjectDropdown = memo(function ProjectDropdown() {
 
   return (
     <div ref={dropdownRef} className="relative" data-testid="project-dropdown">
-      {/* Trigger button */}
+      {/* Trigger button: the open project and how fresh it is, in two lines.
+          It replaces the header's separate title block, which repeated the
+          workspace name the navigation already shows. */}
       <button
+        type="button"
         onClick={() => setIsOpen(!isOpen)}
         aria-expanded={isOpen}
         aria-haspopup="dialog"
         aria-label="Select project"
         className={cn(
-          'flex items-center gap-2 px-3 py-1.5 rounded-md raised-control vx-switch',
-          'type-ui',
+          'flex h-10 min-w-[148px] max-w-[200px] flex-col items-start justify-center rounded-md px-3 raised-control vx-switch',
           'transition duration-200',
           isOpen ? 'text-accent-primary' : 'text-text-primary'
         )}
         style={isOpen ? { boxShadow: OPEN_RING_SHADOW } : undefined}
       >
-        <FolderOpen className="w-4 h-4 text-accent-primary" aria-hidden="true" />
-        <span className="truncate max-w-[160px]">
-          {activeProject ? activeProject.name : 'No Project'}
+        <span className="w-full truncate text-left type-ui">
+          {activeProject ? activeProject.name : 'No project'}
         </span>
-        <ChevronDown
-          className={cn(
-            'w-3.5 h-3.5 text-text-muted transition-transform duration-200',
-            isOpen && 'rotate-180'
-          )}
-          aria-hidden="true"
-        />
+        <span data-testid="header-project-status" className="w-full truncate text-left type-caption">
+          {activeProject ? formatEdited(activeProject.modified) : 'Open or create one'}
+        </span>
       </button>
 
       {/* Dropdown: a dialog, not a listbox, because each row also carries
@@ -140,7 +142,6 @@ export const ProjectDropdown = memo(function ProjectDropdown() {
           <div className="max-h-[240px] overflow-y-auto">
             {projects.length === 0 ? (
               <div className="px-4 py-6 text-center">
-                <FolderOpen className="w-6 h-6 text-text-muted mx-auto mb-2" aria-hidden="true" />
                 <p className="type-caption">
                   No projects yet
                 </p>
@@ -160,7 +161,6 @@ export const ProjectDropdown = memo(function ProjectDropdown() {
                     >
                       {isRenaming ? (
                         <div className="flex min-w-0 flex-1 items-center gap-3 px-4 py-2.5">
-                          <FolderOpen className="w-4 h-4 flex-shrink-0 text-text-body" aria-hidden="true" />
                           <input
                             ref={renameInputRef}
                             type="text"
@@ -190,7 +190,6 @@ export const ProjectDropdown = memo(function ProjectDropdown() {
                             isActive ? 'text-accent-primary' : 'text-text-body'
                           )}
                         >
-                          <FolderOpen className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
                           <div className="min-w-0 flex-1">
                             <div className="type-ui truncate text-text-primary">
                               {project.name}
@@ -212,17 +211,17 @@ export const ProjectDropdown = memo(function ProjectDropdown() {
                             type="button"
                             onClick={() => startRename(project.id, project.name)}
                             aria-label={`Rename ${project.name}`}
-                            className="rounded-md p-1.5 text-text-muted opacity-0 transition hover:text-text-primary focus-visible:opacity-100 group-hover:opacity-100"
+                            className="mono-label rounded-md px-1.5 py-1 text-text-muted opacity-0 transition hover:text-text-primary focus-visible:opacity-100 group-hover:opacity-100"
                           >
-                            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                            Rename
                           </button>
                           <button
                             type="button"
                             onClick={() => setDeleteTargetId(project.id)}
                             aria-label={`Delete ${project.name}`}
-                            className="rounded-md p-1.5 text-text-muted opacity-0 transition hover:text-status-error focus-visible:opacity-100 group-hover:opacity-100"
+                            className="mono-label rounded-md px-1.5 py-1 text-text-muted opacity-0 transition hover:text-status-error focus-visible:opacity-100 group-hover:opacity-100"
                           >
-                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            Delete
                           </button>
                         </>
                       )}
@@ -236,15 +235,15 @@ export const ProjectDropdown = memo(function ProjectDropdown() {
           {/* New project button */}
           <div className="border-t border-border px-2 py-2">
             <button
+              type="button"
               onClick={handleNewProject}
               className={cn(
-                'w-full flex items-center gap-2 px-3 py-2 rounded-md',
-                'type-ui text-text-body',
+                'mono-label w-full flex items-center px-3 py-2 rounded-md',
+                'text-text-body',
                 'transition-colors duration-150',
                 'hover:bg-surface hover:text-text-primary',
               )}
             >
-              <Plus className="w-4 h-4 text-accent-primary" aria-hidden="true" />
               New Project
             </button>
           </div>
