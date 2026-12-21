@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import type { ProjectTemplate } from '@/types/template';
 import { DialogCloseButton } from '@/components/ui/DialogCloseButton';
 import { useDialogFocus } from '@/hooks/useDialogFocus';
+import { formatDimensions } from '@/utils/formatUtils';
 
 const categoryLabels: Record<string, string> = {
   youtube: 'YouTube',
@@ -105,7 +106,7 @@ export function TemplatePreviewModal({
                 {/* Settings readout */}
                 <dl className="recessed-well grid flex-1 grid-cols-2 gap-x-4 gap-y-3 p-3">
                   {[
-                    { label: 'Resolution', value: `${template.settings.width}x${template.settings.height}` },
+                    { label: 'Resolution', value: formatDimensions(template.settings.width, template.settings.height) },
                     { label: 'Model', value: template.settings.model },
                     { label: 'Steps', value: String(template.settings.steps) },
                     { label: 'CFG Scale', value: String(template.settings.cfgScale) },

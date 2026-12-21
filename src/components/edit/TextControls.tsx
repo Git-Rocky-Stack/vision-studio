@@ -17,6 +17,7 @@ import {
 import type { TextStyle } from '@/types/editor';
 import { segmentClass } from '@/components/ui/segment';
 import { motion, AnimatePresence } from 'framer-motion';
+import { fieldClass } from '@/components/ui/field';
 
 const FONT_WEIGHTS = [
   { value: 300, label: 'Light' },
@@ -248,7 +249,7 @@ export function TextControls() {
             value={style.fontWeight}
             aria-label="Font weight"
             onChange={(e) => applyStyle({ fontWeight: Number(e.target.value) })}
-            className="w-full bg-elevated border border-border rounded-md px-2 py-2 text-text-primary focus:border-accent-primary transition"
+            className={fieldClass('md', 'w-full')}
           >
             {FONT_WEIGHTS.map((w) => (
               <option key={w.value} value={w.value}>

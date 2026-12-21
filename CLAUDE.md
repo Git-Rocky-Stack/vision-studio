@@ -15,7 +15,7 @@ Vision Studio is a professional, local-first AI image and video generation deskt
 - **Do not** add `--spacing-*` tokens (breaks `tailwind-source.test.ts`); use the `--space-*` 8pt grid. Dark is canonical; the light theme is retained and inherits the new type/radii.
 - **No icons, glyphs, emoji or em/en dashes, anywhere in the app.** `lucide-react` is removed. Controls, statuses and empty states are words in `.mono-label`; spinners are `BusyIndicator`, chevrons are `DisclosureState`, status icons are an `Led`. No ASCII/Unicode stand-ins (`+ x > ... -> ° ✓`). Enforced by `icon-free.test.ts` and `ui-glyphs.test.ts`.
 - **Five type roles only:** `.type-title` (page), `.type-section` (heading), `.mono-label` (every control label), sans body / `.type-caption` (sentences, inputs), `.data-mono` (values). Never a sans control label, never a mono sentence, never an arbitrary `text-[Npx]`.
-- **Shared primitives only:** `Button`, `segmentClass()` (every tab, filter and mode switch), `EmptyState`, `DialogCloseButton`, `BusyIndicator`, `DisclosureState` in `src/components/ui/`. No one-off variants, no card inside a card, no kicker above a heading.
+- **Shared primitives only:** `Button`, `segmentClass()` (every tab, filter and mode switch), `fieldClass()` (every select, input and textarea), `EmptyState`, `DialogCloseButton`, `BusyIndicator`, `DisclosureState` in `src/components/ui/`. No one-off variants, no card inside a card, no kicker above a heading.
 - Flag any code that does not match `DESIGN.md` during review.
 
 ## Conventions

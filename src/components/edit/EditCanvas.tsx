@@ -24,6 +24,7 @@ import type { RegionTool } from '@/components/edit/RegionLockToolbar';
 import type { RegionMask } from '@/types/project';
 import type { EditStroke, EditTool, RetouchStroke } from '@/types/editor';
 import type Konva from 'konva';
+import { formatCount } from '@/utils/formatUtils';
 
 const CHECKERBOARD_SIZE = 16;
 
@@ -601,7 +602,7 @@ export function EditCanvas() {
       style={{ cursor: getCursor() }}
     >
       <div className="sr-only" aria-live="polite">
-        {`Editing ${currentImage ? 'image' : 'empty canvas'}. ${editLayers.length} layers. Active tool: ${activeEditTool}.`}
+        {`Editing ${currentImage ? 'image' : 'empty canvas'}. ${formatCount(editLayers.length, 'layer')}. Active tool: ${activeEditTool}.`}
       </div>
       {/* Region Lock Toolbar - visible when region mode is active */}
       {regionMode && (

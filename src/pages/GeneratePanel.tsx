@@ -50,6 +50,7 @@ import { SEGMENT_GROUP_CLASS, segmentClass } from '@/components/ui/segment';
 import { RouteStatusCard } from '@/components/generate/RouteStatusCard';
 import { Slider } from '@/components/ui/Slider';
 import { useMotionConfig } from '@/utils/animation';
+import { formatDimensions } from '@/utils/formatUtils';
 
 type GenerationType = 'image' | 'video';
 
@@ -1297,7 +1298,7 @@ export function GeneratePanel() {
   // joined by slashes, which read as one long string in a narrow dock.
   const runSummaryRows: Array<{ label: string; value: string }> = [
     { label: 'Model', value: currentModel },
-    { label: 'Size', value: `${dimensions.width} x ${dimensions.height}` },
+    { label: 'Size', value: formatDimensions(dimensions.width, dimensions.height) },
     { label: 'Runtime', value: byokSupportLabel ?? (isGpuAvailable ? 'GPU' : 'CPU') },
     { label: 'Estimate', value: estimatedDuration },
     ...(genStatus.isGenerating && !hostedRouteEnabled
@@ -1382,7 +1383,7 @@ export function GeneratePanel() {
 
         <GenerateSectionCard
           sectionId="style-model"
-          title="Style + Model"
+          title="Style and Model"
           description="Pick the visual treatment and runtime profile for this pass before you add heavier control layers."
         >
           <div className="space-y-4">
@@ -1578,7 +1579,7 @@ export function GeneratePanel() {
           sectionId="output"
           title="Output"
           description="Dial the frame and expected runtime before you send the job."
-          summary={`${dimensions.width} x ${dimensions.height}, ${estimatedDuration}, ${isGpuAvailable ? 'GPU' : 'CPU'} mode`}
+          summary={`${formatDimensions(dimensions.width, dimensions.height)}, ${estimatedDuration}, ${isGpuAvailable ? 'GPU' : 'CPU'} mode`}
         >
           {/* The picker carries the output size; runtime and estimate live in
               the run summary below, so this section no longer repeats them. */}

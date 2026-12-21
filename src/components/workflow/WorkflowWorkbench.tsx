@@ -461,14 +461,15 @@ export function WorkflowWorkbench({ library = 'inline' }: WorkflowWorkbenchProps
             <label htmlFor="comfy-import" className="sr-only">
               Comfy graph JSON
             </label>
-            {/* JSON source is machine data, so it is set in the data face. */}
+            {/* JSON source is machine data, so it is set in the data face; the
+                placeholder is a sentence, so it stays in the sans body face. */}
             <textarea
               id="comfy-import"
               aria-label="Comfy graph JSON"
               value={importJson}
               onChange={(event) => setImportJson(event.target.value)}
               placeholder="Paste a ComfyUI API-format prompt"
-              className="h-20 min-w-0 flex-1 rounded-md border border-border bg-canvas px-3 py-2 data-mono text-text-body"
+              className="h-20 min-w-0 flex-1 rounded-md border border-border bg-canvas px-3 py-2 data-mono text-text-body placeholder:font-sans"
             />
             <Button type="button" variant="secondary" size="xs" onClick={handleImportGraph}>
               Import graph

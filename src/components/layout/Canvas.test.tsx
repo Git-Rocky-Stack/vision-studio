@@ -164,7 +164,7 @@ describe('Canvas', () => {
     expect(screen.getByRole('button', { name: 'Open Storyboard' })).toHaveClass('raised-control');
     expect(screen.getByText('Shift and drag to pan. Scroll to zoom.')).toHaveClass('type-caption');
     // The artboard readout stays a data value.
-    expect(screen.getByText('1024 x 1024px, Artboard 1')).toHaveClass('data-mono');
+    expect(screen.getByText('Artboard 1, 1024 x 1024 px')).toHaveClass('data-mono');
   });
 
   it('mounts the iteration canvas overlay in overlay mode', () => {

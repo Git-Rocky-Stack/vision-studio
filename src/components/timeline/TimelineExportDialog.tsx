@@ -11,6 +11,7 @@ import { resolveTimelinePlayRange } from '@/features/timeline/sequenceCompositio
 import { exportTimelineSequence, type TimelineExportStatusPatch } from '@/features/timeline/exportTimelineSequence';
 import { DialogCloseButton } from '@/components/ui/DialogCloseButton';
 import { useDialogFocus } from '@/hooks/useDialogFocus';
+import { formatDimensions } from '@/utils/formatUtils';
 
 interface TimelineExportDialogProps {
   open: boolean;
@@ -293,7 +294,7 @@ export function TimelineExportDialog({
               />
               <SummaryCard
                 label="Format"
-                value={`${project.dimensions.width}x${project.dimensions.height}`}
+                value={formatDimensions(project.dimensions.width, project.dimensions.height)}
                 detail={`MP4 at ${effectiveFps} fps, audio tracks mixed in (silent when there are none)`}
               />
             </dl>

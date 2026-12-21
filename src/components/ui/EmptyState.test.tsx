@@ -39,11 +39,11 @@ describe('EmptyState', () => {
 
   // A title is not a heading unless the host says where it sits in the outline.
   it('renders its title as a paragraph by default and as the heading it is told to be', () => {
-    const { rerender } = render(<EmptyState title="No Project Open" />);
+    const { rerender } = render(<EmptyState title="No project open" />);
     expect(screen.queryByRole('heading')).not.toBeInTheDocument();
 
-    rerender(<EmptyState title="No Project Open" titleAs="h2" />);
-    expect(screen.getByRole('heading', { level: 2, name: 'No Project Open' })).toBeInTheDocument();
+    rerender(<EmptyState title="No project open" titleAs="h2" />);
+    expect(screen.getByRole('heading', { level: 2, name: 'No project open' })).toBeInTheDocument();
   });
 
   it('holds its description to a readable measure', () => {

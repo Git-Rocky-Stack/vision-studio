@@ -10,6 +10,8 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { SEGMENT_GROUP_CLASS, segmentClass } from '@/components/ui/segment';
 import { Led, MonoLabel } from '@/components/hardware';
 import { motion, AnimatePresence } from 'framer-motion';
+import { formatDimensions } from '@/utils/formatUtils';
+import { fieldClass } from '@/components/ui/field';
 
 const categoryLabels: Record<string, string> = {
   youtube: 'YouTube',
@@ -180,7 +182,7 @@ export function TemplatesPanel() {
             <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as SortBy)}
-              className="raised-control mono-label h-7 min-w-0 cursor-pointer appearance-none rounded-md px-2 text-text-primary"
+              className={fieldClass('compact', 'min-w-0')}
               aria-label="Sort templates"
             >
               <option value="popular">Popular</option>
@@ -346,7 +348,7 @@ export function TemplatesPanel() {
 
                 {/* Spec strip */}
                 <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-t border-border pt-2">
-                  <SpecCell label="Dims" value={`${template.settings.width}x${template.settings.height}`} />
+                  <SpecCell label="Dims" value={formatDimensions(template.settings.width, template.settings.height)} />
                   <SpecCell label="Model" value={template.settings.model} />
                   <SpecCell label="Steps" value={String(template.settings.steps)} />
                 </div>

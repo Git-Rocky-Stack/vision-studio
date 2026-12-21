@@ -25,6 +25,7 @@ import type { Layer } from '@/types/editor';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { useFocusWhen } from '@/hooks/useFocusWhen';
+import { fieldClass } from '@/components/ui/field';
 
 const BLEND_MODES = [
   'Normal',
@@ -266,7 +267,7 @@ function SortableLayerRow({
             value={layer.blendMode || 'Normal'}
             onChange={(e) => { e.stopPropagation(); onBlendModeChange(e.target.value); }}
             onClick={(e) => e.stopPropagation()}
-            className="min-w-0 appearance-none bg-elevated/50 border border-border rounded px-1.5 py-0.5 type-caption text-text-body cursor-pointer focus:border-accent-primary transition"
+            className={fieldClass('compact', 'min-w-0')}
           >
             {BLEND_MODES.map((mode) => (
               <option key={mode} value={mode}>

@@ -20,6 +20,7 @@ import { reportActionError, runExport } from '@/features/notices';
 import { AddToCollectionMenu } from '@/components/collections/AddToCollectionMenu';
 import { useVirtualGridNavigation } from '@/hooks/useVirtualGridNavigation';
 import { motion } from 'framer-motion';
+import { formatCount, formatDimensions } from '@/utils/formatUtils';
 
 type ViewMode = 'grid' | 'list';
 type AssetType = 'all' | 'image' | 'video' | 'audio';
@@ -64,7 +65,7 @@ function formatAssetMeta(asset: AssetRecord) {
   }
 
   if (asset.width && asset.height) {
-    return `${asset.width}x${asset.height}`;
+    return formatDimensions(asset.width, asset.height);
   }
 
   return asset.type === 'image' ? 'Image' : 'Video';
@@ -609,7 +610,7 @@ export function AssetsPanel() {
       </div>
 
       <div className="flex items-center gap-3 px-4 py-2 border-t border-border bg-elevated">
-        <span className="data-mono text-text-muted" aria-live="polite">{completedCount} items</span>
+        <span className="data-mono text-text-muted" aria-live="polite">{formatCount(completedCount, 'item')}</span>
         {filteredAssets.length > 0 && (
           <button
             type="button"

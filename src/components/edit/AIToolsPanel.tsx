@@ -12,6 +12,7 @@ import { useEditTool } from '@/features/edit/useEditTool';
 import type { EditOperation } from '@/features/edit/runEditTool';
 import type { GuidedEditOperation } from '@/features/edit/runGuidedEditTool';
 import { motion, AnimatePresence } from 'framer-motion';
+import { fieldClass } from '@/components/ui/field';
 
 interface AITool {
   id: string;
@@ -407,7 +408,7 @@ export function AIToolsPanel() {
                             id={`${fieldId}-upscale-model`}
                             value={upscaleModel}
                             onChange={(e) => setUpscaleModel(e.target.value)}
-                            className="w-full appearance-none bg-elevated border border-border rounded-md px-3 py-2 text-text-primary focus:border-accent-primary transition"
+                            className={fieldClass('md', 'w-full')}
                           >
                             <option value="general">General</option>
                             <option value="face">Face</option>

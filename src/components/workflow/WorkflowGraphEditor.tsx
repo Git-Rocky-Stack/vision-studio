@@ -11,6 +11,8 @@ import {
 } from '@/features/workflow/nodeDefaults';
 import type { WorkflowLoraOption } from '@/features/workflow/workflowLoras';
 import { cn } from '@/utils/cn';
+import { formatCount } from '@/utils/formatUtils';
+import { fieldClass } from '@/components/ui/field';
 
 /**
  * The node types the toolbar can add, named the way the graph names them.
@@ -377,7 +379,7 @@ export function WorkflowGraphEditor({
             id={nodeTypeSelectId}
             value={nodeTypeToAdd}
             onChange={(event) => setNodeTypeToAdd(event.target.value)}
-            className="h-7 rounded-md border border-border bg-elevated px-2 text-text-primary transition hover:border-border-hover focus:border-accent-primary"
+            className={fieldClass('compact')}
           >
             {NODE_TYPE_OPTIONS.map((option) => (
               <option key={option.classType} value={option.classType}>
@@ -454,7 +456,7 @@ export function WorkflowGraphEditor({
         >
           <svg
             className="absolute inset-0 h-full w-full"
-            aria-label={`Workflow graph with ${nodes.length} nodes and ${graph.edges.length} ${graph.edges.length === 1 ? 'connection' : 'connections'}`}
+            aria-label={`Workflow graph with ${formatCount(nodes.length, 'node')} and ${formatCount(graph.edges.length, 'connection')}`}
           >
             <title>Workflow graph editor</title>
             <desc>{connectionDescription || 'No workflow connections.'}</desc>
@@ -540,7 +542,7 @@ export function WorkflowGraphEditor({
                   {node.label}
                 </span>
                 <span className="mt-2 mono-label text-text-muted">
-                  {Object.keys(node.inputs).length} inputs
+                  {formatCount(Object.keys(node.inputs).length, 'input')}
                 </span>
               </button>
             );
@@ -653,7 +655,7 @@ function LoraLoaderInspector({
           aria-label="LoRA selection"
           value={currentLoraName}
           onChange={(event) => onUpdateNodeInput?.(node.id, 'lora_name', event.target.value)}
-          className="w-full rounded-md border border-border bg-elevated px-2 py-1.5 text-text-primary focus:border-accent-primary transition"
+          className={fieldClass('md', 'w-full')}
         >
           <option value="">Select a LoRA</option>
           {loraOptions.map((option) => (

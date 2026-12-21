@@ -1,3 +1,4 @@
+import { fieldClass } from '@/components/ui/field';
 import { cn } from '@/utils/cn';
 import { forwardRef, useId } from 'react';
 
@@ -22,7 +23,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
     return (
       <div className="space-y-1.5">
         {label && (
-          <label htmlFor={textareaId} className="text-label text-text-body">
+          <label htmlFor={textareaId} className="block mono-label text-text-body">
             {label}
           </label>
         )}
@@ -32,22 +33,16 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
           rows={rows}
           aria-describedby={describedBy}
           aria-invalid={error ? true : props['aria-invalid']}
-          // The shared field recipe: a recessed well carved into the panel.
-          // Its focus and error borders are drawn by .recessed-well itself.
-          className={cn(
-            'recessed-well w-full text-text-primary placeholder:text-text-muted',
-            'focus:border-accent-primary transition duration-200 resize-none',
-            'disabled:opacity-50 disabled:cursor-not-allowed p-3 text-sm',
-            error && 'border-status-error focus:border-status-error',
-            className
-          )}
+          // The shared field recipe (fieldClass): a recessed well carved into
+          // the panel. Its focus and error borders are drawn by .recessed-well.
+          className={fieldClass('md', cn('w-full resize-none', className))}
           {...props}
         />
         {helper && !error && (
-          <p id={helperId} className="text-xs text-text-muted">{helper}</p>
+          <p id={helperId} className="type-caption">{helper}</p>
         )}
         {error && (
-          <p id={errorId} className="text-xs text-status-error">{error}</p>
+          <p id={errorId} className="type-caption text-status-error">{error}</p>
         )}
       </div>
     );

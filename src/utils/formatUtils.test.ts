@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatBytes, formatEta, formatSpeed } from './formatUtils';
+import { formatBytes, formatCount, formatDimensions, formatEta, formatSpeed } from './formatUtils';
 
 describe('formatBytes', () => {
   it('walks binary units', () => {
@@ -33,5 +33,21 @@ describe('formatEta', () => {
     expect(formatEta(null)).toBe('');
     expect(formatEta(0)).toBe('');
     expect(formatEta(Number.NaN)).toBe('');
+  });
+});
+
+describe('formatDimensions', () => {
+  it('writes a size one way, spaced, with whole pixels', () => {
+    expect(formatDimensions(1024, 768)).toBe('1024 x 768');
+    expect(formatDimensions(512.4, 511.6)).toBe('512 x 512');
+  });
+});
+
+describe('formatCount', () => {
+  it('puts the noun in the right number', () => {
+    expect(formatCount(1, 'input')).toBe('1 input');
+    expect(formatCount(0, 'input')).toBe('0 inputs');
+    expect(formatCount(5, 'input')).toBe('5 inputs');
+    expect(formatCount(2, 'entry', 'entries')).toBe('2 entries');
   });
 });

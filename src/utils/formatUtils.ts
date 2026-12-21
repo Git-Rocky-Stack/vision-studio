@@ -8,6 +8,20 @@ export function formatTimestamp(value: string): string {
   return time ? `${date} ${time.slice(0, 5)}` : value;
 }
 
+/**
+ * The one way a width and height are written: `1024 x 1024`. Every surface
+ * (picker, inspector, asset meta, export summary) goes through this so the
+ * same size never reads two ways.
+ */
+export function formatDimensions(width: number, height: number): string {
+  return `${Math.round(width)} x ${Math.round(height)}`;
+}
+
+/** `1 input`, `2 inputs`: a count with its noun in the right number. */
+export function formatCount(count: number, singular: string, plural = `${singular}s`): string {
+  return `${count} ${count === 1 ? singular : plural}`;
+}
+
 const BYTE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB'];
 
 /** Human-readable byte size, 1024-based (matches the Foundry's GB convention). */

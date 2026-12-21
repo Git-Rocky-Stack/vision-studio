@@ -11,6 +11,7 @@ import { useAppStore } from '@/store/appStore';
 import type { AssetTag, SmartQuery } from '@/types/collections';
 import { cn } from '@/utils/cn';
 import { collectSmartQueryMatches, hasSmartQueryCriteria } from '@/utils/smartQueryEvaluator';
+import { fieldClass } from '@/components/ui/field';
 
 /** Longest custom tag accepted; tags are chips, not sentences. */
 export const MAX_CUSTOM_TAG_LENGTH = 40;
@@ -294,7 +295,7 @@ function SmartCollectionForm({ onClose }: { onClose: () => void }) {
                   value={model}
                   onChange={(event) => setModel(event.target.value)}
                   disabled={models.length === 0}
-                  className="recessed-well w-full px-3 py-2 text-text-primary disabled:cursor-not-allowed disabled:opacity-50"
+                  className={fieldClass('md', 'w-full')}
                 >
                   <option value="">{models.length === 0 ? 'No models in the library yet' : 'Any model'}</option>
                   {models.map((m) => (

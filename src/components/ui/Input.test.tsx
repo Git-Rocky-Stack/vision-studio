@@ -83,7 +83,7 @@ describe('Input', () => {
     const label = screen.getByText('Test Label');
     const input = screen.getByRole('textbox');
     expect(label).toBeInTheDocument();
-    expect(label).toHaveClass('text-label');
+    expect(label).toHaveClass('mono-label');
     expect(label).toHaveAttribute('for');
     expect(label.getAttribute('for')).toBe(input.getAttribute('id'));
   });
@@ -107,8 +107,9 @@ describe('Input', () => {
   it('uses Carbon Pro accent styling for normal focus state', () => {
     render(<Input />);
     const input = screen.getByRole('textbox');
-    expect(input).toHaveClass('focus:border-accent-primary');
-    // The ring is the system outline (index.css); a private one would double it.
+    // The focus border is drawn by .recessed-well:focus (index.css), and the
+    // ring is the system outline; a private one would double it.
+    expect(input).toHaveClass('recessed-well');
     expect(input.className).not.toMatch(/focus(-visible)?:ring/);
   });
 
@@ -121,7 +122,7 @@ describe('Input', () => {
   it('displays helper text when helper prop provided', () => {
     render(<Input helper="Enter your email address" />);
     expect(screen.getByText('Enter your email address')).toBeInTheDocument();
-    expect(screen.getByText('Enter your email address')).toHaveClass('text-text-muted');
+    expect(screen.getByText('Enter your email address')).toHaveClass('type-caption');
   });
 
   it('hides helper text when error is shown', () => {
@@ -130,26 +131,22 @@ describe('Input', () => {
     expect(screen.queryByText('Helper text')).not.toBeInTheDocument();
   });
 
-  it('renders icon when icon prop provided', () => {
-    const TestIcon = ({ className }: { className?: string }) => (
-      <svg data-testid="input-icon" className={className} />
-    );
-    render(<Input icon={TestIcon} placeholder="With icon" />);
+  // The app ships no icons, so a field has no icon slot to fill.
+  it('draws no icon inside the field', () => {
+    const { container } = render(<Input placeholder="Search" />);
+    expect(container.querySelector('svg')).toBeNull();
+  });
 
-    expect(screen.getByTestId('input-icon')).toBeInTheDocument();
-    expect(screen.getByTestId('input-icon')).toHaveClass('absolute');
-
-    // Verify input has padding-left for icon
-    const input = screen.getByRole('textbox');
-    expect(input).toHaveClass('pl-10');
+  it('sets a number in the data face', () => {
+    render(<Input type="number" defaultValue={3} />);
+    expect(screen.getByRole('spinbutton')).toHaveClass('data-mono');
   });
 
   it('applies error border styling when error prop provided', () => {
     render(<Input error="Invalid input" />);
     const input = screen.getByRole('textbox');
-    expect(input).toHaveClass('border-status-error');
-    // The well's own border is unlayered and outranks the utility above, so
-    // the error border is drawn by .recessed-well[aria-invalid='true'].
+    // The well's own border is unlayered, so the error border is drawn by
+    // .recessed-well[aria-invalid='true'] rather than a utility class.
     expect(input).toHaveAttribute('aria-invalid', 'true');
   });
 

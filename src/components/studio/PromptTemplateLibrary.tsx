@@ -9,6 +9,7 @@ import { useFocusWhen } from '@/hooks/useFocusWhen';
 import type { PromptTemplate, PromptTemplateCategory } from '@/types/promptStudio';
 import { cn } from '@/utils/cn';
 import { PromptTemplateCard } from './PromptTemplateCard';
+import { fieldClass } from '@/components/ui/field';
 
 /** Filter categories shown as pill buttons. */
 const CATEGORIES: Array<{ value: PromptTemplateCategory | 'all'; label: string }> = [
@@ -257,7 +258,7 @@ export const PromptTemplateLibrary = memo(function PromptTemplateLibrary({
                 id={`${formId}-category`}
                 value={templateCategory}
                 onChange={(e) => setTemplateCategory(e.target.value as PromptTemplateCategory)}
-                className="w-full rounded-md border border-border bg-void px-2 py-1.5 text-sm text-text-primary focus:border-accent-primary-border"
+                className={fieldClass('md', 'w-full')}
               >
                 {SAVE_CATEGORIES.map((cat) => (
                   <option key={cat.value} value={cat.value}>

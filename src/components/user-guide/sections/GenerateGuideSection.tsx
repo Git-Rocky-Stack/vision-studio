@@ -39,7 +39,7 @@ export function GenerateGuideSection() {
           {
             title: 'Pick a model and aspect ratio',
             description:
-              'Pick an installed model in Style + Model, then set the aspect ratio in the Output card. The aspect ratio drives width and height together, and the card shows the resulting size and an estimated run time.',
+              'Pick an installed model in Style and Model, then set the aspect ratio in the Output card. The aspect ratio drives width and height together, and the card shows the resulting size and an estimated run time.',
           },
           {
             title: 'Tune Advanced settings if you need to',

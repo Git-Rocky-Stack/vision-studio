@@ -29,6 +29,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { isLikelyVideoPath } from '@/components/ui/MediaPreview';
 import { segmentClass } from '@/components/ui/segment';
 import { isWorkspaceShortcutBlocked } from '@/utils/modalGuard';
+import { fieldClass } from '@/components/ui/field';
 
 type PropertiesTab = 'adjustments' | 'filters' | 'crop' | 'text' | 'ai' | 'control' | 'region';
 
@@ -645,7 +646,7 @@ export function EditPropertiesPanel() {
               <select
                 value={promotionSlot}
                 onChange={(event) => setPromotionSlot(event.target.value as ReferenceSlotType)}
-                className="w-full rounded-md border border-border bg-surface px-2 py-1.5 text-text-primary"
+                className={fieldClass('md', 'w-full')}
               >
                 <option value="style">Style</option>
                 <option value="composition">Composition</option>

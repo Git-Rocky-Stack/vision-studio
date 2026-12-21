@@ -7,6 +7,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { FrameFilmstrip, type FrameItem } from './FrameFilmstrip';
 import { KeyframeDiamond } from './KeyframeDiamond';
 import type { Keyframe, KeyframeInterpolation } from '@/types/timeline';
+import { fieldClass } from '@/components/ui/field';
 
 // ---------------------------------------------------------------------------
 // AnimationTrackEditor - Layer-based keyframe animation editor
@@ -257,7 +258,7 @@ export const AnimationTrackEditor = memo(function AnimationTrackEditor({
                 interpolation: e.target.value as KeyframeInterpolation,
               })
             }
-            className="h-7 rounded-md border border-border bg-surface px-1.5 text-text-primary"
+            className={fieldClass('compact')}
           >
             {INTERPOLATION_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>

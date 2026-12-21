@@ -78,7 +78,7 @@ describe('Textarea', () => {
     const label = screen.getByText('Description');
     const textarea = screen.getByRole('textbox');
     expect(label).toBeInTheDocument();
-    expect(label).toHaveClass('text-label');
+    expect(label).toHaveClass('mono-label');
     expect(label).toHaveAttribute('for');
     expect(label.getAttribute('for')).toBe(textarea.getAttribute('id'));
   });
@@ -102,8 +102,9 @@ describe('Textarea', () => {
   it('uses Carbon Pro accent styling for normal focus state', () => {
     render(<Textarea />);
     const textarea = screen.getByRole('textbox');
-    expect(textarea).toHaveClass('focus:border-accent-primary');
-    // The ring is the system outline (index.css); a private one would double it.
+    // The focus border is drawn by .recessed-well:focus (index.css), and the
+    // ring is the system outline; a private one would double it.
+    expect(textarea).toHaveClass('recessed-well');
     expect(textarea.className).not.toMatch(/focus(-visible)?:ring/);
   });
 
@@ -116,7 +117,7 @@ describe('Textarea', () => {
   it('displays helper text when helper prop provided', () => {
     render(<Textarea helper="Max 500 characters" />);
     expect(screen.getByText('Max 500 characters')).toBeInTheDocument();
-    expect(screen.getByText('Max 500 characters')).toHaveClass('text-text-muted');
+    expect(screen.getByText('Max 500 characters')).toHaveClass('type-caption');
   });
 
   it('hides helper text when error is shown', () => {
@@ -134,7 +135,9 @@ describe('Textarea', () => {
   it('applies error border styling when error prop provided', () => {
     render(<Textarea error="Invalid input" />);
     const textarea = screen.getByRole('textbox');
-    expect(textarea).toHaveClass('border-status-error');
+    // Drawn by .recessed-well[aria-invalid='true'] (index.css).
+    expect(textarea).toHaveClass('recessed-well');
+    expect(textarea).toHaveAttribute('aria-invalid', 'true');
   });
 
   it('maintains accessibility with aria attributes', () => {

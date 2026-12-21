@@ -12,6 +12,7 @@ import type {
 } from '@/types/media';
 import type { Element } from '@/types/project';
 import { cn } from '@/utils/cn';
+import { fieldClass } from '@/components/ui/field';
 
 const REFERENCE_SLOT_OPTIONS: { id: ReferenceSlotType; label: string; description: string }[] = [
   { id: 'style', label: 'Style', description: 'Palette, lighting, and finish.' },
@@ -342,8 +343,7 @@ export function ReferenceMediaPanel({
   };
 
   const selectedSlotDescription = slotOptions.find((option) => option.id === selectedSlot)?.description;
-  const fieldClass =
-    'w-full rounded-md border border-border bg-elevated px-2 py-1.5 text-sm text-text-primary transition-colors hover:border-border-hover focus:border-accent-primary-border';
+  const referenceFieldClass = fieldClass('md', 'w-full');
 
   // Flat by design: the host (a Generate section or the storyboard dock) is
   // already the panel, so this section is separated from its siblings by a
@@ -424,7 +424,7 @@ export function ReferenceMediaPanel({
                 data-testid={`${testId}-slot-select`}
                 value={selectedSlot}
                 onChange={(event) => setSelectedSlot(event.target.value as ReferenceSlotType)}
-                className={fieldClass}
+                className={referenceFieldClass}
               >
                 {slotOptions.map((option) => (
                   <option key={option.id} value={option.id}>
@@ -440,7 +440,7 @@ export function ReferenceMediaPanel({
                 data-testid={`${testId}-media-select`}
                 value={selectedCandidateId}
                 onChange={(event) => setSelectedCandidateId(event.target.value)}
-                className={fieldClass}
+                className={referenceFieldClass}
               >
                 <option value="">
                   {candidates.length > 0 ? 'Choose an image' : 'No reference-ready images available'}
@@ -529,7 +529,7 @@ export function ReferenceMediaPanel({
                   data-testid={`${testId}-element-select`}
                   value={selectedElementId}
                   onChange={(event) => setSelectedElementId(event.target.value)}
-                  className={fieldClass}
+                  className={referenceFieldClass}
                 >
                   <option value="">
                     {availableElements.length > 0

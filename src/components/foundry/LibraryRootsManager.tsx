@@ -3,6 +3,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { Button } from '@/components/ui/Button';
 import { useAppStore } from '@/store/appStore';
 import type { LayoutHint } from '@/types/model';
+import { fieldClass } from '@/components/ui/field';
 
 const HINTS: { id: LayoutHint; label: string }[] = [
   { id: 'generic', label: 'Generic' },
@@ -77,7 +78,7 @@ export function LibraryRootsManager() {
             aria-label="New root layout"
             value={hint}
             onChange={(event) => setHint(event.target.value as LayoutHint)}
-            className="recessed-well h-8 px-2 text-text-primary focus:border-accent-primary"
+            className={fieldClass('compact')}
           >
             {HINTS.map((h) => (
               <option key={h.id} value={h.id}>

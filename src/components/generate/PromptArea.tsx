@@ -4,6 +4,7 @@ import { Textarea } from '@/components/ui/Textarea';
 import { DisclosureState } from '@/components/ui/DisclosureState';
 import { PromptLibraryActions, PromptToolbar } from './PromptToolbar';
 import { AnimatePresence, motion } from 'framer-motion';
+import { formatCount } from '@/utils/formatUtils';
 
 interface PromptAreaProps {
   prompt: string;
@@ -40,7 +41,11 @@ export function PromptArea({
         <label htmlFor="prompt-input" className="mono-label text-text-body">
           Prompt
         </label>
-        <span className="data-mono text-text-muted" aria-live="polite">{prompt.length}</span>
+        {/* A labelled count once there is text; never a bare number, and not
+            a live region, which would announce every keystroke. */}
+        {prompt.length > 0 && (
+          <span className="data-mono text-text-muted">{formatCount(prompt.length, 'character')}</span>
+        )}
         <span className="flex-1" />
         <PromptLibraryActions
           isFavorited={isFavorited}

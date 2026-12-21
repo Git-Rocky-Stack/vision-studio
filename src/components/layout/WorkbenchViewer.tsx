@@ -325,7 +325,7 @@ export function WorkbenchViewer() {
       // One way out: Generate makes outputs, so it is the action anywhere
       // else. The viewer is a Generate view, where that button would switch
       // to the tab it is on, so there the action is Assets instead.
-      <EmptyState className="bg-void" size="compact" title="Outputs will appear here." titleAs="h2">
+      <EmptyState className="bg-void" size="compact" title="Nothing to review" description="Generated outputs appear here." titleAs="h2">
         {activeTab === 'generate' ? (
           <Button variant="secondary" size="sm" onClick={() => setActiveTab('assets')}>
             Open Assets

@@ -11,6 +11,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { pushNotice, reportActionError, runExport } from '@/features/notices';
 import { useVirtualGridNavigation } from '@/hooks/useVirtualGridNavigation';
+import { formatCount } from '@/utils/formatUtils';
 
 export type ViewMode = 'grid' | 'list' | 'large';
 export type SortBy = 'created' | 'prompt' | 'status';
@@ -207,7 +208,7 @@ export function ResultsGrid({
     if (failed > 0) {
       const firstError = deleteResults.find((r) => !r?.success)?.error;
       reportActionError(
-        `${failed} of ${assetPaths.length} files could not be deleted${firstError ? `: ${firstError}` : ''}. They are still selected.`,
+        `${failed} of ${formatCount(assetPaths.length, 'file')} could not be deleted${firstError ? `: ${firstError}` : ''}. They are still selected.`,
       );
       // Keep only the failures selected so the user can retry them.
       setSelectedIds(new Set(selectedResults.filter((r) => !deletedIds.includes(r.id)).map((r) => r.id)));

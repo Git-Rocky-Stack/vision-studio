@@ -59,7 +59,7 @@ describe('WorkflowLibraryPanel', () => {
     render(<WorkflowLibraryPanel />);
 
     expect(screen.getByRole('heading', { name: 'Run Output' })).toBeInTheDocument();
-    expect(screen.getByText('No run output yet.')).toBeInTheDocument();
+    expect(screen.getByText('No run output yet')).toBeInTheDocument();
   });
 
   it('lists the run history of the active workflow', () => {
@@ -75,7 +75,7 @@ describe('WorkflowLibraryPanel', () => {
     const history = screen.getByRole('list', { name: 'Workflow run history' });
     expect(history).toHaveTextContent('Baseline run finished');
     expect(history).toHaveTextContent('Complete');
-    expect(screen.queryByText('No run output yet.')).not.toBeInTheDocument();
+    expect(screen.queryByText('No run output yet')).not.toBeInTheDocument();
   });
 
   it('shows a run that is in flight', () => {

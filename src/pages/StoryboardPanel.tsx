@@ -445,7 +445,7 @@ export function StoryboardPanel() {
       <>
         <h1 className="sr-only">Storyboard</h1>
         <EmptyState
-          title="No Project Open"
+          title="No project open"
           titleAs="h2"
           description="A project holds the scenes, characters and frames of one storyboard."
         >

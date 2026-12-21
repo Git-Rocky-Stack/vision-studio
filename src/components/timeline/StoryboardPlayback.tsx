@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { SEGMENT_GROUP_CLASS, segmentClass } from '@/components/ui/segment';
 import { OnionSkinOverlay } from '@/components/timeline/OnionSkinOverlay';
+import { fieldClass } from '@/components/ui/field';
 
 /** A transport word button: Back, Next, Stop. Words only, no glyphs. */
 const TRANSPORT_BUTTON_CLASS =
@@ -247,7 +248,7 @@ export const StoryboardPlayback = memo(function StoryboardPlayback({
                   setOnionSkinDirection(e.target.value as 'prev' | 'next' | 'both')
                 }
                 aria-label="Onion skin direction"
-                className="h-7 rounded-md border border-border bg-canvas px-1 text-text-primary"
+                className={fieldClass('compact')}
               >
                 <option value="both">Both</option>
                 <option value="prev">Previous</option>

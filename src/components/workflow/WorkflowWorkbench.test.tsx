@@ -152,7 +152,7 @@ describe('WorkflowWorkbench', () => {
     expect(screen.getAllByText('Image generation baseline')).toHaveLength(2);
     expect(screen.getByText('Storyboard frame')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Run Output' })).toBeInTheDocument();
-    expect(screen.getByText('No run output yet.')).toBeInTheDocument();
+    expect(screen.getByText('No run output yet')).toBeInTheDocument();
   });
 
   // On the Workflows tab the library lives in the left dock, so the workbench

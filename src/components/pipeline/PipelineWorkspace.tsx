@@ -4,6 +4,7 @@ import { useAppStore } from '@/store/appStore';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { PipelineBuilder } from './PipelineBuilder';
+import { fieldClass } from '@/components/ui/field';
 
 /**
  * Pipelines sub-mode: a picker over every pipeline (built-in and user) that
@@ -40,7 +41,7 @@ export const PipelineWorkspace = memo(function PipelineWorkspace() {
           value={active?.id ?? ''}
           onChange={(e) => setActivePipelineId(e.target.value || null)}
           disabled={pipelines.length === 0}
-          className="recessed-well min-w-0 flex-1 px-2 py-1 text-text-primary"
+          className={fieldClass('compact', 'min-w-0 flex-1')}
         >
           {pipelines.map((p) => (
             <option key={p.id} value={p.id}>

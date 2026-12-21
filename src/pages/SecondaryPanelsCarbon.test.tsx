@@ -165,7 +165,7 @@ describe('Carbon Pro secondary panels', () => {
     expect(screen.getByRole('button', { name: 'Grid view' })).toHaveClass('vs-segment', 'selected-cap');
     const sort = screen.getByRole('combobox', { name: 'Sort results' });
     expect(sort).toHaveDisplayValue('Newest');
-    expect(sort).toHaveClass('focus:border-accent-primary');
+    expect(sort).toHaveClass('recessed-well');
     expect(container.querySelector(legacyPrimarySelector)).not.toBeInTheDocument();
   });
 

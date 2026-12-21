@@ -40,6 +40,8 @@ import {
   BatchPromptImportError,
   parseBatchPromptFile,
 } from '@/features/generation/batchPromptImport';
+import { formatCount, formatDimensions } from '@/utils/formatUtils';
+import { fieldClass } from '@/components/ui/field';
 
 const PROMPT_VIRTUALIZE_THRESHOLD = 30;
 const BATCH_WIDTH_HEIGHT_OPTIONS = [512, 768, 1024, 1280, 1920] as const;
@@ -542,7 +544,7 @@ export function BatchPromptQueue() {
       if (submission.error) {
         setBatchNotice({
           tone: 'error',
-          message: `Submitted ${submission.jobIds.length} of ${validPrompts.length} prompts; the rest stopped: ${submission.error}`,
+          message: `Submitted ${submission.jobIds.length} of ${formatCount(validPrompts.length, 'prompt')}; the rest stopped: ${submission.error}`,
         });
       }
 
@@ -630,7 +632,7 @@ export function BatchPromptQueue() {
       failed > 0
         ? {
             tone: 'error',
-            message: `Cancelled ${inFlight.length - failed} of ${inFlight.length} prompts; ${failed} could not be cancelled and may still finish.`,
+            message: `Cancelled ${inFlight.length - failed} of ${formatCount(inFlight.length, 'prompt')}; ${failed} could not be cancelled and may still finish.`,
           }
         : { tone: 'info', message: `Batch cancelled (${inFlight.length} prompt${inFlight.length === 1 ? '' : 's'}).` },
     );
@@ -728,7 +730,7 @@ export function BatchPromptQueue() {
 
   const hasResults = batchResults.length > 0;
   const lastPrompt = prompts[prompts.length - 1]?.prompt.trim() ?? '';
-  const settingsSummary = `${width}x${height}, ${steps} steps, ${seedSummary}`;
+  const settingsSummary = `${formatDimensions(width, height)}, ${steps} steps, ${seedSummary}`;
 
   return (
     <div className="h-full flex flex-col bg-surface" data-testid="batch-panel">
@@ -799,7 +801,7 @@ export function BatchPromptQueue() {
                 aria-label="Sort results"
                 value={batchSortBy}
                 onChange={(e) => setBatchSortBy(e.target.value as SortBy)}
-                className="h-7 rounded-md border border-border bg-elevated px-2 text-text-primary transition focus:border-accent-primary"
+                className={fieldClass('compact')}
               >
                 {SORT_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -1006,7 +1008,7 @@ export function BatchPromptQueue() {
                       id="batch-width"
                       value={width}
                       onChange={(e) => setWidth(Number(e.target.value))}
-                      className="w-full rounded-md border border-border bg-elevated px-3 py-2 text-text-primary"
+                      className={fieldClass('md', 'w-full')}
                     >
                       {BATCH_WIDTH_HEIGHT_OPTIONS.map((option) => (
                         <option key={option} value={option}>{option}px</option>
@@ -1021,7 +1023,7 @@ export function BatchPromptQueue() {
                       id="batch-height"
                       value={height}
                       onChange={(e) => setHeight(Number(e.target.value))}
-                      className="w-full rounded-md border border-border bg-elevated px-3 py-2 text-text-primary"
+                      className={fieldClass('md', 'w-full')}
                     >
                       {BATCH_WIDTH_HEIGHT_OPTIONS.map((option) => (
                         <option key={option} value={option}>{option}px</option>
@@ -1117,7 +1119,7 @@ export function BatchPromptQueue() {
                           id="batch-model"
                           value={model}
                           onChange={(e) => setModel(e.target.value)}
-                          className="w-full rounded-md border border-border bg-elevated px-3 py-2 text-text-primary"
+                          className={fieldClass('md', 'w-full')}
                         >
                           <option value="flux-dev">FLUX.1 [dev]</option>
                           <option value="sd3.5-large">Stable Diffusion 3.5 Large</option>

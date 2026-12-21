@@ -143,10 +143,10 @@ describe('DockviewSettingsPanel', () => {
     render(<DockviewSettingsPanel />);
 
     const tabs = screen.getAllByRole('tab');
-    expect(tabs.map((tab) => tab.textContent)).toEqual(['Generate', 'Quick', 'Batch', 'Studio']);
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['Full', 'Quick', 'Batch', 'Studio']);
     for (const tab of tabs) expect(tab).toHaveClass('vs-segment');
-    expect(screen.getByRole('tab', { name: 'Generate' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('tab', { name: 'Generate' })).toHaveClass('selected-cap');
+    expect(screen.getByRole('tab', { name: 'Full' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'Full' })).toHaveClass('selected-cap');
   });
 
   it('still docks the storyboard on the Story tab', async () => {

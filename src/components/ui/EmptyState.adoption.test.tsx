@@ -37,18 +37,18 @@ describe('empty states share one treatment', () => {
 
   it('gallery dock', () => {
     render(<WorkbenchGalleryDock />);
-    expectSharedEmptyState('Review captures will appear here.');
+    expectSharedEmptyState('No captures yet');
   });
 
   it('boards dock with no boards', () => {
     render(<WorkbenchBoardsDock />);
-    const state = expectSharedEmptyState('Boards keep approved ideas together.');
+    const state = expectSharedEmptyState('No boards yet');
     expect(within(state).getByRole('button', { name: 'New Board' })).toBeInTheDocument();
   });
 
   it('viewer with nothing to review', () => {
     render(<WorkbenchViewer />);
-    expectSharedEmptyState('Outputs will appear here.');
+    expectSharedEmptyState('Nothing to review');
   });
 
   it('history with no iterations', () => {
@@ -87,7 +87,7 @@ describe('empty states share one treatment', () => {
 
   it('storyboard with no project open', () => {
     render(<StoryboardPanel />);
-    const state = expectSharedEmptyState('No Project Open');
+    const state = expectSharedEmptyState('No project open');
     expect(within(state).getAllByRole('button').map((button) => button.textContent)).toEqual(['New Project']);
   });
 

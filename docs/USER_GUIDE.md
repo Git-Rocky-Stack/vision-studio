@@ -252,13 +252,13 @@ kernels support, so generation runs on the CPU.
 ## 4. Your first image
 
 1. Click **Generate** in the navigation bar. The settings dock has four modes
-   along its top: **Generate** (the full panel), **Quick** (a minimal
+   along its top: **Full** (the full panel), **Quick** (a minimal
    still-image panel), **Batch** (many prompts at once) and **Studio** (Prompt
    Studio, for refining a prompt).
-2. In **Generate**, leave the **Workflow** switch on **Image**.
+2. In **Full**, leave the **Workflow** switch on **Image**.
 3. Type a prompt in the **Prompt** section. A negative prompt (what to avoid) is
    optional.
-4. Under **Style + Model**, choose an installed model in the Model picker - for
+4. Under **Style and Model**, choose an installed model in the Model picker - for
    a first test, Stable Diffusion 1.5 is the fastest and lightest; SDXL and
    FLUX.1 [schnell] give better results and need more VRAM.
 5. Under **Output**, choose an aspect ratio. Width and height follow it.

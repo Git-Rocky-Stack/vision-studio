@@ -80,7 +80,7 @@ export function WorkbenchGalleryDock() {
         // One way out: Generate makes captures, so it is the action anywhere
         // else. On the Generate tab that would switch to the tab it is on, so
         // the action there is Assets, where existing media can be opened.
-        <EmptyState size="compact" title="Review captures will appear here.">
+        <EmptyState size="compact" title="No captures yet" description="Review captures appear here.">
           {activeTab === 'generate' ? (
             <Button variant="secondary" size="sm" onClick={() => setActiveTab('assets')}>
               Open Assets

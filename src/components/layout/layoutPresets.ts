@@ -28,7 +28,8 @@ const presets: Record<ActiveTab, LayoutPreset> = {
     hasRightDock: true,
     centerViews: ['canvas', 'viewer', 'workflow', 'launchpad'],
     subModes: [
-      { value: 'generate', label: 'Generate' },
+      // 'Full' pairs with 'Quick' and never repeats the Generate header tab.
+      { value: 'generate', label: 'Full' },
       { value: 'quick', label: 'Quick' },
       { value: 'batch', label: 'Batch' },
       { value: 'studio', label: 'Studio' },

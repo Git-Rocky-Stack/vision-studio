@@ -11,6 +11,7 @@ import { pushNotice, reportActionError, runExport } from '@/features/notices';
 import { AddToCollectionMenu } from '@/components/collections/AddToCollectionMenu';
 import { useDialogFocus } from '@/hooks/useDialogFocus';
 import { isEditableTarget } from '@/utils/isEditableTarget';
+import { formatDimensions } from '@/utils/formatUtils';
 
 /** Prev / Next over the image: a word on a dark backing, so it reads on any picture. */
 const NAV_BUTTON_CLASS =
@@ -190,7 +191,7 @@ export function ImagePreviewModal({
     { label: 'Time', value: `${result.generationTime.toFixed(1)}s` },
     {
       label: 'Resolution',
-      value: result.params?.resolution || (width && height ? `${width} x ${height}` : 'Not recorded'),
+      value: result.params?.resolution || (width && height ? formatDimensions(width, height) : 'Not recorded'),
     },
   ];
 

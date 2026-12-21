@@ -1,6 +1,7 @@
 import { useShallow } from 'zustand/react/shallow';
 
 import { Led } from '@/components/hardware';
+import { EmptyState } from '@/components/ui/EmptyState';
 import { segmentClass } from '@/components/ui/segment';
 import { useAppStore } from '@/store/appStore';
 import type { WorkflowRunRecord } from '@/types/workflow';
@@ -113,7 +114,7 @@ export function WorkflowLibraryPanel({ docked = false, className }: WorkflowLibr
               ) : null}
             </div>
           ) : (
-            <p className="type-caption">No run output yet.</p>
+            <EmptyState size="compact" title="No run output yet" description="Run the selected workflow to see its output here." />
           )}
         </div>
       </section>

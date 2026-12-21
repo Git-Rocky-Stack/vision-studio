@@ -112,11 +112,11 @@ export function Slider({
       <div className="flex items-center justify-between">
         {/* A <label> cannot target the custom slider; the visible name is
             wired to it through aria-labelledby instead. */}
-        <span id={labelId} className="text-label text-text-body">
+        <span id={labelId} className="mono-label text-text-body">
           {label}
         </span>
         {showValue && (
-          <span className="type-meta text-accent-primary">{valueFormatter(value)}</span>
+          <span className="data-mono text-accent-primary">{valueFormatter(value)}</span>
         )}
       </div>
 
@@ -148,7 +148,6 @@ export function Slider({
           style={{
             width: `${percent}%`,
             background: 'linear-gradient(90deg, var(--color-gradient-progress-start), var(--color-gradient-progress-end))',
-            boxShadow: '0 0 6px var(--color-accent-primary-glow)',
           }}
         />
 
@@ -156,18 +155,14 @@ export function Slider({
         <div
           className={cn(
             'absolute w-4 h-4 rounded-full bg-accent-primary border-2 border-surface -translate-x-1/2 transition-shadow',
-            isDragging
-              ? 'scale-110 shadow-[0_0_10px_var(--color-accent-primary-glow)]'
-              : 'hover:scale-110 hover:shadow-[0_0_8px_var(--color-accent-primary-glow)]'
+            // Glow is reserved for LEDs (DESIGN.md); the thumb answers a
+            // hover or a drag by growing, not by lighting up.
+            isDragging ? 'scale-110' : 'hover:scale-110'
           )}
           style={{ left: `${percent}%` }}
         />
       </div>
 
-      <div className="flex justify-between text-xs text-text-muted">
-        <span>{valueFormatter(min)}</span>
-        <span>{valueFormatter(max)}</span>
-      </div>
     </div>
   );
 }

@@ -99,10 +99,22 @@ describe('Slider', () => {
     expect(onChange).toHaveBeenCalledWith(100);
   });
 
-  it('displays min and max labels', () => {
+  // The range is announced, not printed: a min and max row under every
+  // slider repeated the same two numbers down a whole panel.
+  it('announces the range without printing it', () => {
     render(<Slider label="Range Display" value={50} min={5} max={95} onChange={() => {}} />);
 
-    expect(screen.getByText('5')).toBeInTheDocument();
-    expect(screen.getByText('95')).toBeInTheDocument();
+    const slider = screen.getByRole('slider', { name: 'Range Display' });
+    expect(slider).toHaveAttribute('aria-valuemin', '5');
+    expect(slider).toHaveAttribute('aria-valuemax', '95');
+    expect(screen.queryByText('5')).toBeNull();
+    expect(screen.queryByText('95')).toBeNull();
+  });
+
+  it('sets the name in the mono label and the value in the data face', () => {
+    render(<Slider label="Exposure" value={12} min={-100} max={100} onChange={() => {}} />);
+
+    expect(screen.getByText('Exposure')).toHaveClass('mono-label');
+    expect(screen.getByText('12')).toHaveClass('data-mono');
   });
 });

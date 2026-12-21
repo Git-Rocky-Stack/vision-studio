@@ -170,6 +170,7 @@ Supporting utilities: `.faceplate-stripe` (brushed-aluminum header material, use
 
 - `Button`: variants primary (chrome cap) / secondary / ghost / danger / cinema; sizes change height and padding only, the label is always the mono instrument label.
 - `segmentClass(active)` + `SEGMENT_GROUP_CLASS` (`segment.ts`, `.vs-segment`): the one look for every tab strip, segmented control, filter row, mode switch and vertical section nav, including the header's workspace tabs.
+- `fieldClass(size)` (`field.ts`): the one box for every select, input and textarea not drawn by `Input` / `Textarea` (which use it too): a recessed well, sans body text, a muted placeholder, the well's own focus and error borders. `compact` is the h-7 toolbar height; callers add layout and `data-mono` for values only.
 - `EmptyState`: title, one sentence, at most one or two actions. `size="compact"` in docks and strips.
 - `DialogCloseButton`, `BusyIndicator`, `DisclosureState`: see Iconography.
 

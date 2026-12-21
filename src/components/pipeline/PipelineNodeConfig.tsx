@@ -5,10 +5,10 @@ import { Switch } from '@/components/ui/Switch';
 import { DisclosureState } from '@/components/ui/DisclosureState';
 import { motion, AnimatePresence } from 'framer-motion';
 import type { PipelineStep } from '@/types/pipeline';
+import { fieldClass } from '@/components/ui/field';
 
 /** A text or number field inside the step settings: a sans value in a well. */
-const FIELD_CLASS =
-  'recessed-well w-full px-2 py-1.5 text-text-primary placeholder:text-text-muted';
+const FIELD_CLASS = fieldClass('md', 'w-full');
 
 interface PipelineNodeConfigProps {
   step: PipelineStep;

@@ -8,6 +8,7 @@ import { resolveStoredAssetPath, toPreviewUrl } from '@/features/assets/assetRec
 import { previewUrlForAssetPath, replacementAssetPath } from './jobOutput';
 import { watchJob, type JobWatchOutcome, type WatchJobOptions } from './watchJob';
 import type { JobProgressSubscribe } from './progressBus';
+import { formatDimensions } from '@/utils/formatUtils';
 
 /**
  * Store-level job watcher (#J1/#J2).
@@ -271,7 +272,7 @@ export function createJobWatcher({ store, electron, progressEvents, watchOptions
             cfgScale: batch.settings.cfgScale,
             model: batch.settings.model,
             negativePrompt: '',
-            resolution: `${batch.settings.width} x ${batch.settings.height}`,
+            resolution: formatDimensions(batch.settings.width, batch.settings.height),
           },
           createdAt: status.created_at ? new Date(status.created_at) : new Date(),
           isFavorite: false,

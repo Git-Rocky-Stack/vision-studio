@@ -9,12 +9,13 @@ import { cn } from '@/utils/cn';
 import type { MediaAsset } from '@/types/media';
 import type { TimelineClipRetakeRange, TimelineTransitionType } from '@/types/timeline';
 import { runTimelineClipGeneration } from '@/features/timeline/runTimelineClipGeneration';
+import { fieldClass } from '@/components/ui/field';
 
 /** Each inspector group is a flat section under a hairline, never a card in a card. */
 const SECTION_CLASS = 'mt-4 border-t border-border pt-4';
 /** Field labels are instrument labels; the input below stays sans. */
 const FIELD_LABEL_CLASS = 'mono-label text-text-muted';
-const FIELD_INPUT_CLASS = 'mt-1 w-full rounded-md border border-border bg-canvas px-3 py-2 text-text-primary';
+const FIELD_INPUT_CLASS = fieldClass('md', 'mt-1 w-full');
 /** Numeric fields hold values, so they read in the data face. */
 const NUMBER_INPUT_CLASS = `${FIELD_INPUT_CLASS} data-mono`;
 

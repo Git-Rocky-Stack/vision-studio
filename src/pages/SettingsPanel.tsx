@@ -31,6 +31,7 @@ import type {
   UserAccountsSnapshot,
 } from '@/types/electron';
 import { motion, AnimatePresence } from 'framer-motion';
+import { fieldClass } from '@/components/ui/field';
 
 type SettingsTab = 'general' | 'ai' | 'performance' | 'appearance' | 'notifications' | 'guide' | 'about';
 
@@ -1094,7 +1095,7 @@ export function SettingsPanel() {
                 </div>
 
                 <div className="space-y-3">
-                  <h3 className="mono-label text-text-body">Storage Usage</h3>
+                  <h3 className="type-section">Storage Usage</h3>
                   <div className="raised-panel p-4">
                     <div className="flex items-center justify-between mb-2">
                       <span className="text-text-primary">Generated Assets</span>
@@ -1194,7 +1195,7 @@ export function SettingsPanel() {
                 )}
 
                 <div className="space-y-4">
-                  <h3 className="mono-label text-text-body">User Accounts & BYOK</h3>
+                  <h3 className="type-section">User Accounts & BYOK</h3>
                   <p className="type-caption">
                     Keep separate local creator profiles, each with its own OpenRouter key,
                     HuggingFace token and hosted model choices. Keys stay in the main process and
@@ -1225,7 +1226,7 @@ export function SettingsPanel() {
                           aria-label="Active user account"
                           value={activeAccount?.id ?? ''}
                           onChange={(event) => void handleSetActiveAccount(event.target.value)}
-                          className="recessed-well w-full px-3 py-2 text-text-primary"
+                          className={fieldClass('md', 'w-full')}
                         >
                           {accountsSnapshot.accounts.map((account) => (
                             <option key={account.id} value={account.id}>
@@ -1544,7 +1545,7 @@ export function SettingsPanel() {
                                 })
                               }
                               disabled={!activeAccount.openRouter.apiKeyStored}
-                              className="recessed-well w-full px-3 py-2 text-text-primary"
+                              className={fieldClass('md', 'w-full')}
                             >
                               <option value="">Use the OpenRouter account default</option>
                               {openRouterModels.map((model) => (
@@ -1590,7 +1591,7 @@ export function SettingsPanel() {
                                 })
                               }
                               disabled={!activeAccount.openRouter.apiKeyStored}
-                              className="recessed-well w-full px-3 py-2 text-text-primary"
+                              className={fieldClass('md', 'w-full')}
                             >
                               <option value="">Select an OpenRouter still-image model</option>
                               {openRouterImageModels.map((model) => (
@@ -1682,7 +1683,7 @@ export function SettingsPanel() {
                                 })
                               }
                               disabled={!hasHuggingFaceToken}
-                              className="recessed-well w-full px-3 py-2 text-text-primary"
+                              className={fieldClass('md', 'w-full')}
                             >
                               <option value="">Select a HuggingFace image model</option>
                               <option value="black-forest-labs/FLUX.1-schnell">
@@ -1711,7 +1712,7 @@ export function SettingsPanel() {
                                 })
                               }
                               disabled={!hasHuggingFaceToken}
-                              className="recessed-well w-full px-3 py-2 text-text-primary"
+                              className={fieldClass('md', 'w-full')}
                             >
                               <option value="">Select a HuggingFace video model</option>
                               <option value="Lightricks/LTX-Video">LTX-Video</option>
@@ -1735,7 +1736,7 @@ export function SettingsPanel() {
                                 })
                               }
                               disabled={!hasHuggingFaceToken}
-                              className="recessed-well w-full px-3 py-2 text-text-primary"
+                              className={fieldClass('md', 'w-full')}
                             >
                               <option value="">Default (Qwen 2.5 7B Instruct)</option>
                               <option value="Qwen/Qwen2.5-7B-Instruct">
@@ -1777,7 +1778,7 @@ export function SettingsPanel() {
                                       : (event.target.value as 'openrouter' | 'huggingface'),
                                 })
                               }
-                              className="recessed-well w-full px-3 py-2 text-text-primary"
+                              className={fieldClass('md', 'w-full')}
                             >
                               <option value="">None (always prompt)</option>
                               <option value="openrouter">OpenRouter</option>
@@ -1806,7 +1807,7 @@ export function SettingsPanel() {
                 </div>
 
                 <div className="space-y-4">
-                  <h3 id="tagging-mode-heading" className="mono-label text-text-body">
+                  <h3 id="tagging-mode-heading" className="type-section">
                     Prompt-Based Tagging
                   </h3>
                   <p id="tagging-mode-description" className="type-caption">
@@ -1840,7 +1841,7 @@ export function SettingsPanel() {
                 </div>
 
                 <div className="space-y-4">
-                  <h3 className="mono-label text-text-body">AI Director (RAG)</h3>
+                  <h3 className="type-section">AI Director (RAG)</h3>
                   <p className="type-caption">
                     Augment prompt-assist with your prior prompts, your assets, and a curated
                     model-prompting knowledge base. Everything is indexed on this machine. When prompt
@@ -1920,7 +1921,7 @@ export function SettingsPanel() {
                 </div>
 
                 <div className="space-y-4">
-                  <h3 className="mono-label text-text-body">Installed Models</h3>
+                  <h3 className="type-section">Installed Models</h3>
 
                   <div className="raised-panel flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
                     <div>
@@ -1969,7 +1970,7 @@ export function SettingsPanel() {
                 </div>
 
                 <div className="space-y-3">
-                  <h3 id={themeGroupLabelId} className="mono-label text-text-body">
+                  <h3 id={themeGroupLabelId} className="type-section">
                     Theme
                   </h3>
                   <div className={SEGMENT_GROUP_CLASS} role="group" aria-labelledby={themeGroupLabelId}>
@@ -2001,7 +2002,7 @@ export function SettingsPanel() {
                 </div>
 
                 <div className="space-y-3">
-                  <h3 id={filmGrainGroupLabelId} className="mono-label text-text-body">
+                  <h3 id={filmGrainGroupLabelId} className="type-section">
                     Film Grain
                   </h3>
                   <p className="type-caption">

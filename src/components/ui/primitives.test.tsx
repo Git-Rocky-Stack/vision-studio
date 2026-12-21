@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { BusyIndicator } from './BusyIndicator';
 import { DisclosureState } from './DisclosureState';
+import { fieldClass } from './field';
 import { SEGMENT_GROUP_CLASS, segmentClass } from './segment';
 
 afterEach(cleanup);
@@ -50,5 +51,25 @@ describe('segmentClass', () => {
 
   it('keeps caller placement classes', () => {
     expect(segmentClass(false, 'flex-1')).toContain('flex-1');
+  });
+});
+
+describe('fieldClass', () => {
+  it('draws every field as a recessed well with a muted placeholder', () => {
+    const md = fieldClass();
+    expect(md).toContain('recessed-well');
+    expect(md).toContain('placeholder:text-text-muted');
+    expect(md).toContain('px-3 py-2');
+  });
+
+  it('offers the toolbar height for compact rows', () => {
+    expect(fieldClass('compact')).toContain('h-7');
+    expect(fieldClass('compact')).not.toContain('py-2');
+  });
+
+  it('keeps caller layout and the data face', () => {
+    const value = fieldClass('md', 'w-full data-mono');
+    expect(value).toContain('w-full');
+    expect(value).toContain('data-mono');
   });
 });

@@ -6,6 +6,7 @@ import { ImageWithFallback } from '@/components/ui/ImageWithFallback';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { cn } from '@/utils/cn';
+import { formatDimensions } from '@/utils/formatUtils';
 
 const boardDateFormatter = new Intl.DateTimeFormat('en-US', {
   month: 'short',
@@ -68,7 +69,7 @@ export function WorkbenchBoardsDock() {
 
   if (projects.length === 0) {
     return (
-      <EmptyState size="compact" title="Boards keep approved ideas together.">
+      <EmptyState size="compact" title="No boards yet" description="Boards keep approved ideas together.">
         <Button variant="primary" size="sm" onClick={handleCreateBoard}>
           New Board
         </Button>
@@ -132,7 +133,7 @@ export function WorkbenchBoardsDock() {
                   <span className="data-mono mt-1 flex flex-wrap gap-x-3 text-text-muted">
                     <span>{project.scenes.length} {project.scenes.length === 1 ? 'scene' : 'scenes'}</span>
                     <span>{countReferenceItems(project.referenceSetIds ?? [], referenceSets)} refs</span>
-                    <span>{project.dimensions.width} x {project.dimensions.height}</span>
+                    <span>{formatDimensions(project.dimensions.width, project.dimensions.height)}</span>
                     <span>{project.fps} fps</span>
                   </span>
                   <span className="type-caption mt-0.5 block truncate">{formatBoardUpdated(project.modified)}</span>

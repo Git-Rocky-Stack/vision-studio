@@ -137,7 +137,7 @@ describe('BatchPromptQueue', () => {
     render(<BatchPromptQueue />);
     const toggle = screen.getByRole('button', { name: /Settings/ });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    expect(toggle).toHaveTextContent('1024x1024, 25 steps, random seeds');
+    expect(toggle).toHaveTextContent('1024 x 1024, 25 steps, random seeds');
     expect(toggle).toHaveTextContent('Show');
 
     fireEvent.click(toggle);

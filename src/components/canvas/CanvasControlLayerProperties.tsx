@@ -16,6 +16,8 @@ import {
   requiredReferenceRecords,
 } from '@/features/generation/referenceSupport';
 import type { CanvasControlLayer, CanvasControlLayerType, MaskType } from '@/types/project';
+import { formatDimensions } from '@/utils/formatUtils';
+import { fieldClass } from '@/components/ui/field';
 
 type MaskTool = MaskType | 'select';
 
@@ -52,8 +54,7 @@ const MASK_TOOLS: Array<{
 /** Field labels are instrument labels. */
 const FIELD_LABEL = 'mono-label mb-1.5 block text-text-body';
 /** Prose fields are sans; value fields (paths, numbers, hex) are data-mono. */
-const FIELD_BOX =
-  'w-full rounded-md border border-border bg-void px-3 py-2 text-text-primary placeholder:text-text-muted transition-colors duration-150 focus:border-accent-primary';
+const FIELD_BOX = fieldClass('md', 'w-full');
 const TEXT_FIELD = FIELD_BOX;
 const VALUE_FIELD = cn(FIELD_BOX, 'data-mono');
 
@@ -476,7 +477,7 @@ export const CanvasControlLayerProperties = memo(function CanvasControlLayerProp
         <div className="flex items-center justify-between gap-3 rounded-sm border border-border bg-void px-3 py-2">
           <span className="mono-label text-text-body">Mask Bounds</span>
           <span className="data-mono text-text-primary">
-            {`${Math.round(layer.mask.bounds.width)} x ${Math.round(layer.mask.bounds.height)} at ${Math.round(layer.mask.bounds.x)}, ${Math.round(layer.mask.bounds.y)}`}
+            {`${formatDimensions(layer.mask.bounds.width, layer.mask.bounds.height)} at ${Math.round(layer.mask.bounds.x)}, ${Math.round(layer.mask.bounds.y)}`}
           </span>
         </div>
       </div>

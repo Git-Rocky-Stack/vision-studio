@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/Button';
 import { BusyIndicator } from '@/components/ui/BusyIndicator';
 import { segmentClass } from '@/components/ui/segment';
 import { extractFrameToEdit } from '@/features/media/frameExtraction';
+import { formatDimensions } from '@/utils/formatUtils';
 
 /** A word button in the floating view toolbar: the compact toolbar size. */
 const CANVAS_TOOL_CLASS =
@@ -716,7 +717,7 @@ export const Canvas = memo(function Canvas() {
             <span className="type-caption">Video source selected. Extract a frame to edit it.</span>
           ) : (
             <span className="data-mono text-text-body">
-              {`${imageSize.width} x ${imageSize.height}px, Artboard 1`}
+              {`Artboard 1, ${formatDimensions(imageSize.width, imageSize.height)} px`}
             </span>
           )}
         </div>

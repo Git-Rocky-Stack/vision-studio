@@ -4,6 +4,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { Slider } from '@/components/ui/Slider';
 import { SEGMENT_GROUP_CLASS, segmentClass } from '@/components/ui/segment';
 import { cn } from '@/utils/cn';
+import { fieldClass } from '@/components/ui/field';
 
 const SCHEDULERS = [
   'Euler',
@@ -63,7 +64,7 @@ export function AdvancedGenerationSettings() {
           id={schedulerId}
           value={advancedGeneration.scheduler}
           onChange={(e) => updateAdvancedGeneration({ scheduler: e.target.value })}
-          className="w-full bg-elevated border border-border rounded-md px-3 py-2 text-text-primary focus:border-accent-primary transition"
+          className={fieldClass('md', 'w-full')}
         >
           {SCHEDULERS.map((scheduler) => (
             <option key={scheduler} value={scheduler}>

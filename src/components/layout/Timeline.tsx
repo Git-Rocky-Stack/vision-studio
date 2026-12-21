@@ -22,6 +22,7 @@ import type {
   TimelineTrack,
 } from '@/types/timeline';
 import type { Scene } from '@/types/project';
+import { fieldClass } from '@/components/ui/field';
 
 /** Shared fallback, so a project-less timeline keeps a stable scenes reference. */
 const EMPTY_SCENES: Scene[] = [];
@@ -51,8 +52,7 @@ const TOOL_BUTTON_DANGER_CLASS = cn(
 );
 /** Sequence frame rates offered for the timeline (film, PAL, NTSC-int, HFR). */
 const SEQUENCE_FPS_OPTIONS: readonly number[] = [12, 15, 24, 25, 30, 48, 50, 60];
-const TIMELINE_SELECT_CLASS =
-  'h-7 flex-none rounded-md border border-border-hover bg-panel-raised px-2 text-text-primary disabled:cursor-not-allowed disabled:opacity-40';
+const TIMELINE_SELECT_CLASS = fieldClass('compact', 'flex-none');
 const TIMELINE_MODES = [
   { id: 'storyboard', label: 'Storyboard' },
   { id: 'animation', label: 'Animation' },

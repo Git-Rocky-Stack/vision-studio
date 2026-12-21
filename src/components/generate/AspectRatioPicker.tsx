@@ -2,6 +2,7 @@ import { memo, useMemo } from 'react';
 import { useAppStore } from '@/store/appStore';
 import { cn } from '@/utils/cn';
 import { ASPECT_RATIOS, computeDimensions, type ResolutionTier } from '@/types/resolution';
+import { formatDimensions } from '@/utils/formatUtils';
 
 const TIERS: { id: ResolutionTier; label: string; px: number }[] = [
   { id: 'standard', label: 'Standard', px: 512 },
@@ -108,7 +109,7 @@ export const AspectRatioPicker = memo(function AspectRatioPicker() {
       {/* Dimensions display */}
       <div className="recessed-well flex items-center justify-between px-3 py-2">
         <span className="mono-label text-text-body">Size</span>
-        <span className="data-mono text-text-primary">{dimensions.width} x {dimensions.height}</span>
+        <span className="data-mono text-text-primary">{formatDimensions(dimensions.width, dimensions.height)}</span>
       </div>
 
       {/* Custom inputs (visible only in custom mode) */}
