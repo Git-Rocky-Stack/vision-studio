@@ -6,14 +6,16 @@ Vision Studio is a professional, local-first AI image and video generation deskt
 
 **Read `DESIGN.md` before any visual or UI work.** It is the canonical design source of truth and mirrors the `Vision-Studio-X-website` Carbon Pro Workshop language.
 
-- **Typography:** IBM Plex Sans Condensed (display >=48px) / IBM Plex Sans (body, UI) / IBM Plex Mono (data, labels) - bundled locally in `src/fonts.ts`, never a runtime CDN. UI labels use `.mono-label` (Mono UPPERCASE +0.66px).
+- **Typography:** IBM Plex Sans Condensed (display >=48px) / IBM Plex Sans (body, headings) / IBM Plex Mono (control labels, values) - bundled locally in `src/fonts.ts`, never a runtime CDN. UI labels use `.mono-label` (Mono UPPERCASE +0.66px).
 - **Color:** Carbon Pro - true-black AMOLED neutrals + a single chrome `#E6E6E6` accent. Canonical token names live in `src/index.css @theme`; the website `chrome/carbon/silver/led` names are aliased on top. Never edit the asserted tokens (`carbon-pro-tokens.test.ts`).
 - **Radius:** machined - cards 2px, controls 4px, overlays 8px, pills round. Never a uniform 16px.
 - **Motion:** hardware envelopes (`--ease-click/snap/glide/settle/vu/led`); everything collapses under `prefers-reduced-motion`.
 - **Depth:** four-layer system - `.raised-panel` / `.recessed-well` / `.raised-control` / `.btn-chrome` (+ `.faceplate-stripe`; corner bolts and LED glow come from the `Faceplate` / `HexBolt` and `Led` components). Each surface declares one depth layer; never mix inset directions on one element.
 - **Hardware primitives:** `src/components/hardware/` - every one must drive real state, never decoration.
 - **Do not** add `--spacing-*` tokens (breaks `tailwind-source.test.ts`); use the `--space-*` 8pt grid. Dark is canonical; the light theme is retained and inherits the new type/radii.
-- **No emoji** in app source (`ui-glyphs.test.ts`); no decorative middot/em-dash/bullet glyphs in `src/`. Use `lucide-react` icons.
+- **No icons, glyphs, emoji or em/en dashes, anywhere in the app.** `lucide-react` is removed. Controls, statuses and empty states are words in `.mono-label`; spinners are `BusyIndicator`, chevrons are `DisclosureState`, status icons are an `Led`. No ASCII/Unicode stand-ins (`+ x > ... -> ° ✓`). Enforced by `icon-free.test.ts` and `ui-glyphs.test.ts`.
+- **Five type roles only:** `.type-title` (page), `.type-section` (heading), `.mono-label` (every control label), sans body / `.type-caption` (sentences, inputs), `.data-mono` (values). Never a sans control label, never a mono sentence, never an arbitrary `text-[Npx]`.
+- **Shared primitives only:** `Button`, `segmentClass()` (every tab, filter and mode switch), `EmptyState`, `DialogCloseButton`, `BusyIndicator`, `DisclosureState` in `src/components/ui/`. No one-off variants, no card inside a card, no kicker above a heading.
 - Flag any code that does not match `DESIGN.md` during review.
 
 ## Conventions

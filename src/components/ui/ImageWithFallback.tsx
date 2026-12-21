@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { cn } from '@/utils/cn';
-import { ImageIcon, AlertCircle } from 'lucide-react';
 
 interface ImageWithFallbackProps extends React.ImgHTMLAttributes<HTMLImageElement> {
   fallbackClassName?: string;
@@ -24,14 +23,11 @@ export function ImageWithFallback({
   return (
     <div className={cn('relative', fallbackClassName)}>
       {state === 'loading' && (
-        <div className="absolute inset-0 flex items-center justify-center bg-elevated animate-pulse">
-          <ImageIcon className="w-5 h-5 text-text-muted" aria-hidden="true" />
-        </div>
+        <div className="absolute inset-0 bg-elevated animate-pulse" aria-hidden="true" />
       )}
       {state === 'error' && (
         <div className="absolute inset-0 flex flex-col items-center justify-center bg-elevated gap-1">
-          <AlertCircle className="w-5 h-5 text-status-error" aria-hidden="true" />
-          <span className="type-caption">Failed to load</span>
+          <span className="mono-label text-status-error">Failed to load</span>
         </div>
       )}
       {src && (

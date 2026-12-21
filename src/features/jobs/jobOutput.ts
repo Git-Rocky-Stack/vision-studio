@@ -67,7 +67,7 @@ const URL_SCHEME = /^[a-z][a-z0-9+.-]+:/i;
 /**
  * Display form of a stored iteration thumbnail. Nodes recorded before
  * thumbnails were stored as preview URLs hold the backend-relative path
- * (`/outputs/...`); a URL or an empty value passes through unchanged.
+ * (under `/outputs/`); a URL or an empty value passes through unchanged.
  */
 export function toIterationThumbnailUrl(thumbnail: string): string {
   if (!thumbnail || URL_SCHEME.test(thumbnail)) return thumbnail;

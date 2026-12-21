@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react';
-import { AlertCircle, AudioLines, Film, Play } from 'lucide-react';
 
 import { cn } from '@/utils/cn';
 import { ImageWithFallback } from '@/components/ui/ImageWithFallback';
@@ -110,15 +109,11 @@ export function MediaPreview({
             fallbackClassName,
           )}
         >
-          <AudioLines className="h-6 w-6 text-text-primary/80" aria-hidden="true" />
-          <span className="type-caption">Audio</span>
+          <span className="mono-label">Audio</span>
         </div>
 
-        <div className="pointer-events-none absolute left-2 top-2 rounded-full border border-border bg-void/75 px-2 py-0.5 type-caption text-text-body backdrop-blur-sm">
-          <span className="inline-flex items-center gap-1">
-            <AudioLines className="h-3 w-3" aria-hidden="true" />
-            Audio
-          </span>
+        <div className="mono-label pointer-events-none absolute left-2 top-2 rounded-full border border-border bg-void/75 px-2 py-0.5 text-text-body backdrop-blur-sm">
+          Audio
         </div>
       </div>
     );
@@ -165,7 +160,7 @@ export function MediaPreview({
             fallbackClassName,
           )}
         >
-          <Film className="h-5 w-5" aria-hidden="true" />
+          <span className="mono-label" aria-hidden="true">Video</span>
         </div>
       ) : (
         <div
@@ -174,22 +169,18 @@ export function MediaPreview({
             fallbackClassName,
           )}
         >
-          <AlertCircle className="h-5 w-5 text-status-error" aria-hidden="true" />
-          <span className="type-caption">Video unavailable</span>
+          <span className="mono-label text-status-error">Video unavailable</span>
         </div>
       )}
 
-      <div className="pointer-events-none absolute left-2 top-2 rounded-full border border-border bg-void/75 px-2 py-0.5 type-caption text-text-body backdrop-blur-sm">
-        <span className="inline-flex items-center gap-1">
-          <Film className="h-3 w-3" aria-hidden="true" />
-          Video
-        </span>
+      <div className="mono-label pointer-events-none absolute left-2 top-2 rounded-full border border-border bg-void/75 px-2 py-0.5 text-text-body backdrop-blur-sm">
+        Video
       </div>
 
       {showPlayBadge && !showControls ? (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <div className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-void/70 text-text-primary shadow-overlay backdrop-blur-sm">
-            <Play className="ml-0.5 h-4 w-4 fill-current" aria-hidden="true" />
+          <div className="mono-label flex h-8 items-center justify-center rounded-md border border-border bg-void/70 px-3 text-text-primary shadow-overlay backdrop-blur-sm">
+            Play
           </div>
         </div>
       ) : null}

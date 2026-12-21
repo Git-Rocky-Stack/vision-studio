@@ -80,6 +80,15 @@ describe('ImagePreviewModal upscale (#34 real path)', () => {
     expect(button).toBeDisabled();
   });
 
+  it('dismisses the upscale error with a word button', () => {
+    hookState.error = 'Upscale failed.';
+    renderModal();
+    const dismiss = screen.getByRole('button', { name: 'Dismiss upscale error' });
+    expect(dismiss).toHaveTextContent('Dismiss');
+    fireEvent.click(dismiss);
+    expect(hookState.clearFeedback).toHaveBeenCalled();
+  });
+
   it('renders the honest error from a failed run', () => {
     hookState.error =
       "The AI upscale weights are not installed - install 'edit-realesrgan-x4plus' from the Foundry first.";
@@ -142,6 +151,37 @@ describe('ImagePreviewModal keyboard contract', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(windowHandler).not.toHaveBeenCalled();
     window.removeEventListener('keydown', windowHandler);
+  });
+
+  it('steps through results with Prev and Next words, and ships no icons', () => {
+    const onNavigate = vi.fn();
+    const first = makeResult({ id: 'r1' });
+    const second = makeResult({ id: 'r2' });
+    const third = makeResult({ id: 'r3' });
+    render(
+      <ImagePreviewModal result={second} results={[first, second, third]} onClose={vi.fn()} onNavigate={onNavigate} />,
+    );
+
+    expect(screen.getByRole('dialog').querySelector('svg')).toBeNull();
+    const prev = screen.getByRole('button', { name: 'Previous image' });
+    const next = screen.getByRole('button', { name: 'Next image' });
+    expect(prev).toHaveTextContent('Prev');
+    expect(next).toHaveTextContent('Next');
+    expect(prev).toHaveClass('mono-label');
+    expect(screen.getByText('2 of 3')).toHaveClass('data-mono');
+
+    fireEvent.click(prev);
+    expect(onNavigate).toHaveBeenLastCalledWith('r1');
+    fireEvent.click(next);
+    expect(onNavigate).toHaveBeenLastCalledWith('r3');
+  });
+
+  it('lists settings as mono labels and data values, saying when a value was not recorded', () => {
+    renderModal(makeResult({ params: { model: 'flux-dev', steps: 25 } }));
+    expect(screen.getByText('Model')).toHaveClass('mono-label');
+    expect(screen.getByText('flux-dev')).toHaveClass('data-mono');
+    expect(screen.getByText('25')).toHaveClass('data-mono');
+    expect(screen.getAllByText('Not recorded').length).toBeGreaterThan(0);
   });
 
   it('steps through results with the arrow keys', () => {

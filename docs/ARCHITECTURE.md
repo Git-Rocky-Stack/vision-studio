@@ -180,7 +180,7 @@ vision-studio/
 | Canvas | **Konva** + **react-konva** | Edit panel canvas + transforms |
 | Virtual | `@tanstack/react-virtual` | Asset grids + timeline tracks |
 | Floating | `@floating-ui/react` | Tooltips, popovers, menus |
-| Icons | **lucide-react** | Stroke-only icon set |
+| Icons | none | Word labels in the mono instrument label (DESIGN.md, Iconography) |
 | Net | **axios 1** | Used in `electron/` only - renderer talks via IPC |
 
 ### 3.2 State architecture

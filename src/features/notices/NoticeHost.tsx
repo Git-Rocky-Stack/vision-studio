@@ -1,6 +1,5 @@
 import { useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
-import { X } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import { Led } from '@/components/hardware/Led';
 import {
@@ -35,9 +34,9 @@ function NoticeItem({ notice }: { notice: Notice }) {
         type="button"
         onClick={() => dismiss(notice.id)}
         aria-label="Dismiss notice"
-        className="rounded-md p-0.5 text-text-muted transition hover:text-text-primary"
+        className="mono-label rounded-md px-1.5 py-0.5 text-text-muted transition hover:text-text-primary"
       >
-        <X className="h-3.5 w-3.5" aria-hidden="true" />
+        Dismiss
       </button>
     </div>
   );

@@ -66,7 +66,7 @@ function normalizePath(value: string): string {
  * True when anything in the app state (other than the job bookkeeping that
  * produced the file) still mentions the file. `relativePath` is the file's
  * path under the output root (e.g. `job-1/generated.png`): every form the app
- * stores - absolute path, `/outputs/...`, preview URL - contains it. The
+ * stores - absolute path, the `/outputs/` URL form, preview URL - contains it. The
  * backend names every output `generated.png` inside a per-job folder, so the
  * bare file name would match every other job. A false positive only keeps an
  * orphaned intermediate on disk.

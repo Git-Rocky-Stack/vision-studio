@@ -3,24 +3,6 @@ import { Button } from '@/components/ui/Button';
 import { useAppStore } from '@/store/appStore';
 import { useShallow } from 'zustand/react/shallow';
 import { motion, AnimatePresence } from 'framer-motion';
-import {
-  X,
-  ChevronLeft,
-  ChevronRight,
-  Pencil,
-  Copy,
-  RefreshCw,
-  Maximize2,
-  Download,
-  Trash2,
-  Clock,
-  Hash,
-  Settings2,
-  Monitor,
-  Cpu,
-  Sliders,
-  Scale,
-} from 'lucide-react';
 import type { BatchResult } from '@/types/generation';
 import { toGenerationDraftFromResult } from '@/features/batch/resultActions';
 import { useEditTool } from '@/features/edit/useEditTool';
@@ -29,6 +11,15 @@ import { pushNotice, reportActionError, runExport } from '@/features/notices';
 import { AddToCollectionMenu } from '@/components/collections/AddToCollectionMenu';
 import { useDialogFocus } from '@/hooks/useDialogFocus';
 import { isEditableTarget } from '@/utils/isEditableTarget';
+
+/** Prev / Next over the image: a word on a dark backing, so it reads on any picture. */
+const NAV_BUTTON_CLASS =
+  'mono-label absolute top-1/2 -translate-y-1/2 h-8 rounded-md bg-surface/80 px-3 text-text-body backdrop-blur-sm transition hover:bg-elevated hover:text-text-primary';
+
+/** A recorded value, or words saying it was not recorded. Never a dash. */
+function recorded(value: string | number | undefined | null): string {
+  return value === undefined || value === null || value === '' || value === 0 ? 'Not recorded' : String(value);
+}
 
 interface ImagePreviewModalProps {
   result: BatchResult | null;
@@ -188,14 +179,19 @@ export function ImagePreviewModal({
 
   if (!result) return null;
 
-  const metadataRows: { icon: React.ElementType; label: string; value: string }[] = [
-    { icon: Cpu, label: 'Model', value: result.params?.model || 'Unknown' },
-    { icon: Sliders, label: 'Steps', value: String(result.params?.steps || '-') },
-    { icon: Scale, label: 'CFG Scale', value: String(result.params?.cfgScale || '-') },
-    { icon: Hash, label: 'Seed', value: String(result.seed) },
-    { icon: Settings2, label: 'Scheduler', value: result.params?.scheduler || '-' },
-    { icon: Clock, label: 'Time', value: `${result.generationTime.toFixed(1)}s` },
-    { icon: Monitor, label: 'Resolution', value: result.params?.resolution || `${result.params?.width || '-'} x ${result.params?.height || '-'}` },
+  const width = result.params?.width;
+  const height = result.params?.height;
+  const metadataRows: { label: string; value: string }[] = [
+    { label: 'Model', value: recorded(result.params?.model) },
+    { label: 'Steps', value: recorded(result.params?.steps) },
+    { label: 'CFG Scale', value: recorded(result.params?.cfgScale) },
+    { label: 'Seed', value: String(result.seed) },
+    { label: 'Scheduler', value: recorded(result.params?.scheduler) },
+    { label: 'Time', value: `${result.generationTime.toFixed(1)}s` },
+    {
+      label: 'Resolution',
+      value: result.params?.resolution || (width && height ? `${width} x ${height}` : 'Not recorded'),
+    },
   ];
 
   return (
@@ -237,11 +233,12 @@ export function ImagePreviewModal({
               {/* Previous button */}
               {hasPrev && (
                 <button
+                  type="button"
                   onClick={goToPrev}
                   aria-label="Previous image"
-                  className="absolute left-4 top-1/2 -translate-y-1/2 p-3 rounded-md bg-surface/80 backdrop-blur-sm text-text-muted hover:text-text-primary hover:bg-elevated transition"
+                  className={`${NAV_BUTTON_CLASS} left-4`}
                 >
-                  <ChevronLeft className="w-6 h-6" />
+                  Prev
                 </button>
               )}
 
@@ -257,20 +254,23 @@ export function ImagePreviewModal({
               />
 
               {/* Next button */}
+              {/* The image area ends at the sidebar, so Next pins to its own
+                  right edge, mirroring Prev. */}
               {hasNext && (
                 <button
+                  type="button"
                   onClick={goToNext}
                   aria-label="Next image"
-                  className="absolute right-[340px] top-1/2 -translate-y-1/2 p-3 rounded-md bg-surface/80 backdrop-blur-sm text-text-muted hover:text-text-primary hover:bg-elevated transition"
+                  className={`${NAV_BUTTON_CLASS} right-4`}
                 >
-                  <ChevronRight className="w-6 h-6" />
+                  Next
                 </button>
               )}
 
               {/* Image counter */}
               <div className="absolute bottom-6 left-1/2 -translate-x-1/2 px-4 py-1.5 rounded-full bg-surface/80 backdrop-blur-sm">
-                <span className="font-mono text-xs text-text-body">
-                  {currentIndex + 1} / {results.length}
+                <span className="data-mono text-text-body">
+                  {currentIndex + 1} of {results.length}
                 </span>
               </div>
             </div>
@@ -285,10 +285,10 @@ export function ImagePreviewModal({
             >
               {/* Prompt */}
               <div className="p-4 border-b border-border">
-                <h3 className="text-label text-text-muted mb-2">
+                <h3 className="mono-label text-text-muted mb-2">
                   Prompt
                 </h3>
-                <p className="text-sm text-text-primary leading-relaxed max-h-32 overflow-y-auto scrollbar-hide">
+                <p className="text-text-primary leading-relaxed max-h-32 overflow-y-auto scrollbar-hide">
                   {result.prompt}
                 </p>
               </div>
@@ -296,10 +296,10 @@ export function ImagePreviewModal({
               {/* Negative Prompt */}
               {result.params?.negativePrompt && (
                 <div className="px-4 py-3 border-b border-border">
-                  <h3 className="text-label text-text-muted mb-2">
+                  <h3 className="mono-label text-text-muted mb-2">
                     Negative Prompt
                   </h3>
-                  <p className="text-xs text-text-body leading-relaxed max-h-20 overflow-y-auto scrollbar-hide">
+                  <p className="type-caption max-h-20 overflow-y-auto scrollbar-hide">
                     {result.params.negativePrompt}
                   </p>
                 </div>
@@ -307,20 +307,19 @@ export function ImagePreviewModal({
 
               {/* Settings Grid */}
               <div className="px-4 py-3 border-b border-border flex-1 overflow-y-auto scrollbar-hide">
-                <h3 className="text-label text-text-muted mb-3">
+                <h3 className="mono-label text-text-muted mb-3">
                   Settings
                 </h3>
-                <div className="space-y-2.5">
-                  {metadataRows.map(({ icon: Icon, label, value }) => (
-                    <div key={label} className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <Icon className="w-3.5 h-3.5 text-text-muted" />
-                        <span className="text-xs text-text-body">{label}</span>
-                      </div>
-                      <span className="text-xs text-text-primary font-mono">{value}</span>
+                <dl className="space-y-2">
+                  {metadataRows.map(({ label, value }) => (
+                    <div key={label} className="flex items-center justify-between gap-3">
+                      <dt className="mono-label flex-shrink-0 text-text-body">{label}</dt>
+                      <dd className="min-w-0 truncate data-mono text-text-primary" title={value}>
+                        {value}
+                      </dd>
                     </div>
                   ))}
-                </div>
+                </dl>
               </div>
 
               {/* Action Buttons */}
@@ -329,7 +328,6 @@ export function ImagePreviewModal({
                   variant="primary"
                   size="sm"
                   fullWidth
-                  icon={Pencil}
                   onClick={handleSendToEdit}
                 >
                   Send to Edit
@@ -338,28 +336,25 @@ export function ImagePreviewModal({
                   <Button
                     variant="ghost"
                     size="sm"
-                    icon={Copy}
-                    onClick={handleCopyPrompt}
+                      onClick={handleCopyPrompt}
                   >
                     Copy Prompt
                   </Button>
                   <Button
                     variant="ghost"
                     size="sm"
-                    icon={RefreshCw}
-                    onClick={handleRegenerate}
+                      onClick={handleRegenerate}
                   >
                     Regenerate
                   </Button>
                   <Button
                     variant="ghost"
                     size="sm"
-                    icon={Maximize2}
-                    isLoading={editTool.isRunning && editTool.runningOperation === 'upscale'}
+                      isLoading={editTool.isRunning && editTool.runningOperation === 'upscale'}
                     loadingLabel={
                       editTool.progress > 0
                         ? `Upscaling ${Math.round(editTool.progress)}%`
-                        : 'Upscaling...'
+                        : 'Upscaling'
                     }
                     disabled={editTool.isRunning}
                     onClick={handleUpscale}
@@ -369,15 +364,14 @@ export function ImagePreviewModal({
                   <Button
                     variant="ghost"
                     size="sm"
-                    icon={Download}
-                    onClick={handleExport}
+                      onClick={handleExport}
                   >
                     Export
                   </Button>
                 </div>
                 <AddToCollectionMenu
                   assetId={libraryAssetId}
-                  triggerClassName="w-full justify-center rounded-md px-3 py-2 type-ui text-text-body transition hover:bg-elevated hover:text-text-primary"
+                  triggerClassName="mono-label h-8 w-full justify-center rounded-md px-3 text-text-body transition hover:bg-elevated hover:text-text-primary"
                 />
                 {editTool.error && (
                   <div
@@ -390,9 +384,9 @@ export function ImagePreviewModal({
                       type="button"
                       aria-label="Dismiss upscale error"
                       onClick={editTool.clearFeedback}
-                      className="raised-control p-1 text-status-error hover:text-text-primary"
+                      className="mono-label flex-shrink-0 rounded-md px-1.5 py-0.5 text-status-error transition hover:bg-status-error/10 hover:text-text-primary"
                     >
-                      <X className="h-3.5 w-3.5" aria-hidden="true" />
+                      Dismiss
                     </button>
                   </div>
                 )}
@@ -400,7 +394,6 @@ export function ImagePreviewModal({
                   variant="ghost"
                   size="sm"
                   fullWidth
-                  icon={Trash2}
                   onClick={handleDelete}
                   className="text-status-error hover:bg-status-error-muted"
                 >

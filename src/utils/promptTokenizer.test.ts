@@ -219,7 +219,7 @@ describe('parsePrompt', () => {
     it('approximates CLIP tokens at ~1.3x word count', () => {
       // 5 words * 1.3 = 6.5, ceil = 7
       const result = parsePrompt('a beautiful sunset over mountains');
-      expect(result.tokenCount).toBe(7); // 5 words * 1.3 = 6.5 → ceil 7
+      expect(result.tokenCount).toBe(7); // 5 words * 1.3 = 6.5, rounded up to 7
       expect(result.exceedsLimit).toBe(false);
     });
 
@@ -237,14 +237,14 @@ describe('parsePrompt', () => {
 
     it('counts tokens from weighted syntax', () => {
       const result = parsePrompt('(beautiful:1.5)');
-      // 'beautiful' is 1 word, 1 * 1.3 = 1.3 → ceil 2
+      // 'beautiful' is 1 word, 1 * 1.3 = 1.3, rounded up to 2
       expect(result.tokenCount).toBe(2);
     });
 
     it('counts tokens from mixed syntax', () => {
       const result = parsePrompt('(sky:1.5) and clouds');
-      // 'sky' = 1 word, 'and clouds' = 2 words → 3 words total
-      // 3 * 1.3 = 3.9 → ceil 4
+      // 'sky' = 1 word, 'and clouds' = 2 words, 3 words total
+      // 3 * 1.3 = 3.9, rounded up to 4
       expect(result.tokenCount).toBe(4);
     });
   });
@@ -274,7 +274,7 @@ describe('parsePrompt', () => {
 
     it('treats empty parens () as plain text', () => {
       const result = parsePrompt('()');
-      // Empty content → treated as plain text
+      // Empty content is treated as plain text
       const text = result.tokens.map((t) => t.text).join('');
       expect(text).toBe('()');
       result.tokens.forEach((t) => {

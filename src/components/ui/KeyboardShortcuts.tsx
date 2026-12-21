@@ -1,6 +1,5 @@
 import { useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Keyboard } from 'lucide-react';
 import { DialogCloseButton } from '@/components/ui/DialogCloseButton';
 import { useDialogFocus } from '@/hooks/useDialogFocus';
 import { EDIT_TOOL_SHORTCUTS } from '@/features/edit/useEditToolShortcuts';
@@ -152,14 +151,9 @@ export function KeyboardShortcuts({ open, onClose }: KeyboardShortcutsProps) {
           >
             {/* Header */}
             <div className="flex items-center justify-between px-6 py-4 border-b border-border">
-              <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-md bg-accent-primary-muted flex items-center justify-center">
-                  <Keyboard className="w-4 h-4 text-accent-primary" />
-                </div>
-                <h2 className="font-semibold text-text-primary text-base">
-                  Keyboard Shortcuts
-                </h2>
-              </div>
+              <h2 className="type-title">
+                Keyboard Shortcuts
+              </h2>
               <DialogCloseButton label="Close shortcuts" onClick={onClose} />
             </div>
 
@@ -167,7 +161,7 @@ export function KeyboardShortcuts({ open, onClose }: KeyboardShortcutsProps) {
             <div className="px-6 py-4 max-h-[60vh] overflow-y-auto space-y-6">
               {SHORTCUT_GROUPS.map((group) => (
                 <div key={group.title}>
-                  <h3 className="text-label text-text-muted mb-3">
+                  <h3 className="mono-label text-text-muted mb-3">
                     {group.title}
                     {group.scope ? <span className="ml-2 normal-case text-text-muted/70">{group.scope}</span> : null}
                   </h3>
@@ -177,25 +171,24 @@ export function KeyboardShortcuts({ open, onClose }: KeyboardShortcutsProps) {
                         key={i}
                         className="flex items-center justify-between gap-4 py-2"
                       >
-                        <span className="text-sm text-text-body">
+                        <span className="text-text-body">
                           {shortcut.description}
                         </span>
                         <div className="flex flex-wrap items-center justify-end gap-1">
                           {shortcut.chords.map((chord, c) => (
                             <span key={c} className="inline-flex items-center">
                               {c > 0 && (
-                                <span className="text-text-muted text-xs mx-1.5">or</span>
+                                <span className="type-caption mx-1.5">or</span>
                               )}
-                              {chord.map((key, j) => (
-                                <span key={j} className="inline-flex items-center">
-                                  {j > 0 && (
-                                    <span className="text-text-muted text-xs mx-1">+</span>
-                                  )}
-                                  <kbd className="inline-flex items-center justify-center min-w-[24px] px-1.5 py-0.5 rounded bg-surface border border-border font-mono text-xs text-text-primary">
+                              {/* Keys pressed together sit side by side as caps;
+                                  no plus glyph between them. */}
+                              <span className="inline-flex items-center gap-1">
+                                {chord.map((key, j) => (
+                                  <kbd key={j} className="data-mono inline-flex items-center justify-center min-w-[24px] px-1.5 py-0.5 rounded bg-surface border border-border text-text-primary">
                                     {key}
                                   </kbd>
-                                </span>
-                              ))}
+                                ))}
+                              </span>
                             </span>
                           ))}
                         </div>
@@ -208,8 +201,8 @@ export function KeyboardShortcuts({ open, onClose }: KeyboardShortcutsProps) {
 
             {/* Footer */}
             <div className="px-6 py-3 border-t border-border bg-surface/50">
-              <p className="text-xs text-text-muted text-center">
-                Press <kbd className="px-1 py-0.5 rounded bg-elevated border border-border font-mono text-xs">?</kbd> to toggle this overlay
+              <p className="type-caption text-center">
+                Press <kbd className="data-mono px-1 py-0.5 rounded bg-elevated border border-border">?</kbd> to toggle this overlay
               </p>
             </div>
           </motion.div>

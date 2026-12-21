@@ -248,7 +248,9 @@ describe('ConfirmDialog', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('Alert triangle icon is present', () => {
+  // The warning tile and triangle are gone: the title and the danger-colored
+  // confirm button carry the weight, in words.
+  it('draws no icon', () => {
     render(
       <ConfirmDialog
         open={true}
@@ -258,9 +260,7 @@ describe('ConfirmDialog', () => {
         onCancel={vi.fn()}
       />
     );
-    // The icon container should be present
-    const iconContainer = document.querySelector('.bg-status-error-muted');
-    expect(iconContainer).toBeInTheDocument();
+    expect(screen.getByRole('dialog').querySelector('svg')).toBeNull();
   });
 
   it('focuses Cancel, traps Tab, and cancels on Escape without leaking it to the workspace', async () => {

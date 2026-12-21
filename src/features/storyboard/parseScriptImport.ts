@@ -194,12 +194,26 @@ function deriveSceneName(block: ScriptSceneBlock, sceneIndex: number) {
 
   const firstNarrativeLine = block.lines.find((line) => !CHARACTER_CUE_RE.test(line));
   if (firstNarrativeLine) {
-    return firstNarrativeLine.length > 48
-      ? `${firstNarrativeLine.slice(0, 45).trim()}...`
-      : firstNarrativeLine;
+    return truncateAtWord(firstNarrativeLine, 48);
   }
 
   return `Scene ${sceneIndex + 1}`;
+}
+
+/**
+ * Shortens text to at most `max` characters, cutting at the last word
+ * boundary so a derived scene name or summary never ends mid-word. No
+ * suffix is appended: the UI clips long values with CSS, never a glyph.
+ */
+export function truncateAtWord(text: string, max: number): string {
+  if (text.length <= max) {
+    return text;
+  }
+  const clipped = text.slice(0, max);
+  const endsOnWord = /\s/u.test(text.charAt(max));
+  const lastSpace = clipped.lastIndexOf(' ');
+  const cut = endsOnWord || lastSpace <= max / 2 ? clipped : clipped.slice(0, lastSpace);
+  return cut.replace(/[\s,;:.-]+$/u, '');
 }
 
 function collectCharacterCues(block: ScriptSceneBlock) {
@@ -221,7 +235,7 @@ function extractSceneSummary(block: ScriptSceneBlock, beatLines: string[], scene
   );
 
   const source = narrativeLines[0] ?? beatLines[0] ?? cleanSceneHeading(block.heading ?? '') ?? sceneName;
-  return source.length > 160 ? `${source.slice(0, 157).trim()}...` : source;
+  return truncateAtWord(source, 160);
 }
 
 function extractBeatTexts(block: ScriptSceneBlock) {

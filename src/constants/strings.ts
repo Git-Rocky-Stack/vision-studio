@@ -29,9 +29,9 @@ export const UI_STRINGS = {
 
   // --- Status messages ------------------------------------------------------
   status: {
-    loading: 'Loading...',
-    generating: 'Generating...',
-    processing: 'Processing...',
+    loading: 'Loading',
+    generating: 'Generating',
+    processing: 'Processing',
     complete: 'Complete',
     failed: 'Failed',
     idle: 'Idle',
@@ -77,9 +77,9 @@ export const UI_STRINGS = {
 
   // --- Prompt textarea placeholders -----------------------------------------
   prompts: {
-    imagePlaceholder: 'Describe the image you want to create...',
-    videoPlaceholder: 'Describe the video you want to create...',
-    negativePlaceholder: 'Things to avoid in the generation...',
+    imagePlaceholder: 'Describe the image you want to create',
+    videoPlaceholder: 'Describe the video you want to create',
+    negativePlaceholder: 'Things to avoid in the generation',
   },
 
   // --- Error messages -------------------------------------------------------

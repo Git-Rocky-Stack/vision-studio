@@ -1,5 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
-import { AlertTriangle, RefreshCw } from 'lucide-react';
+import { Led } from '@/components/hardware';
 import { UI_STRINGS } from '@/constants/strings';
 import { reportRendererError } from './ErrorBoundaryReporting';
 
@@ -76,19 +76,17 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
               : 'flex-1 flex flex-col items-center justify-center p-8 bg-surface'
           }
         >
-          <div className="w-12 h-12 rounded-md bg-status-error-muted flex items-center justify-center mb-4">
-            <AlertTriangle className="w-6 h-6 text-status-error" aria-hidden="true" />
-          </div>
-          <h3 className="type-section mb-1">
+          <h3 className="type-section mb-1 flex items-center gap-2">
+            <Led color="rec" />
             {this.props.fallbackLabel || UI_STRINGS.errors.somethingWentWrong}
           </h3>
-          <p className="type-meta text-text-muted mb-4 max-w-xs text-center">
+          <p className="type-caption mb-4 max-w-xs text-center">
             {UI_STRINGS.errors.unexpectedError}
           </p>
           {this.state.error?.message ? (
             <details className="mb-4 max-w-xs">
               {/* A disclosure control: at least a 32px target, like the app's icon controls. */}
-              <summary className="flex min-h-[32px] cursor-pointer items-center justify-center type-meta text-text-muted">
+              <summary className="mono-label flex min-h-[32px] cursor-pointer items-center justify-center text-text-muted">
                 {UI_STRINGS.errors.technicalDetails}
               </summary>
               <p className="mt-1.5 type-caption text-text-muted break-words text-center">
@@ -101,9 +99,8 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
           <button
             type="button"
             onClick={this.handleRetry}
-            className="flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 px-3 py-1.5 rounded-md bg-elevated border border-border type-ui text-text-primary hover:bg-surface transition"
+            className="mono-label raised-control vx-switch flex min-h-[44px] min-w-[44px] items-center justify-center px-4 text-text-primary"
           >
-            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
             {UI_STRINGS.actions.retry}
           </button>
         </div>

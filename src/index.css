@@ -328,6 +328,26 @@ html {
   color-scheme: dark;
 }
 
+/* The light theme's native surfaces (form controls, scrollbars in a few
+   embedded views) follow it instead of staying dark. */
+html[data-theme='light'] {
+  color-scheme: light;
+}
+
+/* Browser surfaces take the palette instead of the OS defaults: a chrome-tinted
+   selection and a chrome caret, so text selection reads as part of the
+   instrument rather than system blue. */
+::selection {
+  background-color: var(--color-accent-primary-border);
+  color: var(--color-text-primary);
+}
+
+input,
+textarea,
+[contenteditable='true'] {
+  caret-color: var(--color-accent-primary);
+}
+
 html, body, #root {
   width: 100%;
   height: 100%;
@@ -591,18 +611,19 @@ body[data-theme='light'] {
   letter-spacing: 0;
 }
 
+/* Type roles. Size, weight and line-height are unlayered so no utility can
+   drift a role; the default color is layered (below) so a status or tone
+   utility on the same element still wins: a caption can be an error line. */
 .type-title {
   font-size: var(--font-size-lg);
   font-weight: var(--font-weight-semibold);
   line-height: var(--line-height-heading);
-  color: var(--color-text-primary);
 }
 
 .type-section {
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-semibold);
   line-height: var(--line-height-ui);
-  color: var(--color-text-primary);
 }
 
 .type-ui {
@@ -615,7 +636,16 @@ body[data-theme='light'] {
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-normal);
   line-height: var(--line-height-xs);
-  color: var(--color-text-muted);
+}
+
+@layer components {
+  .type-title,
+  .type-section {
+    color: var(--color-text-primary);
+  }
+  .type-caption {
+    color: var(--color-text-muted);
+  }
 }
 
 .type-badge {
