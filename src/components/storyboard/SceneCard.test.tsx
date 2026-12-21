@@ -81,7 +81,7 @@ describe('SceneCard', () => {
 
     it('renders scene number', () => {
       render(<SceneCard scene={mockScene} isSelected={false} onClick={vi.fn()} />);
-      // orderIndex 0 → scene number 1
+      // orderIndex 0 is scene number 1
       expect(screen.getByText('01')).toBeInTheDocument();
     });
 
@@ -360,6 +360,57 @@ describe('SceneCard', () => {
       expect(onMoveUp).toHaveBeenCalledTimes(1);
       expect(onMoveDown).toHaveBeenCalledTimes(1);
       expect(onClick).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('word-only controls', () => {
+    it('labels every action, the drag handle and the placeholder with words, not icons', () => {
+      const { container } = render(
+        <SceneCard
+          scene={mockScene}
+          isSelected
+          onClick={vi.fn()}
+          onDelete={vi.fn()}
+          onDuplicate={vi.fn()}
+          onSendToTimeline={vi.fn()}
+          onMoveUp={vi.fn()}
+          onMoveDown={vi.fn()}
+          canMoveUp
+          canMoveDown
+        />
+      );
+
+      expect(container.querySelector('svg')).toBeNull();
+      const words: Array<[RegExp, string]> = [
+        [/drag to reorder scene/i, 'Move'],
+        [/move scene up/i, 'Up'],
+        [/move scene down/i, 'Down'],
+        [/send scene to timeline/i, 'Timeline'],
+        [/duplicate scene/i, 'Copy'],
+        [/delete scene/i, 'Delete'],
+      ];
+      for (const [name, word] of words) {
+        const button = screen.getByRole('button', { name });
+        expect(button).toHaveTextContent(word);
+        expect(button).toHaveClass('mono-label');
+      }
+      expect(screen.getByTestId('scene-card-placeholder')).toHaveTextContent('No frame');
+      expect(screen.getByText('draft')).toHaveClass('mono-label');
+      expect(screen.getByText('00:05')).toHaveClass('data-mono');
+    });
+
+    it('counts hidden element chips in words, with no plus glyph', () => {
+      const elements = ['A', 'B', 'C', 'D', 'E'].map((name, index) => ({
+        id: `element-${index}`,
+        name,
+        type: 'object' as const,
+        color: '#888888',
+        sceneCount: 1,
+      }));
+      render(<SceneCard scene={mockScene} linkedElements={elements} isSelected={false} onClick={vi.fn()} />);
+
+      expect(screen.getByText('2 more')).toBeInTheDocument();
+      expect(screen.queryByText(/\+/)).not.toBeInTheDocument();
     });
   });
 

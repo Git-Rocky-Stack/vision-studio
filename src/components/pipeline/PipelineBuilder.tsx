@@ -8,8 +8,10 @@ import { PipelineNodePalette } from './PipelineNodePalette';
 import { PipelineNodeConfig } from './PipelineNodeConfig';
 import { PipelinePreview } from './PipelinePreview';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { Button } from '@/components/ui/Button';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { MonoLabel } from '@/components/hardware';
 import { useFocusWhen } from '@/hooks/useFocusWhen';
-import { Plus, Copy, Trash2, Workflow, Play, Square } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   cancelPipelineRun,
@@ -122,11 +124,10 @@ export const PipelineBuilder = memo(function PipelineBuilder({
   const stepCount = pipeline.steps.length;
 
   return (
-    <div className={cn('flex flex-col h-full', className)}>
-      {/* Toolbar */}
-      <div className="flex items-center gap-2 px-3 py-2 border-b border-border bg-surface/50">
-        <Workflow className="w-4 h-4 text-accent-primary shrink-0" />
-
+    <div className={cn('flex h-full min-h-0 flex-col', className)}>
+      {/* Name row: the pipeline name is the panel heading. Built-in pipelines
+          are read-only, so they carry a Built-in label instead of Rename. */}
+      <div className="flex min-h-11 items-center gap-2 border-b border-border px-3 py-2">
         {editingName ? (
           <input
             ref={nameInputRef}
@@ -142,57 +143,50 @@ export const PipelineBuilder = memo(function PipelineBuilder({
                 setEditingName(false);
               }
             }}
-            className="flex-1 text-sm text-text-primary bg-canvas rounded px-2 py-0.5 border border-border focus:border-accent-primary-border"
+            className="recessed-well min-w-0 flex-1 px-2 py-1 text-text-primary"
           />
         ) : (
-          <button
-            type="button"
-            onClick={() => {
-              if (!pipeline.isBuiltIn) {
-                setEditingName(true);
-                setNameValue(pipeline.name);
-              }
-            }}
-            className="min-h-6 flex-1 text-sm text-text-primary text-left truncate hover:text-accent-primary transition-colors"
-          >
-            {pipeline.name}
-          </button>
+          <>
+            <h2 className="type-section min-w-0 flex-1 truncate" title={pipeline.name}>
+              {pipeline.name}
+            </h2>
+            {pipeline.isBuiltIn ? (
+              <MonoLabel tone="muted" className="shrink-0">
+                Built-in
+              </MonoLabel>
+            ) : (
+              <Button
+                variant="ghost"
+                size="xs"
+                onClick={() => {
+                  setEditingName(true);
+                  setNameValue(pipeline.name);
+                }}
+                aria-label="Rename pipeline"
+              >
+                Rename
+              </Button>
+            )}
+          </>
         )}
+      </div>
 
-        <button
-          type="button"
-          onClick={() => setShowPalette(!showPalette)}
-          aria-label="Add step"
-          className="flex items-center gap-1 rounded-md border border-border px-2 py-1 text-xs text-text-body hover:bg-elevated transition-colors"
-        >
-          <Plus className="w-3 h-3" />
-          Add Step
-        </button>
-
-        <button
-          type="button"
-          onClick={() => duplicatePipeline(pipeline.id, `${pipeline.name} Copy`)}
-          aria-label="Duplicate pipeline"
-          className="p-1.5 rounded hover:bg-elevated transition-colors"
-        >
-          <Copy className="w-3.5 h-3.5 text-text-muted hover:text-text-body" />
-        </button>
-
-        {/* Edits save as they are made, so there is no Save button. Run
-            executes the steps on the image open on the Edit canvas. */}
+      {/* Actions. Edits save as they are made, so there is no Save button.
+          Run executes the steps on the image open on the Edit canvas. */}
+      <div className="flex items-center gap-2 border-b border-border px-3 py-2">
         {isRunning && execution ? (
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="xs"
             onClick={() => cancelPipelineRun(execution.id)}
             aria-label="Cancel pipeline run"
-            className="flex items-center gap-1 rounded-md border border-border px-2 py-1 text-xs text-text-body transition-colors hover:bg-elevated"
           >
-            <Square className="w-3 h-3" aria-hidden="true" />
             Cancel
-          </button>
+          </Button>
         ) : (
-          <button
-            type="button"
+          <Button
+            variant="primary"
+            size="xs"
             onClick={() => {
               if (currentImageAssetPath && !runBlockedReason) {
                 void startPipelineRun(pipeline.id, currentImageAssetPath);
@@ -202,24 +196,45 @@ export const PipelineBuilder = memo(function PipelineBuilder({
             disabled={Boolean(runBlockedReason)}
             title={runBlockedReason ?? 'Run on the image open on the Edit canvas'}
             aria-label="Run pipeline"
-            className="flex items-center gap-1 rounded-md border border-border px-2 py-1 text-xs text-text-body transition-colors hover:bg-elevated disabled:cursor-not-allowed disabled:opacity-40"
           >
-            <Play className="w-3 h-3" aria-hidden="true" />
             Run
-          </button>
+          </Button>
         )}
 
-        {!pipeline.isBuiltIn && (
-          <button
-            type="button"
-            onClick={() => setConfirmingDelete(true)}
-            aria-label="Delete pipeline"
-            aria-haspopup="dialog"
-            className="p-1.5 rounded hover:bg-status-error-muted transition-colors"
+        <Button
+          variant="secondary"
+          size="xs"
+          onClick={() => setShowPalette(!showPalette)}
+          aria-label="Add step"
+          aria-expanded={showPalette}
+        >
+          Add step
+        </Button>
+
+        <div className="ml-auto flex items-center gap-1">
+          <Button
+            variant="ghost"
+            size="xs"
+            onClick={() => duplicatePipeline(pipeline.id, `${pipeline.name} Copy`)}
+            aria-label="Duplicate pipeline"
+            title="Duplicate pipeline"
           >
-            <Trash2 className="w-3.5 h-3.5 text-text-muted hover:text-status-error" aria-hidden="true" />
-          </button>
-        )}
+            Copy
+          </Button>
+
+          {!pipeline.isBuiltIn && (
+            <Button
+              variant="ghost"
+              size="xs"
+              onClick={() => setConfirmingDelete(true)}
+              aria-label="Delete pipeline"
+              aria-haspopup="dialog"
+              className="hover:text-status-error"
+            >
+              Delete
+            </Button>
+          )}
+        </div>
       </div>
 
       <ConfirmDialog
@@ -232,49 +247,53 @@ export const PipelineBuilder = memo(function PipelineBuilder({
         onCancel={() => setConfirmingDelete(false)}
       />
 
-      {/* Pipeline description */}
-      {pipeline.description && (
-        <div className="px-3 py-1.5 text-xs text-text-muted bg-surface/30 border-b border-border">
-          {pipeline.description}
-        </div>
-      )}
-
-      {unsupported && (
-        <p className="px-3 py-1.5 text-xs text-status-warning border-b border-border">{unsupported}</p>
-      )}
-
-      {/* Node palette dropdown */}
-      <AnimatePresence>
-        {showPalette && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            className="overflow-hidden border-b border-border bg-canvas"
-          >
-            <div className="p-2 max-h-48 overflow-y-auto">
-              <PipelineNodePalette onAddStep={handleAddStep} />
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Canvas area */}
-      <div className="flex-1 overflow-auto">
-        {pipeline.steps.length === 0 ? (
-          <div className="flex flex-col items-center justify-center h-full gap-3 text-text-muted">
-            <Workflow className="w-10 h-10 opacity-30" />
-            <p className="text-sm">Add a step to get started</p>
-            <button
-              type="button"
-              onClick={() => setShowPalette(true)}
-              className="rounded-md border border-border px-3 py-1.5 text-xs text-text-body hover:bg-elevated transition-colors"
-            >
-              Browse Steps
-            </button>
+      {/* One scroll region below the fixed rows, so the chain, the step
+          settings and the preview stack in a narrow dock instead of
+          squeezing each other. */}
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {(pipeline.description || unsupported || runBlockedReason) && (
+          <div className="flex flex-col gap-1 border-b border-border px-3 py-2">
+            {pipeline.description && <p className="type-caption">{pipeline.description}</p>}
+            {unsupported ? (
+              <p className="type-caption">
+                <span className="text-status-warning">{unsupported}</span>
+              </p>
+            ) : runBlockedReason ? (
+              <p className="type-caption">{runBlockedReason}</p>
+            ) : null}
           </div>
+        )}
+
+        {/* Step palette */}
+        <AnimatePresence>
+          {showPalette && (
+            <motion.div
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: 'auto', opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              className="overflow-hidden border-b border-border"
+            >
+              <div className="max-h-64 overflow-y-auto p-3">
+                <PipelineNodePalette onAddStep={handleAddStep} />
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Step chain, top to bottom: each step runs on the output of the
+            one above it. */}
+        {pipeline.steps.length === 0 ? (
+          <EmptyState
+            className="h-auto"
+            title="No steps"
+            description="Each step runs on the output of the step before it."
+          >
+            <Button variant="secondary" size="sm" onClick={() => setShowPalette(true)}>
+              Browse steps
+            </Button>
+          </EmptyState>
         ) : (
-          <div className="flex items-center gap-0 p-6 overflow-x-auto min-h-[120px]">
+          <div className="flex flex-col p-3">
             {pipeline.steps.map((step, i) => (
               <PipelineNode
                 key={step.id}
@@ -289,23 +308,20 @@ export const PipelineBuilder = memo(function PipelineBuilder({
               />
             ))}
 
-            {/* Add button at end */}
             <button
               type="button"
               onClick={() => setShowPalette(true)}
               aria-label="Add step"
-              className="flex items-center justify-center w-10 h-10 rounded-md border border-dashed border-border hover:border-border-hover hover:bg-elevated transition-colors shrink-0 ml-2"
+              className="mono-label mt-2 h-9 rounded-md border border-dashed border-border text-text-muted transition-colors hover:border-border-hover hover:bg-elevated hover:text-text-primary"
             >
-              <Plus className="w-4 h-4 text-text-muted" />
+              Add step
             </button>
           </div>
         )}
-      </div>
 
-      {/* Bottom panels: config + preview */}
-      {selectedStep && (
-        <div className="border-t border-border bg-surface/30">
-          <div className="grid grid-cols-[1fr_280px] gap-0 divide-x divide-border">
+        {/* Selected step: settings, then the run preview */}
+        {selectedStep && (
+          <div className="flex flex-col border-t border-border">
             <PipelineNodeConfig
               step={selectedStep}
               onUpdate={(params) => {
@@ -314,7 +330,7 @@ export const PipelineBuilder = memo(function PipelineBuilder({
                 }
               }}
             />
-            <div className="p-3">
+            <div className="border-t border-border p-3">
               <PipelinePreview
                 execution={execution}
                 stepIndex={selectedStepIndex}
@@ -322,8 +338,8 @@ export const PipelineBuilder = memo(function PipelineBuilder({
               />
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 });

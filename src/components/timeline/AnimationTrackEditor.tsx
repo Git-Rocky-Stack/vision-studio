@@ -1,8 +1,8 @@
 import { memo, useCallback, useMemo } from 'react';
-import { Film, Plus, Trash2 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/appStore';
 import { cn } from '@/utils/cn';
+import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { FrameFilmstrip, type FrameItem } from './FrameFilmstrip';
 import { KeyframeDiamond } from './KeyframeDiamond';
@@ -194,31 +194,24 @@ export const AnimationTrackEditor = memo(function AnimationTrackEditor({
   if (keyframes.length === 0) {
     return (
       <EmptyState
-        icon={Film}
         title="No keyframes yet"
         description={
           canAddKeyframe
-            ? 'Add a keyframe at the playhead to start animating'
-            : 'Select a layer in the Layers panel to start animating'
+            ? 'Add a keyframe at the playhead to start animating.'
+            : 'Select a layer in the Layers panel to start animating.'
         }
         className={className}
       >
-        <button
+        <Button
           type="button"
+          variant="secondary"
+          size="xs"
           onClick={handleFrameAdd}
           disabled={!canAddKeyframe}
           title={addButtonTitle}
-          className={cn(
-            'inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5',
-            'text-xs text-text-body transition',
-            canAddKeyframe
-              ? 'hover:border-border-hover hover:bg-elevated hover:text-text-primary'
-              : 'cursor-not-allowed opacity-50',
-          )}
         >
-          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
           Add keyframe
-        </button>
+        </Button>
       </EmptyState>
     );
   }
@@ -241,10 +234,15 @@ export const AnimationTrackEditor = memo(function AnimationTrackEditor({
 
       {/* Keyframe inspector - only present once a keyframe is selected */}
       {selectedKeyframe && (
-        <div className="flex flex-wrap items-center gap-3 border-b border-border bg-canvas px-2 py-1.5">
-          <span className="type-micro text-text-muted">
-            {layerNames.get(selectedKeyframe.entityId) ?? selectedKeyframe.entityId} /{' '}
-            {selectedKeyframe.property}
+        <div className="flex flex-wrap items-center gap-3 border-b border-border bg-canvas px-2 py-1">
+          <span className="flex min-w-0 items-baseline gap-2">
+            <span
+              className="mono-label truncate text-text-body"
+              title={layerNames.get(selectedKeyframe.entityId) ?? selectedKeyframe.entityId}
+            >
+              {layerNames.get(selectedKeyframe.entityId) ?? selectedKeyframe.entityId}
+            </span>
+            <span className="data-mono text-text-muted">{selectedKeyframe.property}</span>
           </span>
 
           <label htmlFor="keyframe-interpolation" className="sr-only">
@@ -259,7 +257,7 @@ export const AnimationTrackEditor = memo(function AnimationTrackEditor({
                 interpolation: e.target.value as KeyframeInterpolation,
               })
             }
-            className="rounded-md border border-border bg-surface px-1.5 py-0.5 type-micro text-text-primary"
+            className="h-7 rounded-md border border-border bg-surface px-1.5 text-text-primary"
           >
             {INTERPOLATION_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>
@@ -270,7 +268,7 @@ export const AnimationTrackEditor = memo(function AnimationTrackEditor({
 
           {EASED.has(selectedKeyframe.interpolation) && (
             <>
-              <label htmlFor="keyframe-easing" className="type-micro text-text-muted">
+              <label htmlFor="keyframe-easing" className="mono-label text-text-muted">
                 Easing
               </label>
               <input
@@ -297,9 +295,9 @@ export const AnimationTrackEditor = memo(function AnimationTrackEditor({
             onClick={handleDeleteKeyframe}
             aria-label="Delete keyframe"
             title="Delete keyframe"
-            className="ml-auto icon-button rounded-md p-1 text-text-muted transition hover:bg-surface hover:text-status-error"
+            className="ml-auto mono-label h-7 rounded-md px-2 text-text-body transition hover:bg-elevated hover:text-status-error"
           >
-            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+            Delete
           </button>
         </div>
       )}
@@ -316,7 +314,7 @@ export const AnimationTrackEditor = memo(function AnimationTrackEditor({
               style={{ left: `${left}%` }}
             >
               <div className="w-px h-3 bg-text-muted/20" />
-              <span className="absolute top-0.5 left-0.5 type-badge text-text-muted">
+              <span className="absolute top-0.5 left-0.5 data-mono text-text-muted">
                 {time / 1000}s
               </span>
             </div>
@@ -346,7 +344,7 @@ export const AnimationTrackEditor = memo(function AnimationTrackEditor({
                   style={{ backgroundColor: track.color }}
                   aria-hidden="true"
                 />
-                <span className="text-xs text-text-body truncate flex-1" title={track.name}>
+                <span className="mono-label text-text-body truncate flex-1" title={track.name}>
                   {track.name}
                 </span>
               </div>

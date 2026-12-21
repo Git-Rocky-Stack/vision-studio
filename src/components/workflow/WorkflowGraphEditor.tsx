@@ -1,15 +1,26 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
-import { RotateCcw, ZoomIn, ZoomOut } from 'lucide-react';
 
+import { Button } from '@/components/ui/Button';
 import type { WorkflowGraph, WorkflowGraphEdge, WorkflowGraphNode } from '@/types/workflow';
 import {
+  NODE_REGISTRY,
   addNodeActions,
   getDefaultOutputForClassType,
   getDefaultInputForConnection,
 } from '@/features/workflow/nodeDefaults';
 import type { WorkflowLoraOption } from '@/features/workflow/workflowLoras';
 import { cn } from '@/utils/cn';
+
+/**
+ * The node types the toolbar can add, named the way the graph names them.
+ * One select and one Add button replace a row of nine "Add X node" buttons
+ * that wrapped over three lines.
+ */
+const NODE_TYPE_OPTIONS = addNodeActions.map((action) => ({
+  classType: action.classType,
+  label: NODE_REGISTRY[action.classType]?.label ?? action.classType,
+}));
 
 const NODE_WIDTH = 180;
 const NODE_HEIGHT = 86;
@@ -91,6 +102,8 @@ export function WorkflowGraphEditor({
 }: WorkflowGraphEditorProps) {
   const [selection, setSelection] = useState<GraphSelection | null>(null);
   const [connectionSourceId, setConnectionSourceId] = useState<string | null>(null);
+  const [nodeTypeToAdd, setNodeTypeToAdd] = useState(NODE_TYPE_OPTIONS[0]?.classType ?? '');
+  const nodeTypeSelectId = useId();
   const [previewPositions, setPreviewPositions] = useState<Record<string, WorkflowGraphNode['position']>>({});
   const dragRef = useRef<DragState | null>(null);
   const nodes = useMemo(() => Object.values(graph.nodes), [graph.nodes]);
@@ -333,81 +346,90 @@ export function WorkflowGraphEditor({
     onMoveNode(node.id, nextPosition);
   }
 
+  function deleteSelection() {
+    if (!selection) return;
+
+    onDeleteSelection(selection);
+    if (selection.type === 'node' && connectionSourceId === selection.id) {
+      setConnectionSourceId(null);
+    }
+    setSelection(null);
+  }
+
+  const connectionSource = connectionSourceId ? graph.nodes[connectionSourceId] : null;
+
   return (
     // A labelled <section> is a region landmark by itself.
     <section
       aria-label="Workflow graph editor"
       className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-canvas"
     >
-      <div className="flex flex-wrap items-center gap-2 border-b border-border bg-surface px-4 py-3">
-        {addNodeActions.map((action) => (
-          <button
-            key={action.classType}
-            type="button"
-            onClick={() => onAddNode(action.classType)}
-            className="rounded-md border border-border bg-elevated px-3 py-1.5 type-ui text-text-body transition hover:border-border-hover hover:text-text-primary"
+      {/* One row: add a node on the left, the view on the right. The actions
+          that need a selection (connect, delete) live with the selection in
+          the inspector under the graph, so they are only drawn when they can
+          act. */}
+      <div className="flex flex-wrap items-center gap-3 border-b border-border bg-surface px-4 py-2">
+        <div className="flex items-center gap-2">
+          <label htmlFor={nodeTypeSelectId} className="mono-label text-text-muted">
+            Node type
+          </label>
+          <select
+            id={nodeTypeSelectId}
+            value={nodeTypeToAdd}
+            onChange={(event) => setNodeTypeToAdd(event.target.value)}
+            className="h-7 rounded-md border border-border bg-elevated px-2 text-text-primary transition hover:border-border-hover focus:border-accent-primary"
           >
-            {action.label}
-          </button>
-        ))}
-        <button
-          type="button"
-          disabled={selection?.type !== 'node'}
-          onClick={() => {
-            if (selection?.type === 'node') setConnectionSourceId(selection.id);
-          }}
-          className="rounded-md border border-border bg-elevated px-3 py-1.5 type-ui text-text-body transition hover:border-border-hover hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          Start connection from selected node
-        </button>
-        <button
-          type="button"
-          disabled={!selection}
-          onClick={() => {
-            if (!selection) return;
-
-            onDeleteSelection(selection);
-            if (selection.type === 'node' && connectionSourceId === selection.id) {
-              setConnectionSourceId(null);
-            }
-            setSelection(null);
-          }}
-          className="rounded-md border border-border bg-elevated px-3 py-1.5 type-ui text-text-body transition hover:border-border-hover hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          Delete selection
-        </button>
+            {NODE_TYPE_OPTIONS.map((option) => (
+              <option key={option.classType} value={option.classType}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+          <Button
+            type="button"
+            variant="secondary"
+            size="xs"
+            disabled={!nodeTypeToAdd}
+            onClick={() => onAddNode(nodeTypeToAdd)}
+          >
+            Add node
+          </Button>
+        </div>
 
         <div role="group" aria-label="Graph zoom" className="ml-auto flex items-center gap-1">
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="xs"
             aria-label="Zoom out"
             onClick={() => applyZoom(zoom - GRAPH_ZOOM_STEP)}
             disabled={zoom <= GRAPH_ZOOM_MIN}
-            className="flex h-8 w-8 items-center justify-center rounded-md border border-border bg-elevated text-text-body transition hover:border-border-hover hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <ZoomOut className="h-4 w-4" aria-hidden="true" />
-          </button>
+            Out
+          </Button>
           <output aria-live="polite" aria-label="Graph zoom level" className="w-12 text-center data-mono text-text-primary">
             {Math.round(zoom * 100)}%
           </output>
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="xs"
             aria-label="Zoom in"
             onClick={() => applyZoom(zoom + GRAPH_ZOOM_STEP)}
             disabled={zoom >= GRAPH_ZOOM_MAX}
-            className="flex h-8 w-8 items-center justify-center rounded-md border border-border bg-elevated text-text-body transition hover:border-border-hover hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <ZoomIn className="h-4 w-4" aria-hidden="true" />
-          </button>
-          <button
+            In
+          </Button>
+          <Button
             type="button"
+            variant="ghost"
+            size="xs"
             aria-label="Reset graph view"
             title="Reset zoom and scroll"
             onClick={resetView}
-            className="flex h-8 w-8 items-center justify-center rounded-md border border-border bg-elevated text-text-body transition hover:border-border-hover hover:text-text-primary"
           >
-            <RotateCcw className="h-4 w-4" aria-hidden="true" />
-          </button>
+            Reset
+          </Button>
         </div>
       </div>
 
@@ -455,12 +477,15 @@ export function WorkflowGraphEditor({
             })}
           </svg>
 
+          {/* The handle at each connection's midpoint selects that connection,
+              so it can be inspected or deleted. It names what it is. */}
           {graph.edges.map((edge) => {
             const source = graph.nodes[edge.sourceNodeId];
             const target = graph.nodes[edge.targetNodeId];
             if (!source || !target) return null;
             const sourcePosition = previewPositions[source.id] ?? source.position;
             const targetPosition = previewPositions[target.id] ?? target.position;
+            const isSelected = selection?.type === 'edge' && selection.id === edge.id;
 
             return (
               <button
@@ -468,13 +493,18 @@ export function WorkflowGraphEditor({
                 type="button"
                 aria-label={`${source.label} to ${target.label} edge`}
                 onClick={() => setSelection({ type: 'edge', id: edge.id })}
-                className="absolute h-8 w-8 rounded-md border border-border bg-surface type-meta text-text-body"
+                className={cn(
+                  'mono-label absolute flex h-6 -translate-x-1/2 -translate-y-1/2 items-center rounded-md border bg-surface px-2 transition',
+                  isSelected
+                    ? 'border-accent-primary-border text-accent-primary'
+                    : 'border-border text-text-muted hover:border-border-hover hover:text-text-primary',
+                )}
                 style={{
-                  left: `${(sourcePosition.x + targetPosition.x + NODE_WIDTH) / 2 - 16}px`,
-                  top: `${(sourcePosition.y + targetPosition.y + NODE_HEIGHT) / 2 - 16}px`,
+                  left: `${(sourcePosition.x + targetPosition.x + NODE_WIDTH) / 2}px`,
+                  top: `${(sourcePosition.y + targetPosition.y + NODE_HEIGHT) / 2}px`,
                 }}
               >
-                +
+                Link
               </button>
             );
           })}
@@ -506,8 +536,10 @@ export function WorkflowGraphEditor({
                   minHeight: `${node.size?.height ?? NODE_HEIGHT}px`,
                 }}
               >
-                <span className="type-section">{node.label}</span>
-                <span className="mt-2 type-ui text-text-muted">
+                <span className="w-full truncate type-section" title={node.label}>
+                  {node.label}
+                </span>
+                <span className="mt-2 mono-label text-text-muted">
                   {Object.keys(node.inputs).length} inputs
                 </span>
               </button>
@@ -520,11 +552,39 @@ export function WorkflowGraphEditor({
       <aside className="border-t border-border bg-surface px-4 py-3">
         {selectedNode ? (
           <div>
-            <h3 className="type-section">{selectedNode.label}</h3>
-            <p className="mt-1 type-caption">{selectedNode.classType}</p>
-            <p className="mt-2 type-ui text-text-muted">
-              Position {selectedNode.position.x}, {selectedNode.position.y}
-            </p>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h3 className="truncate type-section" title={selectedNode.label}>
+                  {selectedNode.label}
+                </h3>
+                <p className="mt-1 data-mono text-text-muted">{selectedNode.classType}</p>
+                <p className="mt-1 flex items-baseline gap-2">
+                  <span className="mono-label text-text-muted">Position</span>
+                  <span className="data-mono text-text-body">
+                    {selectedNode.position.x}, {selectedNode.position.y}
+                  </span>
+                </p>
+              </div>
+              <div className="flex items-center gap-1">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  aria-label="Start connection from selected node"
+                  onClick={() => setConnectionSourceId(selectedNode.id)}
+                >
+                  Start connection
+                </Button>
+                <Button type="button" variant="ghost" size="xs" aria-label="Delete selection" onClick={deleteSelection}>
+                  Delete
+                </Button>
+              </div>
+            </div>
+            {connectionSource ? (
+              <p className="mt-2 type-caption">
+                Select the node to connect {connectionSource.label} to.
+              </p>
+            ) : null}
             {selectedNode.classType === 'LoraLoader' && (
               <LoraLoaderInspector
                 node={selectedNode}
@@ -534,15 +594,20 @@ export function WorkflowGraphEditor({
             )}
           </div>
         ) : selectedEdge ? (
-          <div>
-            <h3 className="type-section">Selected edge</h3>
-            <p className="mt-1 type-caption">
-              {selectedEdge.sourceNodeId}.{selectedEdge.sourceOutput} to {selectedEdge.targetNodeId}.
-              {selectedEdge.targetInput}
-            </p>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h3 className="type-section">Selected link</h3>
+              <p className="mt-1 data-mono text-text-muted">
+                {selectedEdge.sourceNodeId}.{selectedEdge.sourceOutput} to {selectedEdge.targetNodeId}.
+                {selectedEdge.targetInput}
+              </p>
+            </div>
+            <Button type="button" variant="ghost" size="xs" aria-label="Delete selection" onClick={deleteSelection}>
+              Delete
+            </Button>
           </div>
         ) : (
-          <p className="type-caption">Select a node or edge to inspect it.</p>
+          <p className="type-caption">Select a node or link to connect, delete or inspect it.</p>
         )}
       </aside>
     </section>
@@ -582,13 +647,13 @@ function LoraLoaderInspector({
 
   return (
     <div className="mt-3 grid gap-3 md:grid-cols-2">
-      <label className="space-y-1">
-        <span className="type-caption text-text-muted">LoRA</span>
+      <label className="flex flex-col gap-1">
+        <span className="mono-label text-text-muted">LoRA</span>
         <select
           aria-label="LoRA selection"
           value={currentLoraName}
           onChange={(event) => onUpdateNodeInput?.(node.id, 'lora_name', event.target.value)}
-          className="w-full rounded-md border border-border bg-elevated px-2 py-1.5 text-sm text-text-primary focus:border-accent-primary transition"
+          className="w-full rounded-md border border-border bg-elevated px-2 py-1.5 text-text-primary focus:border-accent-primary transition"
         >
           <option value="">Select a LoRA</option>
           {loraOptions.map((option) => (
@@ -598,8 +663,8 @@ function LoraLoaderInspector({
           ))}
         </select>
       </label>
-      <label className="space-y-1">
-        <span className="type-caption text-text-muted">Model strength</span>
+      <label className="flex flex-col gap-1">
+        <span className="mono-label text-text-muted">Model strength</span>
         <input
           aria-label="LoRA model strength"
           type="number"

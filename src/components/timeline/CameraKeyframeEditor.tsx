@@ -113,12 +113,12 @@ export const CameraKeyframeEditor = memo(function CameraKeyframeEditor({
         max={180}
         step={1}
         onChange={handleRotation}
-        valueFormatter={(v) => `${v}deg`}
+        valueFormatter={(v) => `${v} deg`}
       />
 
       {/* Interpolation */}
       <div className="space-y-2">
-        <label htmlFor="interpolation-select" className="text-label text-text-body">
+        <label htmlFor="interpolation-select" className="mono-label text-text-body">
           Interpolation
         </label>
         <select
@@ -126,7 +126,7 @@ export const CameraKeyframeEditor = memo(function CameraKeyframeEditor({
           aria-label="Interpolation"
           value={keyframe.interpolation}
           onChange={handleInterpolation}
-          className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-text-primary"
+          className="w-full rounded-md border border-border bg-surface px-3 py-2 text-text-primary"
         >
           {INTERPOLATION_OPTIONS.map((opt) => (
             <option key={opt.value} value={opt.value}>

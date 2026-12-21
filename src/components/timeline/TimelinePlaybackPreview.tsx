@@ -1,8 +1,8 @@
 import { memo, useEffect, useMemo, useRef } from 'react';
-import { AlertTriangle, AudioLines, Clapperboard, Film, ImageIcon, Repeat, TimerReset } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 
 import { resolveSequenceComposition, resolveTimelinePlayRange } from '@/features/timeline/sequenceComposition';
+import { Led } from '@/components/hardware';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { resolveMediaSourceUrl } from '@/components/ui/MediaPreview';
 import { TimelineRetakeCompare } from '@/components/timeline/TimelineRetakeCompare';
@@ -272,9 +272,8 @@ export const TimelinePlaybackPreview = memo(function TimelinePlaybackPreview({
         )}
       >
         <EmptyState
-          icon={Clapperboard}
           title="Sequence preview unavailable"
-          description="Create or select a project timeline to drive the center playback surface."
+          description="Open a project with a timeline to preview it here."
         />
       </div>
     );
@@ -294,24 +293,26 @@ export const TimelinePlaybackPreview = memo(function TimelinePlaybackPreview({
     >
       <div className="flex items-center justify-between gap-3 border-b border-border bg-elevated/75 px-4 py-2">
         <div className="min-w-0">
-          <p className="truncate text-sm text-text-primary">{activeSequence.name}</p>
+          <p className="truncate type-section" title={activeSequence.name}>{activeSequence.name}</p>
           <p className="mt-0.5 data-mono text-text-muted">
             {formatTimecode(frame?.resolvedTimeMs ?? currentTime, effectiveFps)} / {formatTimecode(playRange.endMs, effectiveFps)}
           </p>
         </div>
 
-        <div className="flex items-center gap-2 mono-label text-text-muted">
-          <span className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-2 py-1">
-            <TimerReset className="h-3 w-3" />
+        <div className="flex flex-shrink-0 items-center gap-2 mono-label text-text-muted">
+          <span className="rounded-full border border-border bg-surface px-2 py-1">
             {effectiveFps} fps
           </span>
-          <span className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-2 py-1">
-            <Repeat className={cn('h-3 w-3', timelineLoop ? 'text-accent-primary' : 'text-text-muted')} />
+          <span
+            className={cn(
+              'rounded-full border border-border bg-surface px-2 py-1',
+              timelineLoop && 'text-accent-primary',
+            )}
+          >
             {timelineLoop ? 'Loop on' : 'Loop off'}
           </span>
           {sequenceAudioClips.length > 0 ? (
-            <span className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-2 py-1">
-              <AudioLines className="h-3 w-3" />
+            <span className="rounded-full border border-border bg-surface px-2 py-1">
               {frame?.audioLayers.length ?? 0} audio
             </span>
           ) : null}
@@ -378,46 +379,33 @@ export const TimelinePlaybackPreview = memo(function TimelinePlaybackPreview({
               {frame.layers.map((layer) => (
                 <span
                   key={layer.clipId}
-                  className="inline-flex items-center gap-1 rounded-full border border-border bg-void/80 px-2 py-1 mono-label text-text-body backdrop-blur-sm"
+                  className="inline-flex items-center gap-2 rounded-full border border-border bg-void/80 px-2 py-1 text-text-body backdrop-blur-sm"
                 >
-                  {layer.mediaType === 'video' ? <Film className="h-3 w-3" /> : <ImageIcon className="h-3 w-3" />}
-                  {layer.clipId}
+                  <span className="mono-label text-text-muted">{layer.mediaType === 'video' ? 'Video' : 'Image'}</span>
+                  <span className="data-mono">{layer.clipId}</span>
                 </span>
               ))}
             </div>
           </>
         ) : frame && frame.audioLayers.length > 0 ? (
-          <div className="flex h-full items-center justify-center px-6 py-10">
-            <div className="max-w-md space-y-3 text-center">
-              <div className="mx-auto inline-flex h-12 w-12 items-center justify-center rounded-md border border-border bg-surface text-text-primary">
-                <AudioLines className="h-5 w-5" />
-              </div>
-              <div>
-                <p className="text-lg text-text-primary">Audio-only playback</p>
-                <p className="mt-2 text-sm text-text-muted">
-                  The active playhead is resolving {frame.audioLayers.length} audible audio layer
-                  {frame.audioLayers.length === 1 ? '' : 's'} with no visible program frame.
-                </p>
-              </div>
-            </div>
-          </div>
+          <EmptyState
+            title="Audio-only playback"
+            description={`${frame.audioLayers.length} audio layer${frame.audioLayers.length === 1 ? '' : 's'} playing at the playhead, with no picture.`}
+          />
         ) : (
           <EmptyState
-            icon={Clapperboard}
             title="No active program output"
-            description="Add clips to the active timeline and use the playhead to resolve the program frame."
+            description="Add clips to the timeline, then move the playhead over them to preview."
           />
         )}
 
         {primaryIssue ? (
-          <div className="absolute right-4 top-4 max-w-sm rounded-xl border border-status-warning/40 bg-void/90 px-3 py-2 text-sm text-text-body shadow-overlay backdrop-blur-sm">
-            <div className="flex items-start gap-2">
-              <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0 text-status-warning" />
-              <div>
-                <p className="font-medium text-text-primary">Playback warning</p>
-                <p className="mt-1 text-xs leading-5 text-text-muted">{primaryIssue.message}</p>
-              </div>
-            </div>
+          <div className="absolute right-4 top-4 max-w-sm rounded-xl border border-status-warning/40 bg-void/90 px-3 py-2 shadow-overlay backdrop-blur-sm">
+            <p className="flex items-center gap-2 mono-label text-status-warning">
+              <Led color="cue" />
+              Playback warning
+            </p>
+            <p className="mt-1 type-caption">{primaryIssue.message}</p>
           </div>
         ) : null}
 

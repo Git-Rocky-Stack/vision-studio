@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { CheckCircle2, Clapperboard, Download, Film, FolderOpen, Loader2, AlertTriangle } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 
+import { Led } from '@/components/hardware';
+import { BusyIndicator } from '@/components/ui/BusyIndicator';
 import { Button } from '@/components/ui/Button';
 import { useAppStore } from '@/store/appStore';
 import { cn } from '@/utils/cn';
@@ -254,16 +255,15 @@ export function TimelineExportDialog({
           className="raised-panel dialog-shell relative w-full max-w-2xl overflow-hidden"
           data-testid="timeline-export-dialog"
         >
-          <div className="border-b border-border bg-gradient-to-b from-sheen-soft to-sheen-faint px-6 py-5">
+          <div className="border-b border-border bg-gradient-to-b from-sheen-soft to-sheen-faint px-6 py-4">
             <div className="flex items-start justify-between gap-4">
-              <div>
-                <p className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1 mono-label text-text-muted">
-                  <Film className="h-3.5 w-3.5" />
-                  Timeline Export
+              <div className="min-w-0">
+                <h2 className="type-title">Timeline Export</h2>
+                <p className="mt-1 truncate text-text-primary" title={sequence.name}>
+                  {sequence.name}
                 </p>
-                <h2 className="mt-3 text-2xl text-text-primary">{sequence.name}</h2>
-                <p className="mt-2 max-w-xl text-sm leading-6 text-text-body">
-                  Export an MP4 using the same resolved sequence playback used by the center preview, with the timeline's audio tracks mixed in.
+                <p className="mt-1 max-w-xl type-caption">
+                  Renders the sequence as the preview plays it into one MP4, with its audio tracks mixed in.
                 </p>
               </div>
 
@@ -275,8 +275,8 @@ export function TimelineExportDialog({
             </div>
           </div>
 
-          <div className="space-y-5 px-6 py-6">
-            <div className="grid gap-3 md:grid-cols-3">
+          <div className="space-y-4 px-6 py-6">
+            <dl className="grid gap-4 md:grid-cols-3">
               <SummaryCard
                 label="Scope"
                 value={scopeLabel}
@@ -296,7 +296,7 @@ export function TimelineExportDialog({
                 value={`${project.dimensions.width}x${project.dimensions.height}`}
                 detail={`MP4 at ${effectiveFps} fps, audio tracks mixed in (silent when there are none)`}
               />
-            </div>
+            </dl>
 
             <div
               className={cn(
@@ -309,40 +309,38 @@ export function TimelineExportDialog({
               )}
             >
               {uiState.status === 'success' ? (
-                <div className="flex items-start gap-3">
-                  <CheckCircle2 className="mt-0.5 h-5 w-5 flex-shrink-0 text-status-success" />
-                  <div className="min-w-0">
-                    <p className="text-base text-text-primary">Export complete</p>
-                    <p className="mt-1 text-sm text-text-body">
-                      The sequence render finished successfully.
-                    </p>
-                    {uiState.outputPath ? (
-                      <p className="mt-2 break-all data-mono text-text-muted">{uiState.outputPath}</p>
-                    ) : null}
-                  </div>
+                <div className="min-w-0">
+                  <p className="flex items-center gap-2 type-section">
+                    <Led color="play" />
+                    Export complete
+                  </p>
+                  <p className="mt-1 text-text-body">The MP4 is written.</p>
+                  {uiState.outputPath ? (
+                    <p className="mt-2 break-all data-mono text-text-muted">{uiState.outputPath}</p>
+                  ) : null}
                 </div>
               ) : uiState.status === 'error' ? (
-                <div className="flex items-start gap-3">
-                  <AlertTriangle className="mt-0.5 h-5 w-5 flex-shrink-0 text-status-error" />
-                  <div className="min-w-0">
-                    <p className="text-base text-text-primary">Export failed</p>
-                    <p className="mt-1 text-sm text-text-body">
-                      {uiState.errorMessage || 'Timeline export failed before a file was written.'}
-                    </p>
-                  </div>
+                <div className="min-w-0">
+                  <p className="flex items-center gap-2 type-section">
+                    <Led color="rec" />
+                    Export failed
+                  </p>
+                  <p className="mt-1 text-text-body">
+                    {uiState.errorMessage || 'Timeline export failed before a file was written.'}
+                  </p>
                 </div>
               ) : uiState.status === 'exporting' ? (
                 <div>
-                  <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-start justify-between gap-3">
                     <div>
-                      <p className="text-base text-text-primary">Rendering MP4</p>
-                      <p className="mt-1 text-sm text-text-body">
-                        The export stays local. Cancel Export (or Escape) stops the render and discards the partial file.
+                      <p className="type-section">Rendering MP4</p>
+                      <p className="mt-1 text-text-body">
+                        Rendering runs locally. Cancel Export or Escape stops it and discards the partial file.
                       </p>
                     </div>
-                    <div className="inline-flex items-center gap-2 rounded-full border border-border bg-canvas px-3 py-1 text-sm text-text-primary">
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      {Math.round(uiState.progress)}%
+                    <div className="flex flex-shrink-0 items-center gap-2">
+                      <BusyIndicator label="Rendering" labelHidden />
+                      <span className="data-mono text-text-primary">{Math.round(uiState.progress)}%</span>
                     </div>
                   </div>
                   <div
@@ -364,22 +362,19 @@ export function TimelineExportDialog({
                   ) : null}
                 </div>
               ) : (
-                <div className="flex items-start gap-3">
-                  <Clapperboard className="mt-0.5 h-5 w-5 flex-shrink-0 text-accent-primary" />
-                  <div>
-                    <p className="text-base text-text-primary">Ready to export</p>
-                    <p className="mt-1 text-sm text-text-body">
-                      Choose a save destination, then the app will render this timeline view, and its audio tracks, into one MP4.
-                    </p>
-                  </div>
+                <div>
+                  <p className="type-section">Ready to export</p>
+                  <p className="mt-1 text-text-body">
+                    Export MP4 asks where to save, then renders the sequence and its audio tracks into one file.
+                  </p>
                 </div>
               )}
             </div>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-surface/60 px-6 py-4">
-            <p className="text-xs text-text-muted">
-              No GIF, image sequence, or audio export in this milestone.
+            <p className="type-caption">
+              MP4 only. GIF, image sequence and audio-only export are not available.
             </p>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -389,7 +384,6 @@ export function TimelineExportDialog({
                     variant="secondary"
                     size="sm"
                     onClick={() => void handleRevealFile()}
-                    icon={FolderOpen}
                   >
                     Show In Folder
                   </Button>
@@ -397,7 +391,6 @@ export function TimelineExportDialog({
                     variant="secondary"
                     size="sm"
                     onClick={() => void handleOpenFile()}
-                    icon={Film}
                   >
                     Open MP4
                   </Button>
@@ -423,7 +416,6 @@ export function TimelineExportDialog({
                   <Button
                     variant={uiState.status === 'error' ? 'danger' : 'primary'}
                     size="sm"
-                    icon={uiState.status === 'exporting' ? Loader2 : Download}
                     onClick={() => void handleExport()}
                     disabled={uiState.status === 'exporting'}
                     data-primary-action
@@ -450,10 +442,10 @@ function SummaryCard({
   detail: string;
 }) {
   return (
-    <div className="rounded-sm border border-border bg-surface/70 px-4 py-3">
-      <p className="mono-label text-text-muted">{label}</p>
-      <p className="mt-2 text-base text-text-primary">{value}</p>
-      <p className="mt-1 text-xs text-text-muted">{detail}</p>
+    <div className="min-w-0 border-l border-border pl-3">
+      <dt className="mono-label text-text-muted">{label}</dt>
+      <dd className="mt-1 data-mono text-text-primary">{value}</dd>
+      <dd className="mt-1 type-caption">{detail}</dd>
     </div>
   );
 }

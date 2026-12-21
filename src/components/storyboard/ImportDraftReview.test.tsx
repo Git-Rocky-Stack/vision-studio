@@ -195,5 +195,20 @@ describe('ImportDraftReview', () => {
         name: /commit to storyboard/i,
       }),
     ).toBeDisabled();
+    // The reason Commit is unavailable is said, not hidden.
+    expect(screen.getByText('Resolve the blocking issues to commit this draft.')).toBeInTheDocument();
+  });
+
+  it('carries words and LEDs, not icons, and stays one column for the story dock', () => {
+    render(<ImportDraftReviewHarness />);
+
+    const review = screen.getByTestId('import-draft-review');
+    expect(review.querySelector('svg')).toBeNull();
+    expect(review.querySelector('[class*="grid-cols-["]')).toBeNull();
+    expect(within(review).getByRole('button', { name: 'Close review' })).toHaveTextContent('Close');
+    expect(within(review).getByRole('button', { name: 'Discard draft' })).toHaveTextContent('Discard');
+    expect(within(review).getByRole('button', { name: 'Remove Captain Nova from Control Room' })).toHaveTextContent(
+      'Unlink',
+    );
   });
 });

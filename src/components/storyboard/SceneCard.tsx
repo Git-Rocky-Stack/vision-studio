@@ -1,21 +1,9 @@
 import { memo, useState } from 'react';
 import { cn } from '@/utils/cn';
-import {
-  ImageOff,
-  Trash2,
-  Copy,
-  Clapperboard,
-  CheckCircle2,
-  Clock,
-  AlertCircle,
-  Loader2,
-  GripVertical,
-  ArrowUp,
-  ArrowDown,
-} from 'lucide-react';
 import { motion } from 'framer-motion';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
+import { Led } from '@/components/hardware';
 import type { ElementType, Scene, SceneStatus } from '@/types/project';
 
 interface SceneElementChip {
@@ -47,36 +35,21 @@ interface SceneCardProps {
 
 const NO_LINKED_ELEMENTS: readonly SceneElementChip[] = [];
 
-const STATUS_CONFIG: Record<
-  SceneStatus,
-  { label: string; icon: React.ElementType; className: string }
-> = {
-  draft: {
-    label: 'draft',
-    icon: Clock,
-    className: 'bg-surface text-text-muted border border-border',
-  },
-  queued: {
-    label: 'queued',
-    icon: Clock,
-    className: 'bg-status-warning-muted text-status-warning border border-status-warning-border',
-  },
-  generating: {
-    label: 'generating',
-    icon: Loader2,
-    className: 'bg-accent-primary-muted text-accent-primary border border-accent-primary-border animate-pulse',
-  },
-  complete: {
-    label: 'complete',
-    icon: CheckCircle2,
-    className: 'bg-status-success-muted text-status-success border border-status-success-border',
-  },
-  error: {
-    label: 'error',
-    icon: AlertCircle,
-    className: 'bg-status-error-muted text-status-error border border-status-error-border',
-  },
+/** Status reads as an LED and a word; a draft's LED is unlit. */
+const STATUS_CONFIG: Record<SceneStatus, { label: string; led: string; pulse?: boolean }> = {
+  draft: { label: 'draft', led: 'var(--color-text-muted)' },
+  queued: { label: 'queued', led: 'cue' },
+  generating: { label: 'generating', led: 'cue', pulse: true },
+  complete: { label: 'complete', led: 'play' },
+  error: { label: 'error', led: 'rec' },
 };
+
+/** A compact word button for the card's action row. */
+const ACTION_CLASS = cn(
+  'mono-label flex h-7 items-center rounded-md border border-border bg-elevated/90 px-2 backdrop-blur-sm',
+  'text-text-body transition duration-150 hover:bg-surface hover:text-text-primary',
+  'disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-elevated/90 disabled:hover:text-text-body',
+);
 
 function formatDuration(ms: number): string {
   const totalSeconds = Math.floor(ms / 1000);
@@ -135,7 +108,6 @@ export const SceneCard = memo(function SceneCard({
 
   const sceneNumber = String(scene.orderIndex + 1).padStart(2, '0');
   const status = STATUS_CONFIG[scene.status];
-  const StatusIcon = status.icon;
   const visibleElements = linkedElements.slice(0, 3);
   const hiddenElementCount = Math.max(0, linkedElements.length - visibleElements.length);
   const shotBeatCount = scene.shotBeats?.length ?? 0;
@@ -147,23 +119,34 @@ export const SceneCard = memo(function SceneCard({
     }
   };
 
+  const showControls = isHovered || isSelected || isDragging;
+
   return (
-    <div ref={setNodeRef} style={style} className="relative">
-      {/* Drag handle */}
+    // Hover is tracked on the wrapper, not the card: the handle and the action
+    // row sit over the card as siblings, so pointing at them must not count as
+    // leaving it.
+    <div
+      ref={setNodeRef}
+      style={style}
+      className="relative"
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
+    >
+      {/* Drag handle: a word on the thumbnail's lower edge. */}
       <button
         type="button"
         {...attributes}
         {...listeners}
         aria-label="Drag to reorder scene"
         className={cn(
-          'absolute left-1 top-1/2 -translate-y-1/2 z-20 p-1 min-w-[44px] min-h-[44px] rounded-md',
-          'text-text-muted hover:text-text-primary hover:bg-elevated',
-          'opacity-0 group-hover:opacity-100 focus:opacity-100 focus-visible:opacity-100',
-          isDragging && 'opacity-100',
+          'mono-label absolute left-4 top-12 z-20 flex h-6 items-center rounded-md bg-void/80 px-1.5',
+          'text-text-body hover:text-text-primary transition-opacity duration-150',
+          'opacity-0 focus-visible:opacity-100',
+          showControls && 'opacity-100',
           'cursor-grab active:cursor-grabbing'
         )}
       >
-        <GripVertical className="w-3.5 h-3.5" aria-hidden="true" />
+        Move
       </button>
 
       <motion.article
@@ -172,8 +155,6 @@ export const SceneCard = memo(function SceneCard({
         aria-pressed={isSelected}
         onClick={() => onClick(scene.id)}
         onKeyDown={handleKeyDown}
-        onMouseEnter={() => setIsHovered(true)}
-        onMouseLeave={() => setIsHovered(false)}
         onFocus={() => setIsHovered(true)}
         onBlur={() => setIsHovered(false)}
         tabIndex={0}
@@ -207,12 +188,12 @@ export const SceneCard = memo(function SceneCard({
               data-testid="scene-card-placeholder"
               className="w-full h-full flex items-center justify-center"
             >
-              <ImageOff className="w-5 h-5 text-text-muted" aria-hidden="true" />
+              <span className="mono-label text-text-muted">No frame</span>
             </div>
           )}
 
           {/* Scene number badge */}
-          <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-void/80 type-ui font-bold text-text-primary">
+          <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-void/80 data-mono text-text-primary">
             {sceneNumber}
           </span>
         </div>
@@ -220,7 +201,7 @@ export const SceneCard = memo(function SceneCard({
         {/* Content */}
         <div className="flex-1 min-w-0 flex flex-col justify-between py-0.5">
           <div className="flex items-start justify-between gap-2">
-            <h3 className="type-section truncate leading-tight">
+            <h3 className="type-section truncate leading-tight" title={scene.name}>
               {scene.name}
             </h3>
           </div>
@@ -230,27 +211,27 @@ export const SceneCard = memo(function SceneCard({
               {visibleElements.map((element) => (
                 <span
                   key={element.id}
+                  title={element.name}
                   className={cn(
-                    'inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 type-caption',
+                    'mono-label inline-flex max-w-full items-center gap-1.5 rounded-full border px-2 py-0.5',
                     elementTypeClass(element.type),
                   )}
                 >
+                  {/* The element's own colour swatch: data, not an icon. */}
                   <span
-                    className="h-2 w-2 rounded-full"
+                    className="h-2 w-2 flex-shrink-0 rounded-full"
                     style={{ backgroundColor: element.color }}
                     aria-hidden="true"
                   />
-                  <span className="truncate">{element.name}</span>
+                  <span className="min-w-0 truncate">{element.name}</span>
                   {element.sceneCount > 1 ? (
-                    <span className="rounded-full border border-current/20 px-1.5 py-0.5 text-text-body">
-                      {element.sceneCount} scenes
-                    </span>
+                    <span className="flex-shrink-0 text-text-muted">{element.sceneCount} scenes</span>
                   ) : null}
                 </span>
               ))}
               {hiddenElementCount > 0 ? (
-                <span className="inline-flex items-center rounded-full border border-border bg-surface px-2 py-0.5 type-caption text-text-body">
-                  +{hiddenElementCount} more
+                <span className="mono-label inline-flex items-center rounded-full border border-border px-2 py-0.5 text-text-muted">
+                  {hiddenElementCount} more
                 </span>
               ) : null}
             </div>
@@ -258,38 +239,27 @@ export const SceneCard = memo(function SceneCard({
 
           <div className="flex items-center justify-between gap-2 mt-1">
             {/* Status badge */}
-            <div className="flex items-center gap-2">
-              <span
-                className={cn(
-                  'inline-flex items-center gap-1 px-2 py-0.5 rounded-full type-ui',
-                  status.className
-                )}
-              >
-                <StatusIcon
-                  className={cn(
-                    'w-3 h-3',
-                    scene.status === 'generating' && 'animate-spin'
-                  )}
-                  aria-hidden="true"
-                />
-                {status.label}
+            <div className="flex items-center gap-3">
+              <span className="inline-flex items-center gap-1.5">
+                <Led color={status.led} pulse={status.pulse} />
+                <span className="mono-label text-text-body">{status.label}</span>
               </span>
               {shotBeatCount > 0 ? (
-                <span className="type-caption text-text-body">
+                <span className="mono-label text-text-muted">
                   {shotBeatCount} beat{shotBeatCount !== 1 ? 's' : ''}
                 </span>
               ) : null}
             </div>
 
             {/* Duration */}
-            <span className="type-caption">
+            <span className="data-mono text-text-muted">
               {formatDuration(scene.metadata.duration)}
             </span>
           </div>
         </div>
       </motion.article>
 
-      {/* Action buttons - duplicate + delete */}
+      {/* Action row: reorder, send, duplicate, delete, as words. */}
       <div className={cn(
         // Bottom-right, over the meta line: five actions do not fit beside the
         // title in a 300px rail, and at the top they covered the scene name.
@@ -307,15 +277,9 @@ export const SceneCard = memo(function SceneCard({
             }}
             disabled={!canMoveUp}
             aria-label="Move scene up"
-            className={cn(
-              'flex h-7 w-7 items-center justify-center rounded-md transition duration-150',
-              'bg-elevated/90 backdrop-blur-sm border border-border',
-              canMoveUp
-                ? 'text-text-muted hover:text-text-primary hover:bg-surface'
-                : 'text-text-muted/30 cursor-not-allowed',
-            )}
+            className={ACTION_CLASS}
           >
-            <ArrowUp className="w-3.5 h-3.5" aria-hidden="true" />
+            Up
           </button>
         )}
         {onMoveDown && (
@@ -327,15 +291,9 @@ export const SceneCard = memo(function SceneCard({
             }}
             disabled={!canMoveDown}
             aria-label="Move scene down"
-            className={cn(
-              'flex h-7 w-7 items-center justify-center rounded-md transition duration-150',
-              'bg-elevated/90 backdrop-blur-sm border border-border',
-              canMoveDown
-                ? 'text-text-muted hover:text-text-primary hover:bg-surface'
-                : 'text-text-muted/30 cursor-not-allowed',
-            )}
+            className={ACTION_CLASS}
           >
-            <ArrowDown className="w-3.5 h-3.5" aria-hidden="true" />
+            Down
           </button>
         )}
         {onSendToTimeline && (
@@ -346,13 +304,9 @@ export const SceneCard = memo(function SceneCard({
               onSendToTimeline(scene.id);
             }}
             aria-label="Send scene to timeline"
-            className={cn(
-              'flex h-7 w-7 items-center justify-center rounded-md transition duration-150',
-              'bg-elevated/90 backdrop-blur-sm text-text-muted hover:text-text-primary hover:bg-surface',
-              'border border-border'
-            )}
+            className={ACTION_CLASS}
           >
-            <Clapperboard className="w-3.5 h-3.5" aria-hidden="true" />
+            Timeline
           </button>
         )}
         {onDuplicate && (
@@ -363,13 +317,9 @@ export const SceneCard = memo(function SceneCard({
               onDuplicate(scene.id);
             }}
             aria-label="Duplicate scene"
-            className={cn(
-              'flex h-7 w-7 items-center justify-center rounded-md transition duration-150',
-              'bg-elevated/90 backdrop-blur-sm text-text-muted hover:text-text-primary hover:bg-surface',
-              'border border-border'
-            )}
+            className={ACTION_CLASS}
           >
-            <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+            Copy
           </button>
         )}
         {onDelete && (
@@ -380,13 +330,9 @@ export const SceneCard = memo(function SceneCard({
               onDelete(scene.id);
             }}
             aria-label="Delete scene"
-            className={cn(
-              'flex h-7 w-7 items-center justify-center rounded-md transition duration-150',
-              'bg-elevated/90 backdrop-blur-sm text-text-muted hover:text-status-error hover:bg-status-error-muted',
-              'border border-border'
-            )}
+            className={cn(ACTION_CLASS, 'hover:bg-status-error-muted hover:text-status-error')}
           >
-            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+            Delete
           </button>
         )}
       </div>

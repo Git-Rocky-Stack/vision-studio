@@ -229,8 +229,23 @@ describe('WorkflowWorkbench', () => {
   it('uses Carbon Pro accent tokens instead of legacy primary red chrome', () => {
     const { container } = render(<WorkflowWorkbench />);
 
-    expect(screen.getAllByText('Draft')[0]).toHaveClass('border-accent-primary-border');
+    // The status reads once, as a mono status word beside its LED.
+    expect(screen.getAllByText('Draft')).toHaveLength(1);
+    expect(screen.getByText('Draft')).toHaveClass('mono-label');
     expect(container.querySelector(legacyPrimarySelector)).not.toBeInTheDocument();
+  });
+
+  it('sets every action as a word-only Button and every field label in mono', () => {
+    const { container } = render(<WorkflowWorkbench />);
+
+    for (const name of ['Validate', 'Run workflow', 'Run on ComfyUI', 'Export ComfyUI JSON', 'Import graph']) {
+      expect(screen.getByRole('button', { name })).toHaveClass('mono-label');
+    }
+    for (const label of ['Status', 'Profile', 'Description', 'Tags', 'Notes', 'Inputs', 'Execution']) {
+      expect(screen.getByText(label, { selector: 'dt' })).toHaveClass('mono-label');
+    }
+    // No icons: the only svg is the graph editor's edge drawing.
+    expect(container.querySelectorAll('svg')).toHaveLength(1);
   });
 
   it('shows validation issues after clicking Validate', async () => {
@@ -253,7 +268,7 @@ describe('WorkflowWorkbench', () => {
 
     render(<WorkflowWorkbench />);
 
-    expect(screen.getByRole('button', { name: 'Run Workflow' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Run workflow' })).toBeDisabled();
   });
 
   it('allows workflow runs when OpenRouter still-image routing is configured and the backend is offline', async () => {
@@ -289,14 +304,14 @@ describe('WorkflowWorkbench', () => {
     render(<WorkflowWorkbench />);
 
     expect(await screen.findByText('OpenRouter Still Image Route')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Run Workflow' })).not.toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Run workflow' })).not.toBeDisabled();
   });
 
   it('invokes the runner when Run Workflow is clicked', async () => {
     const user = userEvent.setup();
 
     render(<WorkflowWorkbench />);
-    await user.click(screen.getByRole('button', { name: 'Run Workflow' }));
+    await user.click(screen.getByRole('button', { name: 'Run workflow' }));
 
     expect(runWorkflowExecutionMock).toHaveBeenCalledWith(
       expect.objectContaining({ workflowId: 'image-generation-baseline' })

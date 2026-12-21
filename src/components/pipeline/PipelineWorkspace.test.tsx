@@ -16,7 +16,8 @@ describe('PipelineWorkspace', () => {
     fireEvent.change(screen.getByLabelText('Pipeline'), { target: { value: faceRestore.id } });
 
     expect(useAppStore.getState().activePipelineId).toBe(faceRestore.id);
-    expect(screen.getByRole('button', { name: 'Face Restore' })).toBeInTheDocument();
+    // The picked pipeline's name heads the builder.
+    expect(screen.getByRole('heading', { name: 'Face Restore' })).toBeInTheDocument();
   });
 
   it('re-renders when pipelines change', () => {

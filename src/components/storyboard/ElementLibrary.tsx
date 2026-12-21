@@ -1,36 +1,14 @@
 import { useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import {
-  Box,
-  MapPin,
-  Palette,
-  Shapes,
-  Sparkles,
-  User,
-} from 'lucide-react';
 
-import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { segmentClass } from '@/components/ui/segment';
 import { useAppStore } from '@/store/appStore';
 import type { ElementType, Scene } from '@/types/project';
 import { cn } from '@/utils/cn';
 
 interface ElementLibraryProps {
   projectId: string;
-}
-
-function typeIcon(type: ElementType) {
-  switch (type) {
-    case 'character':
-      return User;
-    case 'location':
-      return MapPin;
-    case 'style':
-      return Palette;
-    case 'object':
-    default:
-      return Box;
-  }
 }
 
 function typeLabel(type: ElementType) {
@@ -94,94 +72,87 @@ export function ElementLibrary({ projectId }: ElementLibraryProps) {
 
   return (
     <div className="flex flex-col border-t border-border">
-      <div className="px-4 py-3">
+      <div className="px-4 py-2">
         <div className="flex items-center gap-2">
-          <Shapes className="h-4 w-4 text-text-muted" aria-hidden="true" />
-          <h3 className="type-ui text-text-primary">Elements</h3>
+          <h3 className="type-section">Elements</h3>
           {elements.length > 0 ? (
-            <span className="rounded-full border border-border bg-surface px-2 py-0.5 type-caption text-text-body">
-              {elements.length}
-            </span>
+            <span className="mono-label text-text-muted">{elements.length}</span>
           ) : null}
         </div>
-        <p className="mt-1 type-caption text-text-body">
-          Project-wide continuity objects for characters, props, locations, and style cues.
+        <p className="mt-1 type-caption">
+          Characters, props, locations and style cues shared across scenes.
         </p>
       </div>
 
-      <div className="max-h-[260px] space-y-2 overflow-y-auto px-3 pb-3">
+      <div className="max-h-[260px] overflow-y-auto px-4 pb-3">
         {elements.length === 0 ? (
           <EmptyState
-            icon={Sparkles}
             title="No Elements yet"
-            description="Approved script imports will start building shared continuity objects here."
+            description="Approved script imports add their characters, props and locations here."
+            size="compact"
             className="h-auto"
           />
         ) : (
-          elements.map(({ element, sceneCount, linkedScenes }) => {
-            const Icon = typeIcon(element.type);
+          // One hairline-split list rather than a stack of bordered cards.
+          <ul className="divide-y divide-border">
+            {elements.map(({ element, sceneCount, linkedScenes }) => (
+              <li key={element.id} className="flex items-start gap-3 py-3">
+                {/* The element's own colour swatch: data, not an icon. */}
+                <span
+                  className="mt-1.5 h-2.5 w-2.5 flex-shrink-0 rounded-full"
+                  style={{ backgroundColor: element.color }}
+                  aria-hidden="true"
+                />
 
-            return (
-              <article
-                key={element.id}
-                className="rounded-sm border border-border bg-elevated/80 px-4 py-3"
-              >
-                <div className="flex items-start gap-3">
-                  <span
-                    className="mt-1 h-2.5 w-2.5 flex-shrink-0 rounded-full"
-                    style={{ backgroundColor: element.color }}
-                    aria-hidden="true"
-                  />
-
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="truncate type-section text-text-primary">{element.name}</p>
-                      <span
-                        className={cn(
-                          'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 type-caption',
-                          typeAccent(element.type),
-                        )}
-                      >
-                        <Icon className="h-3 w-3" aria-hidden="true" />
-                        {typeLabel(element.type)}
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <p className="min-w-0 truncate type-section" title={element.name}>{element.name}</p>
+                    <span
+                      className={cn(
+                        'mono-label rounded-full border px-2 py-0.5',
+                        typeAccent(element.type),
+                      )}
+                    >
+                      {typeLabel(element.type)}
+                    </span>
+                    <span className="mono-label text-text-muted">
+                      {sceneCount} scene{sceneCount !== 1 ? 's' : ''}
+                    </span>
+                    {element.referenceSetIds.length > 0 ? (
+                      <span className="mono-label text-text-muted">
+                        {element.referenceSetIds.length} reference{element.referenceSetIds.length !== 1 ? 's' : ''}
                       </span>
-                      <span className="rounded-full border border-border bg-surface px-2 py-0.5 type-caption text-text-body">
-                        {sceneCount} scene{sceneCount !== 1 ? 's' : ''}
-                      </span>
-                      {element.referenceSetIds.length > 0 ? (
-                        <span className="rounded-full border border-border bg-surface px-2 py-0.5 type-caption text-text-body">
-                          {element.referenceSetIds.length} reference{element.referenceSetIds.length !== 1 ? 's' : ''}
-                        </span>
-                      ) : null}
-                    </div>
-
-                    {element.description ? (
-                      <p className="mt-2 type-caption text-text-body">{element.description}</p>
-                    ) : null}
-
-                    {element.continuityNotes ? (
-                      <p className="mt-2 type-caption text-text-primary">{element.continuityNotes}</p>
-                    ) : null}
-
-                    {linkedScenes.length > 0 ? (
-                      <div className="mt-3 flex flex-wrap gap-2">
-                        {linkedScenes.map((scene) => (
-                          <Button
-                            key={`${element.id}-${scene.id}`}
-                            variant={scene.id === activeSceneId ? 'primary' : 'secondary'}
-                            size="sm"
-                            onClick={() => setActiveScene(scene.id)}
-                          >
-                            {scene.name}
-                          </Button>
-                        ))}
-                      </div>
                     ) : null}
                   </div>
+
+                  {element.description ? (
+                    <p className="mt-1 type-caption">{element.description}</p>
+                  ) : null}
+
+                  {element.continuityNotes ? (
+                    <p className="mt-2 text-text-primary">{element.continuityNotes}</p>
+                  ) : null}
+
+                  {linkedScenes.length > 0 ? (
+                    <div className="mt-2 flex flex-wrap gap-1">
+                      {linkedScenes.map((scene) => (
+                        <button
+                          key={`${element.id}-${scene.id}`}
+                          type="button"
+                          aria-pressed={scene.id === activeSceneId}
+                          title={scene.name}
+                          onClick={() => setActiveScene(scene.id)}
+                          className={segmentClass(scene.id === activeSceneId, 'max-w-full')}
+                        >
+                          <span className="min-w-0 truncate">{scene.name}</span>
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
                 </div>
-              </article>
-            );
-          })
+              </li>
+            ))}
+          </ul>
         )}
       </div>
     </div>

@@ -37,6 +37,10 @@ describe('WorkflowLibraryPanel', () => {
     const other = screen.getByRole('button', { name: 'Storyboard frame' });
     expect(active).toHaveAttribute('aria-pressed', 'true');
     expect(other).toHaveAttribute('aria-pressed', 'false');
+    // The list is a vertical segment nav: the active record wears the selected cap.
+    expect(active).toHaveClass('vs-segment', 'selected-cap');
+    expect(other).toHaveClass('vs-segment');
+    expect(other).not.toHaveClass('selected-cap');
   });
 
   it('switches the active workflow when another one is picked', () => {

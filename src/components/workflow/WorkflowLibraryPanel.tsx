@@ -1,6 +1,9 @@
 import { useShallow } from 'zustand/react/shallow';
 
+import { Led } from '@/components/hardware';
+import { segmentClass } from '@/components/ui/segment';
 import { useAppStore } from '@/store/appStore';
+import type { WorkflowRunRecord } from '@/types/workflow';
 import { cn } from '@/utils/cn';
 import { formatLabel, formatTimestamp } from '@/utils/formatUtils';
 
@@ -47,7 +50,7 @@ export function WorkflowLibraryPanel({ docked = false, className }: WorkflowLibr
           <SectionHeading className="type-section">Workflow Library</SectionHeading>
         </div>
         <div className="min-h-0 flex-1 overflow-auto p-3">
-          <div className="flex flex-col gap-2">
+          <div className="flex flex-col gap-1">
             {workflowRecords.map((workflow) => {
               const isActive = workflow.id === activeWorkflow.id;
 
@@ -56,15 +59,11 @@ export function WorkflowLibraryPanel({ docked = false, className }: WorkflowLibr
                   key={workflow.id}
                   type="button"
                   aria-pressed={isActive}
+                  title={workflow.name}
                   onClick={() => setActiveWorkflow(workflow.id)}
-                  className={cn(
-                    'rounded-md border px-3 py-2 text-left type-ui transition hover:border-border-hover hover:text-text-primary',
-                    isActive
-                      ? 'border-accent-primary-border bg-accent-primary-muted text-accent-primary'
-                      : 'border-border bg-elevated text-text-body',
-                  )}
+                  className={segmentClass(isActive, 'w-full justify-start text-left')}
                 >
-                  {workflow.name}
+                  <span className="min-w-0 truncate">{workflow.name}</span>
                 </button>
               );
             })}
@@ -83,29 +82,29 @@ export function WorkflowLibraryPanel({ docked = false, className }: WorkflowLibr
           )}
         >
           {hasRunOutput ? (
-            <div className="flex flex-col gap-2">
+            // Runs read as one hairline-split list, not a stack of boxes.
+            <div className="flex flex-col divide-y divide-border">
               {isRunning ? (
-                <div className="rounded-md border border-accent-primary-border bg-accent-primary-muted px-3 py-2">
-                  <div className="flex items-start justify-between gap-3">
-                    <p className="min-w-0 type-ui text-accent-primary">Workflow run in progress</p>
-                    <span className="shrink-0 rounded-md border border-accent-primary-border bg-surface px-2 py-1 type-ui text-accent-primary">
-                      Running
-                    </span>
-                  </div>
-                  {activeJobId ? <p className="mt-2 type-caption text-text-body">Job {activeJobId}</p> : null}
+                <div className="pb-3">
+                  <p className="flex items-center gap-2 text-text-primary">
+                    <Led color="cue" pulse />
+                    <span className="min-w-0">Workflow run in progress</span>
+                  </p>
+                  {activeJobId ? <p className="mt-1 data-mono text-text-muted">Job {activeJobId}</p> : null}
                 </div>
               ) : null}
               {activeWorkflow.runHistory.length > 0 ? (
-                <ul aria-label="Workflow run history" className="flex flex-col gap-2">
+                <ul aria-label="Workflow run history" className={cn('flex flex-col divide-y divide-border', isRunning && 'pt-1')}>
                   {activeWorkflow.runHistory.map((run) => (
-                    <li key={run.id} className="rounded-sm border border-border bg-elevated px-3 py-2">
+                    <li key={run.id} className="py-3 first:pt-0">
                       <div className="flex items-start justify-between gap-3">
-                        <p className="min-w-0 type-ui text-text-primary">{run.summary}</p>
-                        <span className="shrink-0 rounded-md border border-border bg-surface px-2 py-1 type-ui text-text-body">
-                          {formatLabel(run.status)}
+                        <p className="min-w-0 text-text-primary">{run.summary}</p>
+                        <span className="inline-flex shrink-0 items-center gap-2">
+                          <Led color={RUN_STATUS_LED[run.status]} pulse={run.status === 'running'} />
+                          <span className="mono-label text-text-body">{formatLabel(run.status)}</span>
                         </span>
                       </div>
-                      <time dateTime={run.createdAt} className="mt-2 block type-caption">
+                      <time dateTime={run.createdAt} className="mt-1 block data-mono text-text-muted">
                         {formatTimestamp(run.createdAt)}
                       </time>
                     </li>
@@ -121,3 +120,10 @@ export function WorkflowLibraryPanel({ docked = false, className }: WorkflowLibr
     </div>
   );
 }
+
+const RUN_STATUS_LED: Record<WorkflowRunRecord['status'], string> = {
+  queued: 'cue',
+  running: 'cue',
+  complete: 'play',
+  failed: 'rec',
+};

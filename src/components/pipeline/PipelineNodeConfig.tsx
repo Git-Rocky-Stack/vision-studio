@@ -2,34 +2,13 @@ import { memo, useId, useState } from 'react';
 import { cn } from '@/utils/cn';
 import { Slider } from '@/components/ui/Slider';
 import { Switch } from '@/components/ui/Switch';
-import { ChevronDown } from 'lucide-react';
+import { DisclosureState } from '@/components/ui/DisclosureState';
 import { motion, AnimatePresence } from 'framer-motion';
 import type { PipelineStep } from '@/types/pipeline';
-import {
-  Maximize2,
-  Eraser,
-  Zap,
-  Sparkles,
-  Palette,
-  ImageOff,
-  Brush,
-  Droplets,
-  Crop,
-  Settings2,
-} from 'lucide-react';
 
-const TYPE_ICONS: Record<string, React.ElementType> = {
-  upscale: Maximize2,
-  denoise: Eraser,
-  sharpen: Zap,
-  'face-restore': Sparkles,
-  'color-correct': Palette,
-  'background-remove': ImageOff,
-  'style-transfer': Brush,
-  blur: Droplets,
-  'crop-resize': Crop,
-  custom: Settings2,
-};
+/** A text or number field inside the step settings: a sans value in a well. */
+const FIELD_CLASS =
+  'recessed-well w-full px-2 py-1.5 text-text-primary placeholder:text-text-muted';
 
 interface PipelineNodeConfigProps {
   step: PipelineStep;
@@ -51,13 +30,8 @@ function SelectInput({
   const id = useId();
   return (
     <div>
-      <label htmlFor={id} className="text-label text-text-body mb-1 block">{label}</label>
-      <select
-        id={id}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="w-full rounded-md border border-border bg-canvas px-2 py-1.5 text-sm text-text-body focus:border-accent-primary-border"
-      >
+      <label htmlFor={id} className="mono-label mb-1 block text-text-body">{label}</label>
+      <select id={id} value={value} onChange={(e) => onChange(e.target.value)} className={FIELD_CLASS}>
         {options.map((opt) => (
           <option key={opt} value={opt}>{opt}</option>
         ))}
@@ -73,7 +47,6 @@ export const PipelineNodeConfig = memo(function PipelineNodeConfig({
 }: PipelineNodeConfigProps) {
   const [isOpen, setIsOpen] = useState(true);
   const fieldId = useId();
-  const Icon = TYPE_ICONS[step.type] ?? Settings2;
   const p = step.params;
 
   function setParam(key: string, value: unknown) {
@@ -81,29 +54,20 @@ export const PipelineNodeConfig = memo(function PipelineNodeConfig({
   }
 
   return (
-    <div className={cn('rounded-md border border-border bg-elevated/50 overflow-hidden', className)}>
-      <div
-        role="button"
-        tabIndex={0}
-        aria-expanded={isOpen}
-        onClick={() => setIsOpen(!isOpen)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            setIsOpen(!isOpen);
-          }
-        }}
-        className="flex items-center gap-2 w-full px-3 py-3 cursor-pointer"
-      >
-        <Icon className="w-3.5 h-3.5 text-accent-primary" />
-        <span className="text-label text-text-primary flex-1">{step.label} Settings</span>
-        <ChevronDown
-          className={cn(
-            'w-3.5 h-3.5 text-text-muted transition-transform',
-            isOpen && 'rotate-180'
-          )}
-        />
-      </div>
+    <section className={cn('overflow-hidden', className)}>
+      <h3>
+        <button
+          type="button"
+          aria-expanded={isOpen}
+          onClick={() => setIsOpen(!isOpen)}
+          className="flex w-full items-center gap-3 px-3 py-3 text-left transition-colors hover:bg-elevated/60"
+        >
+          <span className="type-section min-w-0 flex-1 truncate" title={`${step.label} settings`}>
+            {step.label} settings
+          </span>
+          <DisclosureState open={isOpen} />
+        </button>
+      </h3>
 
       <AnimatePresence>
         {isOpen && (
@@ -246,14 +210,14 @@ export const PipelineNodeConfig = memo(function PipelineNodeConfig({
                     onChange={(v) => setParam('strength', v)}
                   />
                   <div>
-                    <label htmlFor={`${fieldId}-reference`} className="text-label text-text-body mb-1 block">Reference Image</label>
+                    <label htmlFor={`${fieldId}-reference`} className="mono-label mb-1 block text-text-body">Reference Image</label>
                     <input
                       id={`${fieldId}-reference`}
                       type="text"
                       value={String(p.referencePath ?? '')}
                       onChange={(e) => setParam('referencePath', e.target.value)}
-                      placeholder="Path or URL..."
-                      className="w-full rounded-md border border-border bg-canvas px-2 py-1.5 text-sm text-text-body placeholder:text-text-muted focus:border-accent-primary-border"
+                      placeholder="Path or URL"
+                      className={FIELD_CLASS}
                     />
                   </div>
                 </>
@@ -284,7 +248,7 @@ export const PipelineNodeConfig = memo(function PipelineNodeConfig({
                 <>
                   <div className="flex gap-2">
                     <div className="flex-1">
-                      <label htmlFor={`${fieldId}-width`} className="text-label text-text-body mb-1 block">Width</label>
+                      <label htmlFor={`${fieldId}-width`} className="mono-label mb-1 block text-text-body">Width</label>
                       <input
                         id={`${fieldId}-width`}
                         type="number"
@@ -292,11 +256,11 @@ export const PipelineNodeConfig = memo(function PipelineNodeConfig({
                         onChange={(e) => setParam('width', Number(e.target.value))}
                         min={64}
                         max={4096}
-                        className="w-full rounded-md border border-border bg-canvas px-2 py-1.5 text-sm text-text-body focus:border-accent-primary-border"
+                        className={FIELD_CLASS}
                       />
                     </div>
                     <div className="flex-1">
-                      <label htmlFor={`${fieldId}-height`} className="text-label text-text-body mb-1 block">Height</label>
+                      <label htmlFor={`${fieldId}-height`} className="mono-label mb-1 block text-text-body">Height</label>
                       <input
                         id={`${fieldId}-height`}
                         type="number"
@@ -304,7 +268,7 @@ export const PipelineNodeConfig = memo(function PipelineNodeConfig({
                         onChange={(e) => setParam('height', Number(e.target.value))}
                         min={64}
                         max={4096}
-                        className="w-full rounded-md border border-border bg-canvas px-2 py-1.5 text-sm text-text-body focus:border-accent-primary-border"
+                        className={FIELD_CLASS}
                       />
                     </div>
                   </div>
@@ -320,22 +284,25 @@ export const PipelineNodeConfig = memo(function PipelineNodeConfig({
               {/* Custom */}
               {step.type === 'custom' && (
                 <div>
-                  <label htmlFor={`${fieldId}-endpoint`} className="text-label text-text-body mb-1 block">Endpoint URL</label>
+                  <label htmlFor={`${fieldId}-endpoint`} className="mono-label mb-1 block text-text-body">Endpoint URL</label>
                   <input
                     id={`${fieldId}-endpoint`}
                     type="text"
                     value={String(p.endpoint ?? '')}
                     onChange={(e) => setParam('endpoint', e.target.value)}
-                    placeholder="https://..."
-                    className="w-full rounded-md border border-border bg-canvas px-2 py-1.5 text-sm text-text-body placeholder:text-text-muted focus:border-accent-primary-border"
+                    placeholder="https://"
+                    className={FIELD_CLASS}
                   />
                 </div>
               )}
 
               {/* Enable toggle at bottom */}
-              <div className="flex items-center justify-between pt-1 border-t border-border">
-                <span className="text-label text-text-body">Enabled</span>
+              <div className="flex items-center justify-between border-t border-border pt-3">
+                <label htmlFor={`${fieldId}-enabled`} className="mono-label text-text-body">
+                  Enabled
+                </label>
                 <Switch
+                  id={`${fieldId}-enabled`}
                   checked={step.enabled}
                   onChange={() => {
                     onUpdate({ ...p, _enabled: !step.enabled });
@@ -347,6 +314,6 @@ export const PipelineNodeConfig = memo(function PipelineNodeConfig({
           </motion.div>
         )}
       </AnimatePresence>
-    </div>
+    </section>
   );
 });

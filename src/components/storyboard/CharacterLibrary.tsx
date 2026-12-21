@@ -4,7 +4,6 @@ import { useShallow } from 'zustand/react/shallow';
 import { CharacterRefCard } from '@/components/storyboard/CharacterRefCard';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
-import { Users, Plus } from 'lucide-react';
 import type { CharacterRef, LockedFeature } from '@/types/project';
 
 interface CharacterLibraryProps {
@@ -99,42 +98,34 @@ export function CharacterLibrary({ projectId }: CharacterLibraryProps) {
   return (
     <div className="flex flex-col border-t border-border">
       {/* Header */}
-      <div className="px-4 py-2 flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <Users className="w-4 h-4 text-text-muted" aria-hidden="true" />
-          <h3 className="type-ui font-semibold text-text-primary">
-            Characters
-          </h3>
+      <div className="px-4 py-2 flex items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-2">
+          <h3 className="type-section">Characters</h3>
           {characters.length > 0 && (
-            <span className="type-caption">
-              {characters.length}
-            </span>
+            <span className="mono-label text-text-muted">{characters.length}</span>
           )}
         </div>
         <Button
           variant="ghost"
-          size="sm"
+          size="xs"
           onClick={handleAddCharacter}
           aria-label="Add character"
           title="Add character"
         >
-          <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+          Add
         </Button>
       </div>
 
       {characters.length > 0 && !activeScene ? (
         <div className="px-4 pb-2">
-          <p className="type-caption text-text-body">
-            Select a scene to assign characters to it.
-          </p>
+          <p className="type-caption">Select a scene to assign characters to it.</p>
         </div>
       ) : null}
 
       {importedCharacterElementCount > 0 ? (
         <div className="px-4 pb-2">
-          <p className="type-caption text-text-body">
-            Imported character Elements now live above. Manual character refs stay available here for
-            legacy consistency passes.
+          <p className="type-caption">
+            Imported characters are in Elements above. Characters here drive consistency passes.
           </p>
         </div>
       ) : null}
@@ -142,15 +133,9 @@ export function CharacterLibrary({ projectId }: CharacterLibraryProps) {
       {/* Character list */}
       <div className="px-3 pb-3 space-y-1.5 max-h-[240px] overflow-y-auto">
         {characters.length === 0 ? (
-          <div className="text-center py-4">
-            <Users className="w-6 h-6 text-text-muted mx-auto mb-2" aria-hidden="true" />
-            <p className="type-caption">
-              No characters yet
-            </p>
-            <p className="type-caption mt-1">
-              Add characters for cross-scene consistency
-            </p>
-          </div>
+          <p className="px-1 py-2 type-caption">
+            No characters yet. Add one to keep it consistent across scenes.
+          </p>
         ) : (
           characters.map((char) => (
             <CharacterRefCard

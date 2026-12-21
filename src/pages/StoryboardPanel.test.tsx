@@ -92,6 +92,34 @@ describe('StoryboardPanel', () => {
     ).toEqual(['Middle', 'Ending']);
   });
 
+  it('heads the board with words only and reports a timeline build as a flat notice', async () => {
+    const user = userEvent.setup();
+    seedProject();
+    const { container } = render(<StoryboardPanel />);
+
+    expect(screen.getByText('3 scenes')).toHaveClass('mono-label');
+    for (const name of ['Add Scene', 'Import Script', 'Build Timeline']) {
+      expect(screen.getByRole('button', { name })).toHaveClass('mono-label');
+    }
+
+    await user.click(screen.getByRole('button', { name: 'Build Timeline' }));
+    const feedback = screen.getByTestId('storyboard-timeline-feedback');
+    expect(within(feedback).getByRole('heading', { name: 'Timeline updated' })).toBeInTheDocument();
+    expect(within(feedback).getByRole('button', { name: 'Open Timeline' })).toBeInTheDocument();
+    expect(container.querySelector('svg')).toBeNull();
+  });
+
+  it('says a new board has no scenes without an icon tile', () => {
+    const state = useAppStore.getState();
+    const project = state.createProject('Empty board');
+    state.setActiveProject(project.id);
+    render(<StoryboardPanel />);
+
+    const empty = screen.getByText('No scenes yet').closest('[data-testid="empty-state"]');
+    expect(empty).not.toBeNull();
+    expect(empty?.querySelector('svg')).toBeNull();
+  });
+
   describe('carrying transitions onto the timeline', () => {
     const derivedClipFor = (sceneId: string) =>
       useAppStore.getState().timelineClips.find((clip) => clip.sceneId === sceneId && clip.storyboardDerived);

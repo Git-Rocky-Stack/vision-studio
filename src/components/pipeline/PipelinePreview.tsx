@@ -1,16 +1,31 @@
 import { memo } from 'react';
 import { cn } from '@/utils/cn';
 import { ImageWithFallback } from '@/components/ui/ImageWithFallback';
-import type { PipelineExecution } from '@/types/pipeline';
-import { Eye, Loader2 } from 'lucide-react';
+import { BusyIndicator } from '@/components/ui/BusyIndicator';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { segmentClass, SEGMENT_GROUP_CLASS } from '@/components/ui/segment';
+import { Led } from '@/components/hardware';
+import type { PipelineExecution, StepExecutionStatus } from '@/types/pipeline';
+
+/**
+ * Each step's run status as an LED (DESIGN.md LED palette): cue while it runs,
+ * play when it is done, rec on error. Pending and skipped steps are unlit.
+ */
+const STATUS_LED: Record<StepExecutionStatus, { color: string; lit: boolean }> = {
+  pending: { color: 'var(--color-border-hover)', lit: false },
+  running: { color: 'cue', lit: true },
+  complete: { color: 'play', lit: true },
+  error: { color: 'rec', lit: true },
+  skipped: { color: 'var(--color-border-hover)', lit: false },
+};
 
 interface PipelinePreviewProps {
   execution: PipelineExecution | null;
   stepIndex: number | null;
   /**
-   * Move the preview to another step. When omitted the dots degrade to plain
-   * status indicators rather than announcing themselves as buttons that do
-   * nothing.
+   * Move the preview to another step. When omitted the step markers degrade
+   * to plain status indicators rather than announcing themselves as buttons
+   * that do nothing.
    */
   onStepSelect?: (index: number) => void;
   className?: string;
@@ -24,45 +39,54 @@ export const PipelinePreview = memo(function PipelinePreview({
 }: PipelinePreviewProps) {
   if (!execution) {
     return (
-      <div className={cn('flex flex-col items-center justify-center gap-2 p-6 rounded-md border border-border bg-surface', className)}>
-        <Eye className="w-8 h-8 text-text-muted" />
-        <p className="text-sm text-text-muted text-center">Run the pipeline to see previews</p>
-      </div>
+      <EmptyState
+        size="compact"
+        className={cn('h-auto', className)}
+        title="No preview"
+        description="Run the pipeline to see the output of each step."
+      />
     );
   }
 
   const steps = execution.stepResults;
   const activeStep = stepIndex !== null ? steps[stepIndex] : null;
   const isRunning = execution.status === 'running' || execution.status === 'queued';
+  const stepNumber = stepIndex !== null ? stepIndex + 1 : '';
 
   return (
     <div className={cn('flex flex-col gap-3', className)}>
-      <h4 className="text-label text-text-primary font-medium px-1">Preview</h4>
+      <h3 className="type-section">Preview</h3>
 
-      {/* Step progress dots */}
-      <div className="flex items-center gap-1.5 px-1" role="group" aria-label="Pipeline step progress">
+      {/* Step markers: the step number and its status LED */}
+      <div className={SEGMENT_GROUP_CLASS} role="group" aria-label="Pipeline step progress">
         {steps.map((step, i) => {
           const isActive = i === stepIndex;
-          // Status tokens; the old bg-warning / bg-success names were never
-          // defined, so running and complete dots rendered blank.
-          const colors: Record<typeof step.status, string> = {
-            pending: 'bg-surface border-border',
-            running: 'bg-status-warning/30 border-status-warning animate-pulse',
-            complete: 'bg-status-success/30 border-status-success',
-            error: 'bg-status-error/30 border-status-error',
-            skipped: 'bg-transparent border-border border-dashed',
-          };
-          const color = colors[step.status];
-
+          const led = STATUS_LED[step.status];
           const label = `Step ${i + 1}: ${step.status}`;
-          const dotClass = cn(
-            'w-3 h-3 rounded-full border transition',
-            color,
-            isActive && 'ring-2 ring-accent-primary/40 ring-offset-1 ring-offset-void'
+          const content = (
+            <>
+              <Led
+                color={led.color}
+                size={6}
+                glow={led.lit ? undefined : 0}
+                pulse={step.status === 'running'}
+              />
+              <span>{i + 1}</span>
+            </>
           );
 
           if (!onStepSelect) {
-            return <span key={step.stepId} aria-label={label} className={dotClass} />;
+            return (
+              <span
+                key={step.stepId}
+                aria-label={label}
+                title={label}
+                data-status={step.status}
+                className={segmentClass(isActive, 'cursor-default')}
+              >
+                {content}
+              </span>
+            );
           }
 
           return (
@@ -72,57 +96,58 @@ export const PipelinePreview = memo(function PipelinePreview({
               aria-label={label}
               aria-pressed={isActive}
               title={label}
+              data-status={step.status}
               onClick={() => onStepSelect(i)}
-              className={cn(dotClass, 'hover:scale-125')}
-            />
+              className={segmentClass(isActive)}
+            >
+              {content}
+            </button>
           );
         })}
       </div>
 
       {/* Preview image */}
-      <div className="relative rounded-md border border-border bg-canvas overflow-hidden aspect-square">
+      <div className="recessed-well relative aspect-square overflow-hidden">
         {activeStep?.output ? (
           <ImageWithFallback
             src={activeStep.output}
-            alt={`Pipeline step ${stepIndex !== null ? stepIndex + 1 : ''} preview`}
-            className="w-full h-full object-contain"
+            alt={`Pipeline step ${stepNumber} preview`}
+            className="h-full w-full object-contain"
           />
-        ) : isRunning ? (
-          <div className="flex flex-col items-center justify-center gap-2 h-full">
-            <Loader2 className="w-6 h-6 text-text-muted animate-spin" />
-            <p className="text-xs text-text-muted">Processing...</p>
-          </div>
         ) : (
-          <div className="flex flex-col items-center justify-center gap-2 h-full">
-            <Eye className="w-6 h-6 text-text-muted" />
-            <p className="text-xs text-text-muted">
-              {execution.status === 'error'
-                ? 'Pipeline failed'
-                : execution.status === 'cancelled'
-                  ? 'Pipeline cancelled'
-                  : 'No preview available'}
-            </p>
+          <div className="flex h-full items-center justify-center p-3 text-center">
+            {isRunning ? (
+              <BusyIndicator label="Processing" />
+            ) : (
+              <p className="type-caption">
+                {execution.status === 'error'
+                  ? 'Pipeline failed'
+                  : execution.status === 'cancelled'
+                    ? 'Pipeline cancelled'
+                    : 'No preview available'}
+              </p>
+            )}
           </div>
         )}
       </div>
 
       {execution.status === 'error' && execution.error && (
-        <p role="alert" className="px-1 text-xs text-status-error">
-          {execution.error}
+        <p role="alert" className="type-caption">
+          <span className="text-status-error">{execution.error}</span>
         </p>
       )}
 
       {/* Step status text */}
       {activeStep && (
-        <div className="px-1 text-xs text-text-muted">
-          {activeStep.status === 'complete' && `Step ${stepIndex !== null ? stepIndex + 1 : ''} complete`}
-          {activeStep.status === 'running' && `Step ${stepIndex !== null ? stepIndex + 1 : ''} processing...`}
-          {activeStep.status === 'pending' && `Step ${stepIndex !== null ? stepIndex + 1 : ''} pending`}
-          {activeStep.status === 'skipped' && `Step ${stepIndex !== null ? stepIndex + 1 : ''} skipped (disabled)`}
+        <p className="type-caption">
+          {activeStep.status === 'complete' && `Step ${stepNumber} complete`}
+          {activeStep.status === 'running' && `Step ${stepNumber} processing`}
+          {activeStep.status === 'pending' && `Step ${stepNumber} pending`}
+          {activeStep.status === 'skipped' && `Step ${stepNumber} skipped (disabled)`}
           {activeStep.status === 'error' && activeStep.error && (
             <span className="text-status-error">Error: {activeStep.error}</span>
           )}
-        </div>
+        </p>
       )}
     </div>
   );

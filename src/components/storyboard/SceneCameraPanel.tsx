@@ -1,8 +1,9 @@
 import { memo, useMemo, useState } from 'react';
-import { Camera, Plus, Trash2 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/appStore';
 import { CameraKeyframeEditor } from '@/components/timeline/CameraKeyframeEditor';
+import { Button } from '@/components/ui/Button';
+import { SEGMENT_GROUP_CLASS, segmentClass } from '@/components/ui/segment';
 import { cn } from '@/utils/cn';
 import type { CameraKeyframe } from '@/types/project';
 
@@ -61,6 +62,7 @@ export const SceneCameraPanel = memo(function SceneCameraPanel({
   if (!scene) return null;
 
   const selected = keyframes.find((kf) => kf.id === selectedId) ?? keyframes[0] ?? null;
+  const selectedIndex = selected ? keyframes.indexOf(selected) : -1;
 
   const commit = (next: CameraKeyframe[]) => {
     updateScene(projectId, sceneId, { camera: next });
@@ -86,60 +88,54 @@ export const SceneCameraPanel = memo(function SceneCameraPanel({
   return (
     <div className={cn('rounded-md border border-border bg-surface p-3', className)}>
       <div className="flex items-center gap-2">
-        <Camera className="h-4 w-4 text-text-muted" aria-hidden="true" />
-        <h3 className="type-ui flex-1 font-semibold text-text-primary">Camera moves</h3>
-        <button
-          type="button"
-          onClick={handleAdd}
-          aria-label="Add camera keyframe"
-          className={cn(
-            'inline-flex items-center gap-1 rounded-md border border-border px-2 py-1',
-            'type-micro text-text-body transition hover:border-border-hover hover:bg-elevated hover:text-text-primary',
-          )}
-        >
-          <Plus className="h-3 w-3" aria-hidden="true" />
+        <h3 className="flex-1 type-section">Camera moves</h3>
+        <Button type="button" variant="ghost" size="xs" onClick={handleAdd} aria-label="Add camera keyframe">
           Add
-        </button>
+        </Button>
       </div>
 
       {keyframes.length === 0 ? (
-        <p className="mt-2 type-caption text-text-muted">
+        <p className="mt-2 type-caption">
           No camera moves on this scene. Add a keyframe to pan, zoom or rotate across the shot.
         </p>
       ) : (
         <>
-          <ul className="mt-2 flex flex-wrap gap-1.5">
-            {keyframes.map((kf, i) => {
-              const isSelected = selected?.id === kf.id;
-              const timeLabel = `${(kf.time / 1000).toFixed(1)}s`;
-              return (
-                <li key={kf.id} className="flex items-center">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedId(kf.id)}
-                    aria-label={`Camera keyframe ${i + 1} at ${timeLabel}`}
-                    aria-pressed={isSelected}
-                    className={cn(
-                      'rounded-l-md border px-2 py-0.5 data-mono transition',
-                      isSelected
-                        ? 'border-accent-primary-border bg-accent-primary-muted text-accent-primary'
-                        : 'border-border bg-canvas text-text-muted hover:text-text-body',
-                    )}
-                  >
-                    {timeLabel}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDelete(kf.id)}
-                    aria-label={`Delete camera keyframe ${i + 1}`}
-                    className="rounded-r-md border border-l-0 border-border bg-canvas px-1.5 py-0.5 text-text-muted transition hover:text-status-error"
-                  >
-                    <Trash2 className="h-3 w-3" aria-hidden="true" />
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+          {/* Keyframes as a row of segments by time; Delete acts on the
+              selected one, so each keyframe does not carry its own button. */}
+          <div className="mt-2 flex items-start justify-between gap-2">
+            <ul className={SEGMENT_GROUP_CLASS}>
+              {keyframes.map((kf, i) => {
+                const isSelected = selected?.id === kf.id;
+                const timeLabel = `${(kf.time / 1000).toFixed(1)}s`;
+                return (
+                  <li key={kf.id}>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedId(kf.id)}
+                      aria-label={`Camera keyframe ${i + 1} at ${timeLabel}`}
+                      aria-pressed={isSelected}
+                      className={segmentClass(isSelected)}
+                    >
+                      {/* A time is a value: data face, unit kept lower case. */}
+                      <span className="data-mono normal-case">{timeLabel}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            {selected ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                className="flex-shrink-0 hover:text-status-error"
+                onClick={() => handleDelete(selected.id)}
+                aria-label={`Delete camera keyframe ${selectedIndex + 1}`}
+              >
+                Delete
+              </Button>
+            ) : null}
+          </div>
 
           {selected && (
             <div className="mt-3 border-t border-border pt-3">

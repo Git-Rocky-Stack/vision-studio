@@ -1,22 +1,22 @@
 import { useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import {
-  Clapperboard,
-  Copy,
-  MoveHorizontal,
-  RefreshCcw,
-  Scissors,
-  Sparkles,
-  Trash2,
-  Volume2,
-} from 'lucide-react';
 
+import { Led } from '@/components/hardware';
 import { useAppStore } from '@/store/appStore';
+import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { cn } from '@/utils/cn';
 import type { MediaAsset } from '@/types/media';
 import type { TimelineClipRetakeRange, TimelineTransitionType } from '@/types/timeline';
 import { runTimelineClipGeneration } from '@/features/timeline/runTimelineClipGeneration';
+
+/** Each inspector group is a flat section under a hairline, never a card in a card. */
+const SECTION_CLASS = 'mt-4 border-t border-border pt-4';
+/** Field labels are instrument labels; the input below stays sans. */
+const FIELD_LABEL_CLASS = 'mono-label text-text-muted';
+const FIELD_INPUT_CLASS = 'mt-1 w-full rounded-md border border-border bg-canvas px-3 py-2 text-text-primary';
+/** Numeric fields hold values, so they read in the data face. */
+const NUMBER_INPUT_CLASS = `${FIELD_INPUT_CLASS} data-mono`;
 
 const TRANSITION_OPTIONS: Array<{ value: TimelineTransitionType; label: string }> = [
   { value: 'cut', label: 'Cut' },
@@ -226,8 +226,8 @@ export function TimelineClipInspector({
         )}
         data-testid="timeline-clip-inspector-empty"
       >
-        <p className="text-sm text-text-primary">Clip Inspector</p>
-        <p className="mt-2 text-sm text-text-muted">
+        <h2 className="type-section">Clip Inspector</h2>
+        <p className="mt-1 type-caption">
           Select a clip to edit timing, transitions, and track placement.
         </p>
       </aside>
@@ -310,98 +310,102 @@ export function TimelineClipInspector({
       className={cn('w-[320px] border-l border-border bg-elevated/70 p-4 overflow-y-auto', className)}
       data-testid="timeline-clip-inspector"
     >
-      <div className="rounded-sm border border-border bg-surface p-4">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="text-base text-text-primary">Clip Inspector</p>
-            <p className="mt-1 text-xs text-text-muted">
-              {mediaAsset?.name ?? clip.label} on {track.name}
-            </p>
-          </div>
-          <span className="rounded-full border border-border bg-elevated px-2 py-1 mono-label text-text-muted">
-            {mediaAsset?.type ?? track.kind}
-          </span>
-        </div>
-
-        {clip.storyboardDerived ? (
-          <div
-            className="mt-4 rounded-sm border border-border bg-canvas p-3"
-            data-testid="timeline-inspector-storyboard-context"
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="type-section">Clip Inspector</h2>
+          <p
+            className="mt-1 truncate type-caption"
+            title={`${mediaAsset?.name ?? clip.label} on ${track.name}`}
           >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-xs text-text-muted">Storyboard Context</p>
-                <p className="mt-1 text-sm text-text-primary">
-                  {sourceScene?.name ?? 'Derived storyboard scene'}
-                </p>
-              </div>
-              <span className="rounded-full border border-border bg-surface px-2 py-1 mono-label text-text-muted">
-                Derived
-              </span>
+            {mediaAsset?.name ?? clip.label} on {track.name}
+          </p>
+        </div>
+        <span className="flex-shrink-0 rounded-full border border-border bg-elevated px-2 py-1 mono-label text-text-muted">
+          {mediaAsset?.type ?? track.kind}
+        </span>
+      </div>
+
+      {clip.storyboardDerived ? (
+        <section
+          className={SECTION_CLASS}
+          data-testid="timeline-inspector-storyboard-context"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h3 className="type-section">Storyboard Context</h3>
+              <p className="mt-1 truncate text-text-body" title={sourceScene?.name ?? 'Derived storyboard scene'}>
+                {sourceScene?.name ?? 'Derived storyboard scene'}
+              </p>
             </div>
-
-            {isStoryboardPlaceholder ? (
-              <p
-                className="mt-3 rounded-md border border-status-warning-border bg-status-warning-muted px-3 py-2 text-xs text-status-warning"
-                data-testid="timeline-inspector-placeholder"
-              >
-                This clip is still using storyboard placeholder media. Generate or attach a source asset to replace it.
-              </p>
-            ) : null}
-
-            {storyboardBeatMarkers.length > 0 ? (
-              <div className="mt-3 space-y-2">
-                {storyboardBeatMarkers.map((marker) => (
-                  <div
-                    key={marker.id}
-                    className="rounded-md border border-border bg-surface px-3 py-2"
-                    data-testid={`timeline-inspector-beat-${marker.id}`}
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="truncate text-sm text-text-primary">{marker.label}</p>
-                        {marker.notes ? (
-                          <p className="mt-1 line-clamp-2 text-xs text-text-muted">{marker.notes}</p>
-                        ) : null}
-                      </div>
-                      <div className="text-right">
-                        <p className="data-mono text-text-primary">
-                          {formatSeconds(marker.relativeStartMs)}s
-                        </p>
-                        <p className="mt-1 text-xs text-text-muted">
-                          {marker.durationMs ? `${formatSeconds(marker.durationMs)}s beat` : 'Open beat'}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="mt-3 text-xs text-text-muted">
-                No preserved shot beats were attached to this storyboard-derived clip.
-              </p>
-            )}
+            <span className="flex-shrink-0 rounded-full border border-border bg-surface px-2 py-1 mono-label text-text-muted">
+              Derived
+            </span>
           </div>
-        ) : null}
 
-        <div className="mt-4 space-y-3">
-          <label htmlFor="timeline-clip-label" className="block text-xs text-text-muted">
-            Label
+          {isStoryboardPlaceholder ? (
+            <p
+              className="mt-3 flex items-start gap-2 type-caption"
+              data-testid="timeline-inspector-placeholder"
+            >
+              <Led color="cue" className="mt-1.5" />
+              <span>
+                This clip still uses storyboard placeholder media. Generate or attach a source asset to replace it.
+              </span>
+            </p>
+          ) : null}
+
+          {storyboardBeatMarkers.length > 0 ? (
+            <div className="mt-3 divide-y divide-border rounded-md border border-border">
+              {storyboardBeatMarkers.map((marker) => (
+                <div
+                  key={marker.id}
+                  className="flex items-start justify-between gap-3 px-3 py-2"
+                  data-testid={`timeline-inspector-beat-${marker.id}`}
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-text-primary" title={marker.label}>{marker.label}</p>
+                    {marker.notes ? (
+                      <p className="mt-1 line-clamp-2 type-caption" title={marker.notes}>{marker.notes}</p>
+                    ) : null}
+                  </div>
+                  <div className="flex-shrink-0 text-right">
+                    <p className="data-mono text-text-primary">
+                      {formatSeconds(marker.relativeStartMs)}s
+                    </p>
+                    <p className="mt-1 data-mono text-text-muted">
+                      {marker.durationMs ? `${formatSeconds(marker.durationMs)}s beat` : 'Open beat'}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="mt-3 type-caption">
+              No shot beats came with this storyboard clip.
+            </p>
+          )}
+        </section>
+      ) : null}
+
+      <section className={SECTION_CLASS}>
+        <div className="space-y-3">
+          <label htmlFor="timeline-clip-label" className="block">
+            <span className={FIELD_LABEL_CLASS}>Label</span>
             <input
               id="timeline-clip-label"
               data-testid="timeline-clip-label-input"
-              className="mt-1 w-full rounded-md border border-border bg-canvas px-3 py-2 text-sm text-text-primary"
+              className={FIELD_INPUT_CLASS}
               value={clip.label}
               onChange={(event) => updateTimelineClip(clip.id, { label: event.target.value })}
             />
           </label>
 
-          <label htmlFor="timeline-clip-track" className="block text-xs text-text-muted">
-            Track
+          <label htmlFor="timeline-clip-track" className="block">
+            <span className={FIELD_LABEL_CLASS}>Track</span>
             <select
               id="timeline-clip-track"
               data-testid="timeline-clip-track-select"
-              className="mt-1 w-full rounded-md border border-border bg-canvas px-3 py-2 text-sm text-text-primary"
+              className={FIELD_INPUT_CLASS}
               value={clip.trackId}
               onChange={(event) => moveTimelineClip(clip.id, { trackId: event.target.value })}
             >
@@ -414,16 +418,16 @@ export function TimelineClipInspector({
           </label>
         </div>
 
-        <div className="mt-4 grid grid-cols-2 gap-3">
-          <label htmlFor="timeline-clip-start" className="block text-xs text-text-muted">
-            Start
+        <div className="mt-3 grid grid-cols-2 gap-3">
+          <label htmlFor="timeline-clip-start" className="block">
+            <span className={FIELD_LABEL_CLASS}>Start</span>
             <input
               id="timeline-clip-start"
               data-testid="timeline-clip-start-input"
               type="number"
               min={0}
               step="0.1"
-              className="mt-1 w-full rounded-md border border-border bg-canvas px-3 py-2 text-sm text-text-primary"
+              className={NUMBER_INPUT_CLASS}
               value={formatSeconds(clip.startMs)}
               onChange={(event) =>
                 moveTimelineClip(clip.id, { startMs: parseSeconds(event.target.value, clip.startMs) })
@@ -431,14 +435,14 @@ export function TimelineClipInspector({
             />
           </label>
 
-          <label htmlFor="timeline-clip-duration" className="block text-xs text-text-muted">
-            Duration
+          <label htmlFor="timeline-clip-duration" className="block">
+            <span className={FIELD_LABEL_CLASS}>Duration</span>
             <input
               id="timeline-clip-duration"
               type="number"
               min={0.1}
               step="0.1"
-              className="mt-1 w-full rounded-md border border-border bg-canvas px-3 py-2 text-sm text-text-primary"
+              className={NUMBER_INPUT_CLASS}
               value={formatSeconds(clip.durationMs)}
               onChange={(event) =>
                 trimTimelineClip(clip.id, {
@@ -448,671 +452,687 @@ export function TimelineClipInspector({
             />
           </label>
         </div>
+      </section>
 
-        <div className="mt-4 rounded-sm border border-border bg-canvas p-3">
-          <div className="flex items-center justify-between">
-            <span className="text-xs text-text-muted">Source Window</span>
-            <span className="data-mono text-text-primary">
-              {formatSeconds(clip.sourceInMs)}s to {formatSeconds(clip.sourceOutMs)}s
+      <section className={SECTION_CLASS}>
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="type-section">Source Window</h3>
+          <span className="data-mono text-text-primary">
+            {formatSeconds(clip.sourceInMs)}s to {formatSeconds(clip.sourceOutMs)}s
+          </span>
+        </div>
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <Button
+            type="button"
+            variant="secondary"
+            size="xs"
+            aria-label="Trim start to playhead"
+            title="Trim start to playhead"
+            onClick={() => trimTimelineClip(clip.id, { startMs: currentTime })}
+          >
+            Trim start
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            size="xs"
+            aria-label="Trim end to playhead"
+            title="Trim end to playhead"
+            onClick={() => trimTimelineClip(clip.id, { endMs: currentTime })}
+          >
+            Trim end
+          </Button>
+        </div>
+      </section>
+
+      <section className={SECTION_CLASS}>
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="type-section">Movement</h3>
+          <span className="data-mono text-text-muted">{sequence.fps} fps snap</span>
+        </div>
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <Button
+            type="button"
+            variant="secondary"
+            size="xs"
+            onClick={() => moveTimelineClip(clip.id, { startMs: clip.startMs - frameStepMs })}
+          >
+            Earlier
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            size="xs"
+            onClick={() => moveTimelineClip(clip.id, { startMs: clip.startMs + frameStepMs })}
+          >
+            Later
+          </Button>
+        </div>
+        <p className="mt-2 type-caption">
+          Moves and trims stay ripple-safe and snap to nearby edit points.
+        </p>
+      </section>
+
+      {isAudioClip ? (
+        <section className={SECTION_CLASS} data-testid="timeline-audio-controls">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h3 className="type-section">Audio Clip</h3>
+              <p className="mt-1 type-caption">Gain, fades and edit boundaries.</p>
+            </div>
+            <span className="flex-shrink-0 rounded-full border border-border bg-surface px-2 py-1 mono-label text-text-muted">
+              Audio
             </span>
           </div>
+
+          <div className="mt-3 grid grid-cols-2 gap-3">
+            <label className="block">
+              <span className={FIELD_LABEL_CLASS}>Gain</span>
+              <input
+                data-testid="timeline-audio-gain-input"
+                type="number"
+                min={0}
+                max={200}
+                step={5}
+                className={NUMBER_INPUT_CLASS}
+                value={Math.round(clip.gain * 100)}
+                onChange={(event) =>
+                  updateTimelineClip(clip.id, {
+                    gain: Number.parseFloat(event.target.value || '100') / 100,
+                  })
+                }
+              />
+            </label>
+            <label className="block">
+              <span className={FIELD_LABEL_CLASS}>Fade In</span>
+              <input
+                data-testid="timeline-audio-fade-in-input"
+                type="number"
+                min={0}
+                step={50}
+                className={NUMBER_INPUT_CLASS}
+                value={clip.fadeInMs}
+                onChange={(event) =>
+                  updateTimelineClip(clip.id, {
+                    fadeInMs: Number.parseInt(event.target.value || '0', 10),
+                  })
+                }
+              />
+            </label>
+            <label className="block">
+              <span className={FIELD_LABEL_CLASS}>Fade Out</span>
+              <input
+                data-testid="timeline-audio-fade-out-input"
+                type="number"
+                min={0}
+                step={50}
+                className={NUMBER_INPUT_CLASS}
+                value={clip.fadeOutMs}
+                onChange={(event) =>
+                  updateTimelineClip(clip.id, {
+                    fadeOutMs: Number.parseInt(event.target.value || '0', 10),
+                  })
+                }
+              />
+            </label>
+          </div>
+
           <div className="mt-3 grid grid-cols-2 gap-2">
-            <button
+            <Button type="button" variant="secondary" size="xs" onClick={() => seekTo(clip.startMs)}>
+              Playhead To In
+            </Button>
+            <Button
               type="button"
-              className="rounded-md border border-border bg-surface px-3 py-2 text-xs text-text-primary transition hover:bg-elevated"
-              onClick={() => trimTimelineClip(clip.id, { startMs: currentTime })}
+              variant="secondary"
+              size="xs"
+              onClick={() => seekTo(clip.startMs + clip.durationMs)}
             >
-              Trim Start To Playhead
-            </button>
-            <button
-              type="button"
-              className="rounded-md border border-border bg-surface px-3 py-2 text-xs text-text-primary transition hover:bg-elevated"
-              onClick={() => trimTimelineClip(clip.id, { endMs: currentTime })}
-            >
-              Trim End To Playhead
-            </button>
+              Playhead To Out
+            </Button>
           </div>
-        </div>
-
-        <div className="mt-4 rounded-sm border border-border bg-canvas p-3">
-          <div className="flex items-center justify-between">
-            <span className="text-xs text-text-muted">Movement</span>
-            <span className="data-mono text-text-muted">{sequence.fps} fps snap</span>
-          </div>
-          <div className="mt-3 flex gap-2">
-            <button
-              type="button"
-              className="flex-1 rounded-md border border-border bg-surface px-3 py-2 text-xs text-text-primary transition hover:bg-elevated"
-              onClick={() => moveTimelineClip(clip.id, { startMs: clip.startMs - frameStepMs })}
-            >
-              Earlier
-            </button>
-            <button
-              type="button"
-              className="flex-1 rounded-md border border-border bg-surface px-3 py-2 text-xs text-text-primary transition hover:bg-elevated"
-              onClick={() => moveTimelineClip(clip.id, { startMs: clip.startMs + frameStepMs })}
-            >
-              Later
-            </button>
-          </div>
-          <p className="mt-2 text-xs text-text-muted">
-            Moves and trims stay ripple-safe and snap to nearby edit points.
-          </p>
-        </div>
-
-        {isAudioClip ? (
-          <div className="mt-4 rounded-sm border border-border bg-canvas p-3" data-testid="timeline-audio-controls">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-xs text-text-muted">Audio Clip</p>
-                <p className="mt-1 text-sm text-text-primary">Gain, fades, and edit boundaries</p>
-              </div>
-              <span className="rounded-full border border-border bg-surface px-2 py-1 mono-label text-text-muted">
-                <span className="inline-flex items-center gap-1">
-                  <Volume2 className="h-3 w-3" />
-                  Audio
-                </span>
-              </span>
-            </div>
-
-            <div className="mt-3 grid grid-cols-2 gap-3">
-              <label className="block text-xs text-text-muted">
-                Gain
-                <input
-                  data-testid="timeline-audio-gain-input"
-                  type="number"
-                  min={0}
-                  max={200}
-                  step={5}
-                  className="mt-1 w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-text-primary"
-                  value={Math.round(clip.gain * 100)}
-                  onChange={(event) =>
-                    updateTimelineClip(clip.id, {
-                      gain: Number.parseFloat(event.target.value || '100') / 100,
-                    })
-                  }
-                />
-              </label>
-              <label className="block text-xs text-text-muted">
-                Fade In
-                <input
-                  data-testid="timeline-audio-fade-in-input"
-                  type="number"
-                  min={0}
-                  step={50}
-                  className="mt-1 w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-text-primary"
-                  value={clip.fadeInMs}
-                  onChange={(event) =>
-                    updateTimelineClip(clip.id, {
-                      fadeInMs: Number.parseInt(event.target.value || '0', 10),
-                    })
-                  }
-                />
-              </label>
-              <label className="block text-xs text-text-muted">
-                Fade Out
-                <input
-                  data-testid="timeline-audio-fade-out-input"
-                  type="number"
-                  min={0}
-                  step={50}
-                  className="mt-1 w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-text-primary"
-                  value={clip.fadeOutMs}
-                  onChange={(event) =>
-                    updateTimelineClip(clip.id, {
-                      fadeOutMs: Number.parseInt(event.target.value || '0', 10),
-                    })
-                  }
-                />
-              </label>
-            </div>
-
-            <div className="mt-3 grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                className="rounded-md border border-border bg-surface px-3 py-2 text-xs text-text-primary transition hover:bg-elevated"
-                onClick={() => seekTo(clip.startMs)}
-              >
-                Playhead To In
-              </button>
-              <button
-                type="button"
-                className="rounded-md border border-border bg-surface px-3 py-2 text-xs text-text-primary transition hover:bg-elevated"
-                onClick={() => seekTo(clip.startMs + clip.durationMs)}
-              >
-                Playhead To Out
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="mt-4 rounded-sm border border-border bg-canvas p-3">
-            <p className="text-xs text-text-muted">Transitions</p>
-            <div className="mt-3 grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs text-text-muted">
-                  In Type
-                  <select
-                    id="timeline-transition-in-type"
-                    data-testid="timeline-transition-in-type-select"
-                    className="mt-1 w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-text-primary"
-                    value={clip.transitionIn?.type ?? ''}
-                    onChange={(event) =>
-                      setTimelineClipTransition(
-                        clip.id,
-                        'in',
-                        event.target.value
-                          ? {
-                              type: event.target.value as TimelineTransitionType,
-                              durationMs: clip.transitionIn?.durationMs ?? 300,
-                            }
-                          : null,
-                      )
-                    }
-                  >
-                    <option value="">None</option>
-                    {TRANSITION_OPTIONS.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <input
-                  id="timeline-transition-in-duration"
-                  aria-label="Transition in duration"
-                  data-testid="timeline-transition-in-duration-input"
-                  type="number"
-                  min={50}
-                  step={50}
-                  className="mt-2 w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-text-primary"
-                  value={clip.transitionIn?.durationMs ?? 300}
+        </section>
+      ) : (
+        <section className={SECTION_CLASS}>
+          <h3 className="type-section">Transitions</h3>
+          <div className="mt-3 grid grid-cols-2 gap-3">
+            <div>
+              <label className="block">
+                <span className={FIELD_LABEL_CLASS}>In Type</span>
+                <select
+                  id="timeline-transition-in-type"
+                  data-testid="timeline-transition-in-type-select"
+                  className={FIELD_INPUT_CLASS}
+                  value={clip.transitionIn?.type ?? ''}
                   onChange={(event) =>
                     setTimelineClipTransition(
                       clip.id,
                       'in',
-                      clip.transitionIn
+                      event.target.value
                         ? {
-                            ...clip.transitionIn,
-                            durationMs: Number.parseInt(event.target.value || '300', 10),
+                            type: event.target.value as TimelineTransitionType,
+                            durationMs: clip.transitionIn?.durationMs ?? 300,
                           }
-                        : {
-                            type: 'fade',
-                            durationMs: Number.parseInt(event.target.value || '300', 10),
-                          },
+                        : null,
                     )
                   }
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-text-muted">
-                  Out Type
-                  <select
-                    id="timeline-transition-out-type"
-                    className="mt-1 w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-text-primary"
-                    value={clip.transitionOut?.type ?? ''}
-                    onChange={(event) =>
-                      setTimelineClipTransition(
-                        clip.id,
-                        'out',
-                        event.target.value
-                          ? {
-                              type: event.target.value as TimelineTransitionType,
-                              durationMs: clip.transitionOut?.durationMs ?? 300,
-                            }
-                          : null,
-                      )
-                    }
-                  >
-                    <option value="">None</option>
-                    {TRANSITION_OPTIONS.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <input
-                  id="timeline-transition-out-duration"
-                  aria-label="Transition out duration"
-                  type="number"
-                  min={50}
-                  step={50}
-                  className="mt-2 w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-text-primary"
-                  value={clip.transitionOut?.durationMs ?? 300}
+                >
+                  <option value="">None</option>
+                  {TRANSITION_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <input
+                id="timeline-transition-in-duration"
+                aria-label="Transition in duration"
+                data-testid="timeline-transition-in-duration-input"
+                type="number"
+                min={50}
+                step={50}
+                className={cn(NUMBER_INPUT_CLASS, 'mt-2')}
+                value={clip.transitionIn?.durationMs ?? 300}
+                onChange={(event) =>
+                  setTimelineClipTransition(
+                    clip.id,
+                    'in',
+                    clip.transitionIn
+                      ? {
+                          ...clip.transitionIn,
+                          durationMs: Number.parseInt(event.target.value || '300', 10),
+                        }
+                      : {
+                          type: 'fade',
+                          durationMs: Number.parseInt(event.target.value || '300', 10),
+                        },
+                  )
+                }
+              />
+            </div>
+            <div>
+              <label className="block">
+                <span className={FIELD_LABEL_CLASS}>Out Type</span>
+                <select
+                  id="timeline-transition-out-type"
+                  className={FIELD_INPUT_CLASS}
+                  value={clip.transitionOut?.type ?? ''}
                   onChange={(event) =>
                     setTimelineClipTransition(
                       clip.id,
                       'out',
-                      clip.transitionOut
+                      event.target.value
                         ? {
-                            ...clip.transitionOut,
-                            durationMs: Number.parseInt(event.target.value || '300', 10),
+                            type: event.target.value as TimelineTransitionType,
+                            durationMs: clip.transitionOut?.durationMs ?? 300,
                           }
-                        : {
-                            type: 'fade',
-                            durationMs: Number.parseInt(event.target.value || '300', 10),
-                          },
+                        : null,
                     )
                   }
-                />
-              </div>
-            </div>
-          </div>
-        )}
-
-        <div className="mt-4 rounded-sm border border-border bg-canvas p-3" data-testid="timeline-retake-controls">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <p className="text-xs text-text-muted">Retake Ranges</p>
-              <p className="mt-1 text-sm text-text-primary">{retakeStatusMessage}</p>
-            </div>
-            <span
-              className={cn(
-                'rounded-full border px-2 py-1 mono-label',
-                isVideoClip
-                  ? 'border-accent-primary/30 bg-accent-primary-muted text-accent-primary'
-                  : 'border-border bg-surface text-text-muted',
-              )}
-            >
-              {isVideoClip ? `${retakeRanges.length} range${retakeRanges.length === 1 ? '' : 's'}` : 'Blocked'}
-            </span>
-          </div>
-
-          {!isVideoClip ? (
-            <p
-              className="mt-3 rounded-md border border-border bg-surface px-3 py-3 text-xs text-text-muted"
-              data-testid="timeline-retake-blocked"
-            >
-              Select a generated or imported video clip to author a retake range.
-            </p>
-          ) : (
-            <>
-              {retakeRanges.length > 0 ? (
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {retakeRanges.map((range) => (
-                    <button
-                      key={range.id}
-                      type="button"
-                      data-testid={`timeline-retake-range-${range.id}`}
-                      onClick={() => {
-                        setActiveTimelineRetakeRange(range.id);
-                        const preferredTakeId =
-                          range.acceptedTakeId ??
-                          sortRetakeTakesByCreatedAt(
-                            retakeTakesForClip.filter((item) => item.retakeRangeId === range.id),
-                          ).find((item) => item.status !== 'rejected')?.id ??
-                          null;
-                        setActiveTimelineRetakeTake(preferredTakeId);
-                      }}
-                      className={cn(
-                        'rounded-full border px-3 py-1.5 mono-label transition',
-                        getRetakeStatusClasses(range.status),
-                        selectedRetakeRange?.id === range.id ? 'shadow-[0_0_0_1px_var(--color-sheen-edge)]' : '',
-                      )}
-                    >
-                      {formatRetakeRangeLabel(range.startMs, range.endMs)}
-                    </button>
+                >
+                  <option value="">None</option>
+                  {TRANSITION_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
                   ))}
-                </div>
-              ) : (
-                <p
-                  className="mt-3 rounded-md border border-border bg-surface px-3 py-3 text-xs text-text-muted"
-                  data-testid="timeline-retake-empty"
-                >
-                  No retake ranges yet. Use <span className="text-text-primary">Retake In</span> and{' '}
-                  <span className="text-text-primary">Retake Out</span> in the timeline toolbar, then create the range.
-                </p>
-              )}
-
-              {selectedRetakeRange ? (
-                <div
-                  className="mt-3 rounded-md border border-border bg-surface px-3 py-3"
-                  data-testid="timeline-retake-range-editor"
-                >
-                  <div className="flex items-center justify-between gap-3">
-                    <div>
-                      <p className="mono-label text-text-muted">Selected Range</p>
-                      <p className="mt-1 text-sm text-text-primary">
-                        {formatRetakeRangeLabel(selectedRetakeRange.startMs, selectedRetakeRange.endMs)}
-                      </p>
-                    </div>
-                    <span
-                      className={cn(
-                        'rounded-full border px-2 py-1 mono-label',
-                        getRetakeStatusClasses(selectedRetakeRange.status),
-                      )}
-                    >
-                      {selectedRetakeRange.status}
-                    </span>
-                  </div>
-
-                  <div className="mt-3 grid grid-cols-2 gap-3">
-                    <label className="block text-xs text-text-muted">
-                      Retake In
-                      <input
-                        data-testid="timeline-retake-start-input"
-                        type="number"
-                        min={0}
-                        step="0.1"
-                        className="mt-1 w-full rounded-md border border-border bg-canvas px-3 py-2 text-sm text-text-primary"
-                        value={formatSeconds(selectedRetakeRange.startMs)}
-                        onChange={(event) => handleRetakeRangeTimeChange('startMs', event.target.value)}
-                      />
-                    </label>
-                    <label className="block text-xs text-text-muted">
-                      Retake Out
-                      <input
-                        data-testid="timeline-retake-end-input"
-                        type="number"
-                        min={0}
-                        step="0.1"
-                        className="mt-1 w-full rounded-md border border-border bg-canvas px-3 py-2 text-sm text-text-primary"
-                        value={formatSeconds(selectedRetakeRange.endMs)}
-                        onChange={(event) => handleRetakeRangeTimeChange('endMs', event.target.value)}
-                      />
-                    </label>
-                  </div>
-
-                  <div className="mt-3 grid grid-cols-3 gap-2">
-                    <button
-                      type="button"
-                      className="rounded-md border border-border bg-canvas px-3 py-2 text-xs text-text-primary transition hover:bg-elevated"
-                      onClick={() => seekTo(clip.startMs + selectedRetakeRange.startMs)}
-                    >
-                      Playhead To In
-                    </button>
-                    <button
-                      type="button"
-                      className="rounded-md border border-border bg-canvas px-3 py-2 text-xs text-text-primary transition hover:bg-elevated"
-                      onClick={() => seekTo(clip.startMs + selectedRetakeRange.endMs)}
-                    >
-                      Playhead To Out
-                    </button>
-                    <button
-                      type="button"
-                      data-testid="timeline-retake-delete-range"
-                      className="rounded-md border border-status-error/30 bg-status-error-muted px-3 py-2 text-xs text-status-error transition hover:bg-status-error-muted/80"
-                      onClick={() => deleteTimelineClipRetakeRange(clip.id, selectedRetakeRange.id)}
-                    >
-                      Clear Range
-                    </button>
-                  </div>
-                </div>
-              ) : null}
-
-              <div className="mt-3 rounded-md border border-border bg-surface px-3 py-3" data-testid="timeline-retake-candidates">
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <p className="mono-label text-text-muted">Candidate Takes</p>
-                    <p className="mt-1 text-sm text-text-primary">
-                      {selectedRetakeRange ? `${selectedRetakeTakes.length} candidate take${selectedRetakeTakes.length === 1 ? '' : 's'}` : 'Select a range'}
-                    </p>
-                  </div>
-                  <span className="data-mono text-text-muted">
-                    {selectedRetakeRange ? formatSeconds(retakePlayheadMs) : '--'}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  data-testid="timeline-retake-generate"
-                  disabled={!canGenerateRetake}
-                  className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-md border border-border bg-canvas px-3 py-2 text-xs text-text-primary transition hover:bg-elevated disabled:cursor-not-allowed disabled:opacity-50"
-                  onClick={() => void handleAiAction('retake')}
-                >
-                  <Sparkles className="h-3.5 w-3.5" />
-                  Generate Retake
-                </button>
-
-                {selectedRetakeRange ? (
-                  selectedRetakeTakes.length > 0 ? (
-                    <div className="mt-3 space-y-2">
-                      {selectedRetakeTakes.map((take) => (
-                        <button
-                          key={take.id}
-                          type="button"
-                          data-testid={`timeline-retake-take-${take.id}`}
-                          onClick={() => setActiveTimelineRetakeTake(take.id)}
-                          className={cn(
-                            'w-full rounded-md border px-3 py-2 text-left transition',
-                            selectedRetakeTake?.id === take.id
-                              ? 'border-accent-primary bg-accent-primary-muted/50'
-                              : 'border-border bg-canvas hover:bg-elevated',
-                          )}
-                        >
-                          <div className="flex items-center justify-between gap-3">
-                            <div className="min-w-0">
-                              <p className="truncate text-sm text-text-primary">
-                                {take.mediaAssetId ? `Take ${take.mediaAssetId}` : 'Pending retake take'}
-                              </p>
-                              <p className="mt-1 text-xs text-text-muted">
-                                {take.prompt ? take.prompt.slice(0, 96) : 'No prompt override yet.'}
-                              </p>
-                            </div>
-                            <span
-                              className={cn(
-                                'rounded-full border px-2 py-1 mono-label',
-                                take.status === 'accepted'
-                                  ? 'border-status-success-border bg-status-success-muted text-status-success'
-                                  : take.status === 'candidate'
-                                    ? 'border-accent-primary/30 bg-accent-primary-muted text-accent-primary'
-                                    : take.status === 'queued' || take.status === 'rendering'
-                                      ? 'border-status-warning-border bg-status-warning-muted text-status-warning'
-                                      : 'border-border bg-surface text-text-muted',
-                              )}
-                            >
-                              {take.status}
-                            </span>
-                          </div>
-                        </button>
-                      ))}
-                      {selectedRetakeTake ? (
-                        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                          <button
-                            type="button"
-                            data-testid="timeline-retake-inspector-accept"
-                            disabled={!selectedRetakeTake.mediaAssetId || selectedRetakeTake.status === 'accepted'}
-                            className="rounded-md border border-status-success-border bg-status-success-muted px-2 py-2 text-xs text-status-success transition hover:bg-status-success-muted/80 disabled:cursor-not-allowed disabled:opacity-50"
-                            onClick={() => acceptClipRetakeTake(selectedRetakeTake.id)}
-                          >
-                            Accept
-                          </button>
-                          <button
-                            type="button"
-                            data-testid="timeline-retake-inspector-reject"
-                            disabled={selectedRetakeTake.status === 'rejected'}
-                            className="rounded-md border border-status-error-border bg-status-error-muted px-2 py-2 text-xs text-status-error transition hover:bg-status-error-muted/80 disabled:cursor-not-allowed disabled:opacity-50"
-                            onClick={() => rejectClipRetakeTake(selectedRetakeTake.id)}
-                          >
-                            Reject
-                          </button>
-                          <button
-                            type="button"
-                            data-testid="timeline-retake-inspector-revert"
-                            disabled={!selectedRetakeRange.acceptedTakeId}
-                            className="rounded-md border border-border bg-canvas px-2 py-2 text-xs text-text-primary transition hover:bg-elevated disabled:cursor-not-allowed disabled:opacity-50"
-                            onClick={() => revertClipRetakeRange(clip.id, selectedRetakeRange.id)}
-                          >
-                            Revert
-                          </button>
-                          <button
-                            type="button"
-                            data-testid="timeline-retake-inspector-delete"
-                            disabled={
-                              selectedRetakeTake.status === 'accepted' ||
-                              selectedRetakeTake.status === 'queued' ||
-                              selectedRetakeTake.status === 'rendering'
-                            }
-                            title={
-                              selectedRetakeTake.status === 'accepted'
-                                ? 'Revert the range before deleting the accepted take'
-                                : selectedRetakeTake.status === 'queued' || selectedRetakeTake.status === 'rendering'
-                                  ? 'Wait for the take to finish rendering before deleting it'
-                                  : 'Delete this take'
-                            }
-                            aria-label="Delete take"
-                            className="inline-flex items-center justify-center gap-1 rounded-md border border-status-error-border bg-canvas px-2 py-2 text-xs text-status-error transition hover:bg-status-error-muted disabled:cursor-not-allowed disabled:opacity-50"
-                            onClick={() => setTakeDeleteTargetId(selectedRetakeTake.id)}
-                          >
-                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                            Delete
-                          </button>
-                        </div>
-                      ) : null}
-                    </div>
-                  ) : (
-                    <p className="mt-3 text-xs text-text-muted">
-                      No candidate retakes yet. Use <span className="text-text-primary">Generate Retake</span> once the range is selected.
-                    </p>
+                </select>
+              </label>
+              <input
+                id="timeline-transition-out-duration"
+                aria-label="Transition out duration"
+                type="number"
+                min={50}
+                step={50}
+                className={cn(NUMBER_INPUT_CLASS, 'mt-2')}
+                value={clip.transitionOut?.durationMs ?? 300}
+                onChange={(event) =>
+                  setTimelineClipTransition(
+                    clip.id,
+                    'out',
+                    clip.transitionOut
+                      ? {
+                          ...clip.transitionOut,
+                          durationMs: Number.parseInt(event.target.value || '300', 10),
+                        }
+                      : {
+                          type: 'fade',
+                          durationMs: Number.parseInt(event.target.value || '300', 10),
+                        },
                   )
-                ) : (
-                  <p className="mt-3 text-xs text-text-muted">
-                    Select a retake range to review future candidates and approval state.
-                  </p>
-                )}
-              </div>
-            </>
-          )}
+                }
+              />
+            </div>
+          </div>
+        </section>
+      )}
+
+      <section className={SECTION_CLASS} data-testid="timeline-retake-controls">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h3 className="type-section">Retake Ranges</h3>
+            <p className="mt-1 type-caption">{retakeStatusMessage}</p>
+          </div>
+          <span
+            className={cn(
+              'flex-shrink-0 rounded-full border px-2 py-1 mono-label',
+              isVideoClip
+                ? 'border-accent-primary/30 bg-accent-primary-muted text-accent-primary'
+                : 'border-border bg-surface text-text-muted',
+            )}
+          >
+            {isVideoClip ? `${retakeRanges.length} range${retakeRanges.length === 1 ? '' : 's'}` : 'Blocked'}
+          </span>
         </div>
 
-        {!isAudioClip ? (
-          <div className="mt-4 rounded-sm border border-border bg-canvas p-3" data-testid="timeline-ai-actions">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-xs text-text-muted">AI Clip Actions</p>
-                <p className="mt-1 text-sm text-text-primary">{lastRunLabel}</p>
+        {!isVideoClip ? (
+          <p className="mt-3 type-caption" data-testid="timeline-retake-blocked">
+            Select a generated or imported video clip to author a retake range.
+          </p>
+        ) : (
+          <>
+            {retakeRanges.length > 0 ? (
+              <div className="mt-3 flex flex-wrap gap-2">
+                {retakeRanges.map((range) => (
+                  <button
+                    key={range.id}
+                    type="button"
+                    data-testid={`timeline-retake-range-${range.id}`}
+                    aria-pressed={selectedRetakeRange?.id === range.id}
+                    onClick={() => {
+                      setActiveTimelineRetakeRange(range.id);
+                      const preferredTakeId =
+                        range.acceptedTakeId ??
+                        sortRetakeTakesByCreatedAt(
+                          retakeTakesForClip.filter((item) => item.retakeRangeId === range.id),
+                        ).find((item) => item.status !== 'rejected')?.id ??
+                        null;
+                      setActiveTimelineRetakeTake(preferredTakeId);
+                    }}
+                    className={cn(
+                      'rounded-full border px-3 py-1.5 data-mono transition',
+                      getRetakeStatusClasses(range.status),
+                      selectedRetakeRange?.id === range.id ? 'shadow-[0_0_0_1px_var(--color-sheen-edge)]' : '',
+                    )}
+                  >
+                    {formatRetakeRangeLabel(range.startMs, range.endMs)}
+                  </button>
+                ))}
               </div>
-              {generationBinding ? (
-                <span className="rounded-full border border-border bg-surface px-2 py-1 mono-label text-text-muted">
-                  {generationBinding.generationType}
-                </span>
-              ) : null}
-            </div>
-
-            {generationBinding ? (
-              <>
-                <div className="mt-3 rounded-md border border-border bg-surface px-3 py-3">
-                  <p className="mono-label text-text-muted">Binding</p>
-                  <p className="mt-2 text-sm text-text-primary">{generationBinding.model}</p>
-                  <p className="mt-1 text-xs text-text-muted">
-                    {generationBinding.prompt.slice(0, 120) || 'No prompt recorded.'}
-                  </p>
-                  <p className="mt-2 text-xs text-text-muted">
-                    {generationBinding.referenceSetIds.length} reference set
-                    {generationBinding.referenceSetIds.length === 1 ? '' : 's'} / {generationBinding.variantIds.length}{' '}
-                    variant{generationBinding.variantIds.length === 1 ? '' : 's'}
-                  </p>
-                </div>
-
-                <div className="mt-3 grid grid-cols-1 gap-2">
-                  <button
-                    type="button"
-                    data-testid="timeline-ai-regenerate"
-                    disabled={isAiBusy}
-                    className="inline-flex items-center justify-center gap-2 rounded-md border border-border bg-surface px-3 py-2 text-xs text-text-primary transition hover:bg-elevated disabled:cursor-not-allowed disabled:opacity-50"
-                    onClick={() => void handleAiAction('regenerate')}
-                  >
-                    <RefreshCcw className="h-3.5 w-3.5" />
-                    Regenerate In Place
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="timeline-ai-variant"
-                    disabled={isAiBusy}
-                    className="inline-flex items-center justify-center gap-2 rounded-md border border-border bg-surface px-3 py-2 text-xs text-text-primary transition hover:bg-elevated disabled:cursor-not-allowed disabled:opacity-50"
-                    onClick={() => void handleAiAction('variant')}
-                  >
-                    <Sparkles className="h-3.5 w-3.5" />
-                    Create Variant
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="timeline-ai-extend"
-                    disabled={!canExtendShot || isAiBusy}
-                    className="inline-flex items-center justify-center gap-2 rounded-md border border-border bg-surface px-3 py-2 text-xs text-text-primary transition hover:bg-elevated disabled:cursor-not-allowed disabled:opacity-50"
-                    onClick={() => void handleAiAction('extend')}
-                  >
-                    <Clapperboard className="h-3.5 w-3.5" />
-                    Extend Shot
-                  </button>
-                </div>
-
-                {aiActionError ? (
-                  <p className="mt-3 text-xs text-status-error">{aiActionError}</p>
-                ) : null}
-              </>
             ) : (
-              <p className="mt-3 text-xs text-text-muted">
-                Generate from the main panel to create an AI-bound clip, then use regenerate, variant, and extend actions here.
+              <p className="mt-3 type-caption" data-testid="timeline-retake-empty">
+                No retake ranges yet. Mark <span className="text-text-body">Retake In</span> and{' '}
+                <span className="text-text-body">Retake Out</span> in the timeline toolbar, then create the range.
               </p>
             )}
-          </div>
-        ) : null}
 
-        <div className="mt-4 rounded-sm border border-border bg-canvas p-3" data-testid="timeline-export-actions">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <p className="text-xs text-text-muted">Sequence Export</p>
-              <p className="mt-1 text-sm text-text-primary">{exportScopeLabel}</p>
+            {selectedRetakeRange ? (
+              <div
+                className="mt-3 rounded-md border border-border px-3 py-3"
+                data-testid="timeline-retake-range-editor"
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="mono-label text-text-muted">Selected Range</p>
+                    <p className="mt-1 data-mono text-text-primary">
+                      {formatRetakeRangeLabel(selectedRetakeRange.startMs, selectedRetakeRange.endMs)}
+                    </p>
+                  </div>
+                  <span
+                    className={cn(
+                      'flex-shrink-0 rounded-full border px-2 py-1 mono-label',
+                      getRetakeStatusClasses(selectedRetakeRange.status),
+                    )}
+                  >
+                    {selectedRetakeRange.status}
+                  </span>
+                </div>
+
+                <div className="mt-3 grid grid-cols-2 gap-3">
+                  <label className="block">
+                    <span className={FIELD_LABEL_CLASS}>Retake In</span>
+                    <input
+                      data-testid="timeline-retake-start-input"
+                      type="number"
+                      min={0}
+                      step="0.1"
+                      className={NUMBER_INPUT_CLASS}
+                      value={formatSeconds(selectedRetakeRange.startMs)}
+                      onChange={(event) => handleRetakeRangeTimeChange('startMs', event.target.value)}
+                    />
+                  </label>
+                  <label className="block">
+                    <span className={FIELD_LABEL_CLASS}>Retake Out</span>
+                    <input
+                      data-testid="timeline-retake-end-input"
+                      type="number"
+                      min={0}
+                      step="0.1"
+                      className={NUMBER_INPUT_CLASS}
+                      value={formatSeconds(selectedRetakeRange.endMs)}
+                      onChange={(event) => handleRetakeRangeTimeChange('endMs', event.target.value)}
+                    />
+                  </label>
+                </div>
+
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="xs"
+                    onClick={() => seekTo(clip.startMs + selectedRetakeRange.startMs)}
+                  >
+                    Playhead To In
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="xs"
+                    onClick={() => seekTo(clip.startMs + selectedRetakeRange.endMs)}
+                  >
+                    Playhead To Out
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="danger"
+                    size="xs"
+                    data-testid="timeline-retake-delete-range"
+                    onClick={() => deleteTimelineClipRetakeRange(clip.id, selectedRetakeRange.id)}
+                  >
+                    Clear Range
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+
+            <div className="mt-3 rounded-md border border-border px-3 py-3" data-testid="timeline-retake-candidates">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="mono-label text-text-muted">Candidate Takes</p>
+                  <p className="mt-1 text-text-primary">
+                    {selectedRetakeRange ? `${selectedRetakeTakes.length} candidate take${selectedRetakeTakes.length === 1 ? '' : 's'}` : 'Select a range'}
+                  </p>
+                </div>
+                {selectedRetakeRange ? (
+                  <span className="data-mono text-text-muted">{formatSeconds(retakePlayheadMs)}s</span>
+                ) : null}
+              </div>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                fullWidth
+                className="mt-3"
+                data-testid="timeline-retake-generate"
+                disabled={!canGenerateRetake}
+                onClick={() => void handleAiAction('retake')}
+              >
+                Generate Retake
+              </Button>
+
+              {selectedRetakeRange ? (
+                selectedRetakeTakes.length > 0 ? (
+                  <div className="mt-3 space-y-2">
+                    {selectedRetakeTakes.map((take) => (
+                      <button
+                        key={take.id}
+                        type="button"
+                        data-testid={`timeline-retake-take-${take.id}`}
+                        aria-pressed={selectedRetakeTake?.id === take.id}
+                        onClick={() => setActiveTimelineRetakeTake(take.id)}
+                        className={cn(
+                          'w-full rounded-md border px-3 py-2 text-left transition',
+                          selectedRetakeTake?.id === take.id
+                            ? 'border-accent-primary bg-accent-primary-muted/50'
+                            : 'border-border bg-canvas hover:bg-elevated',
+                        )}
+                      >
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <p
+                              className="truncate text-text-primary"
+                              title={take.mediaAssetId ? `Take ${take.mediaAssetId}` : 'Pending retake take'}
+                            >
+                              {take.mediaAssetId ? `Take ${take.mediaAssetId}` : 'Pending retake take'}
+                            </p>
+                            <p className="mt-1 line-clamp-2 type-caption" title={take.prompt || undefined}>
+                              {take.prompt ? take.prompt : 'No prompt override yet.'}
+                            </p>
+                          </div>
+                          <span
+                            className={cn(
+                              'flex-shrink-0 rounded-full border px-2 py-1 mono-label',
+                              take.status === 'accepted'
+                                ? 'border-status-success-border bg-status-success-muted text-status-success'
+                                : take.status === 'candidate'
+                                  ? 'border-accent-primary/30 bg-accent-primary-muted text-accent-primary'
+                                  : take.status === 'queued' || take.status === 'rendering'
+                                    ? 'border-status-warning-border bg-status-warning-muted text-status-warning'
+                                    : 'border-border bg-surface text-text-muted',
+                            )}
+                          >
+                            {take.status}
+                          </span>
+                        </div>
+                      </button>
+                    ))}
+                    {selectedRetakeTake ? (
+                      <div className="grid grid-cols-2 gap-2">
+                        <Button
+                          type="button"
+                          variant="primary"
+                          size="xs"
+                          data-testid="timeline-retake-inspector-accept"
+                          disabled={!selectedRetakeTake.mediaAssetId || selectedRetakeTake.status === 'accepted'}
+                          onClick={() => acceptClipRetakeTake(selectedRetakeTake.id)}
+                        >
+                          Accept
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="xs"
+                          data-testid="timeline-retake-inspector-reject"
+                          disabled={selectedRetakeTake.status === 'rejected'}
+                          onClick={() => rejectClipRetakeTake(selectedRetakeTake.id)}
+                        >
+                          Reject
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="xs"
+                          data-testid="timeline-retake-inspector-revert"
+                          disabled={!selectedRetakeRange.acceptedTakeId}
+                          onClick={() => revertClipRetakeRange(clip.id, selectedRetakeRange.id)}
+                        >
+                          Revert
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="danger"
+                          size="xs"
+                          data-testid="timeline-retake-inspector-delete"
+                          disabled={
+                            selectedRetakeTake.status === 'accepted' ||
+                            selectedRetakeTake.status === 'queued' ||
+                            selectedRetakeTake.status === 'rendering'
+                          }
+                          title={
+                            selectedRetakeTake.status === 'accepted'
+                              ? 'Revert the range before deleting the accepted take'
+                              : selectedRetakeTake.status === 'queued' || selectedRetakeTake.status === 'rendering'
+                                ? 'Wait for the take to finish rendering before deleting it'
+                                : 'Delete this take'
+                          }
+                          aria-label="Delete take"
+                          onClick={() => setTakeDeleteTargetId(selectedRetakeTake.id)}
+                        >
+                          Delete
+                        </Button>
+                      </div>
+                    ) : null}
+                  </div>
+                ) : (
+                  <p className="mt-3 type-caption">
+                    No candidate retakes yet. Use <span className="text-text-body">Generate Retake</span> once the range is selected.
+                  </p>
+                )
+              ) : (
+                <p className="mt-3 type-caption">
+                  Select a retake range to review its candidates and approval state.
+                </p>
+              )}
             </div>
-            <span className="rounded-full border border-border bg-surface px-2 py-1 mono-label text-text-muted">
-              MP4
-            </span>
-          </div>
-          <p className="mt-3 text-xs leading-5 text-text-muted">
-            {sequence.playRange
-              ? 'The current in/out range will render exactly as previewed in the timeline playback surface.'
-              : 'The full active sequence will render exactly as previewed in the timeline playback surface.'}
-          </p>
-          <button
-            type="button"
-            data-testid="timeline-inspector-export"
-            disabled={exportDisabled}
-            className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-md border border-border bg-surface px-3 py-2 text-xs text-text-primary transition hover:bg-elevated disabled:cursor-not-allowed disabled:opacity-50"
-            onClick={onOpenExportDialog}
-          >
-            <Clapperboard className="h-3.5 w-3.5" />
-            Export MP4
-          </button>
-        </div>
+          </>
+        )}
+      </section>
 
-        <div className="mt-4 grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            data-testid="timeline-inspector-split"
-            className="inline-flex items-center justify-center gap-2 rounded-md border border-border bg-surface px-3 py-2 text-xs text-text-primary transition hover:bg-elevated"
-            onClick={() => splitTimelineClip(clip.id, currentTime)}
-          >
-            <Scissors className="h-3.5 w-3.5" />
-            Split
-          </button>
-          <button
-            type="button"
-            data-testid="timeline-inspector-duplicate"
-            className="inline-flex items-center justify-center gap-2 rounded-md border border-border bg-surface px-3 py-2 text-xs text-text-primary transition hover:bg-elevated"
-            onClick={() => duplicateTimelineClip(clip.id)}
-          >
-            <Copy className="h-3.5 w-3.5" />
-            Duplicate
-          </button>
-          <button
-            type="button"
-            className="inline-flex items-center justify-center gap-2 rounded-md border border-border bg-surface px-3 py-2 text-xs text-text-primary transition hover:bg-elevated"
-            onClick={() => moveTimelineClip(clip.id, { startMs: currentTime })}
-          >
-            <MoveHorizontal className="h-3.5 w-3.5" />
-            Move To Playhead
-          </button>
-          <button
-            type="button"
-            className="inline-flex items-center justify-center gap-2 rounded-md border border-status-error/30 bg-status-error-muted px-3 py-2 text-xs text-status-error transition hover:bg-status-error-muted/80"
-            onClick={() => setClipDeleteTargetId(clip.id)}
-            aria-haspopup="dialog"
-          >
-            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-            Delete
-          </button>
+      {!isAudioClip ? (
+        <section className={SECTION_CLASS} data-testid="timeline-ai-actions">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h3 className="type-section">AI Clip Actions</h3>
+              <p className="mt-1 type-caption">{lastRunLabel}</p>
+            </div>
+            {generationBinding ? (
+              <span className="flex-shrink-0 rounded-full border border-border bg-surface px-2 py-1 mono-label text-text-muted">
+                {generationBinding.generationType}
+              </span>
+            ) : null}
+          </div>
+
+          {generationBinding ? (
+            <>
+              <dl className="mt-3 space-y-1">
+                <dt className="mono-label text-text-muted">Binding</dt>
+                <dd className="truncate data-mono text-text-primary" title={generationBinding.model}>
+                  {generationBinding.model}
+                </dd>
+                <dd className="line-clamp-2 type-caption" title={generationBinding.prompt || undefined}>
+                  {generationBinding.prompt || 'No prompt recorded.'}
+                </dd>
+                <dd className="data-mono text-text-muted">
+                  {generationBinding.referenceSetIds.length} reference set
+                  {generationBinding.referenceSetIds.length === 1 ? '' : 's'}, {generationBinding.variantIds.length}{' '}
+                  variant{generationBinding.variantIds.length === 1 ? '' : 's'}
+                </dd>
+              </dl>
+
+              <div className="mt-3 grid grid-cols-1 gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  data-testid="timeline-ai-regenerate"
+                  disabled={isAiBusy}
+                  onClick={() => void handleAiAction('regenerate')}
+                >
+                  Regenerate In Place
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  data-testid="timeline-ai-variant"
+                  disabled={isAiBusy}
+                  onClick={() => void handleAiAction('variant')}
+                >
+                  Create Variant
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  data-testid="timeline-ai-extend"
+                  disabled={!canExtendShot || isAiBusy}
+                  onClick={() => void handleAiAction('extend')}
+                >
+                  Extend Shot
+                </Button>
+              </div>
+
+              {aiActionError ? (
+                <p className="mt-3 flex items-start gap-2 type-caption">
+                  <Led color="rec" className="mt-1.5" />
+                  <span className="text-status-error">{aiActionError}</span>
+                </p>
+              ) : null}
+            </>
+          ) : (
+            <p className="mt-3 type-caption">
+              Generate from the main panel to bind a clip to a model. Regenerate, variant and extend actions then appear here.
+            </p>
+          )}
+        </section>
+      ) : null}
+
+      <section className={SECTION_CLASS} data-testid="timeline-export-actions">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h3 className="type-section">Sequence Export</h3>
+            <p className="mt-1 text-text-body">{exportScopeLabel}</p>
+          </div>
+          <span className="flex-shrink-0 rounded-full border border-border bg-surface px-2 py-1 mono-label text-text-muted">
+            MP4
+          </span>
         </div>
-      </div>
+        <p className="mt-2 type-caption">
+          {sequence.playRange
+            ? 'Renders the in and out range exactly as the timeline preview plays it.'
+            : 'Renders the full sequence exactly as the timeline preview plays it.'}
+        </p>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          fullWidth
+          className="mt-3"
+          data-testid="timeline-inspector-export"
+          disabled={exportDisabled}
+          onClick={onOpenExportDialog}
+        >
+          Export MP4
+        </Button>
+      </section>
+
+      <section className={cn(SECTION_CLASS, 'grid grid-cols-2 gap-2')}>
+        <Button
+          type="button"
+          variant="secondary"
+          size="xs"
+          data-testid="timeline-inspector-split"
+          onClick={() => splitTimelineClip(clip.id, currentTime)}
+        >
+          Split
+        </Button>
+        <Button
+          type="button"
+          variant="secondary"
+          size="xs"
+          data-testid="timeline-inspector-duplicate"
+          onClick={() => duplicateTimelineClip(clip.id)}
+        >
+          Duplicate
+        </Button>
+        <Button
+          type="button"
+          variant="secondary"
+          size="xs"
+          onClick={() => moveTimelineClip(clip.id, { startMs: currentTime })}
+        >
+          Move To Playhead
+        </Button>
+        <Button
+          type="button"
+          variant="danger"
+          size="xs"
+          onClick={() => setClipDeleteTargetId(clip.id)}
+          aria-haspopup="dialog"
+        >
+          Delete
+        </Button>
+      </section>
 
       {/* Same confirm as the Timeline toolbar's Delete clip. */}
       <ConfirmDialog

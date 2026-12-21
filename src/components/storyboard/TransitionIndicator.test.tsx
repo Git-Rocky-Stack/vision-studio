@@ -108,5 +108,13 @@ describe('TransitionIndicator', () => {
       render(<TransitionIndicator type="cut" onClick={vi.fn()} />);
       expect(screen.getByTestId('transition-indicator').tagName).toBe('BUTTON');
     });
+
+    it('names the transition in a mono label and the duration as a value, with no icon', () => {
+      render(<TransitionIndicator type="dissolve" duration={600} onClick={vi.fn()} />);
+      const indicator = screen.getByTestId('transition-indicator');
+      expect(indicator.querySelector('svg')).toBeNull();
+      expect(screen.getByText('Dissolve')).toHaveClass('mono-label');
+      expect(screen.getByText('600ms')).toHaveClass('data-mono');
+    });
   });
 });

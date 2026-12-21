@@ -60,7 +60,7 @@ describe('CharacterRefCard', () => {
       expect(img).toHaveAttribute('src', 'face1.png');
     });
 
-    it('renders placeholder icon when no face images', () => {
+    it('renders an empty avatar slot, not an icon, when no face images', () => {
       render(
         <CharacterRefCard
           character={mockCharacterNoImages}
@@ -69,9 +69,9 @@ describe('CharacterRefCard', () => {
           onClick={vi.fn()}
         />
       );
-      // User icon should be shown as placeholder
       const card = screen.getByTestId('character-ref-card');
       expect(card).toBeInTheDocument();
+      expect(card.querySelector('svg')).toBeNull();
       // No img element since faceImages is empty
       expect(screen.queryByRole('img')).not.toBeInTheDocument();
     });
@@ -384,6 +384,25 @@ describe('CharacterRefCard', () => {
 
       const styleBtn = screen.getByLabelText('Style unlocked');
       expect(styleBtn).toHaveAttribute('aria-pressed', 'false');
+    });
+
+    it('shows lock state with the segment cap and words, not lock icons', () => {
+      const { container } = render(
+        <CharacterRefCard
+          character={mockCharacter}
+          isSelected={false}
+          sceneCount={0}
+          onClick={vi.fn()}
+          onDelete={vi.fn()}
+          onToggleFeature={vi.fn()}
+        />
+      );
+      expect(container.querySelector('svg')).toBeNull();
+      expect(screen.getByLabelText('Face locked')).toHaveClass('vs-segment', 'selected-cap');
+      expect(screen.getByLabelText('Face locked')).toHaveTextContent('Face');
+      expect(screen.getByLabelText('Style unlocked')).toHaveClass('vs-segment');
+      expect(screen.getByLabelText('Style unlocked')).not.toHaveClass('selected-cap');
+      expect(screen.getByRole('button', { name: /delete captain nova/i })).toHaveTextContent('Delete');
     });
   });
 });

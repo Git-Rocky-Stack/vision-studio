@@ -25,8 +25,11 @@ describe('CharacterAssignmentChip', () => {
         lockedFeatures={['face', 'body']}
       />
     );
-    expect(screen.getByText('F')).toBeInTheDocument();
-    expect(screen.getByText('B')).toBeInTheDocument();
+    // A count in words, with the features named for the tooltip and screen
+    // readers, instead of single-letter badges.
+    const locks = screen.getByTestId('character-chip-locks');
+    expect(locks).toHaveTextContent('2 locked: Face, Body');
+    expect(locks).toHaveAttribute('title', 'Locked: Face, Body');
   });
 
   it('does not render feature badges when none are locked', () => {
@@ -37,7 +40,7 @@ describe('CharacterAssignmentChip', () => {
         lockedFeatures={[]}
       />
     );
-    expect(screen.queryByText('F')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('character-chip-locks')).not.toBeInTheDocument();
   });
 
   it('renders remove button when onRemove is provided', () => {
@@ -131,9 +134,21 @@ describe('CharacterAssignmentChip', () => {
         lockedFeatures={['face', 'body', 'style', 'pose']}
       />
     );
-    expect(screen.getByText('F')).toBeInTheDocument();
-    expect(screen.getByText('B')).toBeInTheDocument();
-    expect(screen.getByText('S')).toBeInTheDocument();
-    expect(screen.getByText('P')).toBeInTheDocument();
+    expect(screen.getByTestId('character-chip-locks')).toHaveTextContent('4 locked: Face, Body, Style, Pose');
+  });
+
+  it('removes with a word, not an icon', () => {
+    render(
+      <CharacterAssignmentChip
+        name="Captain Nova"
+        color="#e63946"
+        lockedFeatures={[]}
+        onRemove={vi.fn()}
+      />
+    );
+    const chip = screen.getByTestId('character-chip');
+    expect(chip.querySelector('svg')).toBeNull();
+    expect(chip).toHaveClass('mono-label');
+    expect(screen.getByRole('button', { name: /remove captain nova/i })).toHaveTextContent('Remove');
   });
 });

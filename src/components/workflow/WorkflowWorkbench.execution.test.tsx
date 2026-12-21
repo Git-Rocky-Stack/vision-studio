@@ -71,7 +71,7 @@ describe('WorkflowWorkbench execution', () => {
       seed: 1,
     });
 
-    await user.click(screen.getByRole('button', { name: 'Run Workflow' }));
+    await user.click(screen.getByRole('button', { name: 'Run workflow' }));
 
     await waitFor(() => {
       expect(generateImageMock).toHaveBeenCalledWith({

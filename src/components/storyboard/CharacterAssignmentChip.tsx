@@ -1,6 +1,5 @@
 import { memo } from 'react';
 import { cn } from '@/utils/cn';
-import { X, User } from 'lucide-react';
 import type { LockedFeature } from '@/types/project';
 
 interface CharacterAssignmentChipProps {
@@ -10,72 +9,72 @@ interface CharacterAssignmentChipProps {
   onRemove?: () => void;
 }
 
-const FEATURE_ICONS: Record<LockedFeature, string> = {
-  face: 'F',
-  body: 'B',
-  style: 'S',
-  pose: 'P',
-};
+function featureName(feature: LockedFeature) {
+  return feature.charAt(0).toUpperCase() + feature.slice(1);
+}
 
+/**
+ * A character assigned to a scene: its colour, its name, how many features
+ * are locked, and a Remove word. The locked features used to be single
+ * letters (F, B, S, P) that read as glyphs; the chip now gives the count and
+ * names them in the tooltip and accessible name.
+ */
 export const CharacterAssignmentChip = memo(function CharacterAssignmentChip({
   name,
   color,
   lockedFeatures,
   onRemove,
 }: CharacterAssignmentChipProps) {
+  const lockedSummary = lockedFeatures.map(featureName).join(', ');
+
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1.5 pl-1 pr-2 py-0.5 rounded-full',
-        'bg-elevated border border-border',
-        'type-ui text-text-primary',
+        'mono-label inline-flex max-w-full items-center gap-1.5 rounded-full py-0.5 pl-2 pr-1',
+        'bg-elevated border border-border text-text-primary',
         'transition-colors duration-150',
         'hover:border-accent-primary/40'
       )}
       data-testid="character-chip"
     >
-      {/* Color indicator dot */}
+      {/* The character's own colour swatch: data, not an icon. */}
       <span
-        className="w-4 h-4 rounded-full flex items-center justify-center flex-shrink-0 border border-border overflow-hidden"
+        className="h-2 w-2 flex-shrink-0 rounded-full border border-border"
         style={{ backgroundColor: color }}
         aria-hidden="true"
-      >
-        <User className="w-2.5 h-2.5 text-white/80" />
-      </span>
+      />
 
       {/* Name */}
-      <span className="truncate max-w-[80px]">{name}</span>
+      <span className="truncate max-w-[80px]" title={name}>{name}</span>
 
-      {/* Feature lock badges */}
+      {/* Locked features */}
       {lockedFeatures.length > 0 && (
-        <span className="flex items-center gap-0.5" aria-label={`Locked: ${lockedFeatures.join(', ')}`}>
-          {lockedFeatures.map((feature) => (
-            <span
-              key={feature}
-              className="inline-flex items-center justify-center w-3.5 h-3.5 rounded-sm bg-accent-primary-muted type-ui text-accent-primary font-bold"
-              title={feature.charAt(0).toUpperCase() + feature.slice(1)}
-            >
-              {FEATURE_ICONS[feature]}
-            </span>
-          ))}
+        <span
+          data-testid="character-chip-locks"
+          className="flex-shrink-0 text-text-muted"
+          title={`Locked: ${lockedSummary}`}
+        >
+          {lockedFeatures.length} locked
+          <span className="sr-only">: {lockedSummary}</span>
         </span>
       )}
 
       {/* Remove button */}
       {onRemove && (
         <button
+          type="button"
           onClick={(e) => {
             e.stopPropagation();
             onRemove();
           }}
           aria-label={`Remove ${name}`}
           className={cn(
-            'ml-0.5 p-0.5 rounded-sm',
+            'mono-label rounded-full px-1.5 py-0.5',
             'text-text-muted hover:text-status-error hover:bg-status-error-muted',
             'transition-colors duration-150'
           )}
         >
-          <X className="w-2.5 h-2.5" aria-hidden="true" />
+          Remove
         </button>
       )}
     </span>

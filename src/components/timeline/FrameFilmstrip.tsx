@@ -1,6 +1,5 @@
 import { memo, useCallback } from 'react';
 import { cn } from '@/utils/cn';
-import { Plus, GripVertical } from 'lucide-react';
 
 export interface FrameItem {
   id: string;
@@ -65,12 +64,10 @@ export const FrameFilmstrip = memo(function FrameFilmstrip({
               {frame.thumbnail ? (
                 <img src={frame.thumbnail} alt="" className="w-full h-full object-cover" loading="lazy" />
               ) : (
-                <div className="w-full h-full bg-elevated flex items-center justify-center">
-                  <GripVertical className="w-3 h-3 text-text-muted/30" />
-                </div>
+                <div className="w-full h-full bg-elevated" />
               )}
             </button>
-            <span className="type-badge text-text-muted truncate max-w-14">
+            <span className="data-mono text-text-muted truncate max-w-14">
               {frame.duration}ms
             </span>
           </div>
@@ -83,15 +80,15 @@ export const FrameFilmstrip = memo(function FrameFilmstrip({
         onClick={onFrameAdd}
         disabled={addDisabled}
         className={cn(
-          'flex-shrink-0 w-14 h-10 rounded border border-dashed border-border flex items-center justify-center text-text-muted transition',
+          'mono-label flex-shrink-0 w-14 h-10 rounded border border-dashed border-border flex items-center justify-center text-text-body transition',
           addDisabled
             ? 'cursor-not-allowed opacity-40'
-            : 'hover:text-text-body hover:border-border-hover hover:bg-elevated/30',
+            : 'hover:text-text-primary hover:border-border-hover hover:bg-elevated/30',
         )}
         aria-label={addLabel}
         title={addTitle ?? addLabel}
       >
-        <Plus className="w-4 h-4" />
+        Add
       </button>
     </div>
   );

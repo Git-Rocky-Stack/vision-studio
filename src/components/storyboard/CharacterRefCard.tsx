@@ -1,7 +1,7 @@
 import { memo, useState } from 'react';
 import { cn } from '@/utils/cn';
-import { User, Trash2, Lock, Unlock } from 'lucide-react';
 import { motion } from 'framer-motion';
+import { SEGMENT_GROUP_CLASS, segmentClass } from '@/components/ui/segment';
 import type { CharacterRef, LockedFeature } from '@/types/project';
 
 interface CharacterRefCardProps {
@@ -69,23 +69,19 @@ export const CharacterRefCard = memo(function CharacterRefCard({
         aria-hidden="true"
       />
 
-      {/* Avatar - face image or placeholder */}
-      <div className="relative w-10 h-10 rounded-full overflow-hidden flex-shrink-0 bg-void border border-border">
+      {/* Avatar: the first face image, or an empty slot until there is one. */}
+      <div className="relative w-8 h-8 rounded-full overflow-hidden flex-shrink-0 bg-void border border-border">
         {character.faceImages.length > 0 ? (
           <img
             src={character.faceImages[0]}
             alt={character.name}
             className="w-full h-full object-cover"
           />
-        ) : (
-          <div className="w-full h-full flex items-center justify-center">
-            <User className="w-4 h-4 text-text-muted" aria-hidden="true" />
-          </div>
-        )}
+        ) : null}
 
         {/* Multi-image badge */}
         {character.faceImages.length > 1 && (
-          <span className="absolute -bottom-0.5 -right-0.5 px-1 rounded-full bg-accent-primary type-ui text-void font-bold leading-none">
+          <span className="mono-label absolute -bottom-0.5 -right-0.5 px-1 rounded-full bg-accent-primary text-void leading-none">
             {character.faceImages.length}
           </span>
         )}
@@ -94,32 +90,33 @@ export const CharacterRefCard = memo(function CharacterRefCard({
       {/* Content */}
       <div className="flex-1 min-w-0">
         <div className="flex items-center justify-between gap-1">
-          <h4 className="type-ui font-semibold text-text-primary truncate leading-tight">
+          <h4 className="type-section truncate leading-tight" title={character.name}>
             {character.name}
           </h4>
 
           {/* Delete button */}
           {onDelete && (
             <button
+              type="button"
               onClick={(e) => {
                 e.stopPropagation();
                 onDelete();
               }}
               aria-label={`Delete ${character.name}`}
               className={cn(
-                'icon-button p-1 rounded-md transition duration-150',
+                'mono-label flex-shrink-0 rounded-md px-1.5 py-1 transition duration-150',
                 'text-text-muted hover:text-status-error hover:bg-status-error-muted',
-                'opacity-0 pointer-events-none',
+                'opacity-0 pointer-events-none focus-visible:opacity-100 focus-visible:pointer-events-auto',
                 (isHovered || isSelected) && 'opacity-100 pointer-events-auto'
               )}
             >
-              <Trash2 className="w-3 h-3" aria-hidden="true" />
+              Delete
             </button>
           )}
         </div>
 
-        {/* Feature locks */}
-        <div className="flex items-center gap-1 mt-1">
+        {/* Feature locks: a toggle per feature; the selected cap means locked. */}
+        <div className={cn(SEGMENT_GROUP_CLASS, 'mt-1')}>
           {(Object.keys(FEATURE_LABELS) as LockedFeature[]).map((feature) => {
             const isLocked = character.lockedFeatures.includes(feature);
             return (
@@ -129,21 +126,12 @@ export const CharacterRefCard = memo(function CharacterRefCard({
                   e.stopPropagation();
                   onToggleFeature?.(feature);
                 }}
+                type="button"
                 aria-label={`${FEATURE_LABELS[feature]} ${isLocked ? 'locked' : 'unlocked'}`}
                 aria-pressed={isLocked}
-                className={cn(
-                  'inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded type-ui',
-                  'transition-colors duration-150',
-                  isLocked
-                    ? 'bg-accent-primary-muted text-accent-primary border border-accent-primary-border'
-                    : 'bg-surface text-text-muted border border-border hover:border-border-hover'
-                )}
+                title={`${isLocked ? 'Unlock' : 'Lock'} ${FEATURE_LABELS[feature].toLowerCase()}`}
+                className={segmentClass(isLocked, 'px-1.5')}
               >
-                {isLocked ? (
-                  <Lock className="w-2.5 h-2.5" aria-hidden="true" />
-                ) : (
-                  <Unlock className="w-2.5 h-2.5" aria-hidden="true" />
-                )}
                 {FEATURE_LABELS[feature]}
               </button>
             );
@@ -152,7 +140,7 @@ export const CharacterRefCard = memo(function CharacterRefCard({
 
         {/* Scene count */}
         {sceneCount > 0 && (
-          <p className="type-caption mt-0.5">
+          <p className="mono-label mt-1 text-text-muted">
             {sceneCount} scene{sceneCount !== 1 ? 's' : ''}
           </p>
         )}

@@ -1,5 +1,4 @@
 import { memo } from 'react';
-import { Plus, Workflow } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/appStore';
 import { Button } from '@/components/ui/Button';
@@ -31,6 +30,7 @@ export const PipelineWorkspace = memo(function PipelineWorkspace() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
+      <h1 className="sr-only">Pipelines</h1>
       <div className="flex items-center gap-2 border-b border-border px-3 py-2">
         <label htmlFor="pipeline-picker" className="mono-label text-text-muted">
           Pipeline
@@ -40,7 +40,7 @@ export const PipelineWorkspace = memo(function PipelineWorkspace() {
           value={active?.id ?? ''}
           onChange={(e) => setActivePipelineId(e.target.value || null)}
           disabled={pipelines.length === 0}
-          className="recessed-well min-w-0 flex-1 px-2 py-1 text-sm text-text-primary"
+          className="recessed-well min-w-0 flex-1 px-2 py-1 text-text-primary"
         >
           {pipelines.map((p) => (
             <option key={p.id} value={p.id}>
@@ -48,7 +48,7 @@ export const PipelineWorkspace = memo(function PipelineWorkspace() {
             </option>
           ))}
         </select>
-        <Button variant="secondary" size="xs" icon={Plus} onClick={handleNew}>
+        <Button variant="secondary" size="xs" onClick={handleNew}>
           New
         </Button>
       </div>
@@ -56,11 +56,11 @@ export const PipelineWorkspace = memo(function PipelineWorkspace() {
         {active ? (
           <PipelineBuilder key={active.id} pipeline={active} />
         ) : (
-          <EmptyState
-            icon={Workflow}
-            title="No pipelines available"
-            description="Create a pipeline to chain edit steps."
-          />
+          <EmptyState title="No pipelines" description="A pipeline chains edit steps on one image.">
+            <Button variant="secondary" size="sm" onClick={handleNew}>
+              New pipeline
+            </Button>
+          </EmptyState>
         )}
       </div>
     </div>

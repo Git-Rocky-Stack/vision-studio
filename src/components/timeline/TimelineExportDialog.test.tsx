@@ -168,6 +168,10 @@ describe('TimelineExportDialog', () => {
     const { getSignal, onClose } = renderRunningExport();
     await user.click(screen.getByRole('button', { name: 'Export MP4' }));
     await screen.findByText('Rendering MP4');
+    // The render shows the busy LED and a real percentage, never a spinner icon.
+    expect(screen.getByTestId('busy-indicator')).toBeInTheDocument();
+    expect(screen.getByText('30%')).toBeInTheDocument();
+    expect(screen.getByTestId('timeline-export-dialog').querySelector('svg')).toBeNull();
 
     const cancel = screen.getByTestId('timeline-export-cancel');
     expect(cancel).toBeEnabled();

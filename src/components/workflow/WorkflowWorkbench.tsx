@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertCircle, Loader2, Play, ShieldCheck } from 'lucide-react';
+import type { ReactNode } from 'react';
 
+import { Led } from '@/components/hardware';
+import { Button } from '@/components/ui/Button';
 import type { UserAccountSummary } from '@/types/electron';
-import type { WorkflowExecutionIssue, WorkflowExecutionSummary } from '@/types/workflow';
+import type { WorkflowExecutionIssue, WorkflowExecutionSummary, WorkflowRecord } from '@/types/workflow';
 import {
   getActiveUserAccount,
   isHostedStillImageRoute,
@@ -223,119 +225,142 @@ export function WorkflowWorkbench({ library = 'inline' }: WorkflowWorkbenchProps
     await runWorkflowExecution({ workflowId: activeWorkflow.id });
   }
 
+  const statusLabel = isRunning ? 'Running' : formatLabel(activeWorkflow.status);
+  const statusLed = isRunning ? 'cue' : WORKFLOW_STATUS_LED[activeWorkflow.status];
+  const runDisabled =
+    hasBlockingIssues ||
+    (!systemInfo.backendConnected && !workflowCanRunWithoutBackend) ||
+    Boolean(stillImageRoute.error);
+
   return (
     <div className={cn('grid h-full min-h-0 bg-void', GRID_COLUMNS[library])}>
       <aside className="flex min-h-0 flex-col border-r border-border bg-surface">
         <div className="border-b border-border px-4 py-3">
-          <h2 className="type-title">Workflow</h2>
-          <p className="mt-1 type-section">{activeWorkflow.name}</p>
+          <h2 className="type-section">Workflow</h2>
+          <p className="mt-1 truncate text-text-primary" title={activeWorkflow.name}>
+            {activeWorkflow.name}
+          </p>
         </div>
 
-        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto px-4 py-4">
-          <div>
-            <p className="type-ui text-text-muted">Status</p>
-            <span className="mt-2 inline-flex rounded-md border border-accent-primary-border bg-accent-primary-muted px-2.5 py-1 type-ui text-accent-primary">
-              {formatLabel(activeWorkflow.status)}
-            </span>
-          </div>
+        {/* One column of fields split by hairlines. The Inputs and Execution
+            fields used to sit in their own bordered boxes inside the column,
+            which read as cards in a card. */}
+        <div className="min-h-0 flex-1 overflow-auto px-4 pb-4">
+          <dl className="divide-y divide-border">
+            <DetailField label="Status">
+              <span className="inline-flex items-center gap-2">
+                <Led color={statusLed} pulse={isRunning} />
+                <span className="mono-label text-text-primary">{statusLabel}</span>
+              </span>
+            </DetailField>
 
-          <div>
-            <p className="type-ui text-text-muted">Profile</p>
-            <p className="mt-2 type-section">{activeWorkflow.profile}</p>
-            <p className="mt-1 type-caption">{activeWorkflow.summary}</p>
-          </div>
+            <DetailField label="Profile">
+              <p className="text-text-primary">{activeWorkflow.profile}</p>
+              <p className="mt-1 type-caption">{activeWorkflow.summary}</p>
+            </DetailField>
 
-          <div>
-            <p className="type-ui text-text-muted">Description</p>
-            <p className="mt-2 type-caption">
-              {activeWorkflow.description || 'No description yet.'}
-            </p>
-          </div>
+            <DetailField label="Description">
+              {activeWorkflow.description ? (
+                <p>{activeWorkflow.description}</p>
+              ) : (
+                <p className="type-caption">No description yet.</p>
+              )}
+            </DetailField>
 
-          <div>
-            <p className="type-ui text-text-muted">Tags</p>
-            {activeWorkflow.tags.length > 0 ? (
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {activeWorkflow.tags.map((tag) => (
-                  <span
-                    key={tag}
-                    className="rounded-md border border-border bg-elevated px-2 py-1 type-ui text-text-body"
-                  >
-                    {tag}
-                  </span>
+            <DetailField label="Tags">
+              {activeWorkflow.tags.length > 0 ? (
+                <ul className="flex flex-wrap gap-1.5">
+                  {activeWorkflow.tags.map((tag) => (
+                    <li
+                      key={tag}
+                      className="mono-label rounded-md border border-border px-2 py-1 text-text-body"
+                    >
+                      {tag}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="type-caption">No tags yet.</p>
+              )}
+            </DetailField>
+
+            <DetailField label="Notes">
+              {activeWorkflow.notes ? (
+                <p>{activeWorkflow.notes}</p>
+              ) : (
+                <p className="type-caption">No notes yet.</p>
+              )}
+            </DetailField>
+
+            <DetailField label="Inputs">
+              <ul className="flex flex-col gap-1">
+                {activeWorkflow.inputs.map((input) => (
+                  <li key={input} className="text-text-primary">
+                    {input}
+                  </li>
                 ))}
-              </div>
-            ) : (
-              <p className="mt-2 type-caption">No tags yet.</p>
-            )}
-          </div>
+              </ul>
+              <p className="mt-1 type-caption">Read from the current workbench context.</p>
+            </DetailField>
 
-          <div>
-            <p className="type-ui text-text-muted">Notes</p>
-            <p className="mt-2 type-caption">{activeWorkflow.notes || 'No notes yet.'}</p>
-          </div>
-
-          <div>
-            <p className="type-ui text-text-muted">Inputs</p>
-            <div className="mt-2 space-y-2">
-              {activeWorkflow.inputs.map((input) => (
-                <div key={input} className="rounded-sm border border-border bg-elevated px-3 py-2">
-                  <p className="type-ui text-text-primary">{input}</p>
-                  <p className="mt-1 type-caption">Uses current workbench context.</p>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <p className="type-ui text-text-muted">Execution</p>
-            <div className="mt-2 rounded-sm border border-border bg-elevated px-3 py-3">
-              <p className="type-ui text-text-primary">{stillImageRoute.providerLabel}</p>
-              <p className="mt-1 type-caption text-text-body">
-                {isHostedStillImageRoute(stillImageRoute)
-                  ? `Account ${activeAccount?.name ?? 'No active account'} / Model ${stillImageRoute.model || 'Not set in Settings'}`
-                  : 'Workflow still-image runs use the local backend and installed checkpoints.'}
-              </p>
+            <DetailField label="Execution">
+              <p className="text-text-primary">{stillImageRoute.providerLabel}</p>
+              {isHostedStillImageRoute(stillImageRoute) ? (
+                <>
+                  <p className="mt-1 type-caption">Account: {activeAccount?.name ?? 'No active account'}</p>
+                  <p className="type-caption">Model: {stillImageRoute.model || 'Not set in Settings'}</p>
+                </>
+              ) : (
+                <p className="mt-1 type-caption">
+                  Still-image runs use the local backend and installed checkpoints.
+                </p>
+              )}
               {!systemInfo.backendConnected ? (
-                <p className="mt-2 type-caption text-text-muted">
+                <p className="mt-2 type-caption">
                   {workflowCanRunWithoutBackend
                     ? `Local backend is offline, but ${stillImageRoute.provider === 'huggingface' ? 'HuggingFace' : 'OpenRouter'}-hosted still-image runs remain available.`
                     : 'Local backend is offline. Workflow runs stay blocked until it comes back.'}
                 </p>
               ) : null}
-            </div>
-            {runtime.lastResolvedRequest ? (
-              <div className="mt-2 rounded-sm border border-border bg-elevated px-3 py-3">
-                <p className="type-ui text-text-primary">{runtime.lastResolvedRequest.model}</p>
-                <p className="mt-1 type-caption">
-                  {runtime.lastResolvedRequest.width} x {runtime.lastResolvedRequest.height}, {runtime.lastResolvedRequest.steps} steps, CFG {runtime.lastResolvedRequest.cfgScale}
-                </p>
-                <p className="mt-2 line-clamp-2 type-caption text-text-body">
-                  {runtime.lastResolvedRequest.prompt}
-                </p>
-              </div>
-            ) : (
-              <p className="mt-2 type-caption">Validate the workflow to preview the execution request.</p>
-            )}
-          </div>
+            </DetailField>
+
+            <DetailField label="Request">
+              {runtime.lastResolvedRequest ? (
+                <>
+                  <p className="truncate data-mono text-text-primary" title={runtime.lastResolvedRequest.model}>
+                    {runtime.lastResolvedRequest.model}
+                  </p>
+                  <p className="mt-1 data-mono text-text-muted">
+                    {runtime.lastResolvedRequest.width} x {runtime.lastResolvedRequest.height}, {runtime.lastResolvedRequest.steps} steps, CFG {runtime.lastResolvedRequest.cfgScale}
+                  </p>
+                  <p className="mt-2 line-clamp-2 type-caption">
+                    {runtime.lastResolvedRequest.prompt}
+                  </p>
+                </>
+              ) : (
+                <p className="type-caption">Validate the workflow to preview the request it will run.</p>
+              )}
+            </DetailField>
+          </dl>
 
           {(runtime.issues.length > 0 || runtime.lastFailureMessage) && (
             <div
               role="alert"
-              className="rounded-md border border-error/40 bg-error/10 px-3 py-3 text-error"
+              className="mt-1 rounded-md border border-status-error/40 bg-status-error/10 px-3 py-3"
             >
               {runtime.lastFailureMessage ? (
-                <div className="flex items-start gap-2">
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                  <p className="type-caption">{runtime.lastFailureMessage}</p>
-                </div>
+                <p className="type-caption">
+                  <span className="text-status-error">{runtime.lastFailureMessage}</span>
+                </p>
               ) : null}
               {runtime.issues.length > 0 ? (
                 <ul className={cn('space-y-2', runtime.lastFailureMessage ? 'mt-3' : '')}>
                   {runtime.issues.map((issue) => (
-                    <li key={`${issue.code}-${issue.nodeId ?? 'global'}-${issue.message}`} className="flex items-start gap-2">
-                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                      <p className="type-caption">{issue.message}</p>
+                    <li
+                      key={`${issue.code}-${issue.nodeId ?? 'global'}-${issue.message}`}
+                      className="type-caption"
+                    >
+                      <span className="text-status-error">{issue.message}</span>
                     </li>
                   ))}
                 </ul>
@@ -348,53 +373,26 @@ export function WorkflowWorkbench({ library = 'inline' }: WorkflowWorkbenchProps
       {/* min-w-0: without it the header's min-content width pushed the run
           buttons out of this column and over the library beside it. */}
       <main className="flex min-h-0 min-w-0 flex-col">
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border bg-surface px-5 py-3">
-          <div className="min-w-0">
-            <p className="type-caption">Graph Editor</p>
-            <h3 className="mt-1 type-section">ComfyUI prompt graph</h3>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="whitespace-nowrap rounded-md border border-border bg-elevated px-2.5 py-1 type-ui text-text-body">
-              {isRunning ? 'Workflow running' : formatLabel(activeWorkflow.status)}
-            </span>
-            <button
-              type="button"
-              onClick={handleValidate}
-              disabled={isRunning}
-              className="inline-flex items-center gap-2 whitespace-nowrap rounded-md border border-border bg-elevated px-3 py-1.5 type-ui text-text-body transition hover:border-border-hover hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <ShieldCheck className="h-4 w-4" />
+        {/* Run controls only. The ComfyUI round-trip actions sit together in
+            the ComfyUI section under the graph, so this row holds one group
+            and never wraps. */}
+        <div className="flex items-center justify-between gap-3 border-b border-border bg-surface px-4 py-2">
+          <h2 className="truncate type-section">Graph</h2>
+          <div className="flex flex-shrink-0 items-center gap-2">
+            <Button type="button" variant="secondary" size="xs" onClick={handleValidate} disabled={isRunning}>
               Validate
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="primary"
+              size="xs"
               onClick={handleRunWorkflow}
-              disabled={
-                hasBlockingIssues ||
-                isRunning ||
-                (!systemInfo.backendConnected && !workflowCanRunWithoutBackend) ||
-                Boolean(stillImageRoute.error)
-              }
-              className="inline-flex items-center gap-2 whitespace-nowrap rounded-md border border-accent-primary-border bg-accent-primary-muted px-3 py-1.5 type-ui text-accent-primary transition hover:border-accent-primary disabled:cursor-not-allowed disabled:opacity-50"
+              disabled={runDisabled}
+              isLoading={isRunning}
+              loadingLabel="Running"
             >
-              {isRunning ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
-              {isRunning ? 'Running workflow...' : 'Run Workflow'}
-            </button>
-            <button
-              type="button"
-              onClick={handleRunOnComfy}
-              disabled={!runnableOnComfy}
-              className="inline-flex items-center gap-2 rounded-md border border-border bg-elevated px-3 py-1.5 type-ui text-text-body transition hover:border-border-hover hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              Run on ComfyUI
-            </button>
-            <button
-              type="button"
-              onClick={handleExportComfyJson}
-              className="rounded-md border border-border bg-elevated px-3 py-1.5 type-ui text-text-body transition hover:border-border-hover hover:text-text-primary"
-            >
-              Export ComfyUI JSON
-            </button>
+              Run workflow
+            </Button>
           </div>
         </div>
 
@@ -429,85 +427,84 @@ export function WorkflowWorkbench({ library = 'inline' }: WorkflowWorkbenchProps
           }}
         />
 
-        {exportedJson && (
-          <pre
-            role="region"
-            aria-label="ComfyUI API JSON export"
-            className="max-h-48 overflow-auto border-t border-border bg-canvas p-3 type-meta text-text-body"
-          >
-            {exportedJson}
-          </pre>
-        )}
-        {exportError && (
-          <p className="border-t border-border bg-surface px-4 py-3 type-caption text-error" role="alert">
-            {exportError}
-          </p>
-        )}
-
-        <section className="border-t border-border bg-surface px-4 py-3">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <p className="type-caption">Import</p>
-              <h3 className="mt-1 type-ui text-text-primary">ComfyUI graph</h3>
+        <section aria-labelledby="comfy-section-heading" className="border-t border-border bg-surface px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+            <h3 id="comfy-section-heading" className="type-section">
+              ComfyUI
+            </h3>
+            <div className="flex items-center gap-2">
+              <Button type="button" variant="secondary" size="xs" onClick={handleRunOnComfy} disabled={!runnableOnComfy}>
+                Run on ComfyUI
+              </Button>
+              <Button type="button" variant="secondary" size="xs" onClick={handleExportComfyJson}>
+                Export ComfyUI JSON
+              </Button>
             </div>
-            <button
-              type="button"
-              onClick={handleImportGraph}
-              className="rounded-md border border-border bg-elevated px-3 py-1.5 type-ui text-text-body transition hover:border-border-hover hover:text-text-primary"
-            >
-              Import graph
-            </button>
           </div>
-          <label htmlFor="comfy-import" className="sr-only">
-            Comfy graph JSON
-          </label>
-          <textarea
-            id="comfy-import"
-            aria-label="Comfy graph JSON"
-            value={importJson}
-            onChange={(event) => setImportJson(event.target.value)}
-            placeholder="Paste a ComfyUI API-format prompt"
-            className="mt-2 h-20 w-full rounded-md border border-border bg-canvas px-3 py-2 type-meta text-text-body"
-          />
+
+          {exportedJson && (
+            <pre
+              role="region"
+              aria-label="ComfyUI API JSON export"
+              className="recessed-well mt-3 max-h-48 overflow-auto rounded-md p-3 data-mono text-text-body"
+            >
+              {exportedJson}
+            </pre>
+          )}
+          {exportError && (
+            <p className="mt-3 type-caption" role="alert">
+              <span className="text-status-error">{exportError}</span>
+            </p>
+          )}
+
+          <div className="mt-3 flex items-end gap-2">
+            <label htmlFor="comfy-import" className="sr-only">
+              Comfy graph JSON
+            </label>
+            {/* JSON source is machine data, so it is set in the data face. */}
+            <textarea
+              id="comfy-import"
+              aria-label="Comfy graph JSON"
+              value={importJson}
+              onChange={(event) => setImportJson(event.target.value)}
+              placeholder="Paste a ComfyUI API-format prompt"
+              className="h-20 min-w-0 flex-1 rounded-md border border-border bg-canvas px-3 py-2 data-mono text-text-body"
+            />
+            <Button type="button" variant="secondary" size="xs" onClick={handleImportGraph}>
+              Import graph
+            </Button>
+          </div>
           {importError ? (
-            <p role="alert" className="mt-2 type-caption text-error">
-              {importError}
+            <p role="alert" className="mt-2 type-caption">
+              <span className="text-status-error">{importError}</span>
             </p>
           ) : null}
           {importReport ? (
-            <div className="mt-2 rounded-sm border border-border bg-elevated px-3 py-2">
-              <p className="type-ui text-text-primary">
-                {importReport.executable ? 'Executable on ComfyUI' : 'Imported, not executable'}
+            <div className="mt-3 border-t border-border pt-3">
+              <p className="flex items-center gap-2 text-text-primary">
+                <Led color={importReport.executable ? 'play' : 'cue'} />
+                <span>{importReport.executable ? 'Executable on ComfyUI' : 'Imported, not executable'}</span>
               </p>
               {importReport.opaqueNodes.length > 0 ? (
-                <div className="mt-2">
-                  <p className="type-caption text-text-muted">Unsupported nodes</p>
-                  <ul className="mt-1 flex flex-wrap gap-1.5">
-                    {importReport.opaqueNodes.map((node) => (
-                      <li
-                        key={node.id}
-                        className="rounded-md border border-border bg-surface px-2 py-1 type-caption text-text-body"
-                      >
-                        {node.classType}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
+                <ImportReportList label="Unsupported nodes">
+                  {importReport.opaqueNodes.map((node) => (
+                    <li key={node.id} className="rounded-md border border-border px-2 py-0.5 data-mono text-text-body">
+                      {node.classType}
+                    </li>
+                  ))}
+                </ImportReportList>
               ) : null}
               {importReport.unresolvedModels.length > 0 ? (
-                <div className="mt-2">
-                  <p className="type-caption text-text-muted">Unresolved models</p>
-                  <ul className="mt-1 flex flex-wrap gap-1.5">
-                    {importReport.unresolvedModels.map((model) => (
-                      <li
-                        key={`${model.nodeId}:${model.field}`}
-                        className="rounded-md border border-border bg-surface px-2 py-1 type-caption text-text-body"
-                      >
-                        {model.value}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
+                <ImportReportList label="Unresolved models">
+                  {importReport.unresolvedModels.map((model) => (
+                    <li
+                      key={`${model.nodeId}:${model.field}`}
+                      className="rounded-md border border-border px-2 py-0.5 data-mono text-text-body"
+                    >
+                      {model.value}
+                    </li>
+                  ))}
+                </ImportReportList>
               ) : null}
             </div>
           ) : null}
@@ -519,6 +516,33 @@ export function WorkflowWorkbench({ library = 'inline' }: WorkflowWorkbenchProps
           <WorkflowLibraryPanel />
         </aside>
       ) : null}
+    </div>
+  );
+}
+
+const WORKFLOW_STATUS_LED: Record<WorkflowRecord['status'], string> = {
+  // A draft has not been validated: the LED is unlit.
+  draft: 'var(--color-text-muted)',
+  ready: 'play',
+  running: 'cue',
+  complete: 'play',
+};
+
+/** One field of the workflow detail column: a mono label over its value. */
+function DetailField({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="py-3">
+      <dt className="mono-label text-text-muted">{label}</dt>
+      <dd className="mt-2">{children}</dd>
+    </div>
+  );
+}
+
+function ImportReportList({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="mt-3">
+      <p className="mono-label text-text-muted">{label}</p>
+      <ul className="mt-1 flex flex-wrap gap-1.5">{children}</ul>
     </div>
   );
 }

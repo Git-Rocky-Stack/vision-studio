@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { FileText, Sparkles } from 'lucide-react';
 
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -98,15 +97,11 @@ export function ScriptImportDialog({
         >
           <div className="border-b border-border bg-linear-to-b from-sheen-soft to-sheen-faint px-6 py-5">
             <div className="flex items-start justify-between gap-4">
-              <div>
-                <p className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1 type-caption text-text-muted">
-                  <FileText className="h-3.5 w-3.5" />
-                  Storyboard Import
-                </p>
-                <h2 className="mt-3 type-title text-text-primary">Import script into {projectName}</h2>
-                <p className="mt-2 max-w-2xl text-sm leading-6 text-text-body">
-                  Paste screenplay pages, an outline, or a rough creative brief. Vision Studio will stage scenes,
-                  beats, and continuity elements into a reviewable draft before anything touches the live storyboard.
+              <div className="min-w-0">
+                <h2 className="type-title">Import script into {projectName}</h2>
+                <p className="mt-2 max-w-2xl text-text-body">
+                  Paste screenplay pages, an outline or a brief. The import stages scenes, beats and
+                  elements as a draft; the storyboard changes only when you approve it.
                 </p>
               </div>
 
@@ -128,39 +123,34 @@ export function ScriptImportDialog({
                 <Textarea
                   ref={textareaRef}
                   label="Script or outline"
-                  placeholder={`INT. CONTROL ROOM - NIGHT\n- Captain Nova scans the console.\n\nEXT. ROOFTOP - DAWN\n- The skyline flickers below.`}
+                  placeholder={`INT. CONTROL ROOM, NIGHT\nCaptain Nova scans the console.\n\nEXT. ROOFTOP, DAWN\nThe skyline flickers below.`}
                   rows={14}
                   value={sourceText}
                   onChange={(event) => setSourceText(event.target.value)}
                   error={sourceError ?? undefined}
-                  helper="Screenplay headings, paragraphs, bullets, and rough briefs all work. The first pass is deterministic and review-first."
+                  helper="Screenplay headings, paragraphs, bullets and rough briefs all work."
                 />
               </div>
 
-              <div className="space-y-4 rounded-sm border border-border bg-surface/70 p-4">
-                <div className="rounded-sm border border-border bg-canvas px-4 py-4">
-                  <p className="type-ui text-text-muted">What gets staged</p>
-                  <ul className="mt-3 space-y-2 text-sm text-text-body">
-                    <li>Scene candidates and ordering</li>
-                    <li>Shot beat suggestions</li>
-                    <li>Characters, locations, props, and style cues</li>
-                    <li>Review issues before storyboard commit</li>
-                  </ul>
-                </div>
-
-                <div className="rounded-sm border border-dashed border-accent-primary/30 bg-accent-primary-muted/30 px-4 py-4">
-                  <div className="flex items-start gap-3">
-                    <Sparkles className="mt-0.5 h-4 w-4 text-accent-primary" />
-                    <div>
-                      <p className="type-ui text-text-primary">Review-first import</p>
-                      <p className="mt-1 text-sm leading-6 text-text-body">
-                        Import generates a draft only. You will still rename scenes, discard weak candidates, and
-                        approve the draft before the storyboard changes.
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              </div>
+              {/* A flat side column under a hairline, not boxes inside the
+                  dialog panel. */}
+              <section
+                aria-labelledby="script-import-staged"
+                className="border-t border-border pt-4 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0"
+              >
+                <h3 id="script-import-staged" className="mono-label text-text-muted">
+                  What gets staged
+                </h3>
+                <ul className="mt-3 space-y-2 text-text-body">
+                  <li>Scene candidates and their order</li>
+                  <li>Shot beat suggestions</li>
+                  <li>Characters, locations, props and style cues</li>
+                  <li>Issues to review before you commit</li>
+                </ul>
+                <p className="mt-4 type-caption">
+                  In review you can rename scenes and drop weak candidates before approving.
+                </p>
+              </section>
             </div>
 
             <div className="flex items-center justify-end gap-3 border-t border-border pt-4">

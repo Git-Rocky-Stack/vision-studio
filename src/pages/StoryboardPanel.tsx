@@ -29,7 +29,6 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
-import { ArrowRight, CheckCircle2, Clapperboard, Film, FileText, Plus, Trash2 } from 'lucide-react';
 import type { ElementType, ImportDraft, Scene, SceneTransition } from '@/types/project';
 
 interface TimelineBuildFeedback {
@@ -446,12 +445,11 @@ export function StoryboardPanel() {
       <>
         <h1 className="sr-only">Storyboard</h1>
         <EmptyState
-          icon={Film}
           title="No Project Open"
           titleAs="h2"
-          description="Create a new project to start building your storyboard with scenes, characters, and AI-generated frames."
+          description="A project holds the scenes, characters and frames of one storyboard."
         >
-          <Button variant="primary" size="sm" icon={Plus} onClick={handleNewProject}>
+          <Button variant="primary" size="sm" onClick={handleNewProject}>
             New Project
           </Button>
         </EmptyState>
@@ -462,133 +460,97 @@ export function StoryboardPanel() {
   return (
     <div className="flex flex-col h-full bg-surface">
       <h1 className="sr-only">Storyboard</h1>
-      {/* Header */}
-      <div className="flex flex-shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border px-4 py-3">
-        <div className="flex min-w-0 items-center gap-2">
-          <div className="raised-control flex h-8 w-8 flex-shrink-0 items-center justify-center text-accent-primary">
-            <Film className="w-4 h-4" aria-hidden="true" />
-          </div>
-          <h2 className="min-w-0 truncate type-section text-text-primary">
+      {/* Header: the project and its primary action on one row, the
+          project-wide actions on a second. Four buttons in one row wrapped
+          unpredictably in the 320px dock. A pending import draft is reopened
+          from its own banner below, so the header carries no review button. */}
+      <div className="flex flex-shrink-0 flex-col gap-2 border-b border-border px-4 py-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <h2 className="min-w-0 truncate type-section" title={activeProject.name}>
             {activeProject.name}
           </h2>
-          <span className="type-caption">
+          <span className="flex-shrink-0 mono-label text-text-muted">
             {sortedScenes.length} scene{sortedScenes.length !== 1 ? 's' : ''}
           </span>
+          <Button variant="primary" size="xs" className="ml-auto flex-shrink-0" onClick={handleAddScene}>
+            Add Scene
+          </Button>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {activeImportDraft ? (
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => setIsImportReviewOpen(true)}
-            >
-              <FileText className="w-4 h-4" aria-hidden="true" />
-              {activeImportDraft.status === 'approved' ? 'Review Draft' : 'Resume Review'}
-            </Button>
-          ) : null}
-          <Button variant="secondary" size="sm" onClick={() => setIsImportDialogOpen(true)}>
-            <FileText className="w-4 h-4" aria-hidden="true" />
+        <div className="flex items-center gap-2">
+          <Button variant="secondary" size="xs" onClick={() => setIsImportDialogOpen(true)}>
             Import Script
           </Button>
           <Button
             variant="secondary"
-            size="sm"
+            size="xs"
             onClick={() => handleBuildTimeline('project', activeProject.name)}
             disabled={sortedScenes.length === 0}
           >
-            <Clapperboard className="w-4 h-4" aria-hidden="true" />
             Build Timeline
-          </Button>
-          <Button variant="primary" size="sm" onClick={handleAddScene}>
-            <Plus className="w-4 h-4" aria-hidden="true" />
-            Add Scene
           </Button>
         </div>
       </div>
 
+      {/* One flat strip per notice: a status LED and the title on one line,
+          what it means under it, then its actions. */}
       {activeImportDraft && !isImportReviewOpen ? (
-        <div className="border-b border-border bg-panel/50 px-4 py-3">
-          <div className="flex flex-col gap-3 rounded-md border border-border bg-surface/70 px-4 py-4 md:flex-row md:items-center md:justify-between">
-            <div>
-              <div className="flex items-center gap-2">
-                <Led color={activeImportDraft.status === 'approved' ? 'play' : 'cue'} size={7} />
-                <p className="type-caption text-text-muted">
-                  {activeImportDraft.status === 'approved' ? 'Draft Ready' : 'Draft In Review'}
-                </p>
-              </div>
-              <h3 className="mt-1 type-section text-text-primary">{activeImportDraft.title}</h3>
-              <p className="mt-1 text-sm text-text-body">
-                {activeImportDraft.sceneDrafts.filter((scene) => scene.accepted).length} accepted scenes and{' '}
-                {activeImportDraft.elementDrafts.filter((candidate) => candidate.accepted).length} accepted elements are staged for review.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              {activeImportDraft.status === 'approved' ? (
-                <Button variant="primary" size="sm" onClick={handleCommitDraftFromBanner}>
-                  Commit Draft
-                </Button>
-              ) : null}
-              <Button variant="secondary" size="sm" onClick={() => setIsImportReviewOpen(true)}>
-                {activeImportDraft.status === 'approved' ? 'Review Approved Draft' : 'Review Draft'}
+        <div className="flex flex-col gap-2 border-b border-border bg-panel/50 px-4 py-3">
+          <div className="flex min-w-0 items-center gap-2">
+            <Led color={activeImportDraft.status === 'approved' ? 'play' : 'cue'} />
+            <h3 className="min-w-0 truncate type-section" title={activeImportDraft.title}>
+              {activeImportDraft.title}
+            </h3>
+            <span className="ml-auto flex-shrink-0 mono-label text-text-muted">
+              {activeImportDraft.status === 'approved' ? 'Draft ready' : 'Draft in review'}
+            </span>
+          </div>
+          <p className="type-caption">
+            {activeImportDraft.sceneDrafts.filter((scene) => scene.accepted).length} accepted scenes and{' '}
+            {activeImportDraft.elementDrafts.filter((candidate) => candidate.accepted).length} accepted elements are staged.
+          </p>
+          <div className="flex items-center gap-2">
+            {activeImportDraft.status === 'approved' ? (
+              <Button variant="primary" size="xs" aria-label="Commit draft" onClick={handleCommitDraftFromBanner}>
+                Commit
               </Button>
-              <Button variant="danger" size="sm" onClick={handleDiscardImportDraft}>
-                <Trash2 className="w-4 h-4" aria-hidden="true" />
-                Discard Draft
-              </Button>
-            </div>
+            ) : null}
+            <Button variant="secondary" size="xs" aria-label="Review draft" onClick={() => setIsImportReviewOpen(true)}>
+              Review
+            </Button>
+            <Button variant="danger" size="xs" aria-label="Discard draft" onClick={handleDiscardImportDraft}>
+              Discard
+            </Button>
           </div>
         </div>
       ) : null}
 
       {timelineBuildFeedback ? (
-        <div className="border-b border-border bg-panel/40 px-4 py-3" role="status" aria-live="polite">
-          <div
-            data-testid="storyboard-timeline-feedback"
-            className={[
-              'flex flex-col gap-3 rounded-md border px-4 py-4 md:flex-row md:items-center md:justify-between',
-              timelineBuildFeedback.tone === 'success'
-                ? 'border-status-success-border bg-status-success-muted/40'
-                : 'border-status-warning-border bg-status-warning-muted/40',
-            ].join(' ')}
-          >
-            <div className="flex items-start gap-3">
-              <div
-                className={[
-                  'mt-0.5 flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full border',
-                  timelineBuildFeedback.tone === 'success'
-                    ? 'border-status-success-border bg-status-success-muted text-status-success'
-                    : 'border-status-warning-border bg-status-warning-muted text-status-warning',
-                ].join(' ')}
+        <div
+          data-testid="storyboard-timeline-feedback"
+          role="status"
+          aria-live="polite"
+          className="flex flex-col gap-2 border-b border-border bg-panel/40 px-4 py-3"
+        >
+          <div className="flex min-w-0 items-center gap-2">
+            <Led color={timelineBuildFeedback.tone === 'success' ? 'play' : 'cue'} />
+            <h3 className="min-w-0 truncate type-section">{timelineBuildFeedback.title}</h3>
+          </div>
+          <p className="type-caption">
+            {timelineBuildFeedback.scopeLabel}: {timelineBuildFeedback.summary}
+          </p>
+          <div className="flex items-center gap-2">
+            {timelineBuildFeedback.sequenceId ? (
+              <Button
+                variant="secondary"
+                size="xs"
+                onClick={() => handleOpenTimeline(timelineBuildFeedback.sequenceId)}
               >
-                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-              </div>
-              <div>
-                <p className="type-caption text-text-muted">
-                  {timelineBuildFeedback.scope === 'scene' ? 'Send To Timeline' : 'Build Timeline'}
-                </p>
-                <h3 className="mt-1 type-section text-text-primary">{timelineBuildFeedback.title}</h3>
-                <p className="mt-1 text-sm text-text-body">
-                  {timelineBuildFeedback.scopeLabel}: {timelineBuildFeedback.summary}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              {timelineBuildFeedback.sequenceId ? (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => handleOpenTimeline(timelineBuildFeedback.sequenceId)}
-                >
-                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                  Open Timeline
-                </Button>
-              ) : null}
-              <Button variant="secondary" size="sm" onClick={() => setTimelineBuildFeedback(null)}>
-                Dismiss
+                Open Timeline
               </Button>
-            </div>
+            ) : null}
+            <Button variant="ghost" size="xs" onClick={() => setTimelineBuildFeedback(null)}>
+              Dismiss
+            </Button>
           </div>
         </div>
       ) : null}
@@ -606,17 +568,13 @@ export function StoryboardPanel() {
 
       {/* Scene list */}
       {sortedScenes.length === 0 ? (
-        <div className="flex min-h-0 flex-[3] flex-col items-center justify-center overflow-y-auto p-8 text-center">
-          <div className="w-14 h-14 recessed-well flex items-center justify-center mb-3">
-            <Film className="w-6 h-6 text-text-muted" aria-hidden="true" />
-          </div>
-          <p className="mb-4 type-caption">
-            No scenes yet. Add your first scene to start building your storyboard.
-          </p>
-          <Button variant="primary" size="sm" onClick={handleAddScene}>
-            <Plus className="w-4 h-4" aria-hidden="true" />
-            Add Scene
-          </Button>
+        <div className="min-h-0 flex-[3] overflow-y-auto">
+          {/* The header's Add Scene is the action; the empty state only says
+              what goes here. */}
+          <EmptyState
+            title="No scenes yet"
+            description="Add a scene, or import a script to draft several at once."
+          />
         </div>
       ) : (
         <div className="min-h-0 flex-[3] overflow-y-auto">
@@ -694,7 +652,7 @@ export function StoryboardPanel() {
           <ReferenceMediaPanel
             testId="storyboard-project-reference-panel"
             title={`${activeProject.name} Board References`}
-            description="Keep shared style, character, and composition guides visible while you sequence the board."
+            description="Style, character and composition guides for every scene on the board."
             scope="project"
             projectId={activeProject.id}
           />
@@ -704,7 +662,7 @@ export function StoryboardPanel() {
               <ReferenceMediaPanel
                 testId="storyboard-scene-reference-panel"
                 title={`${activeScene.name} Scene References`}
-                description="Attach shot-specific references to the currently selected scene."
+                description="References for the selected scene only."
                 scope="scene"
                 projectId={activeProject.id}
                 sceneId={activeScene.id}
@@ -712,11 +670,7 @@ export function StoryboardPanel() {
               <SceneCameraPanel projectId={activeProject.id} sceneId={activeScene.id} />
             </>
           ) : (
-            <div className="rounded-md border border-dashed border-border px-4 py-4 text-center">
-              <p className="text-sm text-text-body">
-                Select a scene to attach shot-specific references.
-              </p>
-            </div>
+            <p className="px-1 type-caption">Select a scene to attach references and camera moves to it.</p>
           )}
         </div>
 

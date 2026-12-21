@@ -1,7 +1,7 @@
-import { Check, Play, RotateCcw, X } from 'lucide-react';
 import { useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 
+import { Button } from '@/components/ui/Button';
 import { resolveMediaSourceUrl } from '@/components/ui/MediaPreview';
 import { useAppStore } from '@/store/appStore';
 import { cn } from '@/utils/cn';
@@ -138,10 +138,13 @@ export function TimelineRetakeCompare({ className }: TimelineRetakeCompareProps)
       data-testid="timeline-retake-compare"
     >
       <div className="flex items-start justify-between gap-4">
-        <div>
-          <p className="text-sm text-text-primary">Retake Compare</p>
-          <p className="mt-1 text-xs text-text-muted">
-            {formatSeconds(range.startMs)} to {formatSeconds(range.endMs)} / {clip.label}
+        <div className="min-w-0">
+          <p className="type-section">Retake Compare</p>
+          <p className="mt-1 flex min-w-0 items-baseline gap-2">
+            <span className="data-mono flex-shrink-0 text-text-muted">
+              {formatSeconds(range.startMs)} to {formatSeconds(range.endMs)}
+            </span>
+            <span className="type-caption truncate" title={clip.label}>{clip.label}</span>
           </p>
         </div>
         <span
@@ -178,44 +181,39 @@ export function TimelineRetakeCompare({ className }: TimelineRetakeCompareProps)
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          className="inline-flex items-center gap-2 rounded-md border border-border bg-surface px-3 py-2 text-xs text-text-primary transition hover:bg-elevated"
-          onClick={handlePreviewRange}
-        >
-          <Play className="h-3.5 w-3.5" />
+        <Button type="button" variant="secondary" size="sm" onClick={handlePreviewRange}>
           Preview Range
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
+          variant="primary"
+          size="sm"
           data-testid="timeline-retake-accept"
           disabled={!canApprove || take.status === 'accepted'}
-          className="inline-flex items-center gap-2 rounded-md border border-status-success-border bg-status-success-muted px-3 py-2 text-xs text-status-success transition hover:bg-status-success-muted/80 disabled:cursor-not-allowed disabled:opacity-50"
           onClick={() => acceptClipRetakeTake(take.id)}
         >
-          <Check className="h-3.5 w-3.5" />
           Accept
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
+          variant="danger"
+          size="sm"
           data-testid="timeline-retake-reject"
           disabled={take.status === 'rejected'}
-          className="inline-flex items-center gap-2 rounded-md border border-status-error-border bg-status-error-muted px-3 py-2 text-xs text-status-error transition hover:bg-status-error-muted/80 disabled:cursor-not-allowed disabled:opacity-50"
           onClick={() => rejectClipRetakeTake(take.id)}
         >
-          <X className="h-3.5 w-3.5" />
           Reject
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
+          variant="ghost"
+          size="sm"
           data-testid="timeline-retake-revert"
           disabled={!range.acceptedTakeId}
-          className="inline-flex items-center gap-2 rounded-md border border-border bg-surface px-3 py-2 text-xs text-text-primary transition hover:bg-elevated disabled:cursor-not-allowed disabled:opacity-50"
           onClick={() => revertClipRetakeRange(clip.id, range.id)}
         >
-          <RotateCcw className="h-3.5 w-3.5" />
           Revert To Original
-        </button>
+        </Button>
       </div>
     </section>
   );
@@ -254,7 +252,7 @@ function RetakePreviewPanel({
             className="h-full w-full object-contain"
           />
         ) : (
-          <div className="flex h-full items-center justify-center px-3 text-center text-xs text-text-muted">
+          <div className="flex h-full items-center justify-center px-3 text-center type-caption">
             {emptyMessage}
           </div>
         )}

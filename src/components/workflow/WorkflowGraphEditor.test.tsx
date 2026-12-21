@@ -97,9 +97,76 @@ describe('WorkflowGraphEditor', () => {
       />
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Add Sampler node' }));
+    fireEvent.change(screen.getByLabelText('Node type'), { target: { value: 'KSampler' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add node' }));
 
     expect(onAddNode).toHaveBeenCalledWith('KSampler');
+  });
+
+  it('adds every node type through one select and one Add button', () => {
+    const onAddNode = vi.fn();
+    render(
+      <WorkflowGraphEditor
+        graph={graph}
+        onMoveNode={() => {}}
+        onAddNode={onAddNode}
+        onConnectNodes={() => {}}
+        onDeleteSelection={() => {}}
+      />
+    );
+
+    const select = screen.getByLabelText('Node type') as HTMLSelectElement;
+    const optionLabels = Array.from(select.options).map((option) => option.textContent);
+    expect(optionLabels).toEqual(
+      expect.arrayContaining(['Prompt Encode', 'Model Loader', 'Sampler', 'LoRA Loader', 'Save Output'])
+    );
+    expect(screen.queryByRole('button', { name: /^Add .+ node$/ })).not.toBeInTheDocument();
+
+    // The first type is preselected, so Add works without touching the select.
+    fireEvent.click(screen.getByRole('button', { name: 'Add node' }));
+    expect(onAddNode).toHaveBeenCalledWith(select.options[0].value);
+  });
+
+  it('labels its controls with words, keeping the svg for the edges only', () => {
+    const { container } = render(
+      <WorkflowGraphEditor
+        graph={graph}
+        onMoveNode={() => {}}
+        onAddNode={() => {}}
+        onConnectNodes={() => {}}
+        onDeleteSelection={() => {}}
+      />
+    );
+
+    expect(screen.getByRole('button', { name: 'Zoom out' })).toHaveTextContent('Out');
+    expect(screen.getByRole('button', { name: 'Zoom in' })).toHaveTextContent('In');
+    expect(screen.getByRole('button', { name: 'Reset graph view' })).toHaveTextContent('Reset');
+    const edgeHandle = screen.getByRole('button', { name: 'Prompt Encode to Sampler edge' });
+    expect(edgeHandle).toHaveTextContent('Link');
+    expect(edgeHandle).toHaveClass('mono-label');
+    // The only svg left is the functional edge drawing.
+    expect(container.querySelectorAll('svg')).toHaveLength(1);
+  });
+
+  it('selects a link from its handle and deletes it', () => {
+    const onDeleteSelection = vi.fn();
+    render(
+      <WorkflowGraphEditor
+        graph={graph}
+        onMoveNode={() => {}}
+        onAddNode={() => {}}
+        onConnectNodes={() => {}}
+        onDeleteSelection={onDeleteSelection}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Prompt Encode to Sampler edge' }));
+    expect(screen.getByRole('heading', { name: 'Selected link' })).toBeInTheDocument();
+    // A link cannot start a connection; only Delete applies.
+    expect(screen.queryByRole('button', { name: 'Start connection from selected node' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete selection' }));
+    expect(onDeleteSelection).toHaveBeenCalledWith({ type: 'edge', id: 'edge-prompt-sampler-positive' });
   });
 
   it('deletes the selected node', () => {
@@ -236,10 +303,15 @@ describe('WorkflowGraphEditor', () => {
       />
     );
 
+    // With nothing selected the selection actions are not drawn at all; the
+    // inspector says what brings them back.
+    expect(screen.queryByRole('button', { name: 'Delete selection' })).not.toBeInTheDocument();
+
     fireEvent.click(screen.getByRole('button', { name: 'Sampler node' }));
     fireEvent.click(screen.getByRole('button', { name: 'Delete selection' }));
 
-    expect(screen.getByRole('button', { name: 'Delete selection' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Delete selection' })).not.toBeInTheDocument();
+    expect(screen.getByText(/select a node or link/i)).toBeInTheDocument();
   });
 
   describe('LoRA Loader inspector (#43)', () => {

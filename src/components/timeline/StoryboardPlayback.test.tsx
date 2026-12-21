@@ -148,3 +148,29 @@ describe('StoryboardPlayback onion skin', () => {
     expect(useAppStore.getState().onionSkinOpacity).toBeCloseTo(0.6, 5);
   });
 });
+
+describe('StoryboardPlayback transport', () => {
+  beforeEach(resetStore);
+  afterEach(cleanup);
+
+  it('labels every transport control with a word, keeping the accessible names', () => {
+    seedScenes(2);
+    const { container } = render(<StoryboardPlayback />);
+
+    expect(screen.getByRole('button', { name: 'Previous scene' })).toHaveTextContent('Back');
+    expect(screen.getByRole('button', { name: 'Play' })).toHaveTextContent('Play');
+    expect(screen.getByRole('button', { name: 'Next scene' })).toHaveTextContent('Next');
+    expect(screen.getByRole('button', { name: 'Stop' })).toHaveTextContent('Stop');
+    expect(screen.getByRole('button', { name: 'Toggle loop' })).toHaveTextContent('Loop');
+    expect(screen.getByRole('button', { name: 'Speed 1x' })).toHaveClass('vs-segment');
+    expect(container.querySelector('svg')).toBeNull();
+  });
+
+  it('swaps the play word for pause while playing', () => {
+    seedScenes(2);
+    useAppStore.setState({ playState: 'playing' });
+    render(<StoryboardPlayback />);
+
+    expect(screen.getByRole('button', { name: 'Pause' })).toHaveTextContent('Pause');
+  });
+});

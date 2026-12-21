@@ -1,6 +1,5 @@
 import { memo, type Ref } from 'react';
 import { cn } from '@/utils/cn';
-import { ArrowRight, ChevronRight, Minus, MoveHorizontal, ZoomIn } from 'lucide-react';
 import type { TransitionType } from '@/types/project';
 
 interface TransitionIndicatorProps {
@@ -14,40 +13,14 @@ interface TransitionIndicatorProps {
   ref?: Ref<HTMLButtonElement>;
 }
 
-export const TRANSITION_CONFIG: Record<
-  TransitionType,
-  { icon: React.ElementType; label: string; className: string }
-> = {
-  cut: {
-    icon: ChevronRight,
-    label: 'Cut',
-    className: 'text-text-muted',
-  },
-  fade: {
-    icon: Minus,
-    label: 'Fade',
-    className: 'text-status-info',
-  },
-  dissolve: {
-    icon: ArrowRight,
-    label: 'Dissolve',
-    className: 'text-feature-06',
-  },
-  'wipe-left': {
-    icon: MoveHorizontal,
-    label: 'Wipe Left',
-    className: 'text-feature-04',
-  },
-  'wipe-right': {
-    icon: MoveHorizontal,
-    label: 'Wipe Right',
-    className: 'text-feature-04',
-  },
-  zoom: {
-    icon: ZoomIn,
-    label: 'Zoom',
-    className: 'text-led-fx',
-  },
+/** The name of each transition. The name is the whole indicator: no glyph. */
+export const TRANSITION_CONFIG: Record<TransitionType, { label: string }> = {
+  cut: { label: 'Cut' },
+  fade: { label: 'Fade' },
+  dissolve: { label: 'Dissolve' },
+  'wipe-left': { label: 'Wipe Left' },
+  'wipe-right': { label: 'Wipe Right' },
+  zoom: { label: 'Zoom' },
 };
 
 export function formatTransitionDuration(ms: number): string {
@@ -64,7 +37,6 @@ export const TransitionIndicator = memo(function TransitionIndicator({
   ref,
 }: TransitionIndicatorProps) {
   const config = TRANSITION_CONFIG[type];
-  const Icon = config.icon;
 
   return (
     <button
@@ -77,20 +49,22 @@ export const TransitionIndicator = memo(function TransitionIndicator({
       aria-controls={expanded ? controlsId : undefined}
       onClick={onClick}
       className={cn(
-        'flex items-center justify-center gap-1 py-1.5 w-full',
-        'type-ui transition-colors duration-150',
-        'hover:bg-elevated rounded-md cursor-pointer',
+        'flex w-full items-center justify-center gap-2 px-2 py-1.5',
+        'transition-colors duration-150',
+        'hover:bg-elevated rounded-md',
         onClick ? 'cursor-pointer' : 'cursor-default',
-        'text-text-body'
+        'text-text-body hover:text-text-primary'
       )}
     >
-      <Icon className={cn('w-3 h-3', config.className)} aria-hidden="true" />
-      <span>{config.label}</span>
+      {/* Hairlines either side tie the word to the cards above and below. */}
+      <span className="h-px flex-1 bg-border" aria-hidden="true" />
+      <span className="mono-label">{config.label}</span>
       {duration !== undefined && duration > 0 && (
-        <span className="text-text-muted ml-0.5">
+        <span className="data-mono text-text-muted">
           {formatTransitionDuration(duration)}
         </span>
       )}
+      <span className="h-px flex-1 bg-border" aria-hidden="true" />
     </button>
   );
 });

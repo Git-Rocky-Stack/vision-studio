@@ -82,4 +82,31 @@ describe('PipelineBuilder', () => {
     render(<PipelineBuilder pipeline={pipelineNamed('Upscale 4x')} />);
     expect(screen.queryByRole('button', { name: 'Delete pipeline' })).toBeNull();
   });
+
+  it('labels a built-in pipeline read-only and renames only user pipelines', () => {
+    const { unmount } = render(<PipelineBuilder pipeline={pipelineNamed('Upscale 4x')} />);
+    expect(screen.getByRole('heading', { name: 'Upscale 4x' })).toBeInTheDocument();
+    expect(screen.getByText('Built-in')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Rename pipeline' })).toBeNull();
+    unmount();
+
+    useAppStore.getState().duplicatePipeline(pipelineNamed('Upscale 4x').id, 'My Pipeline');
+    render(<PipelineBuilder pipeline={pipelineNamed('My Pipeline')} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Rename pipeline' }));
+    const field = screen.getByRole('textbox', { name: 'Pipeline name' });
+    fireEvent.change(field, { target: { value: 'Renamed' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(useAppStore.getState().pipelines.some((p) => p.name === 'Renamed')).toBe(true);
+  });
+
+  it('carries words, not icons, on every control', () => {
+    const { container } = render(<PipelineBuilder pipeline={pipelineNamed('Upscale 4x')} />);
+    expect(container.querySelector('svg')).toBeNull();
+    for (const name of ['Run pipeline', 'Duplicate pipeline']) {
+      const button = screen.getByRole('button', { name });
+      expect(button).toHaveClass('mono-label');
+      expect(button.textContent?.trim()).not.toBe('');
+    }
+    expect(screen.getByRole('button', { name: 'Remove Upscale 4x' })).toHaveTextContent('Remove');
+  });
 });

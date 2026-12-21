@@ -22,7 +22,8 @@ describe('ElementLibrary', () => {
     render(<ElementLibrary projectId={project.id} />);
 
     expect(screen.getByText('No Elements yet').closest('[data-testid="empty-state"]')).not.toBeNull();
-    expect(screen.getByText(/Approved script imports will start building/i)).toBeInTheDocument();
+    expect(screen.getByText(/Approved script imports add their characters/i)).toBeInTheDocument();
+    expect(screen.getByText('No Elements yet').closest('[data-testid="empty-state"]')?.querySelector('svg')).toBeNull();
   });
 
   it('renders usage counts and lets users jump to linked scenes', async () => {
@@ -89,8 +90,12 @@ describe('ElementLibrary', () => {
       screen.getByText('Keep the flight jacket silhouette consistent.'),
     ).toBeInTheDocument();
 
-    await user.click(screen.getAllByRole('button', { name: 'Control Room' })[0]);
+    const sceneJump = screen.getAllByRole('button', { name: 'Control Room' })[0];
+    // Linked scenes are a row of segments: the active scene wears the cap.
+    expect(sceneJump).toHaveClass('vs-segment');
+    await user.click(sceneJump);
 
     expect(useAppStore.getState().activeSceneId).toBe(firstScene.id);
+    expect(screen.getAllByRole('button', { name: 'Control Room' })[0]).toHaveAttribute('aria-pressed', 'true');
   });
 });

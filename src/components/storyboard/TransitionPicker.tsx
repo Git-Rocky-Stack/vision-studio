@@ -1,7 +1,8 @@
 import { memo, useEffect, useId, useRef, useState } from 'react';
 import type { FocusEvent, KeyboardEvent } from 'react';
 
-import { cn } from '@/utils/cn';
+import { Button } from '@/components/ui/Button';
+import { segmentClass } from '@/components/ui/segment';
 import type { SceneTransition, TransitionType } from '@/types/project';
 
 import { TRANSITION_CONFIG, TransitionIndicator } from './TransitionIndicator';
@@ -151,18 +152,9 @@ export const TransitionPicker = memo(function TransitionPicker({
             <div className="mt-2 grid grid-cols-2 gap-1">
               {TRANSITION_TYPES.map((type) => {
                 const config = TRANSITION_CONFIG[type];
-                const Icon = config.icon;
                 const checked = transition.type === type;
                 return (
-                  <label
-                    key={type}
-                    className={cn(
-                      'flex min-h-8 cursor-pointer items-center gap-2 rounded-md border px-2 py-1.5 type-ui transition-colors duration-150',
-                      checked
-                        ? 'border-accent-primary-border bg-accent-primary-muted text-text-primary'
-                        : 'border-transparent text-text-body hover:bg-surface hover:text-text-primary',
-                    )}
-                  >
+                  <label key={type} className={segmentClass(checked, 'cursor-pointer justify-start')}>
                     <input
                       type="radio"
                       name={`transition-type-${popoverId}`}
@@ -171,7 +163,6 @@ export const TransitionPicker = memo(function TransitionPicker({
                       onChange={() => onChange(sceneId, withTransitionType(transition, type))}
                       className="h-3.5 w-3.5 flex-none cursor-pointer accent-accent-primary"
                     />
-                    <Icon className={cn('h-3.5 w-3.5 flex-none', config.className)} aria-hidden="true" />
                     <span>{config.label}</span>
                   </label>
                 );
@@ -204,7 +195,7 @@ export const TransitionPicker = memo(function TransitionPicker({
               }}
               className="mt-1 w-full rounded-md border border-border bg-surface px-3 py-2 data-mono text-text-primary disabled:cursor-not-allowed disabled:opacity-60"
             />
-            <p id={durationHelpId} className="mt-1 type-caption text-text-muted">
+            <p id={durationHelpId} className="mt-1 type-caption">
               {isCut
                 ? 'A cut is instantaneous. Pick another transition to set a duration.'
                 : `${MIN_TRANSITION_DURATION_MS / 1000}s to ${MAX_TRANSITION_DURATION_MS / 1000}s.`}
@@ -212,13 +203,9 @@ export const TransitionPicker = memo(function TransitionPicker({
           </div>
 
           <div className="flex justify-end">
-            <button
-              type="button"
-              onClick={() => close(true)}
-              className="inline-flex h-8 items-center rounded-md border border-border bg-surface px-3 type-ui text-text-primary transition-colors duration-150 hover:bg-panel-raised"
-            >
+            <Button type="button" variant="secondary" size="xs" onClick={() => close(true)}>
               Done
-            </button>
+            </Button>
           </div>
         </div>
       ) : null}

@@ -1,9 +1,14 @@
 import { memo, useMemo, useCallback } from 'react';
 import { useAppStore } from '@/store/appStore';
 import { cn } from '@/utils/cn';
+import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { Play, Pause, SkipBack, SkipForward, Repeat, ChevronRight, Clapperboard } from 'lucide-react';
+import { SEGMENT_GROUP_CLASS, segmentClass } from '@/components/ui/segment';
 import { OnionSkinOverlay } from '@/components/timeline/OnionSkinOverlay';
+
+/** A transport word button: Back, Next, Stop. Words only, no glyphs. */
+const TRANSPORT_BUTTON_CLASS =
+  'mono-label h-7 px-2 rounded-md text-text-body hover:bg-elevated hover:text-text-primary transition';
 
 // ---------------------------------------------------------------------------
 // StoryboardPlayback - Scene-based timeline view with playback controls
@@ -100,9 +105,8 @@ export const StoryboardPlayback = memo(function StoryboardPlayback({
   if (scenes.length === 0) {
     return (
       <EmptyState
-        icon={Clapperboard}
         title="No scenes yet"
-        description="Add scenes to your project to use storyboard playback"
+        description="Add scenes to the project to play them back here."
         className={className}
       />
     );
@@ -113,92 +117,82 @@ export const StoryboardPlayback = memo(function StoryboardPlayback({
   return (
     <div className={cn('flex flex-col h-full', className)}>
       {/* -- Transport bar -------------------------------------------------- */}
-      <div className="flex items-center gap-1.5 px-2 py-1.5 border-b border-border bg-elevated/50 flex-shrink-0">
+      <div className="flex items-center gap-2 px-2 py-1 border-b border-border bg-elevated/50 flex-shrink-0">
         {/* Step back */}
         <button
+          type="button"
           onClick={handleStepBack}
-          className="icon-button p-1 rounded-md text-text-body hover:text-text-primary hover:bg-surface transition"
+          className={TRANSPORT_BUTTON_CLASS}
           aria-label="Previous scene"
           title="Previous scene"
         >
-          <SkipBack className="w-3.5 h-3.5" />
+          Back
         </button>
 
         {/* Play / Pause */}
-        <button
+        <Button
+          type="button"
+          variant={playState === 'playing' ? 'primary' : 'secondary'}
+          size="xs"
           onClick={() => {
             if (playState === 'playing') timelinePause();
             else timelinePlay();
           }}
-          className={cn(
-            'p-1.5 rounded-md transition',
-            playState === 'playing'
-              ? 'bg-accent-primary text-void shadow-accent-subtle'
-              : 'bg-accent-primary-muted text-accent-primary border border-accent-primary-border'
-          )}
+          className="min-w-[3.5rem]"
           aria-label={playState === 'playing' ? 'Pause' : 'Play'}
           aria-pressed={playState === 'playing'}
         >
-          {playState === 'playing' ? (
-            <Pause className="w-3.5 h-3.5" />
-          ) : (
-            <Play className="w-3.5 h-3.5" />
-          )}
-        </button>
+          {playState === 'playing' ? 'Pause' : 'Play'}
+        </Button>
 
         {/* Step forward */}
         <button
+          type="button"
           onClick={handleStepForward}
-          className="icon-button p-1 rounded-md text-text-body hover:text-text-primary hover:bg-surface transition"
+          className={TRANSPORT_BUTTON_CLASS}
           aria-label="Next scene"
           title="Next scene"
         >
-          <SkipForward className="w-3.5 h-3.5" />
+          Next
         </button>
 
         {/* Stop */}
         <button
+          type="button"
           onClick={() => timelineStop()}
-          className="icon-button p-1 rounded-md text-text-body hover:text-text-primary hover:bg-surface transition"
+          className={TRANSPORT_BUTTON_CLASS}
           aria-label="Stop"
           title="Stop"
         >
-          <SkipBack className="w-3.5 h-3.5" />
+          Stop
         </button>
 
-        <div className="w-px h-4 bg-border mx-0.5" />
+        <div className="w-px h-4 bg-border" />
 
         {/* Loop toggle */}
         <button
+          type="button"
           onClick={toggleTimelineLoop}
-          className={cn(
-            'icon-button p-1 rounded-md transition',
-            timelineLoop
-              ? 'text-accent-primary'
-              : 'text-text-muted hover:text-text-body'
-          )}
+          className={segmentClass(timelineLoop)}
           aria-label="Toggle loop"
           aria-pressed={timelineLoop}
           title="Loop"
         >
-          <Repeat className="w-3.5 h-3.5" />
+          Loop
         </button>
 
-        <div className="w-px h-4 bg-border mx-0.5" />
+        <div className="w-px h-4 bg-border" />
 
         {/* Speed control */}
-        <div className="flex items-center gap-1">
+        <div className={SEGMENT_GROUP_CLASS} role="group" aria-label="Playback speed">
           {[0.5, 1, 2].map((speed) => (
             <button
               key={speed}
+              type="button"
               onClick={() => setTimelineSpeed(speed)}
-              className={cn(
-                'px-1.5 py-0.5 rounded data-mono transition',
-                timelineSpeed === speed
-                  ? 'bg-accent-primary-muted text-accent-primary'
-                  : 'text-text-muted hover:text-text-body'
-              )}
+              className={segmentClass(timelineSpeed === speed)}
               aria-label={`Speed ${speed}x`}
+              aria-pressed={timelineSpeed === speed}
             >
               {speed}x
             </button>
@@ -207,9 +201,9 @@ export const StoryboardPlayback = memo(function StoryboardPlayback({
 
         {onionSkinEnabled && (
           <>
-            <div className="w-px h-4 bg-border mx-0.5" />
+            <div className="w-px h-4 bg-border" />
             <div className="flex items-center gap-2">
-              <label htmlFor="onion-skin-frames" className="type-micro text-text-muted">
+              <label htmlFor="onion-skin-frames" className="mono-label text-text-muted">
                 Frames
               </label>
               <input
@@ -226,7 +220,7 @@ export const StoryboardPlayback = memo(function StoryboardPlayback({
                 aria-label="Onion skin frames"
                 className="w-12 rounded-md border border-border bg-canvas px-1 py-0.5 data-mono text-text-primary"
               />
-              <label htmlFor="onion-skin-opacity" className="type-micro text-text-muted">
+              <label htmlFor="onion-skin-opacity" className="mono-label text-text-muted">
                 Opacity
               </label>
               <input
@@ -253,7 +247,7 @@ export const StoryboardPlayback = memo(function StoryboardPlayback({
                   setOnionSkinDirection(e.target.value as 'prev' | 'next' | 'both')
                 }
                 aria-label="Onion skin direction"
-                className="rounded-md border border-border bg-canvas px-1 py-0.5 type-micro text-text-primary"
+                className="h-7 rounded-md border border-border bg-canvas px-1 text-text-primary"
               >
                 <option value="both">Both</option>
                 <option value="prev">Previous</option>
@@ -267,7 +261,7 @@ export const StoryboardPlayback = memo(function StoryboardPlayback({
 
         {/* Scene counter */}
         <span className="data-mono text-text-muted">
-          {currentSceneIndex + 1}/{scenes.length}
+          {currentSceneIndex + 1} of {scenes.length}
         </span>
       </div>
 
@@ -303,7 +297,7 @@ export const StoryboardPlayback = memo(function StoryboardPlayback({
                     />
                   ) : (
                     <div className="absolute inset-0 bg-elevated flex items-center justify-center">
-                      <span className="type-badge text-text-muted">
+                      <span className="data-mono text-text-muted">
                         {index + 1}
                       </span>
                     </div>
@@ -319,14 +313,14 @@ export const StoryboardPlayback = memo(function StoryboardPlayback({
 
                   {/* Scene name label */}
                   <div className="absolute bottom-0 inset-x-0 px-1.5 py-0.5 bg-gradient-to-t from-void/80 to-transparent">
-                    <span className="text-xs text-text-primary truncate block">
+                    <span className="mono-label text-text-primary truncate block" title={scene.name}>
                       {scene.name}
                     </span>
                   </div>
 
                   {/* Duration badge */}
                   <div className="absolute top-1 right-1 px-1 rounded bg-void/70">
-                    <span className="type-badge text-text-muted">
+                    <span className="data-mono text-text-muted">
                       {(sceneDuration / 1000).toFixed(1)}s
                     </span>
                   </div>
@@ -344,19 +338,19 @@ export const StoryboardPlayback = memo(function StoryboardPlayback({
                   {/* Camera keyframe indicator */}
                   {scene.camera && scene.camera.length > 0 && (
                     <div className="absolute top-1 left-1 px-1 rounded bg-accent-primary/70">
-                      <span className="type-badge text-void">CAM</span>
+                      <span className="mono-label text-void">Cam</span>
                     </div>
                   )}
                 </button>
 
                 {/* Transition indicator between scenes */}
                 {index < scenes.length - 1 && (
-                  <div
-                    className="flex items-center"
+                  <span
+                    className="mono-label text-text-muted flex-shrink-0"
                     title={`Transition: ${scene.transitions?.type || 'cut'}`}
                   >
-                    <ChevronRight className="w-3 h-3 text-text-muted flex-shrink-0" />
-                  </div>
+                    {scene.transitions?.type || 'cut'}
+                  </span>
                 )}
               </div>
             );

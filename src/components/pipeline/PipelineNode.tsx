@@ -2,33 +2,6 @@ import { memo } from 'react';
 import { cn } from '@/utils/cn';
 import type { PipelineStep } from '@/types/pipeline';
 import { Switch } from '@/components/ui/Switch';
-import {
-  Maximize2,
-  Eraser,
-  Zap,
-  Sparkles,
-  Palette,
-  ImageOff,
-  Brush,
-  Droplets,
-  Crop,
-  Settings2,
-  X,
-  GripVertical,
-} from 'lucide-react';
-
-const TYPE_ICONS: Record<string, React.ElementType> = {
-  upscale: Maximize2,
-  denoise: Eraser,
-  sharpen: Zap,
-  'face-restore': Sparkles,
-  'color-correct': Palette,
-  'background-remove': ImageOff,
-  'style-transfer': Brush,
-  blur: Droplets,
-  'crop-resize': Crop,
-  custom: Settings2,
-};
 
 interface PipelineNodeProps {
   step: PipelineStep;
@@ -42,28 +15,25 @@ interface PipelineNodeProps {
   className?: string;
 }
 
+/**
+ * One step in the pipeline chain. The chain runs top to bottom, so a narrow
+ * dock shows every step without sideways scrolling; the hairline above each
+ * step after the first is the link from the step before it.
+ */
 export const PipelineNode = memo(function PipelineNode({
   step,
   index,
   isSelected,
   isFirst,
-  isLast,
   onSelect,
   onToggle,
-      onRemove,
-      className,
+  onRemove,
+  className,
 }: PipelineNodeProps) {
-  const Icon = TYPE_ICONS[step.type] ?? Settings2;
-
   return (
-    <div className={cn('flex items-center gap-0 shrink-0', className)}>
-      {/* Input port */}
-      {!isFirst && (
-        <div className="w-4 h-0.5 bg-border" />
-      )}
-      {isFirst && <div className="w-2" />}
+    <div className={cn('flex flex-col items-stretch', className)}>
+      {!isFirst && <div aria-hidden="true" className="mx-auto h-3 w-px bg-border-hover" />}
 
-      {/* Node card */}
       <div
         role="button"
         tabIndex={0}
@@ -71,52 +41,31 @@ export const PipelineNode = memo(function PipelineNode({
         aria-pressed={isSelected}
         onClick={onSelect}
         onKeyDown={(e) => {
+          if (e.target !== e.currentTarget) return;
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
             onSelect();
           }
         }}
         className={cn(
-          // Wide enough for the longest built-in step name beside the grip, icon,
-          // switch and remove button; at 180px "Upscale 4x" was cut to "Upsc...".
-          'relative flex items-center gap-2 rounded-md border px-3 py-2.5 min-w-[140px] max-w-[280px] transition cursor-pointer group',
+          'group flex min-h-11 cursor-pointer items-center gap-3 rounded-md border px-3 py-2 transition',
           isSelected
             ? 'border-accent-primary bg-accent-primary-muted shadow-accent-subtle'
             : 'border-border bg-elevated hover:border-border-hover',
-          !step.enabled && 'opacity-50'
+          !step.enabled && 'opacity-50',
         )}
       >
-        {/* Input port dot */}
-        {!isFirst && (
-          <div className="absolute -left-1.5 top-1/2 -translate-y-1/2 w-3 h-3 rounded-full border-2 border-border bg-canvas" />
-        )}
+        <span className="data-mono shrink-0 text-text-muted">{String(index + 1).padStart(2, '0')}</span>
 
-        {/* Output port dot */}
-        {!isLast && (
-          <div className="absolute -right-1.5 top-1/2 -translate-y-1/2 w-3 h-3 rounded-full border-2 border-border bg-canvas" />
-        )}
+        <span
+          className={cn('mono-label min-w-0 flex-1 truncate', isSelected ? 'text-accent-primary' : 'text-text-primary')}
+          title={step.label}
+        >
+          {step.label}
+        </span>
 
-        <GripVertical className="w-3 h-3 text-text-muted cursor-grab shrink-0" />
-
-        <div className="flex items-center justify-center w-6 h-6 rounded bg-surface shrink-0">
-          <Icon className="w-3.5 h-3.5 text-text-body" />
-        </div>
-
-        <div className="flex-1 min-w-0">
-          <div className="text-xs text-text-primary font-medium truncate leading-tight">
-            {step.label}
-          </div>
-          <div className="type-badge text-text-muted mt-0.5">
-            #{index + 1}
-          </div>
-        </div>
-
-        <div className="flex items-center gap-1 shrink-0">
-          <Switch
-            checked={step.enabled}
-            onChange={onToggle}
-            label={`Toggle ${step.label}`}
-          />
+        <div className="flex shrink-0 items-center gap-1">
+          <Switch checked={step.enabled} onChange={onToggle} label={`Toggle ${step.label}`} />
           <button
             type="button"
             onClick={(e) => {
@@ -124,18 +73,16 @@ export const PipelineNode = memo(function PipelineNode({
               onRemove();
             }}
             aria-label={`Remove ${step.label}`}
-            className="icon-button rounded opacity-0 group-hover:opacity-100 transition-opacity hover:bg-surface"
+            className={cn(
+              'mono-label h-7 rounded-md px-2 text-text-muted transition hover:bg-surface hover:text-status-error',
+              'opacity-0 focus-visible:opacity-100 group-hover:opacity-100',
+              isSelected && 'opacity-100',
+            )}
           >
-            <X className="w-3 h-3 text-text-muted hover:text-status-error" />
+            Remove
           </button>
         </div>
       </div>
-
-      {/* Output connector */}
-      {!isLast && (
-        <div className="w-4 h-0.5 bg-border" />
-      )}
-      {isLast && <div className="w-2" />}
     </div>
   );
 });
