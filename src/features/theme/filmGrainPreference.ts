@@ -7,10 +7,12 @@ import { useSyncExternalStore } from 'react';
  * second. It is cheap (one cached 128px tile, compositor-only motion), but it
  * is still a permanent full-window layer, so the user decides:
  *
- * - `animated` - the default look: grain drifts (paused while the window is
- *   hidden; frozen under prefers-reduced-motion by index.css).
+ * - `off`      - the default: no overlay is mounted at all. The grain is
+ *   decoration, and DESIGN.md keeps every surface to what carries state, so
+ *   it is an opt-in texture rather than the shipped look.
  * - `static`   - the texture without any animation.
- * - `off`      - no overlay is mounted at all.
+ * - `animated` - grain drifts (paused while the window is hidden; frozen
+ *   under prefers-reduced-motion by index.css).
  *
  * The value is a per-machine display preference, so it lives in localStorage
  * (guarded: storage can be absent or throw) rather than in the synced project
@@ -20,7 +22,7 @@ import { useSyncExternalStore } from 'react';
 export type FilmGrainMode = 'animated' | 'static' | 'off';
 
 export const FILM_GRAIN_MODES: readonly FilmGrainMode[] = ['animated', 'static', 'off'];
-export const DEFAULT_FILM_GRAIN_MODE: FilmGrainMode = 'animated';
+export const DEFAULT_FILM_GRAIN_MODE: FilmGrainMode = 'off';
 export const FILM_GRAIN_STORAGE_KEY = 'vision-studio:film-grain';
 
 function isFilmGrainMode(value: unknown): value is FilmGrainMode {

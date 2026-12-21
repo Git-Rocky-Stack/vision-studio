@@ -29,7 +29,16 @@ describe('FilmGrainOverlay', () => {
 
   beforeEach(() => {
     storage = installMemoryStorage();
+    // Grain ships off; these tests exercise the overlay, so opt in first.
+    storage.setItem(FILM_GRAIN_STORAGE_KEY, 'animated');
     resetFilmGrainModeForTests();
+  });
+
+  it('ships off: no overlay is mounted until the user opts in', () => {
+    storage.removeItem(FILM_GRAIN_STORAGE_KEY);
+    resetFilmGrainModeForTests();
+    render(<FilmGrainOverlay />);
+    expect(screen.queryByTestId('film-grain-overlay')).toBeNull();
   });
 
   beforeAll(() => {
@@ -138,10 +147,10 @@ describe('FilmGrainOverlay', () => {
     expect(screen.queryByTestId('film-grain-overlay')).toBeNull();
   });
 
-  it('falls back to the default when storage holds an unknown value', () => {
+  it('falls back to the default (off) when storage holds an unknown value', () => {
     storage.setItem(FILM_GRAIN_STORAGE_KEY, 'sparkly');
     resetFilmGrainModeForTests();
     render(<FilmGrainOverlay />);
-    expect(screen.getByTestId('film-grain-overlay').getAttribute('data-animated')).toBe('true');
+    expect(screen.queryByTestId('film-grain-overlay')).toBeNull();
   });
 });

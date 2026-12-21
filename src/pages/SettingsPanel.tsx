@@ -2005,8 +2005,8 @@ export function SettingsPanel() {
                     Film Grain
                   </h3>
                   <p className="type-caption">
-                    A faint full-window texture over the workspace. Turn it off to remove the
-                    overlay entirely; it is always still when your system asks for reduced motion.
+                    An optional faint texture over the workspace, off by default. It is always
+                    still when your system asks for reduced motion.
                   </p>
                   <div className={SEGMENT_GROUP_CLASS} role="group" aria-labelledby={filmGrainGroupLabelId}>
                     {FILM_GRAIN_MODES.map((mode) => (

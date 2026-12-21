@@ -622,7 +622,7 @@ Face, the excerpts it retrieved are sent to that provider with your prompt.
 | **General** | **Default Output Location** (**Browse**; changing it restarts the backend so new work goes to the new folder), **Backend Autostart**, **Storage Usage** with **Clear Cache** (removes cached generated assets in the app's internal output folder; custom output folders are kept) |
 | **AI & Models** | GPU status, **Start Backend** when the backend is offline, **User Accounts & BYOK**, **Over-Budget Policy**, prompt-based tagging, **AI Director (RAG)**, and **Installed Models** with **Manage in Foundry** |
 | **Performance** | Acceleration: **Master Enable** and Auto / On / Off for each optimization (Compile, Quantization, SDPA, Channels Last, Attention Slicing, TensorRT). An optimization that cannot run here is disabled with the reason: TensorRT is bundled on Windows and Linux but stays off until a model family passes the TensorRT verification sweep, and none has yet. After a local run it reports what was applied, skipped or fell back |
-| **Appearance** | **Theme** (dark, light or system) and **Film Grain** (Animated, Static or Off) |
+| **Appearance** | **Theme** (dark, light or system) and **Film Grain** (Off by default, or Static or Animated) |
 | **Notifications** | Desktop notifications for **Generation Complete**, **Generation Failed** and **Model Downloads** |
 | **User Guide** | The in-app guide |
 | **About** | Version, **Updates** (**Check for updates**, **Download update**, **Restart to update**), and the licence text for every model and bundled dependency |

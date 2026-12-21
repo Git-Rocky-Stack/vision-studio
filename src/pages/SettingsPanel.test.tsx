@@ -534,12 +534,13 @@ describe('SettingsPanel', () => {
 
       const group = await screen.findByRole('group', { name: 'Film Grain' });
       expect(group).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /^Animated/, pressed: true })).toBeInTheDocument();
+      // Grain ships off; the user opts in.
+      expect(screen.getByRole('button', { name: /^Off/, pressed: true })).toBeInTheDocument();
 
-      fireEvent.click(screen.getByRole('button', { name: /^Off/ }));
-      expect(getFilmGrainMode()).toBe('off');
-      expect(values.get(FILM_GRAIN_STORAGE_KEY)).toBe('off');
-      expect(screen.getByRole('button', { name: /^Off/ })).toHaveAttribute('aria-pressed', 'true');
+      fireEvent.click(screen.getByRole('button', { name: /^Animated/ }));
+      expect(getFilmGrainMode()).toBe('animated');
+      expect(values.get(FILM_GRAIN_STORAGE_KEY)).toBe('animated');
+      expect(screen.getByRole('button', { name: /^Animated/ })).toHaveAttribute('aria-pressed', 'true');
       expect(screen.queryByRole('status')).toBeNull();
     });
 
