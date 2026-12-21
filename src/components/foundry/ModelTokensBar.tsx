@@ -86,10 +86,13 @@ export function ModelTokensBar() {
   const auth = window.electron?.auth;
   return (
     <div className="space-y-3">
-      <p className="type-caption">
-        Access tokens for gated or rate-limited downloads. Tokens are saved encrypted on this
-        computer and cannot be read back.
-      </p>
+      <div>
+        <h2 className="type-section">Access Tokens</h2>
+        <p className="mt-1 type-caption">
+          For gated or rate-limited downloads. Tokens are saved encrypted on this computer and
+          cannot be read back.
+        </p>
+      </div>
       <TokenRow
         provider="Hugging Face"
         placeholder="Starts with hf_"

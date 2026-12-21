@@ -1066,9 +1066,10 @@ export function SettingsPanel() {
                     <input
                       id="output-path-input"
                       type="text"
-                      value={settings.defaultOutputPath || 'Using app data /outputs'}
+                      value={settings.defaultOutputPath ?? ''}
+                      placeholder="The app data outputs folder"
                       readOnly
-                      className="recessed-well flex-1 px-3 py-2 data-mono text-text-primary"
+                      className={fieldClass('md', cn('flex-1', settings.defaultOutputPath && 'data-mono'))}
                     />
                     <Button type="button" variant="secondary" size="sm" onClick={() => void handleBrowseOutputPath()}>
                       Browse

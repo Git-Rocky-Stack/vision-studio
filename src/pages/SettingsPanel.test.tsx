@@ -279,6 +279,34 @@ describe('SettingsPanel', () => {
     expect(note.textContent).not.toContain('`');
   });
 
+  // "Using app data /outputs" was a sentence typed into the field as its value,
+  // set in the mono data face. The default is a sans placeholder; only a real
+  // path is data.
+  it('shows the default output folder as a placeholder, not a mono value', async () => {
+    render(<SettingsPanel />);
+
+    const field = await screen.findByLabelText('Default Output Location');
+    expect(field).toHaveValue('');
+    expect(field).toHaveAttribute('placeholder', 'The app data outputs folder');
+    expect(field).toHaveClass('recessed-well');
+    expect(field).not.toHaveClass('data-mono');
+  });
+
+  it('sets a chosen output folder in the data face', async () => {
+    vi.mocked(window.electron!.settings.get).mockResolvedValue({
+      theme: 'dark',
+      defaultOutputPath: 'D:/Renders',
+      backendAutostart: true,
+      notifyOnGenerationComplete: true,
+      notifyOnGenerationFailed: true,
+      notifyOnModelDownloads: true,
+    } as never);
+    render(<SettingsPanel />);
+
+    const field = await screen.findByDisplayValue('D:/Renders');
+    expect(field).toHaveClass('data-mono');
+  });
+
   // The storage bar is the only graphic on the General tab. A filled segment
   // beside "0 tracked assets" says something is stored when nothing is.
   it('draws no fill on the storage bar when nothing is tracked', async () => {

@@ -146,6 +146,34 @@ describe('FoundryHeaderBar', () => {
     expect(container.querySelector('svg')).toBeNull();
   });
 
+  // With the backend down the GPU column held one status word beside a full
+  // token block. It now says how to get a reading.
+  it('says how to read the GPU while the backend is offline', () => {
+    window.electron = {
+      auth: { setHfToken: vi.fn(), setCivitaiToken: vi.fn() },
+    } as unknown as typeof window.electron;
+    useAppStore.setState({
+      hardwareProfile: null,
+      systemInfo: { ...useAppStore.getState().systemInfo, backendConnected: false },
+    } as never);
+    render(<FoundryHeaderBar />);
+
+    expect(screen.getByText(/start the backend from settings/i)).toHaveClass('type-caption');
+  });
+
+  it('keeps the offline hint out while the GPU is being detected', () => {
+    window.electron = {
+      auth: { setHfToken: vi.fn(), setCivitaiToken: vi.fn() },
+    } as unknown as typeof window.electron;
+    useAppStore.setState({
+      hardwareProfile: null,
+      systemInfo: { ...useAppStore.getState().systemInfo, backendConnected: true },
+    } as never);
+    render(<FoundryHeaderBar />);
+
+    expect(screen.queryByText(/start the backend from settings/i)).toBeNull();
+  });
+
   it('keeps showing the last-known GPU when the backend drops', () => {
     window.electron = {
       auth: { setHfToken: vi.fn(), setCivitaiToken: vi.fn() },

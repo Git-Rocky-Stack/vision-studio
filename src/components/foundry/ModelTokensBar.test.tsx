@@ -62,6 +62,16 @@ describe('ModelTokensBar', () => {
     expect(screen.getByText(/saved encrypted on this computer/i)).toBeInTheDocument();
   });
 
+  // The token block opened on a floating sentence with no name above it.
+  it('names the token block with a section heading', () => {
+    window.electron = {
+      auth: { setHfToken: vi.fn(), setCivitaiToken: vi.fn() },
+    } as unknown as typeof window.electron;
+    render(<ModelTokensBar />);
+
+    expect(screen.getByRole('heading', { level: 2, name: 'Access Tokens' })).toHaveClass('type-section');
+  });
+
   it('does not save an empty token', () => {
     const setHfToken = vi.fn();
     window.electron = {
