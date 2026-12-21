@@ -6,6 +6,7 @@ import { TimelineGuideSection } from '@/components/user-guide/sections/TimelineG
 import { WorkflowsGuideSection } from '@/components/user-guide/sections/WorkflowsGuideSection';
 import { AssetsGuideSection } from '@/components/user-guide/sections/AssetsGuideSection';
 import { SettingsGuideSection } from '@/components/user-guide/sections/SettingsGuideSection';
+import { SEGMENT_GROUP_CLASS, segmentClass } from '@/components/ui/segment';
 
 const GUIDE_LINKS = [
   { href: '#guide-start-here', label: 'Start Here' },
@@ -24,11 +25,8 @@ export function UserGuidePage() {
     // padding, exactly as it does for every other tab.
     <div>
       <div className="max-w-3xl">
-        <p className="mono-label text-text-muted">Help</p>
-        <h2 className="mt-1 type-title">
-          User Guide
-        </h2>
-        <p className="mt-2 text-sm text-text-body">
+        <h2 className="type-title">User Guide</h2>
+        <p className="mt-2 text-text-body">
           Vision Studio is local-first: generation runs on your own GPU by default. Bring your own
           OpenRouter key or Hugging Face token (BYOK) only when you want a hosted route. Use one
           active account at a time, choose per account where prompt tools, still images, and video
@@ -36,20 +34,16 @@ export function UserGuidePage() {
           Workflows, Canvas, Viewer, and Assets without breaking context.
         </p>
 
-        <div className="mt-6 rounded-sm border border-border bg-elevated p-4">
-          <p className="type-ui text-text-primary">Jump To</p>
-          <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+        <nav aria-label="Guide sections" className="mt-6 flex flex-wrap items-center gap-3">
+          <span className="mono-label text-text-muted">Jump to</span>
+          <div className={SEGMENT_GROUP_CLASS}>
             {GUIDE_LINKS.map((link) => (
-              <a
-                key={link.href}
-                href={link.href}
-                className="rounded-md border border-border bg-surface px-3 py-2 text-sm text-text-body transition hover:border-border-hover hover:text-text-primary"
-              >
+              <a key={link.href} href={link.href} className={segmentClass(false)}>
                 {link.label}
               </a>
             ))}
           </div>
-        </div>
+        </nav>
       </div>
 
       <div className="mt-8">

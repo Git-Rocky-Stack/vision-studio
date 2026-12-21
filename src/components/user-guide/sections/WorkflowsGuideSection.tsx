@@ -39,7 +39,7 @@ export function WorkflowsGuideSection() {
           {
             title: 'Edit the node graph',
             description:
-              'Use the add-node buttons above the graph to add nodes. Select a node, choose Start connection from selected node, then click the target node to wire them. Drag nodes to move them, or focus a node and use the arrow keys (Shift for bigger steps). Delete selection removes the selected node or edge. The panel under the graph shows the selected node, and LoRA Loader nodes get a LoRA picker there.',
+              'Pick a Node type above the graph and choose Add node. Select a node, choose Start connection in the panel under the graph, then click the target node to wire them. Drag nodes to move them, or focus a node and use the arrow keys (Shift for bigger steps). Delete selection, in the same panel, removes the selected node or link. LoRA Loader nodes get a LoRA picker there too.',
           },
           {
             title: 'Validate the resolved request',

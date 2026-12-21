@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useAppStore } from '@/store/appStore';
@@ -139,15 +139,33 @@ describe('Carbon Pro secondary panels', () => {
   it('renders Assets idle controls with accent focus and no legacy primary red', () => {
     const { container } = render(<AssetsPanel />);
 
-    expect(screen.getByPlaceholderText('Search assets...')).toHaveClass('focus:border-accent-primary');
+    expect(screen.getByPlaceholderText('Search assets')).toHaveClass('focus:border-accent-primary');
     expect(container.querySelector(legacyPrimarySelector)).not.toBeInTheDocument();
   });
 
   it('renders Batch idle controls with accent selection and no legacy primary red', () => {
+    useAppStore.setState({
+      batchResults: [
+        {
+          id: 'r1',
+          batchId: 'b1',
+          promptIndex: 0,
+          prompt: 'p',
+          imagePath: 'http://localhost/r1.png',
+          seed: 1,
+          generationTime: 1,
+          params: {},
+          createdAt: new Date(),
+          isFavorite: false,
+        },
+      ],
+    });
     const { container } = render(<BatchPromptQueue />);
 
-    expect(screen.getByLabelText('Grid view')).toHaveClass('bg-accent-primary-muted');
-    expect(screen.getByDisplayValue('Creation Time')).toHaveClass('focus:border-accent-primary');
+    expect(screen.getByRole('button', { name: 'Grid view' })).toHaveClass('vs-segment', 'selected-cap');
+    const sort = screen.getByRole('combobox', { name: 'Sort results' });
+    expect(sort).toHaveDisplayValue('Newest');
+    expect(sort).toHaveClass('focus:border-accent-primary');
     expect(container.querySelector(legacyPrimarySelector)).not.toBeInTheDocument();
   });
 
@@ -156,11 +174,12 @@ describe('Carbon Pro secondary panels', () => {
 
     // Search now lives in a recessed slot with a chrome focus-within ring on the
     // wrapper; the input itself is borderless. Assert it renders.
-    expect(screen.getByPlaceholderText('Search templates...')).toBeInTheDocument();
-    // The active category renders as a selected pad (chrome ring via aria-pressed),
-    // never a legacy red primary fill.
-    const allTemplates = screen.getByRole('button', { name: /All Templates/i });
+    expect(screen.getByPlaceholderText('Search templates')).toBeInTheDocument();
+    // The active category renders as the shared selected segment, never a
+    // legacy red primary fill.
+    const allTemplates = screen.getByRole('button', { name: 'All' });
     expect(allTemplates).toHaveAttribute('aria-pressed', 'true');
+    expect(allTemplates).toHaveClass('vs-segment', 'selected-cap');
     expect(container.querySelector(legacyPrimarySelector)).not.toBeInTheDocument();
   });
 
@@ -173,26 +192,26 @@ describe('Carbon Pro secondary panels', () => {
     fireEvent.click(pad);
 
     expect(pad).toHaveAttribute('aria-pressed', 'true');
-    expect(pad.style.color).toBe('var(--color-chrome)');
-    expect(pad.style.boxShadow).toContain('var(--color-chrome-edge)');
+    expect(pad).toHaveClass('selected-cap', 'text-accent-primary');
+    // No private per-category hue painted inline.
+    expect(pad.style.color).toBe('');
   });
 
-  // The faceplate lamp read READY unconditionally beside an invented serial.
-  // It reports what the deck holds: READY with templates in view, NO MATCH
-  // when the search leaves none.
-  it('drives the Templates faceplate state from what is loaded', () => {
+  // The status lamp once read READY unconditionally beside an invented
+  // serial. It reports what the deck holds: the template count in view, and
+  // No match when the search leaves none.
+  it('drives the Templates status from what is loaded', () => {
     render(<TemplatesPanel />);
 
-    expect(screen.getByText('TEMPLATES')).toBeInTheDocument();
     expect(screen.queryByText('MOD - TEMPLATES - 01')).not.toBeInTheDocument();
-    expect(screen.getByText('READY')).toBeInTheDocument();
+    expect(screen.getByText(/^\d+ templates?$/)).toBeInTheDocument();
 
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search templates' }), {
       target: { value: 'zzz no template has this name' },
     });
 
-    expect(screen.getByText('NO MATCH')).toBeInTheDocument();
-    expect(screen.queryByText('READY')).not.toBeInTheDocument();
+    expect(screen.getByText('No match')).toBeInTheDocument();
+    expect(screen.queryByText(/^\d+ templates?$/)).not.toBeInTheDocument();
   });
 
   it('keeps an unbroken heading order on Templates', () => {
@@ -215,7 +234,11 @@ describe('Carbon Pro secondary panels', () => {
   it('renders Settings idle controls with accent selection and no legacy primary red', async () => {
     const { container } = render(<SettingsPanel />);
 
-    expect(screen.getByRole('button', { name: /General/i })).toHaveClass('bg-accent-primary-muted');
+    const general = within(screen.getByRole('navigation', { name: 'Settings sections' })).getByRole('button', {
+      name: 'General',
+    });
+    expect(general).toHaveClass('vs-segment', 'selected-cap');
+    expect(general).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('switch', { name: 'Toggle backend autostart' })).toHaveClass('bg-accent-primary');
     expect(container.querySelector(legacyPrimarySelector)).not.toBeInTheDocument();
   });

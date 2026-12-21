@@ -299,7 +299,7 @@ describe('AboutSection', () => {
 
         const button = screen.getByTestId('about-updates-download');
         expect(button).toBeDisabled();
-        expect(button).toHaveTextContent('Starting download...');
+        expect(button).toHaveTextContent('Starting download');
         expect(screen.getByTestId('about-updates-check')).toBeDisabled();
 
         await act(async () => {
@@ -389,7 +389,7 @@ describe('AboutSection', () => {
         fireEvent.click(install);
 
         expect(screen.getByTestId('about-updates-install')).toBeDisabled();
-        expect(screen.getByTestId('about-updates-install')).toHaveTextContent('Preparing restart...');
+        expect(screen.getByTestId('about-updates-install')).toHaveTextContent('Preparing restart');
 
         // Declined in the main-process dialog: the action becomes available again.
         await act(async () => {

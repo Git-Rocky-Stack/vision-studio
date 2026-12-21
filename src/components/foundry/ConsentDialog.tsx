@@ -17,7 +17,7 @@ interface ConsentDialogProps {
  */
 const CONSENT_COPY: Record<ConsentKind, { title: string; message: (name: string) => string }> = {
   pickle: {
-    title: 'Pickle checkpoint - security risk',
+    title: 'Pickle checkpoint: security risk',
     message: (name) =>
       `"${name}" is distributed as a pickle checkpoint, which can run arbitrary code the moment it loads. Only continue if you trust the publisher. Prefer a safetensors build when one is available.`,
   },

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useAppStore } from '@/store/appStore';
@@ -72,6 +72,22 @@ describe('AssetsPanel row actions', () => {
     expect(clear).toHaveAttribute('type', 'button');
     fireEvent.click(clear);
     expect(screen.queryByText('1 selected')).toBeNull();
+  });
+
+  it('draws filters and layout as segments and labels tile actions in words, with no icons', () => {
+    const { container } = render(<AssetsPanel />);
+    const types = screen.getByRole('group', { name: 'Asset type' });
+    expect(within(types).getByRole('button', { name: 'All' })).toHaveClass('vs-segment', 'selected-cap');
+    const layout = screen.getByRole('group', { name: 'Layout' });
+    expect(within(layout).getByRole('button', { name: 'Grid view' })).toHaveTextContent('Grid');
+    expect(within(layout).getByRole('button', { name: 'List view' })).toHaveTextContent('List');
+    expect(screen.getByPlaceholderText('Search assets')).toBeInTheDocument();
+
+    const favorite = screen.getByRole('button', { name: 'Toggle favorite' });
+    expect(favorite).toHaveTextContent('Favorite');
+    expect(favorite).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: 'Delete asset' })).toHaveTextContent('Delete');
+    expect(container.querySelector('svg')).toBeNull();
   });
 
   it('reports a failed delete instead of closing silently', async () => {

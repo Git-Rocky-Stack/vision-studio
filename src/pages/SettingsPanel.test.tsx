@@ -299,21 +299,23 @@ describe('SettingsPanel', () => {
     expect(screen.getByTestId('storage-usage-fill')).toHaveStyle({ width: '16%' });
   });
 
-  // A check mark means "confirmed". Beside "GPU not detected" it said the
-  // opposite of the label it sat next to.
-  it('marks an undetected GPU with a warning icon, not a check', async () => {
+  // A confirmed state beside "GPU not detected" would say the opposite of the
+  // label it sits next to, so the card reads as a warning: LED and status word.
+  it('marks an undetected GPU as a warning, not as ready', async () => {
     useAppStore.setState({
       systemInfo: { ...useAppStore.getState().systemInfo, gpuAvailable: false, gpuName: '' },
     });
     render(<SettingsPanel />);
     fireEvent.click(screen.getByRole('button', { name: /AI & Models/i }));
 
-    const card = (await screen.findByText('GPU not detected')).closest('.raised-panel');
-    expect(card?.querySelector('svg.lucide-triangle-alert')).not.toBeNull();
-    expect(card?.querySelector('svg.lucide-check')).toBeNull();
+    const card = (await screen.findByText('GPU not detected')).closest('.raised-panel') as HTMLElement;
+    expect(within(card).getByText('No GPU')).toHaveClass('text-status-warning');
+    expect(within(card).queryByText('GPU ready')).toBeNull();
+    expect(card.querySelector('span[aria-hidden="true"][style]')).not.toBeNull();
+    expect(card.querySelector('svg')).toBeNull();
   });
 
-  it('keeps the check for a GPU that was detected', async () => {
+  it('marks a detected GPU as ready', async () => {
     useAppStore.setState({
       systemInfo: {
         ...useAppStore.getState().systemInfo,
@@ -324,9 +326,34 @@ describe('SettingsPanel', () => {
     render(<SettingsPanel />);
     fireEvent.click(screen.getByRole('button', { name: /AI & Models/i }));
 
-    const card = (await screen.findByText('RTX 4090')).closest('.raised-panel');
-    expect(card?.querySelector('svg.lucide-check')).not.toBeNull();
-    expect(card?.querySelector('svg.lucide-triangle-alert')).toBeNull();
+    const card = (await screen.findByText('RTX 4090')).closest('.raised-panel') as HTMLElement;
+    expect(within(card).getByText('GPU ready')).toHaveClass('text-status-success');
+    expect(within(card).queryByText('No GPU')).toBeNull();
+    expect(card.querySelector('svg')).toBeNull();
+  });
+
+  it('switches sections from a word-only segment nav', async () => {
+    render(<SettingsPanel />);
+    const nav = screen.getByRole('navigation', { name: 'Settings sections' });
+    const general = within(nav).getByRole('button', { name: 'General' });
+    expect(general).toHaveAttribute('aria-current', 'page');
+    expect(general).toHaveClass('vs-segment', 'selected-cap');
+    expect(nav.querySelector('svg')).toBeNull();
+
+    fireEvent.click(within(nav).getByRole('button', { name: 'Appearance' }));
+    expect(within(nav).getByRole('button', { name: 'Appearance' })).toHaveAttribute('aria-current', 'page');
+    expect(general).not.toHaveClass('selected-cap');
+  });
+
+  it('routes each account choice through a segment row with the reason a route is off', async () => {
+    render(<SettingsPanel />);
+    fireEvent.click(screen.getByRole('button', { name: /AI & Models/i }));
+
+    const video = await screen.findByRole('group', { name: 'Motion / Video Provider' });
+    expect(within(video).getByRole('button', { name: 'Local' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(video).getByRole('button', { name: 'OpenRouter' })).toBeDisabled();
+    expect(within(video).getByRole('button', { name: 'Local' })).toHaveClass('vs-segment');
+    expect(screen.getAllByText(/OpenRouter does not offer video generation/).length).toBeGreaterThan(0);
   });
 
   it('keeps an unbroken heading order on AI & Models', async () => {

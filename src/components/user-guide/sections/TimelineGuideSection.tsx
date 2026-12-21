@@ -93,7 +93,7 @@ export function TimelineGuideSection() {
               a scene counter and speed control. Scenes that hold camera moves are badged CAM.
             </span>,
             <span>
-              <strong>Onion skin</strong> (the layers button in the timeline header) ghosts
+              <strong>Onion skin</strong> (in the timeline header) ghosts
               neighbouring frames over the current one in Storyboard mode. Set how many Frames (1
               to 5), their Opacity, and the direction: Both, Previous, or Next.
             </span>,

@@ -42,7 +42,7 @@ export function AssetsGuideSection() {
           {
             title: 'Build a collection',
             description:
-              'Choose New Collection on the Collections page, rename it with the pencil on its card, then use Add to collection on an asset tile in Assets or in the image preview. You can also create a new collection straight from the Add to collection menu.',
+              'Choose New Collection on the Collections page, rename it with Rename on its card, then use Add to collection on an asset tile in Assets or in the image preview. You can also create a new collection straight from the Add to collection menu.',
           },
           {
             title: 'Tag and analyze',
@@ -81,10 +81,10 @@ export function AssetsGuideSection() {
             <span>
               <strong>On Demand</strong>: nothing is tagged automatically; the Analyze button on
               the Collections page shows how many assets are still untagged and tags them when you
-              ask.
+              ask. Once every asset is tagged it is replaced by an All assets tagged status.
             </span>,
             <span>
-              <strong>Off</strong>: tagging is disabled and the Analyze button reads Tagging off.
+              <strong>Off</strong>: tagging is disabled and the Collections page reads Tagging off.
               The library still works normally for browsing, exporting, and collections.
             </span>,
           ]}
@@ -105,12 +105,12 @@ export function AssetsGuideSection() {
             </span>,
             <span>
               Click a collection card to open it below the grid; hover an asset there to remove it.
-              Rename a collection with the pencil and delete it with the trash button. Deleting a
-              collection never deletes its assets.
+              Rename a collection with Rename and delete it with Delete, both on its card. Deleting
+              a collection never deletes its assets.
             </span>,
             <span>
-              Filter the grid by All, Manual, Tagged (every member analyzed), or Untagged (analysis
-              still outstanding), and search collections by name.
+              Filter the grid by All, Manual, Smart, Tagged (every member analyzed), or Untagged
+              (analysis still outstanding), and search collections by name.
             </span>,
           ]}
         />
@@ -170,7 +170,7 @@ export function AssetsGuideSection() {
               is rejected.
             </span>,
             <span>
-              Clear Cache (Settings &gt; General) empties the internal app output folder only.
+              Clear Cache (in Settings, on the General tab) empties the internal app output folder only.
               Custom output folders are preserved, but anything stored in the internal folder,
               including imports made while no custom output folder was set, is removed.
             </span>,

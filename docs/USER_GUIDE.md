@@ -150,9 +150,9 @@ model, and any model whose weights are not on disk is marked **Not installed**.
 Before you start, the screen compares the free space on the drive that holds
 your models with what is left to download:
 
-- "Disk check: ... free - enough for the remaining ..." - you are fine.
-- "Space is tight" - less than 10% headroom. You can still install.
-- "Not enough disk space: ... needed, only ... free" - free up space, then
+- "Disk check: N GB free, enough for the remaining N GB": you are fine.
+- "Space is tight": less than 10% headroom. You can still install.
+- "Not enough disk space: N GB needed, only N GB free": free up space, then
   click **Re-check**, or install fewer models with **Install core** or
   **Custom**.
 

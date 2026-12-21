@@ -20,7 +20,7 @@ export function GettingStartedGuideSection() {
           {
             title: 'Create or select a local account',
             description:
-              'Open Settings > AI & Models, then use User Accounts & BYOK to create a profile for yourself or for a separate client, brand, or workflow.',
+              'Open Settings, choose AI & Models, then use User Accounts & BYOK to create a profile for yourself or for a separate client, brand, or workflow.',
           },
           {
             title: 'Decide how prompts should run',

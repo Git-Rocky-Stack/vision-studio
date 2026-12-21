@@ -1,8 +1,9 @@
 import { useEffect, useId, useRef } from 'react';
-import { Download, HardDrive } from 'lucide-react';
 import type { ProvisionModel } from '@/types/model';
 import { cn } from '@/utils/cn';
 import { formatBytes } from '@/utils/formatUtils';
+import { Led } from '@/components/hardware';
+import { Button } from '@/components/ui/Button';
 import type { DiskCheck } from './FirstRunProvisioning';
 import {
   groupByTier,
@@ -11,13 +12,37 @@ import {
   type SelectionSummary,
 } from './provisionSelection';
 
+const DISK_LED: Record<DiskCheck['level'], 'play' | 'cue' | 'rec' | 'jog'> = {
+  ok: 'play',
+  tight: 'cue',
+  insufficient: 'rec',
+  unknown: 'jog',
+};
+
+const DISK_TONE: Record<DiskCheck['level'], string> = {
+  ok: 'text-text-body',
+  tight: 'text-status-warning',
+  insufficient: 'text-status-error',
+  unknown: 'text-text-muted',
+};
+
+/** The disk pre-flight verdict: an LED for the level, then the sentence. */
+export function DiskCheckLine({ disk, className }: { disk: DiskCheck; className?: string }) {
+  return (
+    <p className={cn('flex items-center gap-2 type-caption', DISK_TONE[disk.level], className)}>
+      <Led color={DISK_LED[disk.level]} />
+      {disk.message}
+    </p>
+  );
+}
+
 const LOCKED_STATUS_LABEL: Partial<Record<ProvisionModel['status'], string>> = {
   ready: 'Installed',
   queued: 'Queued',
   downloading: 'Downloading',
   verifying: 'Verifying',
-  paused: 'Paused - resume below',
-  error: 'Failed - retry below',
+  paused: 'Paused, resume below',
+  error: 'Failed, retry below',
 };
 
 interface GroupCheckboxProps {
@@ -62,7 +87,7 @@ interface ProvisionCustomPickerProps {
 }
 
 /**
- * K3 "Custom..." checklist: the auto-set grouped by tier with per-model sizes,
+ * K3 "Custom" checklist: the auto-set grouped by tier with per-model sizes,
  * a select-all per group and a live running total. Installed or in-flight
  * models are shown for context but cannot be toggled.
  */
@@ -118,9 +143,14 @@ export function ProvisionCustomPicker({
                   <p id={groupLabelId} className="mono-label text-text-primary">
                     {group.label}
                   </p>
-                  <p className="text-xs text-text-muted">{group.description}</p>
+                  <p className="type-caption">{group.description}</p>
                 </div>
-                <span className="mono-label flex-shrink-0 text-text-muted">
+                <span
+                  className={cn(
+                    'flex-shrink-0 text-text-muted',
+                    installable.length > 0 ? 'data-mono' : 'mono-label',
+                  )}
+                >
                   {installable.length > 0 ? formatBytes(groupBytes) : 'Installed'}
                 </span>
               </div>
@@ -141,7 +171,7 @@ export function ProvisionCustomPicker({
                       <label
                         htmlFor={inputId}
                         className={cn(
-                          'min-w-0 flex-1 truncate text-sm',
+                          'min-w-0 flex-1 truncate',
                           toggleable ? 'cursor-pointer text-text-primary' : 'text-text-muted',
                         )}
                         title={model.name}
@@ -149,7 +179,12 @@ export function ProvisionCustomPicker({
                         {model.name}
                         {model.gated ? <span className="ml-2 mono-label text-status-warning">Gated</span> : null}
                       </label>
-                      <span className="mono-label flex-shrink-0 text-text-muted">
+                      <span
+                        className={cn(
+                          'flex-shrink-0 text-text-muted',
+                          toggleable ? 'data-mono' : 'mono-label',
+                        )}
+                      >
                         {toggleable ? formatBytes(modelRemainingBytes(model)) : LOCKED_STATUS_LABEL[model.status]}
                       </span>
                     </li>
@@ -166,41 +201,24 @@ export function ProvisionCustomPicker({
           <p data-testid="provision-custom-total" aria-live="polite" className="mono-label text-text-primary">
             {summary.count === 0
               ? 'No models selected'
-              : `${summary.count} ${summary.count === 1 ? 'model' : 'models'} selected - ${formatBytes(summary.bytes)}`}
+              : `${summary.count} ${summary.count === 1 ? 'model' : 'models'} selected, ${formatBytes(summary.bytes)}`}
           </p>
-          {summary.count > 0 ? (
-            <p
-              className={cn(
-                'mono-label inline-flex items-center gap-1.5',
-                disk.level === 'insufficient' && 'text-status-error',
-                disk.level === 'tight' && 'text-status-warning',
-                disk.level === 'ok' && 'text-status-success',
-                disk.level === 'unknown' && 'text-text-muted',
-              )}
-            >
-              <HardDrive aria-hidden="true" className="h-3.5 w-3.5" />
-              {disk.message}
-            </p>
-          ) : null}
+          {summary.count > 0 ? <DiskCheckLine disk={disk} /> : null}
         </div>
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-md border border-border px-4 py-2.5 text-sm text-text-body transition-colors hover:border-border-hover hover:text-text-primary"
-          >
+          <Button type="button" variant="ghost" size="lg" onClick={onClose}>
             Back
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            variant="primary"
+            size="lg"
             data-testid="provision-install-custom"
             onClick={onInstall}
             disabled={summary.count === 0 || blocked || busy}
-            className="btn-chrome vx-btn-chrome inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <Download aria-hidden="true" className="h-4 w-4" />
             {summary.count === 0 ? 'Install selected' : `Install selected (${formatBytes(summary.bytes)})`}
-          </button>
+          </Button>
         </div>
       </div>
     </section>

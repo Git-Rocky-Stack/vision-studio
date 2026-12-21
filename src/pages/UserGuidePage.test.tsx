@@ -25,7 +25,7 @@ describe('UserGuidePage', () => {
   it('holds guide step descriptions to a readable measure', () => {
     render(<UserGuidePage />);
 
-    const description = screen.getByText(/Open Settings > AI & Models, then use User Accounts/);
+    const description = screen.getByText(/Open Settings, choose AI & Models, then use User Accounts/);
     expect(description.className).toMatch(/max-w-\[\d+ch\]/);
   });
 

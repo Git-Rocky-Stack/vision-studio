@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Download, ExternalLink, RefreshCw, RotateCcw } from 'lucide-react';
 import packageJson from '../../../package.json';
 import licensesMarkdown from '../../../THIRD-PARTY-LICENSES.md?raw';
 import { Button } from '@/components/ui/Button';
@@ -38,10 +37,9 @@ function Spans({ spans }: { spans: LicenseSpan[] }) {
                 event.preventDefault();
                 void window.electron?.app?.openExternal(span.url);
               }}
-              className="inline-flex min-h-6 items-center gap-0.5 text-accent-primary underline decoration-border underline-offset-2 hover:text-accent-primary-hover"
+              className="text-accent-primary underline decoration-border underline-offset-2 hover:text-accent-primary-hover"
             >
               {span.text}
-              <ExternalLink aria-hidden="true" className="h-3 w-3" />
             </a>
           );
         }
@@ -64,7 +62,7 @@ function updateStatusLine(status: UpdaterStatus | null): string {
     case 'disabled':
       return 'Automatic updates run in the installed app.';
     case 'checking':
-      return 'Checking for updates...';
+      return 'Checking for updates';
     case 'available':
       return `Update${versionSuffix(status)} is available. Nothing downloads until you choose Download update.`;
     case 'downloading':
@@ -184,11 +182,11 @@ function UpdatesBlock() {
 
   return (
     <div data-testid="about-updates">
-      <p className="mono-label text-text-muted">Updates</p>
+      <h3 className="type-section">Updates</h3>
       <p
         data-testid="about-updates-status"
         aria-live="polite"
-        className="mt-2 max-w-[65ch] text-sm leading-relaxed text-text-body"
+        className="mt-2 max-w-[65ch] text-text-body"
       >
         {updateStatusLine(status)}
       </p>
@@ -217,7 +215,7 @@ function UpdatesBlock() {
         <p
           role="alert"
           data-testid="about-updates-action-error"
-          className="mt-2 max-w-[65ch] text-sm leading-relaxed text-status-error"
+          className="mt-2 max-w-[65ch] text-status-error"
         >
           {actionError}
         </p>
@@ -228,11 +226,10 @@ function UpdatesBlock() {
           type="button"
           variant="secondary"
           size="sm"
-          icon={RefreshCw}
           data-testid="about-updates-check"
           disabled={checkDisabled}
           isLoading={pendingAction === 'check'}
-          loadingLabel="Checking..."
+          loadingLabel="Checking"
           onClick={() => {
             if (updater) void runAction('check', () => updater.check());
           }}
@@ -244,11 +241,10 @@ function UpdatesBlock() {
             type="button"
             variant="primary"
             size="sm"
-            icon={Download}
             data-testid="about-updates-download"
             disabled={busy}
             isLoading={pendingAction === 'download'}
-            loadingLabel="Starting download..."
+            loadingLabel="Starting download"
             onClick={() => {
               if (updater) void runAction('download', () => updater.download());
             }}
@@ -261,11 +257,10 @@ function UpdatesBlock() {
             type="button"
             variant="primary"
             size="sm"
-            icon={RotateCcw}
             data-testid="about-updates-install"
             disabled={busy}
             isLoading={pendingAction === 'install'}
-            loadingLabel="Preparing restart..."
+            loadingLabel="Preparing restart"
             onClick={() => {
               if (updater) void runAction('install', () => updater.install());
             }}
@@ -301,10 +296,9 @@ export function AboutSection() {
   return (
     <div data-testid="settings-about" className="flex flex-col gap-6">
       <div>
-        <p className="mono-label text-text-muted">About</p>
-        <h2 className="mt-1 type-title">Vision Studio</h2>
+        <h2 className="type-title">Vision Studio</h2>
         <p className="data-mono mt-1 text-text-muted">{`v${packageJson.version}`}</p>
-        <p className="mt-3 max-w-[65ch] text-sm leading-relaxed text-text-body">
+        <p className="mt-3 max-w-[65ch] text-text-body">
           Professional local-first AI image and video generation. Generation runs
           on your own GPU by default; hosted OpenRouter and Hugging Face routes are
           opt-in, with your own key. No subscription. Vision Studio's own source
@@ -313,7 +307,7 @@ export function AboutSection() {
         {attribution && (
           <p
             data-testid="about-attribution"
-            className="mono-label mt-3 inline-block rounded border border-border px-2 py-1 text-text-body"
+            className="mono-label mt-3 inline-block rounded-sm border border-border px-2 py-1 text-text-body"
           >
             {attribution}
           </p>
@@ -328,14 +322,14 @@ export function AboutSection() {
             if (block.kind === 'heading') {
               if (block.level === 1) {
                 return (
-                  <h3 key={index} className="text-base font-semibold text-text-primary">
+                  <h3 key={index} className="type-section">
                     {block.text}
                   </h3>
                 );
               }
               if (block.level === 2) {
                 return (
-                  <h4 key={index} className="mt-4 type-section">
+                  <h4 key={index} className="mt-4 mono-label text-text-body">
                     {block.text}
                   </h4>
                 );
@@ -348,13 +342,13 @@ export function AboutSection() {
             }
             if (block.kind === 'listItem') {
               return (
-                <p key={index} className="pl-4 text-xs leading-relaxed text-text-body">
+                <p key={index} className="pl-4 type-caption">
                   <Spans spans={block.spans} />
                 </p>
               );
             }
             return (
-              <p key={index} className="text-sm leading-relaxed text-text-body">
+              <p key={index} className="text-text-body">
                 <Spans spans={block.spans} />
               </p>
             );

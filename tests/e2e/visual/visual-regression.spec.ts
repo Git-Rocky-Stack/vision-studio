@@ -48,7 +48,7 @@ test.describe('Visual Regression', () => {
       const sidebar = new SidebarPage(page);
       await sidebar.navigateTo('assets');
       // Wait for assets panel search input to be fully rendered
-      await expect(page.locator('input[placeholder="Search assets..."]')).toBeVisible();
+      await expect(page.locator('input[placeholder="Search assets"]')).toBeVisible();
 
       await expect(page).toHaveScreenshot('assets-panel-grid-view.png', {
         fullPage: false,
@@ -132,7 +132,7 @@ test.describe('Visual Regression', () => {
       await expect(page).toHaveScreenshot('theme-generate-panel.png', { fullPage: false, maxDiffPixelRatio: 0.02 });
 
       await sidebar.navigateTo('assets');
-      await expect(page.locator('input[placeholder="Search assets..."]')).toBeVisible();
+      await expect(page.locator('input[placeholder="Search assets"]')).toBeVisible();
       await expect(page).toHaveScreenshot('theme-assets-panel.png', { fullPage: false, maxDiffPixelRatio: 0.02 });
 
       await sidebar.navigateTo('settings');

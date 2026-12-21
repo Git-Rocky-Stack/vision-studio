@@ -1,11 +1,11 @@
 import { useId, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, Sparkles, X } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 
 import { Button } from '@/components/ui/Button';
 import { DialogCloseButton } from '@/components/ui/DialogCloseButton';
 import { Input } from '@/components/ui/Input';
+import { SEGMENT_GROUP_CLASS, segmentClass } from '@/components/ui/segment';
 import { useDialogFocus } from '@/hooks/useDialogFocus';
 import { useAppStore } from '@/store/appStore';
 import type { AssetTag, SmartQuery } from '@/types/collections';
@@ -255,16 +255,11 @@ function SmartCollectionForm({ onClose }: { onClose: () => void }) {
         >
           <div className="flex items-start justify-between gap-4 border-b border-border px-6 py-5">
             <div>
-              <p className="mono-label inline-flex items-center gap-2 text-text-muted">
-                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                Smart collection
-              </p>
-              <h2 id={titleId} className="mt-2 type-title text-text-primary">
+              <h2 id={titleId} className="type-title">
                 New smart collection
               </h2>
-              <p id={descriptionId} className="mt-1 max-w-[65ch] text-sm leading-relaxed text-text-body">
-                Assets that meet every rule are collected automatically and kept current as your
-                library changes.
+              <p id={descriptionId} className="mt-1 max-w-[65ch] type-caption">
+                Collects every library asset that meets all of the rules below.
               </p>
             </div>
             <DialogCloseButton label="Close smart collection editor" onClick={onClose} />
@@ -291,7 +286,7 @@ function SmartCollectionForm({ onClose }: { onClose: () => void }) {
                 onChange={(event) => setPromptText(event.target.value)}
               />
               <div className="space-y-1.5">
-                <label htmlFor={modelId} className="text-label text-text-body">
+                <label htmlFor={modelId} className="mono-label text-text-body">
                   Model
                 </label>
                 <select
@@ -299,7 +294,7 @@ function SmartCollectionForm({ onClose }: { onClose: () => void }) {
                   value={model}
                   onChange={(event) => setModel(event.target.value)}
                   disabled={models.length === 0}
-                  className="recessed-well w-full px-3 py-2 text-sm text-text-primary disabled:cursor-not-allowed disabled:opacity-50"
+                  className="recessed-well w-full px-3 py-2 text-text-primary disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <option value="">{models.length === 0 ? 'No models in the library yet' : 'Any model'}</option>
                   {models.map((m) => (
@@ -312,7 +307,7 @@ function SmartCollectionForm({ onClose }: { onClose: () => void }) {
             </div>
 
             <fieldset className="space-y-2">
-              <legend className="text-label text-text-body">Created between</legend>
+              <legend className="mono-label text-text-body">Created between</legend>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5">
                   <label htmlFor={fromId} className="mono-label text-text-muted">
@@ -346,21 +341,21 @@ function SmartCollectionForm({ onClose }: { onClose: () => void }) {
                 </div>
               </div>
               {dateError ? (
-                <p id={dateErrorId} role="alert" className="text-xs text-status-error">
+                <p id={dateErrorId} role="alert" className="type-caption text-status-error">
                   {dateError}
                 </p>
               ) : (
-                <p className="text-xs text-text-muted">Leave either end open for an open-ended range.</p>
+                <p className="type-caption">Leave either end empty for an open-ended range.</p>
               )}
             </fieldset>
 
             <div className="space-y-3">
-              <p id={tagsLabelId} className="text-label text-text-body">
+              <p id={tagsLabelId} className="mono-label text-text-body">
                 Tags <span className="text-text-muted">(any selected tag)</span>
               </p>
 
               {tagGroups.length === 0 ? (
-                <p className="text-sm text-text-muted">
+                <p className="type-caption">
                   No tags yet. Run Analyze to tag your library from its prompts, or add a custom tag below.
                 </p>
               ) : (
@@ -368,25 +363,20 @@ function SmartCollectionForm({ onClose }: { onClose: () => void }) {
                   {tagGroups.map((group) => (
                     <div key={group.category} className="space-y-1.5">
                       <p className="mono-label text-text-muted">{group.label}</p>
-                      <div className="flex flex-wrap gap-1.5">
+                      <div className={SEGMENT_GROUP_CLASS}>
                         {group.tags.map((tag) => {
                           const selected = selectedTags.includes(tag.name.toLowerCase());
                           const removable = tag.source === 'user';
                           return (
                             <span
                               key={tag.id}
-                              className={cn(
-                                'inline-flex items-center rounded-full border transition-colors',
-                                selected
-                                  ? 'border-accent-primary-border bg-accent-primary-muted text-accent-primary'
-                                  : 'border-border bg-surface text-text-body hover:border-border-hover',
-                              )}
+                              className={cn('inline-flex items-center', removable && 'rounded-md border border-border')}
                             >
                               <button
                                 type="button"
                                 aria-pressed={selected}
                                 onClick={() => toggleTag(tag.name)}
-                                className={cn('min-h-8 rounded-full px-3 type-micro', removable && 'pr-1')}
+                                className={segmentClass(selected)}
                               >
                                 {tag.name}
                               </button>
@@ -396,9 +386,9 @@ function SmartCollectionForm({ onClose }: { onClose: () => void }) {
                                   onClick={() => deleteCustomTag(tag)}
                                   aria-label={`Delete custom tag ${tag.name}`}
                                   title={`Delete custom tag ${tag.name}`}
-                                  className="mr-0.5 flex h-7 w-7 items-center justify-center rounded-full text-text-muted hover:bg-sheen-medium hover:text-status-error"
+                                  className="mono-label h-7 rounded-md px-2 text-text-muted transition hover:bg-elevated hover:text-status-error"
                                 >
-                                  <X className="h-3 w-3" aria-hidden="true" />
+                                  Delete
                                 </button>
                               )}
                             </span>
@@ -411,7 +401,7 @@ function SmartCollectionForm({ onClose }: { onClose: () => void }) {
               )}
 
               <div className="space-y-1.5">
-                <label htmlFor={tagInputId} className="text-label text-text-body">
+                <label htmlFor={tagInputId} className="mono-label text-text-body">
                   Add a custom tag
                 </label>
                 <div className="flex items-center gap-2">
@@ -434,20 +424,20 @@ function SmartCollectionForm({ onClose }: { onClose: () => void }) {
                       }
                     }}
                     className={cn(
-                      'recessed-well min-w-0 flex-1 px-3 py-2 text-sm text-text-primary placeholder:text-text-muted',
+                      'recessed-well min-w-0 flex-1 px-3 py-2 text-text-primary placeholder:text-text-muted',
                       tagError && 'border-status-error',
                     )}
                   />
-                  <Button type="button" variant="secondary" size="sm" icon={Plus} onClick={addCustomTag}>
+                  <Button type="button" variant="secondary" size="sm" onClick={addCustomTag}>
                     Add tag
                   </Button>
                 </div>
                 {tagError ? (
-                  <p id={tagHintId} role="alert" className="text-xs text-status-error">
+                  <p id={tagHintId} role="alert" className="type-caption text-status-error">
                     {tagError}
                   </p>
                 ) : (
-                  <p id={tagHintId} className="text-xs text-text-muted">
+                  <p id={tagHintId} className="type-caption">
                     A custom tag matches assets whose prompt contains it as a whole word.
                   </p>
                 )}
@@ -456,7 +446,8 @@ function SmartCollectionForm({ onClose }: { onClose: () => void }) {
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-6 py-4">
-            <p id={countId} className="data-mono text-text-body" aria-live="polite">
+            {/* The count is a readout; the hint before any rule is a sentence. */}
+            <p id={countId} className={hasRules ? 'data-mono text-text-body' : 'type-caption'} aria-live="polite">
               {hasRules
                 ? `${matchCount} of ${assetLibrary.length} ${assetLibrary.length === 1 ? 'asset matches' : 'assets match'}`
                 : 'Add at least one rule to build the collection.'}

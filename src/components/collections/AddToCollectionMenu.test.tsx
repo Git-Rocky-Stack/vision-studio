@@ -46,7 +46,7 @@ describe('AddToCollectionMenu', () => {
     render(
       // A tile stand-in that captures bubbled clicks.
       <div role="presentation" onClick={onTileClick}>
-        <AddToCollectionMenu assetId="asset-1" iconOnly />
+        <AddToCollectionMenu assetId="asset-1" />
       </div>,
     );
     fireEvent.click(screen.getByRole('button', { name: 'Add to collection' }));
@@ -57,5 +57,17 @@ describe('AddToCollectionMenu', () => {
   it('is disabled for an item with no library record', () => {
     render(<AddToCollectionMenu assetId={null} />);
     expect(screen.getByRole('button', { name: 'Add to collection' })).toBeDisabled();
+  });
+
+  // Words, not a folder glyph: the trigger and the create button say what they do.
+  it('labels its controls in words, with no icons', () => {
+    const { container } = render(<AddToCollectionMenu assetId="asset-1" />);
+    const trigger = screen.getByRole('button', { name: 'Add to collection' });
+    expect(trigger).toHaveTextContent('Add to collection');
+    expect(trigger).toHaveClass('mono-label');
+    fireEvent.click(trigger);
+    expect(screen.getByRole('button', { name: 'Create collection with this asset' })).toHaveTextContent('Add');
+    expect(container.querySelector('svg')).toBeNull();
+    expect(document.body.querySelector('svg')).toBeNull();
   });
 });

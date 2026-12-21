@@ -11,6 +11,8 @@ import {
 import { selectOptionalFeatureAvailability, UNAVAILABLE_IN_BUILD_REASON } from '@/types/acceleration';
 import { Button } from '@/components/ui/Button';
 import { Switch } from '@/components/ui/Switch';
+import { SEGMENT_GROUP_CLASS, segmentClass } from '@/components/ui/segment';
+import { Led } from '@/components/hardware';
 import { useShallow } from 'zustand/react/shallow';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { useAppStore } from '@/store/appStore';
@@ -28,30 +30,6 @@ import type {
   UserAccountSummary,
   UserAccountsSnapshot,
 } from '@/types/electron';
-import {
-  Settings,
-  Folder,
-  Boxes,
-  Cpu,
-  Gauge,
-  Palette,
-  Bell,
-  ChevronRight,
-  Check,
-  RefreshCw,
-  HardDrive,
-  AlertTriangle,
-  Play,
-  Tag,
-  HelpCircle,
-  Cloud,
-  Key,
-  Trash2,
-  UserPlus,
-  Users,
-  Sparkles,
-  Info,
-} from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 type SettingsTab = 'general' | 'ai' | 'performance' | 'appearance' | 'notifications' | 'guide' | 'about';
@@ -59,7 +37,6 @@ type SettingsTab = 'general' | 'ai' | 'performance' | 'appearance' | 'notificati
 interface SettingsSection {
   id: SettingsTab;
   label: string;
-  icon: React.ElementType;
 }
 
 interface SettingsState {
@@ -77,14 +54,76 @@ interface ConnectionBannerState {
 }
 
 const sections: SettingsSection[] = [
-  { id: 'general', label: 'General', icon: Settings },
-  { id: 'ai', label: 'AI & Models', icon: Cpu },
-  { id: 'performance', label: 'Performance', icon: Gauge },
-  { id: 'appearance', label: 'Appearance', icon: Palette },
-  { id: 'notifications', label: 'Notifications', icon: Bell },
-  { id: 'guide', label: 'User Guide', icon: HelpCircle },
-  { id: 'about', label: 'About', icon: Info },
+  { id: 'general', label: 'General' },
+  { id: 'ai', label: 'AI & Models' },
+  { id: 'performance', label: 'Performance' },
+  { id: 'appearance', label: 'Appearance' },
+  { id: 'notifications', label: 'Notifications' },
+  { id: 'guide', label: 'User Guide' },
+  { id: 'about', label: 'About' },
 ];
+
+const THEME_OPTIONS: { value: SettingsState['theme']; label: string }[] = [
+  { value: 'dark', label: 'Dark' },
+  { value: 'light', label: 'Light' },
+  { value: 'system', label: 'System' },
+];
+
+type ProviderValue = 'local' | 'openrouter' | 'huggingface';
+
+interface ProviderOption {
+  value: ProviderValue;
+  label: string;
+  description: string;
+  /** Why the option cannot be chosen right now; null when it can. */
+  unavailable: string | null;
+}
+
+/**
+ * One per-account routing choice: a segmented row, then what the chosen route
+ * does and why any other route is off. It used to be three cards of title and
+ * description each, nine cards for the three choices.
+ */
+function ProviderChoice({
+  title,
+  options,
+  value,
+  onChange,
+}: {
+  title: string;
+  options: ProviderOption[];
+  value: ProviderValue;
+  onChange: (next: ProviderValue) => void;
+}) {
+  const selected = options.find((option) => option.value === value);
+  const unavailable = options
+    .map((option) => option.unavailable)
+    .filter((reason): reason is string => Boolean(reason));
+  return (
+    <div className="space-y-2">
+      <h4 className="type-section">{title}</h4>
+      <div className={SEGMENT_GROUP_CLASS} role="group" aria-label={title}>
+        {options.map((option) => (
+          <button
+            key={option.value}
+            type="button"
+            disabled={option.unavailable !== null}
+            title={option.unavailable ?? option.description}
+            aria-pressed={value === option.value}
+            onClick={() => onChange(option.value)}
+            className={segmentClass(value === option.value)}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
+      {selected && <p className="type-caption">{selected.description}</p>}
+      {unavailable.length > 0 && <p className="type-caption">{unavailable.join(' ')}</p>}
+    </div>
+  );
+}
+
+const NEEDS_HF_TOKEN = 'HuggingFace needs a token, saved below.';
 
 const defaultSettingsState: SettingsState = {
   theme: 'dark',
@@ -957,33 +996,24 @@ export function SettingsPanel() {
     <div className="h-full flex bg-surface" data-testid="settings-panel">
       <h1 className="sr-only">Settings</h1>
       <div className="flex w-56 flex-col border-r border-border bg-elevated p-3">
-        <nav className="space-y-1">
-          {sections.map((section) => {
-            const Icon = section.icon;
-            return (
-              <button
-                key={section.id}
-                onClick={() => setActiveTab(section.id)}
-                aria-current={activeTab === section.id ? 'page' : undefined}
-                className={cn(
-                  'w-full flex items-center gap-3 px-3 py-2 rounded-md transition text-left',
-                  activeTab === section.id
-                    ? 'bg-accent-primary-muted text-accent-primary border border-accent-primary-border'
-                    : 'text-text-body hover:text-text-primary hover:bg-surface',
-                )}
-              >
-                <Icon className="w-4 h-4" />
-                <span className="text-sm font-medium">{section.label}</span>
-                {activeTab === section.id && <ChevronRight className="w-4 h-4 ml-auto" />}
-              </button>
-            );
-          })}
+        <nav aria-label="Settings sections" className="flex flex-col gap-1">
+          {sections.map((section) => (
+            <button
+              key={section.id}
+              type="button"
+              onClick={() => setActiveTab(section.id)}
+              aria-current={activeTab === section.id ? 'page' : undefined}
+              className={segmentClass(activeTab === section.id, 'w-full justify-start')}
+            >
+              {section.label}
+            </button>
+          ))}
         </nav>
 
         <div className="mt-auto border-t border-border pt-3">
           <p className="truncate data-mono text-text-muted">{`Vision Studio v${packageJson.version}`}</p>
           {RELEASE_CHANNEL && (
-            <p className="mt-1 type-badge text-text-muted" data-testid="release-channel">
+            <p className="mt-1 mono-label text-text-muted" data-testid="release-channel">
               {`${RELEASE_CHANNEL} build`}
             </p>
           )}
@@ -994,15 +1024,14 @@ export function SettingsPanel() {
         {settingsError && (
           <div
             role="alert"
-            className="mb-4 flex max-w-2xl items-start gap-3 rounded-md border border-status-error-border bg-status-error-muted p-3"
+            className="mb-4 flex max-w-2xl items-center gap-3 rounded-md border border-status-error-border bg-status-error-muted p-3"
           >
-            <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0 text-status-error" aria-hidden="true" />
-            <p className="flex-1 text-sm text-status-error">{settingsError}</p>
+            <p className="flex-1 text-status-error">{settingsError}</p>
             <button
               type="button"
               onClick={() => setSettingsError(null)}
               aria-label="Dismiss settings error"
-              className="text-xs text-text-body hover:text-text-primary"
+              className="mono-label h-7 flex-shrink-0 rounded-md px-2 text-text-body hover:text-text-primary"
             >
               Dismiss
             </button>
@@ -1022,20 +1051,14 @@ export function SettingsPanel() {
             {activeTab === 'general' && (
               <div className="space-y-8">
                 <div>
-                  <h2 className="type-title text-text-primary mb-1">
-                    General Settings
-                  </h2>
-                  <p className="text-sm text-text-body">
-                    Manage your project and output preferences
+                  <h2 className="type-title">General Settings</h2>
+                  <p className="mt-1 type-caption">
+                    Where generations are saved, how the backend starts, and what the library stores.
                   </p>
                 </div>
 
                 <div className="space-y-3">
-                  <label
-                    htmlFor="output-path-input"
-                    className="text-label text-text-body flex items-center gap-2"
-                  >
-                    <Folder className="w-4 h-4" />
+                  <label htmlFor="output-path-input" className="block mono-label text-text-body">
                     Default Output Location
                   </label>
                   <div className="flex gap-2">
@@ -1046,11 +1069,11 @@ export function SettingsPanel() {
                       readOnly
                       className="recessed-well flex-1 px-3 py-2 data-mono text-text-primary"
                     />
-                    <Button variant="secondary" size="sm" onClick={() => void handleBrowseOutputPath()}>
+                    <Button type="button" variant="secondary" size="sm" onClick={() => void handleBrowseOutputPath()}>
                       Browse
                     </Button>
                   </div>
-                  <p className="text-xs text-text-muted">
+                  <p className="type-caption">
                     Changing the output folder automatically restarts the backend so new generations
                     write to the new location.
                   </p>
@@ -1058,11 +1081,9 @@ export function SettingsPanel() {
 
                 <div className="flex items-center justify-between py-3 border-b border-border">
                   <div>
-                    <h3 className="text-sm font-medium text-text-primary">
-                      Backend Autostart
-                    </h3>
-                    <p className="text-xs text-text-body mt-0.5">
-                      Start the local AI backend automatically when the app opens
+                    <h3 className="type-section">Backend Autostart</h3>
+                    <p className="mt-0.5 type-caption">
+                      Start the local AI backend automatically when the app opens.
                     </p>
                   </div>
                   <Switch
@@ -1073,15 +1094,10 @@ export function SettingsPanel() {
                 </div>
 
                 <div className="space-y-3">
-                  <h3 className="text-label text-text-body flex items-center gap-2">
-                    <HardDrive className="w-4 h-4" />
-                    Storage Usage
-                  </h3>
+                  <h3 className="mono-label text-text-body">Storage Usage</h3>
                   <div className="raised-panel p-4">
                     <div className="flex items-center justify-between mb-2">
-                      <span className="text-sm text-text-primary">
-                        Generated Assets
-                      </span>
+                      <span className="text-text-primary">Generated Assets</span>
                       <span className="data-mono text-text-body">{assetSummary}</span>
                     </div>
                     <div className="h-2 bg-void rounded-full overflow-hidden border border-border">
@@ -1093,14 +1109,15 @@ export function SettingsPanel() {
                         }}
                       />
                     </div>
-                    <p className="data-mono text-text-muted mt-2">
-                      App cache folder: internal /outputs. Custom output folders are preserved.
+                    <p className="mt-2 type-caption">
+                      App cache folder: the internal <span className="data-mono">/outputs</span> folder.
+                      Clearing it leaves custom output folders in place.
                     </p>
                     <Button
+                      type="button"
                       variant="ghost"
                       size="sm"
                       className="mt-3"
-                      icon={RefreshCw}
                       onClick={handleClearCache}
                     >
                       Clear Cache
@@ -1113,86 +1130,72 @@ export function SettingsPanel() {
             {activeTab === 'ai' && (
               <div className="space-y-8">
                 <div>
-                  <h2 className="type-title text-text-primary mb-1">
-                    AI & Models
-                  </h2>
-                  <p className="text-sm text-text-body">
-                    Configure AI generation settings, local accounts, and optional OpenRouter and HuggingFace BYOK.
+                  <h2 className="type-title">AI & Models</h2>
+                  <p className="mt-1 type-caption">
+                    GPU and backend status, local accounts with their OpenRouter and HuggingFace
+                    keys, prompt tagging and AI Director.
                   </p>
                 </div>
 
                 <div className="raised-panel p-4">
                   <div className="flex items-center gap-3">
-                    <div
-                      className={cn(
-                        'w-10 h-10 rounded-md flex items-center justify-center',
-                        systemInfo.gpuAvailable
-                          ? 'bg-status-success-muted'
-                          : 'bg-status-warning-muted',
-                      )}
-                    >
-                      {systemInfo.gpuAvailable ? (
-                        <Check className="w-5 h-5 text-status-success" />
-                      ) : (
-                        <AlertTriangle className="w-5 h-5 text-status-warning" />
-                      )}
-                    </div>
-                    <div>
-                      <h3 className="text-sm font-medium text-text-primary">
+                    <Led color={systemInfo.gpuAvailable ? 'play' : 'cue'} size={8} />
+                    <div className="min-w-0 flex-1">
+                      <h3 className="type-section truncate">
                         {systemInfo.gpuName || 'GPU not detected'}
                       </h3>
                       <p className="data-mono text-text-body">
                         {systemInfo.gpuVram || 'CPU mode'}, {systemInfo.cudaVersion || 'No CUDA'}
                       </p>
                     </div>
+                    <span
+                      className={cn(
+                        'mono-label flex-shrink-0',
+                        systemInfo.gpuAvailable ? 'text-status-success' : 'text-status-warning',
+                      )}
+                    >
+                      {systemInfo.gpuAvailable ? 'GPU ready' : 'No GPU'}
+                    </span>
                   </div>
                 </div>
 
                 {!systemInfo.backendConnected && (
                   <div className="bg-status-error-muted border border-status-error-border rounded-md p-4">
-                    <div className="flex items-start gap-3">
-                      <AlertTriangle className="w-5 h-5 text-status-error mt-0.5 flex-shrink-0" />
-                      <div>
-                        <h3 className="text-sm font-medium text-status-error">
-                          AI Backend Offline
-                        </h3>
-                        <p className="text-xs text-text-body mt-1">
-                          The Python backend is not running. Image generation and AI features are
-                          disabled.
-                        </p>
-                        {backendStatusError && !backendStartError && (
-                          <p role="alert" className="mt-2 text-xs text-status-error" data-testid="backend-status-error">
-                            {backendStatusError}
-                          </p>
-                        )}
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="mt-3 text-status-error hover:bg-status-error-muted"
-                          icon={Play}
-                          isLoading={isStartingBackend}
-                          loadingLabel="Starting Backend..."
-                          disabled={isStartingBackend}
-                          onClick={() => void handleStartBackend()}
-                        >
-                          Start Backend
-                        </Button>
-                        {backendStartError && (
-                          <p role="alert" className="mt-2 text-xs text-status-error">
-                            {backendStartError}
-                          </p>
-                        )}
-                      </div>
+                    <div className="flex items-center gap-2">
+                      <Led color="rec" />
+                      <h3 className="type-section">AI Backend Offline</h3>
                     </div>
+                    <p className="mt-1 type-caption">
+                      The Python backend is not running. Image generation and AI features are
+                      disabled.
+                    </p>
+                    {backendStatusError && !backendStartError && (
+                      <p role="alert" className="mt-2 type-caption text-status-error" data-testid="backend-status-error">
+                        {backendStatusError}
+                      </p>
+                    )}
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      className="mt-3"
+                      isLoading={isStartingBackend}
+                      loadingLabel="Starting backend"
+                      onClick={() => void handleStartBackend()}
+                    >
+                      Start Backend
+                    </Button>
+                    {backendStartError && (
+                      <p role="alert" className="mt-2 type-caption text-status-error">
+                        {backendStartError}
+                      </p>
+                    )}
                   </div>
                 )}
 
                 <div className="space-y-4">
-                  <h3 className="text-label text-text-body flex items-center gap-2">
-                    <Users className="w-4 h-4" />
-                    User Accounts & BYOK
-                  </h3>
-                  <p className="text-xs text-text-body">
+                  <h3 className="mono-label text-text-body">User Accounts & BYOK</h3>
+                  <p className="type-caption">
                     Keep separate local creator profiles, each with its own OpenRouter key,
                     HuggingFace token and hosted model choices. Keys stay in the main process and
                     are encrypted with OS secure storage before they are saved.
@@ -1202,15 +1205,14 @@ export function SettingsPanel() {
                     {accountsError && (
                       <div
                         role="alert"
-                        className="flex items-start gap-3 rounded-md border border-status-error-border bg-status-error-muted p-3"
+                        className="flex items-center gap-3 rounded-md border border-status-error-border bg-status-error-muted p-3"
                       >
-                        <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0 text-status-error" aria-hidden="true" />
-                        <p className="flex-1 text-sm text-status-error">{accountsError}</p>
+                        <p className="flex-1 text-status-error">{accountsError}</p>
                         <button
                           type="button"
                           onClick={() => setAccountsError(null)}
                           aria-label="Dismiss account error"
-                          className="text-xs text-text-body hover:text-text-primary"
+                          className="mono-label h-7 flex-shrink-0 rounded-md px-2 text-text-body hover:text-text-primary"
                         >
                           Dismiss
                         </button>
@@ -1218,12 +1220,12 @@ export function SettingsPanel() {
                     )}
                     <div className="flex flex-col gap-3 md:flex-row md:items-end">
                       <label className="flex-1 space-y-1">
-                        <span className="text-xs text-text-muted">Active account</span>
+                        <span className="block mono-label text-text-muted">Active account</span>
                         <select
                           aria-label="Active user account"
                           value={activeAccount?.id ?? ''}
                           onChange={(event) => void handleSetActiveAccount(event.target.value)}
-                          className="recessed-well w-full px-3 py-2 text-sm text-text-primary"
+                          className="recessed-well w-full px-3 py-2 text-text-primary"
                         >
                           {accountsSnapshot.accounts.map((account) => (
                             <option key={account.id} value={account.id}>
@@ -1233,13 +1235,13 @@ export function SettingsPanel() {
                         </select>
                       </label>
                       <div className="flex gap-2">
-                        <Button variant="secondary" size="sm" icon={UserPlus} onClick={() => void handleCreateAccount()}>
+                        <Button type="button" variant="secondary" size="sm" onClick={() => void handleCreateAccount()}>
                           New Account
                         </Button>
                         <Button
+                          type="button"
                           variant="ghost"
                           size="sm"
-                          icon={Trash2}
                           disabled={!activeAccount}
                           onClick={() => setDeleteAccountTarget(activeAccount?.id ?? null)}
                         >
@@ -1251,7 +1253,7 @@ export function SettingsPanel() {
                     {activeAccount && (
                       <>
                         <div className="space-y-1">
-                          <label htmlFor="account-name-input" className="text-xs text-text-muted">
+                          <label htmlFor="account-name-input" className="block mono-label text-text-muted">
                             Account name
                           </label>
                           <input
@@ -1266,205 +1268,100 @@ export function SettingsPanel() {
                                 void handleAccountNameCommit();
                               }
                             }}
-                            className="recessed-well w-full px-3 py-2 text-sm text-text-primary"
+                            className="recessed-well w-full px-3 py-2 text-text-primary"
                           />
                         </div>
 
-                        <div className="space-y-2">
-                          <div className="flex items-center gap-2">
-                            <Cloud className="w-4 h-4 text-text-muted" />
-                            <h4 className="text-sm font-medium text-text-primary">
-                              Prompt Enhancement Provider
-                            </h4>
-                          </div>
-                          <p className="text-xs text-text-body">
-                            This controls the prompt-enhancement tools for the active account.
-                          </p>
-                          <div className="grid grid-cols-3 gap-2">
-                            {([
-                              {
-                                value: 'local' as const,
-                                label: 'Local',
-                                description: 'Use built-in prompt heuristics with no external key.',
-                              },
-                              {
-                                value: 'openrouter' as const,
-                                label: 'OpenRouter',
-                                description: 'Use the active account\'s OpenRouter key and model.',
-                              },
-                              {
-                                value: 'huggingface' as const,
-                                label: 'HuggingFace',
-                                description: "Use the active account's HuggingFace BYOK token and models.",
-                              },
-                            ]).map((provider) => {
-                              const isDisabled =
-                                provider.value === 'huggingface' && !hasHuggingFaceToken;
-                              return (
-                                <button
-                                  key={provider.value}
-                                  type="button"
-                                  disabled={isDisabled}
-                                  onClick={() =>
-                                    void handleUpdateActiveAccount({
-                                      promptEnhancementProvider: provider.value,
-                                    })
-                                  }
-                                  className={cn(
-                                    'rounded-md border px-3 py-3 text-left transition',
-                                    activeAccount.preferences.promptEnhancementProvider ===
-                                      provider.value
-                                      ? 'border-accent-primary-border bg-accent-primary-muted'
-                                      : 'border-border bg-surface hover:border-border-hover',
-                                    isDisabled && 'cursor-not-allowed opacity-50',
-                                  )}
-                                >
-                                  <div className="text-sm font-medium text-text-primary">
-                                    {provider.label}
-                                  </div>
-                                  <p className="mt-1 text-xs text-text-muted">
-                                    {provider.description}
-                                  </p>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
+                        <ProviderChoice
+                          title="Prompt Enhancement Provider"
+                          value={activeAccount.preferences.promptEnhancementProvider}
+                          onChange={(next) =>
+                            void handleUpdateActiveAccount({ promptEnhancementProvider: next })
+                          }
+                          options={[
+                            {
+                              value: 'local',
+                              label: 'Local',
+                              description: 'Built-in prompt heuristics, no external key.',
+                              unavailable: null,
+                            },
+                            {
+                              value: 'openrouter',
+                              label: 'OpenRouter',
+                              description: "Uses the active account's OpenRouter key and prompt model.",
+                              unavailable: null,
+                            },
+                            {
+                              value: 'huggingface',
+                              label: 'HuggingFace',
+                              description: "Uses the active account's HuggingFace token and prompt model.",
+                              unavailable: hasHuggingFaceToken ? null : NEEDS_HF_TOKEN,
+                            },
+                          ]}
+                        />
 
-                        <div className="space-y-2">
-                          <div className="flex items-center gap-2">
-                            <Cloud className="w-4 h-4 text-text-muted" />
-                            <h4 className="text-sm font-medium text-text-primary">
-                              Still Image Provider
-                            </h4>
-                          </div>
-                          <p className="text-xs text-text-body">
-                            Route still-image generations through the local backend or the active
-                            account&apos;s OpenRouter / HuggingFace BYOK model. Motion (video) has its
-                            own provider below.
-                          </p>
-                          <div className="grid grid-cols-3 gap-2">
-                            {([
-                              {
-                                value: 'local' as const,
-                                label: 'Local',
-                                description: 'Use the installed local image stack and advanced canvas controls.',
-                              },
-                              {
-                                value: 'openrouter' as const,
-                                label: 'OpenRouter',
-                                description: 'Use the active account\'s hosted still-image model.',
-                              },
-                              {
-                                value: 'huggingface' as const,
-                                label: 'HuggingFace',
-                                description: "Use the active account's HuggingFace BYOK token and models.",
-                              },
-                            ]).map((provider) => {
-                              const isDisabled =
-                                provider.value === 'huggingface' && !hasHuggingFaceToken;
-                              return (
-                                <button
-                                  key={provider.value}
-                                  type="button"
-                                  disabled={isDisabled}
-                                  onClick={() =>
-                                    void handleUpdateActiveAccount({
-                                      imageGenerationProvider: provider.value,
-                                    })
-                                  }
-                                  className={cn(
-                                    'rounded-md border px-3 py-3 text-left transition',
-                                    activeAccount.preferences.imageGenerationProvider === provider.value
-                                      ? 'border-accent-primary-border bg-accent-primary-muted'
-                                      : 'border-border bg-surface hover:border-border-hover',
-                                    isDisabled && 'cursor-not-allowed opacity-50',
-                                  )}
-                                >
-                                  <div className="text-sm font-medium text-text-primary">
-                                    {provider.label}
-                                  </div>
-                                  <p className="mt-1 text-xs text-text-muted">
-                                    {provider.description}
-                                  </p>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
+                        <ProviderChoice
+                          title="Still Image Provider"
+                          value={activeAccount.preferences.imageGenerationProvider}
+                          onChange={(next) =>
+                            void handleUpdateActiveAccount({ imageGenerationProvider: next })
+                          }
+                          options={[
+                            {
+                              value: 'local',
+                              label: 'Local',
+                              description: 'Uses the installed local image stack and the advanced canvas controls.',
+                              unavailable: null,
+                            },
+                            {
+                              value: 'openrouter',
+                              label: 'OpenRouter',
+                              description: "Uses the active account's hosted OpenRouter still image model.",
+                              unavailable: null,
+                            },
+                            {
+                              value: 'huggingface',
+                              label: 'HuggingFace',
+                              description: "Uses the active account's HuggingFace token and still image model.",
+                              unavailable: hasHuggingFaceToken ? null : NEEDS_HF_TOKEN,
+                            },
+                          ]}
+                        />
 
-                        <div className="space-y-2">
-                          <div className="flex items-center gap-2">
-                            <Cloud className="w-4 h-4 text-text-muted" />
-                            <h4 className="text-sm font-medium text-text-primary">
-                              Motion / Video Provider
-                            </h4>
-                          </div>
-                          <p className="text-xs text-text-body">
-                            Route video generations through the local backend or the active
-                            account&apos;s HuggingFace BYOK model. OpenRouter does not support video.
-                          </p>
-                          <div className="grid grid-cols-3 gap-2">
-                            {([
-                              {
-                                value: 'local' as const,
-                                label: 'Local',
-                                description: 'Use the installed local video stack (LTX-Video, SVD).',
-                              },
-                              {
-                                value: 'openrouter' as const,
-                                label: 'OpenRouter',
-                                description: 'OpenRouter does not offer video generation.',
-                              },
-                              {
-                                value: 'huggingface' as const,
-                                label: 'HuggingFace',
-                                description: "Use the active account's HuggingFace BYOK video model.",
-                              },
-                            ]).map((provider) => {
-                              const isDisabled =
-                                provider.value === 'openrouter' ||
-                                (provider.value === 'huggingface' && !hasHuggingFaceToken);
-                              return (
-                                <button
-                                  key={provider.value}
-                                  type="button"
-                                  disabled={isDisabled}
-                                  onClick={() =>
-                                    void handleUpdateActiveAccount({
-                                      videoGenerationProvider: provider.value,
-                                    })
-                                  }
-                                  className={cn(
-                                    'rounded-md border px-3 py-3 text-left transition',
-                                    activeAccount.preferences.videoGenerationProvider === provider.value
-                                      ? 'border-accent-primary-border bg-accent-primary-muted'
-                                      : 'border-border bg-surface hover:border-border-hover',
-                                    isDisabled && 'cursor-not-allowed opacity-50',
-                                  )}
-                                >
-                                  <div className="text-sm font-medium text-text-primary">
-                                    {provider.label}
-                                  </div>
-                                  <p className="mt-1 text-xs text-text-muted">
-                                    {provider.description}
-                                  </p>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
+                        <ProviderChoice
+                          title="Motion / Video Provider"
+                          value={activeAccount.preferences.videoGenerationProvider}
+                          onChange={(next) =>
+                            void handleUpdateActiveAccount({ videoGenerationProvider: next })
+                          }
+                          options={[
+                            {
+                              value: 'local',
+                              label: 'Local',
+                              description: 'Uses the installed local video stack (LTX-Video, SVD).',
+                              unavailable: null,
+                            },
+                            {
+                              value: 'openrouter',
+                              label: 'OpenRouter',
+                              description: 'OpenRouter does not offer video generation.',
+                              unavailable: 'OpenRouter does not offer video generation.',
+                            },
+                            {
+                              value: 'huggingface',
+                              label: 'HuggingFace',
+                              description: "Uses the active account's HuggingFace token and video model.",
+                              unavailable: hasHuggingFaceToken ? null : NEEDS_HF_TOKEN,
+                            },
+                          ]}
+                        />
 
-                        <div className="space-y-4 raised-panel p-4">
+                        <div className="space-y-4 border-t border-border pt-4">
                           <div className="space-y-1">
-                            <label
-                              htmlFor={openRouterKeyInputId}
-                              className="flex items-center gap-2 text-sm font-medium text-text-primary"
-                            >
-                              <Key className="w-4 h-4" aria-hidden="true" />
+                            <label htmlFor={openRouterKeyInputId} className="block type-section">
                               OpenRouter API Key
                             </label>
-                            <p className="text-xs text-text-body">
+                            <p className="type-caption">
                               Save one encrypted OpenRouter key per local account to enable BYOK
                               prompt enhancement and hosted still-image generation.
                             </p>
@@ -1482,26 +1379,32 @@ export function SettingsPanel() {
                                   ? 'Stored securely. Paste a new key to replace it.'
                                   : 'Paste your OpenRouter API key'
                               }
-                              className="recessed-well flex-1 px-3 py-2 text-sm text-text-primary"
+                              className="recessed-well flex-1 px-3 py-2 text-text-primary"
                             />
                             <div className="flex gap-2">
                               <Button
+                                type="button"
                                 variant="secondary"
                                 size="sm"
                                 onClick={() => void handleSaveOpenRouterKey()}
-                                disabled={isSavingOpenRouterKey}
+                                isLoading={isSavingOpenRouterKey}
+                                loadingLabel="Saving"
                               >
-                                {isSavingOpenRouterKey ? 'Saving...' : 'Save Key'}
+                                Save Key
                               </Button>
                               <Button
+                                type="button"
                                 variant="ghost"
                                 size="sm"
                                 onClick={() => void handleVerifyOpenRouter()}
-                                disabled={!activeAccount.openRouter.apiKeyStored || isVerifyingOpenRouter}
+                                disabled={!activeAccount.openRouter.apiKeyStored}
+                                isLoading={isVerifyingOpenRouter}
+                                loadingLabel="Verifying"
                               >
-                                {isVerifyingOpenRouter ? 'Verifying...' : 'Verify'}
+                                Verify
                               </Button>
                               <Button
+                                type="button"
                                 variant="ghost"
                                 size="sm"
                                 onClick={() => void handleClearOpenRouterKey()}
@@ -1512,13 +1415,13 @@ export function SettingsPanel() {
                             </div>
                           </div>
 
-                          <p className="data-mono text-text-muted">{openRouterStatusLabel}</p>
+                          <p className="type-caption">{openRouterStatusLabel}</p>
 
                           {openRouterBanner && (
                             <div
                               role={openRouterBanner.tone === 'error' ? 'alert' : 'status'}
                               className={cn(
-                                'rounded-md border px-3 py-2 text-xs',
+                                'rounded-md border px-3 py-2',
                                 openRouterBanner.tone === 'success' &&
                                   'border-status-success-border bg-status-success-muted text-status-success',
                                 openRouterBanner.tone === 'error' &&
@@ -1532,17 +1435,16 @@ export function SettingsPanel() {
                           )}
 
                           {activeAccount.openRouter.apiKeyStored && (
-                            <div className="space-y-3 raised-panel p-3">
+                            <div className="space-y-3 rounded-sm border border-border p-3">
                               <div className="flex items-center justify-between gap-3">
                                 <div>
-                                  <p className="text-sm font-medium text-text-primary">
-                                    Key Usage
-                                  </p>
-                                  <p className="text-xs text-text-muted">
+                                  <p className="type-section">Key Usage</p>
+                                  <p className="type-caption">
                                     Live credit and usage data from the current OpenRouter key.
                                   </p>
                                 </div>
                                 <Button
+                                  type="button"
                                   variant="ghost"
                                   size="sm"
                                   className="px-2"
@@ -1551,9 +1453,11 @@ export function SettingsPanel() {
                                       void loadOpenRouterKeyInfo(activeAccount.id);
                                     }
                                   }}
-                                  disabled={!activeAccount.openRouter.apiKeyStored || isLoadingOpenRouterKeyInfo}
+                                  disabled={!activeAccount.openRouter.apiKeyStored}
+                                  isLoading={isLoadingOpenRouterKeyInfo}
+                                  loadingLabel="Refreshing"
                                 >
-                                  {isLoadingOpenRouterKeyInfo ? 'Refreshing...' : 'Refresh Usage'}
+                                  Refresh Usage
                                 </Button>
                               </div>
 
@@ -1563,7 +1467,7 @@ export function SettingsPanel() {
                                     <p className="mono-label text-text-muted">
                                       Credit Remaining
                                     </p>
-                                    <p className="mt-1 text-sm font-medium text-text-primary">
+                                    <p className="mt-1 data-mono text-text-primary">
                                       {formatOpenRouterLimit(
                                         openRouterKeyInfo.limitRemaining,
                                         openRouterKeyInfo.limit,
@@ -1574,7 +1478,7 @@ export function SettingsPanel() {
                                     <p className="mono-label text-text-muted">
                                       Total Usage
                                     </p>
-                                    <p className="mt-1 text-sm font-medium text-text-primary">
+                                    <p className="mt-1 data-mono text-text-primary">
                                       {formatOpenRouterCurrency(openRouterKeyInfo.usage)}
                                     </p>
                                   </div>
@@ -1582,7 +1486,7 @@ export function SettingsPanel() {
                                     <p className="mono-label text-text-muted">
                                       BYOK Usage
                                     </p>
-                                    <p className="mt-1 text-sm font-medium text-text-primary">
+                                    <p className="mt-1 data-mono text-text-primary">
                                       {formatOpenRouterCurrency(openRouterKeyInfo.byokUsage)}
                                     </p>
                                   </div>
@@ -1590,10 +1494,10 @@ export function SettingsPanel() {
                                     <p className="mono-label text-text-muted">
                                       Tier & Expiry
                                     </p>
-                                    <p className="mt-1 text-sm font-medium text-text-primary">
+                                    <p className="mt-1 data-mono text-text-primary">
                                       {openRouterKeyInfo.isFreeTier ? 'Free tier' : 'Standard'}
                                     </p>
-                                    <p className="mt-1 text-xs text-text-muted">
+                                    <p className="mt-1 type-caption">
                                       {openRouterKeyInfo.expiresAt
                                         ? `Expires ${new Date(openRouterKeyInfo.expiresAt).toLocaleDateString()}`
                                         : 'No expiration reported'}
@@ -1601,7 +1505,7 @@ export function SettingsPanel() {
                                   </div>
                                 </div>
                               ) : (
-                                <p className="text-xs text-text-muted">
+                                <p className="type-caption">
                                   Verify or refresh this account to load current OpenRouter credit
                                   and usage data.
                                 </p>
@@ -1611,13 +1515,11 @@ export function SettingsPanel() {
 
                           <div className="space-y-1">
                             <div className="flex items-center justify-between gap-2">
-                              <label
-                                htmlFor="openrouter-model-select"
-                                className="text-xs text-text-muted"
-                              >
+                              <label htmlFor="openrouter-model-select" className="block mono-label text-text-muted">
                                 Prompt model
                               </label>
                               <Button
+                                type="button"
                                 variant="ghost"
                                 size="sm"
                                 className="px-2"
@@ -1626,11 +1528,11 @@ export function SettingsPanel() {
                                     void loadOpenRouterModels(activeAccount.id);
                                   }
                                 }}
-                                disabled={
-                                  !activeAccount.openRouter.apiKeyStored || isLoadingOpenRouterModels
-                                }
+                                disabled={!activeAccount.openRouter.apiKeyStored}
+                                isLoading={isLoadingOpenRouterModels}
+                                loadingLabel="Refreshing"
                               >
-                                {isLoadingOpenRouterModels ? 'Refreshing...' : 'Refresh'}
+                                Refresh
                               </Button>
                             </div>
                             <select
@@ -1642,7 +1544,7 @@ export function SettingsPanel() {
                                 })
                               }
                               disabled={!activeAccount.openRouter.apiKeyStored}
-                              className="recessed-well w-full px-3 py-2 text-sm text-text-primary"
+                              className="recessed-well w-full px-3 py-2 text-text-primary"
                             >
                               <option value="">Use the OpenRouter account default</option>
                               {openRouterModels.map((model) => (
@@ -1651,7 +1553,7 @@ export function SettingsPanel() {
                                 </option>
                               ))}
                             </select>
-                            <p className="text-xs text-text-muted">
+                            <p className="type-caption">
                               The prompt catalog is filtered to text-capable models that advertise
                               JSON response formatting support.
                             </p>
@@ -1659,13 +1561,11 @@ export function SettingsPanel() {
 
                           <div className="space-y-1">
                             <div className="flex items-center justify-between gap-2">
-                              <label
-                                htmlFor="openrouter-image-model-select"
-                                className="text-xs text-text-muted"
-                              >
+                              <label htmlFor="openrouter-image-model-select" className="block mono-label text-text-muted">
                                 Still image model
                               </label>
                               <Button
+                                type="button"
                                 variant="ghost"
                                 size="sm"
                                 className="px-2"
@@ -1674,11 +1574,11 @@ export function SettingsPanel() {
                                     void loadOpenRouterImageModels(activeAccount.id);
                                   }
                                 }}
-                                disabled={
-                                  !activeAccount.openRouter.apiKeyStored || isLoadingOpenRouterImageModels
-                                }
+                                disabled={!activeAccount.openRouter.apiKeyStored}
+                                isLoading={isLoadingOpenRouterImageModels}
+                                loadingLabel="Refreshing"
                               >
-                                {isLoadingOpenRouterImageModels ? 'Refreshing...' : 'Refresh'}
+                                Refresh
                               </Button>
                             </div>
                             <select
@@ -1690,7 +1590,7 @@ export function SettingsPanel() {
                                 })
                               }
                               disabled={!activeAccount.openRouter.apiKeyStored}
-                              className="recessed-well w-full px-3 py-2 text-sm text-text-primary"
+                              className="recessed-well w-full px-3 py-2 text-text-primary"
                             >
                               <option value="">Select an OpenRouter still-image model</option>
                               {openRouterImageModels.map((model) => (
@@ -1699,23 +1599,19 @@ export function SettingsPanel() {
                                 </option>
                               ))}
                             </select>
-                            <p className="text-xs text-text-muted">
+                            <p className="type-caption">
                               The still-image catalog is filtered to models that advertise image
                               output through OpenRouter.
                             </p>
                           </div>
                         </div>
 
-                        <div className="space-y-4 raised-panel p-4">
+                        <div className="space-y-4 border-t border-border pt-4">
                           <div className="space-y-1">
-                            <label
-                              htmlFor={huggingFaceTokenInputId}
-                              className="flex items-center gap-2 text-sm font-medium text-text-primary"
-                            >
-                              <Key className="w-4 h-4" aria-hidden="true" />
+                            <label htmlFor={huggingFaceTokenInputId} className="block type-section">
                               HuggingFace Inference Token
                             </label>
-                            <p className="text-xs text-text-body">
+                            <p className="type-caption">
                               Save one encrypted HuggingFace token per local account to enable BYOK
                               prompt enhancement, hosted still-image generation and hosted video
                               through the HuggingFace Inference providers.
@@ -1734,18 +1630,22 @@ export function SettingsPanel() {
                                   ? 'Stored securely. Paste a new token to replace it.'
                                   : 'Paste your HuggingFace access token'
                               }
-                              className="recessed-well flex-1 px-3 py-2 text-sm text-text-primary"
+                              className="recessed-well flex-1 px-3 py-2 text-text-primary"
                             />
                             <div className="flex gap-2">
                               <Button
+                                type="button"
                                 variant="secondary"
                                 size="sm"
                                 onClick={() => void handleSaveHuggingFaceToken()}
-                                disabled={isSavingHuggingFaceToken || !huggingFaceTokenInput.trim()}
+                                disabled={!huggingFaceTokenInput.trim()}
+                                isLoading={isSavingHuggingFaceToken}
+                                loadingLabel="Saving"
                               >
-                                {isSavingHuggingFaceToken ? 'Saving...' : 'Save Token'}
+                                Save Token
                               </Button>
                               <Button
+                                type="button"
                                 variant="ghost"
                                 size="sm"
                                 onClick={() => void handleClearHuggingFaceToken()}
@@ -1756,24 +1656,21 @@ export function SettingsPanel() {
                             </div>
                           </div>
 
-                          <p className="data-mono text-text-muted">
+                          <p className="mono-label text-text-muted">
                             {hasHuggingFaceToken ? 'Token stored' : 'No token stored'}
                           </p>
 
                           {huggingFaceError && (
                             <p
                               role="alert"
-                              className="rounded-md border border-status-error-border bg-status-error-muted px-3 py-2 text-xs text-status-error"
+                              className="rounded-md border border-status-error-border bg-status-error-muted px-3 py-2 text-status-error"
                             >
                               {huggingFaceError}
                             </p>
                           )}
 
                           <div className="space-y-1">
-                            <label
-                              htmlFor="huggingface-image-model-select"
-                              className="text-xs text-text-muted"
-                            >
+                            <label htmlFor="huggingface-image-model-select" className="block mono-label text-text-muted">
                               Still image model
                             </label>
                             <select
@@ -1785,7 +1682,7 @@ export function SettingsPanel() {
                                 })
                               }
                               disabled={!hasHuggingFaceToken}
-                              className="recessed-well w-full px-3 py-2 text-sm text-text-primary"
+                              className="recessed-well w-full px-3 py-2 text-text-primary"
                             >
                               <option value="">Select a HuggingFace image model</option>
                               <option value="black-forest-labs/FLUX.1-schnell">
@@ -1795,17 +1692,14 @@ export function SettingsPanel() {
                                 SDXL 1.0
                               </option>
                             </select>
-                            <p className="text-xs text-text-muted">
+                            <p className="type-caption">
                               The selected model is used when this account routes still-image
                               generation through HuggingFace.
                             </p>
                           </div>
 
                           <div className="space-y-1">
-                            <label
-                              htmlFor="huggingface-video-model-select"
-                              className="text-xs text-text-muted"
-                            >
+                            <label htmlFor="huggingface-video-model-select" className="block mono-label text-text-muted">
                               Video model
                             </label>
                             <select
@@ -1817,22 +1711,19 @@ export function SettingsPanel() {
                                 })
                               }
                               disabled={!hasHuggingFaceToken}
-                              className="recessed-well w-full px-3 py-2 text-sm text-text-primary"
+                              className="recessed-well w-full px-3 py-2 text-text-primary"
                             >
                               <option value="">Select a HuggingFace video model</option>
                               <option value="Lightricks/LTX-Video">LTX-Video</option>
                             </select>
-                            <p className="text-xs text-text-muted">
+                            <p className="type-caption">
                               The selected model is used when this account routes video generation
                               through HuggingFace.
                             </p>
                           </div>
 
                           <div className="space-y-1">
-                            <label
-                              htmlFor="huggingface-model-select"
-                              className="text-xs text-text-muted"
-                            >
+                            <label htmlFor="huggingface-model-select" className="block mono-label text-text-muted">
                               Prompt model
                             </label>
                             <select
@@ -1844,30 +1735,27 @@ export function SettingsPanel() {
                                 })
                               }
                               disabled={!hasHuggingFaceToken}
-                              className="recessed-well w-full px-3 py-2 text-sm text-text-primary"
+                              className="recessed-well w-full px-3 py-2 text-text-primary"
                             >
                               <option value="">Default (Qwen 2.5 7B Instruct)</option>
                               <option value="Qwen/Qwen2.5-7B-Instruct">
                                 Qwen 2.5 7B Instruct
                               </option>
                               <option value="meta-llama/Llama-3.1-8B-Instruct">
-                                Llama 3.1 8B Instruct (gated - accept its license on huggingface.co)
+                                Llama 3.1 8B Instruct (gated: accept its license on huggingface.co)
                               </option>
                             </select>
-                            <p className="text-xs text-text-muted">
+                            <p className="type-caption">
                               The selected model is used when this account routes prompt enhancement
                               through HuggingFace.
                             </p>
                           </div>
                         </div>
 
-                        <div className="space-y-4 raised-panel p-4">
+                        <div className="space-y-4 border-t border-border pt-4">
                           <div className="space-y-1">
-                            <div className="flex items-center gap-2 text-sm font-medium text-text-primary">
-                              <Cloud className="w-4 h-4" />
-                              Over-Budget Policy
-                            </div>
-                            <p className="text-xs text-text-body">
+                            <p className="type-section">Over-Budget Policy</p>
+                            <p className="type-caption">
                               Decide what happens when a local job is projected to exceed its budget:
                               choose a hosted fallback provider and whether over-budget jobs route to
                               it automatically.
@@ -1875,10 +1763,7 @@ export function SettingsPanel() {
                           </div>
 
                           <div className="space-y-1">
-                            <label
-                              htmlFor="fallback-provider-select"
-                              className="text-xs text-text-muted"
-                            >
+                            <label htmlFor="fallback-provider-select" className="block mono-label text-text-muted">
                               Fallback provider
                             </label>
                             <select
@@ -1892,7 +1777,7 @@ export function SettingsPanel() {
                                       : (event.target.value as 'openrouter' | 'huggingface'),
                                 })
                               }
-                              className="recessed-well w-full px-3 py-2 text-sm text-text-primary"
+                              className="recessed-well w-full px-3 py-2 text-text-primary"
                             >
                               <option value="">None (always prompt)</option>
                               <option value="openrouter">OpenRouter</option>
@@ -1909,7 +1794,7 @@ export function SettingsPanel() {
                               }
                               className="mt-1 accent-accent-primary"
                             />
-                            <span className="text-sm text-text-body">
+                            <span className="text-text-body">
                               Auto-route over-budget local jobs to the fallback provider (skip the
                               prompt)
                             </span>
@@ -1921,14 +1806,10 @@ export function SettingsPanel() {
                 </div>
 
                 <div className="space-y-4">
-                  <h3
-                    id="tagging-mode-heading"
-                    className="text-label text-text-body flex items-center gap-2"
-                  >
-                    <Tag className="w-4 h-4" aria-hidden="true" />
+                  <h3 id="tagging-mode-heading" className="mono-label text-text-body">
                     Prompt-Based Tagging
                   </h3>
-                  <p id="tagging-mode-description" className="text-xs text-text-body mb-3">
+                  <p id="tagging-mode-description" className="type-caption">
                     Tags for smart collections are taken from the words in each asset&apos;s prompt
                     (style, subject, color, and mood terms). Images themselves are not analyzed, so
                     tagging runs instantly and entirely on this machine. Choose when it runs.
@@ -1947,11 +1828,11 @@ export function SettingsPanel() {
                         onChange={() => setTaggingMode(mode.value)}
                         className="mt-1 accent-accent-primary"
                       />
-                      {/* The name sits directly in the label (no nested block) so
-                          the radio's accessible name is the mode, then its note. */}
-                      <span className="flex flex-col text-sm font-medium text-text-primary">
-                        {mode.label}
-                        <span className="text-xs font-normal text-text-muted">{mode.desc}</span>
+                      {/* Name and note are spans inside the label, so the radio's
+                          accessible name is the mode, then its note. */}
+                      <span className="flex flex-col gap-0.5">
+                        <span className="mono-label text-text-primary">{mode.label}</span>
+                        <span className="type-caption">{mode.desc}</span>
                       </span>
                     </label>
                   ))}
@@ -1959,18 +1840,15 @@ export function SettingsPanel() {
                 </div>
 
                 <div className="space-y-4">
-                  <h3 className="text-label text-text-body flex items-center gap-2">
-                    <Sparkles className="w-4 h-4" />
-                    AI Director (RAG)
-                  </h3>
-                  <p className="text-xs text-text-body mb-3">
+                  <h3 className="mono-label text-text-body">AI Director (RAG)</h3>
+                  <p className="type-caption">
                     Augment prompt-assist with your prior prompts, your assets, and a curated
                     model-prompting knowledge base. Everything is indexed on this machine. When prompt
                     assist runs on a cloud route (OpenRouter or Hugging Face), the retrieved excerpts
                     are sent to that provider with your prompt.
                   </p>
                   <label className="flex items-center justify-between py-2 cursor-pointer">
-                    <span className="text-sm font-medium text-text-primary">Enable retrieval-augmented assist</span>
+                    <span className="text-text-primary">Enable retrieval-augmented assist</span>
                     <input
                       type="checkbox"
                       checked={aiDirector.enabled}
@@ -1984,7 +1862,7 @@ export function SettingsPanel() {
                     { key: 'knowledgeBase' as const, label: 'Model-prompting knowledge base' },
                   ]).map((src) => (
                     <label key={src.key} className="flex items-center justify-between py-1 pl-4 cursor-pointer">
-                      <span className="text-sm text-text-body">{src.label}</span>
+                      <span className="text-text-body">{src.label}</span>
                       <input
                         type="checkbox"
                         disabled={!aiDirector.enabled}
@@ -2000,60 +1878,63 @@ export function SettingsPanel() {
                     </label>
                   ))}
                   <div className="flex items-center gap-3 pt-2">
-                    <button
+                    <Button
                       type="button"
-                      className="btn-chrome px-3 py-1.5 text-sm disabled:cursor-not-allowed disabled:opacity-50"
+                      variant="primary"
+                      size="sm"
                       disabled={directorBusy !== null}
+                      isLoading={directorBusy === 'rebuild'}
+                      loadingLabel="Rebuilding"
                       onClick={() => void rebuildDirectorIndex()}
                     >
-                      {directorBusy === 'rebuild' ? 'Rebuilding...' : 'Rebuild index'}
-                    </button>
-                    <button
+                      Rebuild index
+                    </Button>
+                    <Button
                       type="button"
-                      className="raised-control px-3 py-1.5 text-sm disabled:cursor-not-allowed disabled:opacity-50"
+                      variant="secondary"
+                      size="sm"
                       disabled={directorBusy !== null}
+                      isLoading={directorBusy === 'clear'}
+                      loadingLabel="Clearing"
                       onClick={() => void clearDirectorIndex()}
                     >
-                      {directorBusy === 'clear' ? 'Clearing...' : 'Clear index'}
-                    </button>
+                      Clear index
+                    </Button>
                     <span className="mono-label text-text-muted">
                       {indexStats.count} indexed (
                       {indexStats.mode === 'semantic' ? 'semantic match' : 'keyword match'})
                     </span>
                   </div>
                   {semanticAvailability && !semanticAvailability.available && (
-                    <p className="flex items-start gap-1.5 text-xs text-text-muted" data-testid="semantic-unavailable">
-                      <Info className="mt-0.5 h-3 w-3 flex-shrink-0" aria-hidden="true" />
-                      <span>
-                        Semantic matching is unavailable:{' '}
-                        {semanticAvailability.reason || UNAVAILABLE_IN_BUILD_REASON} Retrieval uses
-                        keyword matching instead.
-                      </span>
+                    <p className="type-caption" data-testid="semantic-unavailable">
+                      Semantic matching is unavailable:{' '}
+                      {semanticAvailability.reason || UNAVAILABLE_IN_BUILD_REASON} Retrieval uses
+                      keyword matching instead.
                     </p>
                   )}
                   {directorError && (
-                    <p role="alert" className="pt-2 text-xs text-status-error">
+                    <p role="alert" className="pt-2 text-status-error">
                       {directorError}
                     </p>
                   )}
                 </div>
 
                 <div className="space-y-4">
-                  <h3 className="text-label text-text-body">Installed Models</h3>
+                  <h3 className="mono-label text-text-body">Installed Models</h3>
 
                   <div className="raised-panel flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
                     <div>
-                      <p className="text-sm text-text-primary">
+                      <p className="data-mono text-text-primary">
                         {availableModels.length} model{availableModels.length === 1 ? '' : 's'} installed
                       </p>
-                      <p className="text-xs text-text-body">
+                      <p className="type-caption">
                         Discover, download, convert, and manage models in the Foundry.
                       </p>
                     </div>
                     <Button
+                      type="button"
                       variant="secondary"
                       size="sm"
-                      icon={Boxes}
                       onClick={() => setNavTab('foundry')}
                       className="self-start sm:self-auto"
                     >
@@ -2067,10 +1948,8 @@ export function SettingsPanel() {
             {activeTab === 'performance' && (
               <div className="space-y-8">
                 <div>
-                  <h2 className="type-title text-text-primary mb-1">
-                    Performance
-                  </h2>
-                  <p className="text-sm text-text-body">
+                  <h2 className="type-title">Performance</h2>
+                  <p className="mt-1 type-caption">
                     Tune local inference acceleration. Auto lets the engine pick the fastest safe
                     path for your hardware; On and Off override a single optimization.
                   </p>
@@ -2085,98 +1964,67 @@ export function SettingsPanel() {
             {activeTab === 'appearance' && (
               <div className="space-y-8">
                 <div>
-                  <h2 className="type-title text-text-primary mb-1">
-                    Appearance
-                  </h2>
-                  <p className="text-sm text-text-body">
-                    Customize the look and feel of the app
-                  </p>
+                  <h2 className="type-title">Appearance</h2>
+                  <p className="mt-1 type-caption">Theme and the film grain overlay.</p>
                 </div>
 
                 <div className="space-y-3">
-                  <h3 id={themeGroupLabelId} className="text-label text-text-body">
+                  <h3 id={themeGroupLabelId} className="mono-label text-text-body">
                     Theme
                   </h3>
-                  <div className="grid grid-cols-3 gap-3" role="group" aria-labelledby={themeGroupLabelId}>
-                    {(['dark', 'light', 'system'] as const).map((themeOption) => (
+                  <div className={SEGMENT_GROUP_CLASS} role="group" aria-labelledby={themeGroupLabelId}>
+                    {THEME_OPTIONS.map((option) => (
                       <button
-                        key={themeOption}
+                        key={option.value}
                         type="button"
-                        aria-pressed={settings.theme === themeOption}
-                        onClick={() => void persistSettings({ theme: themeOption })}
-                        className={cn(
-                          'p-4 rounded-md border transition text-center capitalize',
-                          settings.theme === themeOption
-                            ? 'border-accent-primary-border bg-accent-primary-muted'
-                            : 'border-border bg-elevated hover:border-border-hover',
-                        )}
+                        aria-pressed={settings.theme === option.value}
+                        onClick={() => void persistSettings({ theme: option.value })}
+                        className={segmentClass(settings.theme === option.value)}
                       >
-                        <div
+                        <span
                           aria-hidden="true"
                           className={cn(
-                            'w-8 h-8 mx-auto rounded-full mb-2',
+                            'h-3 w-3 flex-shrink-0 rounded-sm',
                             // These swatches preview the themes themselves, so
                             // they use the fixed --color-swatch-* tokens, which
                             // never follow the theme currently rendering.
-                            themeOption === 'dark' && 'bg-swatch-dark border border-border',
-                            themeOption === 'light' && 'bg-swatch-light border border-swatch-light-edge',
-                            themeOption === 'system' &&
+                            option.value === 'dark' && 'bg-swatch-dark border border-border',
+                            option.value === 'light' && 'bg-swatch-light border border-swatch-light-edge',
+                            option.value === 'system' &&
                               'bg-gradient-to-br from-swatch-dark to-swatch-light border border-swatch-system-edge',
                           )}
                         />
-                        <span
-                          className={cn(
-                            'text-sm',
-                            settings.theme === themeOption
-                              ? 'text-accent-primary'
-                              : 'text-text-body',
-                          )}
-                        >
-                          {themeOption}
-                        </span>
+                        {option.label}
                       </button>
                     ))}
                   </div>
                 </div>
 
                 <div className="space-y-3">
-                  <h3 id={filmGrainGroupLabelId} className="text-label text-text-body">
+                  <h3 id={filmGrainGroupLabelId} className="mono-label text-text-body">
                     Film Grain
                   </h3>
-                  <p className="text-xs text-text-body">
+                  <p className="type-caption">
                     A faint full-window texture over the workspace. Turn it off to remove the
                     overlay entirely; it is always still when your system asks for reduced motion.
                   </p>
-                  <div className="grid grid-cols-3 gap-3" role="group" aria-labelledby={filmGrainGroupLabelId}>
+                  <div className={SEGMENT_GROUP_CLASS} role="group" aria-labelledby={filmGrainGroupLabelId}>
                     {FILM_GRAIN_MODES.map((mode) => (
                       <button
                         key={mode}
                         type="button"
                         aria-pressed={filmGrainMode === mode}
+                        title={FILM_GRAIN_OPTIONS[mode].description}
                         onClick={() => handleFilmGrainChange(mode)}
-                        className={cn(
-                          'rounded-md border p-3 text-left transition',
-                          filmGrainMode === mode
-                            ? 'border-accent-primary-border bg-accent-primary-muted'
-                            : 'border-border bg-elevated hover:border-border-hover',
-                        )}
+                        className={segmentClass(filmGrainMode === mode)}
                       >
-                        <span
-                          className={cn(
-                            'block text-sm font-medium',
-                            filmGrainMode === mode ? 'text-accent-primary' : 'text-text-primary',
-                          )}
-                        >
-                          {FILM_GRAIN_OPTIONS[mode].label}
-                        </span>
-                        <span className="mt-1 block text-xs text-text-muted">
-                          {FILM_GRAIN_OPTIONS[mode].description}
-                        </span>
+                        {FILM_GRAIN_OPTIONS[mode].label}
                       </button>
                     ))}
                   </div>
+                  <p className="type-caption">{FILM_GRAIN_OPTIONS[filmGrainMode].description}</p>
                   {filmGrainNotice && (
-                    <p role="status" className="text-xs text-status-warning">
+                    <p role="status" className="type-caption text-status-warning">
                       {filmGrainNotice}
                     </p>
                   )}
@@ -2187,21 +2035,15 @@ export function SettingsPanel() {
             {activeTab === 'notifications' && (
               <div className="space-y-8">
                 <div>
-                  <h2 className="type-title text-text-primary mb-1">
-                    Notifications
-                  </h2>
-                  <p className="text-sm text-text-body">
-                    Control desktop alerts for generation and model events.
-                  </p>
+                  <h2 className="type-title">Notifications</h2>
+                  <p className="mt-1 type-caption">Desktop alerts for generation and model events.</p>
                 </div>
 
                 <div className="space-y-4">
                   <div className="flex items-center justify-between py-3 border-b border-border">
                     <div>
-                      <h3 className="text-sm font-medium text-text-primary">
-                        Generation Complete
-                      </h3>
-                      <p className="text-xs text-text-body mt-0.5">
+                      <h3 className="type-section">Generation Complete</h3>
+                      <p className="mt-0.5 type-caption">
                         Show a desktop notification when a render finishes.
                       </p>
                     </div>
@@ -2214,10 +2056,8 @@ export function SettingsPanel() {
 
                   <div className="flex items-center justify-between py-3 border-b border-border">
                     <div>
-                      <h3 className="text-sm font-medium text-text-primary">
-                        Generation Failed
-                      </h3>
-                      <p className="text-xs text-text-body mt-0.5">
+                      <h3 className="type-section">Generation Failed</h3>
+                      <p className="mt-0.5 type-caption">
                         Show a desktop notification when a render fails.
                       </p>
                     </div>
@@ -2230,10 +2070,8 @@ export function SettingsPanel() {
 
                   <div className="flex items-center justify-between py-3 border-b border-border">
                     <div>
-                      <h3 className="text-sm font-medium text-text-primary">
-                        Model Downloads
-                      </h3>
-                      <p className="text-xs text-text-body mt-0.5">
+                      <h3 className="type-section">Model Downloads</h3>
+                      <p className="mt-0.5 type-caption">
                         Show a desktop notification when model downloads complete.
                       </p>
                     </div>

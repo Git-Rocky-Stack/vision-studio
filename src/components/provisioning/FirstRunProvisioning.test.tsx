@@ -298,7 +298,7 @@ describe('K3 install choices', () => {
     render(<FirstRunProvisioning />);
     expect(screen.getByTestId('provision-install-core')).toHaveTextContent('Install core (5.0 GB)');
     expect(screen.getByTestId('provision-install')).toHaveTextContent('Install everything (14.0 GB)');
-    expect(screen.getByTestId('provision-custom-toggle')).toHaveTextContent('Custom...');
+    expect(screen.getByTestId('provision-custom-toggle')).toHaveTextContent('Custom');
   });
 
   it('Install core passes exactly the core model ids', () => {
@@ -340,12 +340,12 @@ describe('K3 install choices', () => {
     expect(screen.getByRole('group', { name: 'Core' })).toBeInTheDocument();
     expect(screen.getByRole('group', { name: 'Extended' })).toBeInTheDocument();
     // Core is preselected by default.
-    expect(screen.getByTestId('provision-custom-total')).toHaveTextContent('2 models selected - 5.0 GB');
+    expect(screen.getByTestId('provision-custom-total')).toHaveTextContent('2 models selected, 5.0 GB');
 
     fireEvent.click(screen.getByRole('checkbox', { name: /Extended A/ }));
-    expect(screen.getByTestId('provision-custom-total')).toHaveTextContent('3 models selected - 14.0 GB');
+    expect(screen.getByTestId('provision-custom-total')).toHaveTextContent('3 models selected, 14.0 GB');
     fireEvent.click(screen.getByRole('checkbox', { name: /Core B/ }));
-    expect(screen.getByTestId('provision-custom-total')).toHaveTextContent('2 models selected - 12.0 GB');
+    expect(screen.getByTestId('provision-custom-total')).toHaveTextContent('2 models selected, 12.0 GB');
     expect(picker).toHaveTextContent('Gated');
 
     fireEvent.click(screen.getByTestId('provision-install-custom'));
@@ -364,7 +364,7 @@ describe('K3 install choices', () => {
     expect(screen.getByTestId('provision-install-custom')).toBeDisabled();
 
     fireEvent.click(screen.getByRole('checkbox', { name: 'Select all extended models' }));
-    expect(screen.getByTestId('provision-custom-total')).toHaveTextContent('1 model selected - 9.0 GB');
+    expect(screen.getByTestId('provision-custom-total')).toHaveTextContent('1 model selected, 9.0 GB');
   });
 
   it('Escape closes the custom list before it dismisses the screen', () => {
@@ -382,7 +382,7 @@ describe('K3 install choices', () => {
     expect(screen.queryByTestId('provision-install-core')).toBeNull();
     fireEvent.click(screen.getByTestId('provision-custom-toggle'));
     expect(screen.getByRole('group', { name: 'Models' })).toBeInTheDocument();
-    expect(screen.getByTestId('provision-custom-total')).toHaveTextContent('2 models selected - 8.0 GB');
+    expect(screen.getByTestId('provision-custom-total')).toHaveTextContent('2 models selected, 8.0 GB');
   });
 
   it('after a core-only install, hides unselected rows and offers the rest again', () => {

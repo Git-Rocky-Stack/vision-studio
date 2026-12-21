@@ -21,8 +21,8 @@ export function GuideCallout({
 }: GuideCalloutProps) {
   return (
     <div className={cn('rounded-sm border px-4 py-4', TONE_STYLES[tone])}>
-      <p className="type-ui text-text-primary">{title}</p>
-      <div className="mt-2 space-y-2 text-sm leading-6">{children}</div>
+      <p className="type-section">{title}</p>
+      <div className="mt-2 space-y-2">{children}</div>
     </div>
   );
 }

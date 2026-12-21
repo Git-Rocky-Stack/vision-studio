@@ -86,6 +86,22 @@ describe('DownloadRow', () => {
     expect(openExternal).toHaveBeenCalledWith('https://hf.co/gate');
   });
 
+  // Pause, Resume and Cancel were bare glyphs; they now say what they do.
+  it('labels its controls in words and shows status with LEDs, not icons', () => {
+    const { container, rerender } = render(
+      <DownloadRow job={makeJob({ status: 'downloading' })} modelName="X" />,
+    );
+    expect(screen.getByRole('button', { name: 'Pause download' })).toHaveTextContent('Pause');
+    expect(screen.getByRole('button', { name: 'Cancel download' })).toHaveTextContent('Cancel');
+    expect(screen.getByTestId('busy-indicator')).toBeInTheDocument();
+    // The real progress bar stays.
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '42');
+
+    rerender(<DownloadRow job={makeJob({ status: 'paused' })} modelName="X" />);
+    expect(screen.getByRole('button', { name: 'Resume download' })).toHaveTextContent('Resume');
+    expect(container.querySelector('svg')).toBeNull();
+  });
+
   it('renders the model name and an error state', () => {
     render(
       <DownloadRow job={makeJob({ status: 'error', error: 'Disk full' })} modelName="My Model" />,

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { cn } from '@/utils/cn';
 import { useAppStore } from '@/store/appStore';
+import { SEGMENT_GROUP_CLASS, segmentClass } from '@/components/ui/segment';
 import type { DownloadStatus } from '@/types/model';
 import { FoundryHeaderBar } from '@/components/foundry/FoundryHeaderBar';
 import { ProvisioningCard } from '@/components/foundry/ProvisioningCard';
@@ -102,11 +102,9 @@ export function FoundryPage() {
   return (
     <div className="h-full overflow-y-auto bg-surface p-6">
       <div className="mx-auto max-w-6xl">
-        <p className="mono-label text-text-muted">Models</p>
-        <h1 className="mt-1 type-title">Foundry</h1>
-        <p className="mt-2 max-w-[70ch] text-sm text-text-body">
-          Discover and acquire models, manage your local library, and check how each
-          model fits your hardware.
+        <h1 className="type-title">Foundry</h1>
+        <p className="mt-1 max-w-[70ch] type-caption">
+          Find and download models, manage the ones on disk, and check how each fits your GPU.
         </p>
 
         <div className="mt-6">
@@ -115,7 +113,7 @@ export function FoundryPage() {
 
         <ProvisioningCard />
 
-        <div role="tablist" aria-label="Foundry sections" className="mt-6 flex gap-2">
+        <div role="tablist" aria-label="Foundry sections" className={`mt-6 ${SEGMENT_GROUP_CLASS}`}>
           {SECTIONS.map((s) => (
             <button
               key={s.id}
@@ -130,12 +128,7 @@ export function FoundryPage() {
               tabIndex={section === s.id ? 0 : -1}
               onClick={() => setSection(s.id)}
               onKeyDown={handleTabKeyDown}
-              className={cn(
-                'rounded-md border px-3 py-1.5 text-sm transition',
-                section === s.id
-                  ? 'border-border-hover bg-elevated text-text-primary'
-                  : 'border-border text-text-body hover:border-border-hover hover:text-text-primary',
-              )}
+              className={segmentClass(section === s.id)}
             >
               {s.label}
             </button>

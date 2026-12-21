@@ -1,7 +1,7 @@
 import { useShallow } from 'zustand/react/shallow';
-import { Cpu, Gauge, Info, Zap } from 'lucide-react';
 
 import { MonoLabel } from '@/components/hardware/MonoLabel';
+import { SEGMENT_GROUP_CLASS, segmentClass } from '@/components/ui/segment';
 import { useAppStore } from '@/store/appStore';
 import {
   selectOptionalFeatureAvailability,
@@ -25,6 +25,7 @@ const OPTIMIZATIONS: Array<{ key: OptimizationKey; label: string; hint: string }
 ];
 
 const TRISTATES: TriState[] = ['auto', 'on', 'off'];
+const TRISTATE_LABEL: Record<TriState, string> = { auto: 'Auto', on: 'On', off: 'Off' };
 
 /** Optimizations that depend on a separately packaged backend library. */
 const AVAILABILITY_KEY: Partial<Record<OptimizationKey, keyof OptionalFeatureAvailability>> = {
@@ -55,13 +56,8 @@ export function PerformancePanel() {
 
   return (
     <div className="space-y-5">
-      <header className="flex items-center gap-2">
-        <Gauge className="w-4 h-4 text-accent-primary" aria-hidden />
-        <MonoLabel>Performance</MonoLabel>
-      </header>
-
       <label className="flex items-center justify-between rounded-sm border border-border bg-elevated px-3 py-2">
-        <span className="text-label text-text-body">Master Enable</span>
+        <span className="mono-label text-text-body">Master Enable</span>
         <input
           type="checkbox"
           checked={settings.masterEnable}
@@ -76,11 +72,11 @@ export function PerformancePanel() {
           const reasonId = `perf-${key}-unavailable`;
           return (
             <div key={key} className="space-y-1.5" data-unavailable={missing ? 'true' : undefined}>
-              <div className="flex items-center justify-between">
-                <span className="text-label text-text-body">{label}</span>
-                <span className="text-xs text-text-muted data-mono">{hint}</span>
+              <div className="flex items-center justify-between gap-3">
+                <span className="mono-label text-text-body">{label}</span>
+                <span className="data-mono truncate text-text-muted" title={hint}>{hint}</span>
               </div>
-              <div className="flex gap-2">
+              <div className={`${SEGMENT_GROUP_CLASS} flex w-full`}>
                 {TRISTATES.map((value) => (
                   <button
                     key={value}
@@ -90,23 +86,16 @@ export function PerformancePanel() {
                     aria-label={`${label} ${value}`}
                     aria-pressed={settings[key] === value}
                     aria-describedby={missing ? reasonId : undefined}
-                    className={
-                      settings[key] === value && !missing
-                        ? 'flex-1 py-1.5 rounded-md data-mono text-xs font-medium transition bg-accent-primary text-void shadow-accent-subtle disabled:cursor-not-allowed'
-                        : 'flex-1 py-1.5 rounded-md data-mono text-xs font-medium transition bg-elevated text-text-body border border-border hover:border-border-hover disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:border-border'
-                    }
+                    className={segmentClass(settings[key] === value && !missing, 'flex-1')}
                   >
-                    {value.toUpperCase()}
+                    {TRISTATE_LABEL[value]}
                   </button>
                 ))}
               </div>
               {missing ? (
-                <p id={reasonId} className="flex items-start gap-1.5 text-xs text-text-muted">
-                  <Info className="mt-0.5 h-3 w-3 flex-shrink-0" aria-hidden />
-                  <span>
-                    Unavailable: {missing.reason || UNAVAILABLE_IN_BUILD_REASON} Generations run
-                    without it.
-                  </span>
+                <p id={reasonId} className="type-caption">
+                  Unavailable: {missing.reason || UNAVAILABLE_IN_BUILD_REASON} Generations run
+                  without it.
                 </p>
               ) : null}
             </div>
@@ -116,14 +105,11 @@ export function PerformancePanel() {
 
       {applied ? (
         <section className="space-y-2 rounded-sm border border-border bg-surface p-3">
-          <div className="flex items-center gap-2">
-            <Zap className="w-3.5 h-3.5 text-accent-primary" aria-hidden />
-            <MonoLabel>Applied This Run</MonoLabel>
-          </div>
+          <MonoLabel>Applied This Run</MonoLabel>
           {trtStatus ? (
             <div className="flex items-center justify-between">
-              <span className="text-xs text-text-muted data-mono uppercase">TensorRT</span>
-              <span className="text-xs data-mono text-text-body">{trtStatus}</span>
+              <span className="mono-label text-text-muted">TensorRT</span>
+              <span className="data-mono text-text-body">{trtStatus}</span>
             </div>
           ) : null}
           <AppliedGroup title="Applied" items={applied.applied} tone="text-accent-primary" />
@@ -131,10 +117,7 @@ export function PerformancePanel() {
           <AppliedGroup title="Fell Back" items={applied.fellBack} tone="text-status-warning" />
         </section>
       ) : (
-        <p className="text-xs text-text-muted">
-          <Cpu className="inline w-3 h-3 mr-1" aria-hidden />
-          No generation has run yet this session.
-        </p>
+        <p className="type-caption">No generation has run yet this session.</p>
       )}
     </div>
   );
@@ -158,10 +141,10 @@ function AppliedGroup({ title, items, tone }: { title: string; items: string[]; 
   if (items.length === 0) return null;
   return (
     <div className="space-y-1">
-      <span className="text-xs text-text-muted data-mono uppercase">{title}</span>
+      <span className="mono-label text-text-muted">{title}</span>
       <ul className="space-y-0.5">
         {items.map((item) => (
-          <li key={item} className={`text-xs data-mono ${tone}`}>{item}</li>
+          <li key={item} className={`data-mono ${tone}`}>{item}</li>
         ))}
       </ul>
     </div>

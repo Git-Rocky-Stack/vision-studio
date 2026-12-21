@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, FolderPlus, Plus } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { cn } from '@/utils/cn';
 import { useAppStore } from '@/store/appStore';
@@ -10,8 +9,6 @@ interface AddToCollectionMenuProps {
   assetId: string | null;
   /** Classes for the trigger, so it matches the surrounding action row. */
   triggerClassName?: string;
-  /** Render the trigger as an icon-only button (asset tiles) or with a label. */
-  iconOnly?: boolean;
 }
 
 /**
@@ -20,7 +17,7 @@ interface AddToCollectionMenuProps {
  * query, so they are not offered. The popover is portalled so a tile's
  * overflow-hidden cannot clip it, and its clicks never reach the tile.
  */
-export function AddToCollectionMenu({ assetId, triggerClassName, iconOnly = false }: AddToCollectionMenuProps) {
+export function AddToCollectionMenu({ assetId, triggerClassName }: AddToCollectionMenuProps) {
   const { collections, addAssetToCollection, removeAssetFromCollection, createCollection } = useAppStore(
     useShallow((s) => ({
       collections: s.collections,
@@ -91,13 +88,11 @@ export function AddToCollectionMenu({ assetId, triggerClassName, iconOnly = fals
           setOpen((value) => !value);
         }}
         className={cn(
-          'disabled:cursor-not-allowed disabled:opacity-40',
-          iconOnly ? '' : 'inline-flex items-center gap-2',
+          'mono-label inline-flex items-center disabled:cursor-not-allowed disabled:opacity-40',
           triggerClassName,
         )}
       >
-        <FolderPlus className="h-3.5 w-3.5" aria-hidden="true" />
-        {!iconOnly && <span>Add to collection</span>}
+        Add to collection
       </button>
       {open &&
         assetId &&
@@ -119,7 +114,7 @@ export function AddToCollectionMenu({ assetId, triggerClassName, iconOnly = fals
             >
               <p className="mono-label px-2 pb-2 text-text-muted">Collections</p>
               {manual.length === 0 ? (
-                <p className="px-2 pb-2 type-caption text-text-body">No collections yet. Create one below.</p>
+                <p className="px-2 pb-2 type-caption">No collections yet. Create one below.</p>
               ) : (
                 <ul className="max-h-48 space-y-0.5 overflow-y-auto pb-2">
                   {manual.map((collection) => {
@@ -135,18 +130,17 @@ export function AddToCollectionMenu({ assetId, triggerClassName, iconOnly = fals
                               ? removeAssetFromCollection(collection.id, assetId)
                               : addAssetToCollection(collection.id, assetId)
                           }
-                          className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left type-caption text-text-primary transition hover:bg-surface"
+                          className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-text-primary transition hover:bg-surface"
                         >
+                          {/* The box fills when the asset is in the collection. */}
                           <span
                             className={cn(
-                              'flex h-3.5 w-3.5 items-center justify-center rounded-sm border',
-                              member ? 'border-accent-primary bg-accent-primary text-void' : 'border-border-hover',
+                              'h-3.5 w-3.5 flex-shrink-0 rounded-sm border',
+                              member ? 'border-accent-primary bg-accent-primary' : 'border-border-hover',
                             )}
                             aria-hidden="true"
-                          >
-                            {member && <Check className="h-2.5 w-2.5" />}
-                          </span>
-                          <span className="truncate">{collection.name}</span>
+                          />
+                          <span className="truncate" title={collection.name}>{collection.name}</span>
                         </button>
                       </li>
                     );
@@ -166,15 +160,15 @@ export function AddToCollectionMenu({ assetId, triggerClassName, iconOnly = fals
                   onChange={(event) => setNewName(event.target.value)}
                   placeholder="New collection"
                   aria-label="New collection name"
-                  className="recessed-well min-w-0 flex-1 px-2 py-1 type-caption text-text-primary placeholder:text-text-muted"
+                  className="recessed-well min-w-0 flex-1 px-2 py-1 text-text-primary placeholder:text-text-muted"
                 />
                 <button
                   type="submit"
                   aria-label="Create collection with this asset"
                   disabled={!newName.trim()}
-                  className="raised-control p-1.5 text-text-primary disabled:cursor-not-allowed disabled:opacity-40"
+                  className="raised-control mono-label h-7 px-2 text-text-primary disabled:cursor-not-allowed disabled:opacity-40"
                 >
-                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  Add
                 </button>
               </form>
             </div>

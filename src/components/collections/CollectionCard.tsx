@@ -1,7 +1,6 @@
 import { memo, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
-import { FolderOpen, Pencil, RefreshCw, Trash2 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { cn } from '@/utils/cn';
 import { useAppStore } from '@/store/appStore';
@@ -14,7 +13,7 @@ import type { Collection, SmartQuery } from '@/types/collections';
 
 /** Thumbnails shown in the card's preview mosaic. */
 const PREVIEW_SLOTS = 4;
-/** Query tags surfaced on a smart card before collapsing into a "+n" chip. */
+/** Query tags surfaced on a smart card before collapsing into an "n more" count. */
 const VISIBLE_QUERY_TAGS = 3;
 
 /** The non-tag rules of a smart query, as short readable phrases. */
@@ -38,6 +37,10 @@ interface CollectionCardProps {
   onClick?: (id: string) => void;
   className?: string;
 }
+
+/** One word action on the card's corner row, legible over the preview art. */
+const CARD_ACTION_CLASS =
+  'mono-label h-7 rounded-md bg-void/80 px-2 text-text-body transition hover:bg-void hover:text-text-primary';
 
 /**
  * One collection tile. The open action is a full-bleed button behind the
@@ -146,8 +149,8 @@ export const CollectionCard = memo(function CollectionCard({
             />
           ))
         ) : (
-          <div className="flex items-center justify-center text-text-muted">
-            <FolderOpen className="w-8 h-8 opacity-30" aria-hidden="true" />
+          <div className="flex items-center justify-center">
+            <span className="mono-label text-text-muted">No previews</span>
           </div>
         )}
       </div>
@@ -170,20 +173,20 @@ export const CollectionCard = memo(function CollectionCard({
                 setIsRenaming(false);
               }
             }}
-            className="pointer-events-auto relative z-10 recessed-well min-w-0 flex-1 px-2 py-0.5 type-body-sm text-text-primary"
+            className="pointer-events-auto relative z-10 recessed-well min-w-0 flex-1 px-2 py-0.5 text-text-primary"
           />
         ) : (
-          <span className="type-body-sm font-medium text-text-primary truncate flex-1">
+          <h2 className="type-section min-w-0 flex-1 truncate" title={collection.name}>
             {collection.name}
-          </span>
+          </h2>
         )}
         {isSmart && (
-          <span className="type-micro px-1.5 py-0.5 rounded-full bg-accent-primary-muted text-accent-primary border border-accent-primary-border">
+          <span className="mono-label flex-shrink-0 rounded-full border border-accent-primary-border bg-accent-primary-muted px-1.5 py-0.5 text-accent-primary">
             Smart
           </span>
         )}
       </div>
-      <span className="pointer-events-none type-micro text-text-muted">
+      <span className="pointer-events-none data-mono text-text-muted">
         {assetCount} {assetCount === 1 ? 'asset' : 'assets'}
       </span>
 
@@ -203,8 +206,8 @@ export const CollectionCard = memo(function CollectionCard({
             />
           ))}
           {queryTags.length > VISIBLE_QUERY_TAGS && (
-            <span className="type-micro text-text-muted self-center">
-              +{queryTags.length - VISIBLE_QUERY_TAGS}
+            <span className="data-mono self-center text-text-muted">
+              {queryTags.length - VISIBLE_QUERY_TAGS} more
             </span>
           )}
         </div>
@@ -222,11 +225,11 @@ export const CollectionCard = memo(function CollectionCard({
           <button
             type="button"
             onClick={() => refreshSmartCollection(collection.id)}
-            className="icon-button flex h-8 w-8 items-center justify-center rounded-md bg-void/80 text-text-muted hover:text-text-primary hover:bg-void"
+            className={CARD_ACTION_CLASS}
             aria-label={`Refresh ${collection.name}`}
             title="Re-run the rules against the library"
           >
-            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+            Refresh
           </button>
         ) : (
           <button
@@ -235,19 +238,19 @@ export const CollectionCard = memo(function CollectionCard({
               setDraftName(collection.name);
               setIsRenaming(true);
             }}
-            className="icon-button flex h-8 w-8 items-center justify-center rounded-md bg-void/80 text-text-muted hover:text-text-primary hover:bg-void"
+            className={CARD_ACTION_CLASS}
             aria-label={`Rename ${collection.name}`}
           >
-            <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+            Rename
           </button>
         )}
         <button
           type="button"
           onClick={() => setConfirmDelete(true)}
-          className="icon-button flex h-8 w-8 items-center justify-center rounded-md bg-void/80 text-text-muted hover:text-status-error hover:bg-void"
+          className={cn(CARD_ACTION_CLASS, 'hover:text-status-error')}
           aria-label={`Delete ${collection.name}`}
         >
-          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+          Delete
         </button>
       </div>
 

@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { FolderPlus, FolderSearch, RefreshCw, Trash2, Plus } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { Button } from '@/components/ui/Button';
 import { useAppStore } from '@/store/appStore';
@@ -78,7 +77,7 @@ export function LibraryRootsManager() {
             aria-label="New root layout"
             value={hint}
             onChange={(event) => setHint(event.target.value as LayoutHint)}
-            className="rounded-md border border-border bg-elevated px-2 py-1.5 text-sm text-text-primary focus:border-accent-primary"
+            className="recessed-well h-8 px-2 text-text-primary focus:border-accent-primary"
           >
             {HINTS.map((h) => (
               <option key={h.id} value={h.id}>
@@ -87,23 +86,25 @@ export function LibraryRootsManager() {
             ))}
           </select>
         </label>
-        <Button variant="secondary" size="sm" icon={FolderPlus} onClick={addFolder}>
+        <Button type="button" variant="secondary" size="sm" onClick={addFolder}>
           Add folder
         </Button>
         <Button
+          type="button"
           variant="secondary"
           size="sm"
-          icon={RefreshCw}
           isLoading={scanning}
+          loadingLabel="Scanning"
           onClick={runScan}
         >
           Scan now
         </Button>
         <Button
+          type="button"
           variant="secondary"
           size="sm"
-          icon={FolderSearch}
           isLoading={detecting}
+          loadingLabel="Detecting"
           onClick={runDetect}
         >
           Detect installs
@@ -111,7 +112,7 @@ export function LibraryRootsManager() {
       </div>
 
       {libraryRoots.length === 0 ? (
-        <p className="text-sm text-text-muted">
+        <p className="text-text-muted">
           No library roots yet. Add a folder of existing models to index them in place.
         </p>
       ) : (
@@ -122,7 +123,7 @@ export function LibraryRootsManager() {
               className="recessed-well flex items-center justify-between gap-2 rounded-md p-2"
             >
               <div className="min-w-0">
-                <p className="truncate text-sm text-text-primary" title={root.path}>
+                <p className="data-mono truncate text-text-primary" title={root.path}>
                   {root.path}
                 </p>
                 <span className="mono-label text-text-muted">{root.layout_hint}</span>
@@ -131,9 +132,9 @@ export function LibraryRootsManager() {
                 type="button"
                 aria-label="Remove root"
                 onClick={() => removeLibraryRoot(root.id)}
-                className="flex-shrink-0 rounded-md p-1.5 text-text-body hover:bg-status-error/10 hover:text-status-error"
+                className="mono-label h-7 flex-shrink-0 rounded-md px-2 text-text-body hover:bg-status-error/10 hover:text-status-error"
               >
-                <Trash2 aria-hidden="true" className="h-4 w-4" />
+                Remove
               </button>
             </li>
           ))}
@@ -150,15 +151,15 @@ export function LibraryRootsManager() {
                 className="recessed-well flex items-center justify-between gap-2 rounded-md p-2"
               >
                 <div className="min-w-0">
-                  <p className="truncate text-sm text-text-primary" title={offer.path}>
+                  <p className="data-mono truncate text-text-primary" title={offer.path}>
                     {offer.path}
                   </p>
                   <span className="mono-label text-text-muted">{offer.layout_hint}</span>
                 </div>
                 <Button
+                  type="button"
                   variant="secondary"
                   size="sm"
-                  icon={Plus}
                   aria-label={`Add ${offer.path}`}
                   onClick={() => addLibraryRoot(offer.path, offer.layout_hint)}
                 >

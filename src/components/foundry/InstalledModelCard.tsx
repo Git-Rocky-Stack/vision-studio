@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { Trash2, RefreshCw, Gauge, Loader2 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
@@ -81,14 +80,15 @@ export function InstalledModelCard({ model }: InstalledModelCardProps) {
   const isPickle = model.format === 'pickle';
 
   return (
-    <div className="raised-panel flex flex-col gap-3 rounded-md p-3">
+    <div className="raised-panel flex flex-col gap-3 p-3">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="truncate text-sm font-medium text-text-primary" title={model.name}>
+          <h3 className="type-section truncate" title={model.name}>
             {model.name}
-          </p>
-          <p className="mono-label truncate text-text-muted">
-            {model.base_architecture} - {model.size}
+          </h3>
+          <p className="data-mono flex gap-3 text-text-muted">
+            <span className="truncate">{model.base_architecture}</span>
+            <span className="flex-shrink-0">{model.size}</span>
           </p>
         </div>
         <button
@@ -96,9 +96,9 @@ export function InstalledModelCard({ model }: InstalledModelCardProps) {
           aria-label="Remove model"
           disabled={busy}
           onClick={() => setDeleteOpen(true)}
-          className="flex-shrink-0 rounded-md p-1.5 text-text-body hover:bg-status-error/10 hover:text-status-error disabled:opacity-40"
+          className="mono-label h-7 flex-shrink-0 rounded-md px-2 text-text-body hover:bg-status-error/10 hover:text-status-error disabled:opacity-40"
         >
-          <Trash2 aria-hidden="true" className="h-4 w-4" />
+          Remove
         </button>
       </div>
 
@@ -116,17 +116,18 @@ export function InstalledModelCard({ model }: InstalledModelCardProps) {
         {fitLoading || fitPlan ? (
           <FitChip plan={fitPlan} loading={fitLoading} />
         ) : (
-          <Button variant="secondary" size="sm" icon={Gauge} onClick={checkFit}>
+          <Button type="button" variant="secondary" size="sm" onClick={checkFit}>
             Check fit
           </Button>
         )}
-        {fitError && <span className="text-xs text-status-error">{fitError}</span>}
+        {fitError && <span className="type-caption text-status-error">{fitError}</span>}
         {isPickle && (
           <Button
+            type="button"
             variant="secondary"
             size="sm"
-            icon={converting ? Loader2 : RefreshCw}
             isLoading={converting}
+            loadingLabel="Converting"
             onClick={handleConvert}
             title="Convert this pickle checkpoint to the safer safetensors format"
           >

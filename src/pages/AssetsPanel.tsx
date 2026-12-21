@@ -4,6 +4,8 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { cn } from '@/utils/cn';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { SEGMENT_GROUP_CLASS, segmentClass } from '@/components/ui/segment';
+import { Led } from '@/components/hardware';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/appStore';
 import type { AssetRecord } from '@/types/assets';
@@ -17,25 +19,24 @@ import { MediaPreview } from '@/components/ui/MediaPreview';
 import { reportActionError, runExport } from '@/features/notices';
 import { AddToCollectionMenu } from '@/components/collections/AddToCollectionMenu';
 import { useVirtualGridNavigation } from '@/hooks/useVirtualGridNavigation';
-import {
-  Search,
-  Grid,
-  List,
-  FolderPlus,
-  ImagePlus,
-  Trash2,
-  Download,
-  Star,
-  Check,
-  X,
-  ExternalLink,
-  RefreshCw,
-  AudioLines,
-} from 'lucide-react';
 import { motion } from 'framer-motion';
 
 type ViewMode = 'grid' | 'list';
 type AssetType = 'all' | 'image' | 'video' | 'audio';
+
+const ASSET_TYPES: { id: AssetType; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'image', label: 'Image' },
+  { id: 'video', label: 'Video' },
+  { id: 'audio', label: 'Audio' },
+];
+
+/** One word button in a tile's action row; legible over any thumbnail. */
+const TILE_ACTION_CLASS =
+  'mono-label h-7 px-2 rounded-md bg-surface/80 text-text-body transition hover:bg-surface hover:text-text-primary focus-visible:opacity-100 disabled:cursor-not-allowed disabled:opacity-50';
+
+/** Tiles fade in on mount; the stagger stops growing after the first screenful. */
+const MAX_STAGGER_INDEX = 12;
 
 function formatAssetMeta(asset: AssetRecord) {
   if (asset.type === 'audio') {
@@ -328,78 +329,61 @@ export function AssetsPanel() {
   return (
     <div className="h-full flex flex-col bg-surface" data-testid="assets-panel">
       <h1 className="sr-only">Assets</h1>
-      <div className="p-4 border-b border-border space-y-4">
-        <div className="relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-muted" aria-hidden="true" />
-          <input
-            type="search"
-            aria-label="Search assets"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search assets..."
-            className="recessed-well w-full pl-10 pr-4 py-2 text-sm text-text-primary placeholder:text-text-muted focus:border-accent-primary transition"
-          />
-        </div>
+      <div className="p-4 border-b border-border space-y-3">
+        <input
+          type="search"
+          aria-label="Search assets"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="Search assets"
+          className="recessed-well w-full px-3 py-2 text-text-primary placeholder:text-text-muted focus:border-accent-primary transition"
+        />
 
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="recessed-well flex items-center gap-1 p-1">
-              {(['all', 'image', 'video', 'audio'] as AssetType[]).map((type) => (
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className={SEGMENT_GROUP_CLASS} role="group" aria-label="Asset type">
+              {ASSET_TYPES.map((type) => (
                 <button
-                  key={type}
+                  key={type.id}
                   type="button"
-                  onClick={() => setFilter(type)}
-                  aria-pressed={filter === type}
-                  className={cn(
-                    'px-3 py-1 rounded text-sm font-medium transition capitalize',
-                    filter === type
-                      ? 'raised-control text-text-primary'
-                      : 'text-text-body hover:text-text-primary'
-                  )}
+                  onClick={() => setFilter(type.id)}
+                  aria-pressed={filter === type.id}
+                  className={segmentClass(filter === type.id)}
                 >
-                  {type}
+                  {type.label}
                 </button>
               ))}
             </div>
             <Button
+              type="button"
               variant="secondary"
               size="sm"
-              icon={FolderPlus}
               onClick={handleImport}
-              disabled={isImporting}
+              isLoading={isImporting}
+              loadingLabel="Importing"
             >
-              {isImporting ? 'Importing...' : 'Import'}
+              Import
             </Button>
           </div>
 
-          <div className="recessed-well flex items-center gap-1 p-1">
+          <div className={SEGMENT_GROUP_CLASS} role="group" aria-label="Layout">
             <button
               type="button"
               onClick={() => setViewMode('grid')}
               aria-label="Grid view"
               aria-pressed={viewMode === 'grid'}
-              className={cn(
-                'p-2 rounded-md transition',
-                viewMode === 'grid'
-                  ? 'raised-control text-text-primary'
-                  : 'text-text-body hover:text-text-primary'
-              )}
+              className={segmentClass(viewMode === 'grid')}
             >
-              <Grid className="w-4 h-4" />
+              Grid
             </button>
             <button
               type="button"
               onClick={() => setViewMode('list')}
               aria-label="List view"
               aria-pressed={viewMode === 'list'}
-              className={cn(
-                'p-2 rounded-md transition',
-                viewMode === 'list'
-                  ? 'raised-control text-text-primary'
-                  : 'text-text-body hover:text-text-primary'
-              )}
+              className={segmentClass(viewMode === 'list')}
             >
-              <List className="w-4 h-4" />
+              List
             </button>
           </div>
         </div>
@@ -408,39 +392,43 @@ export function AssetsPanel() {
           <motion.div
             initial={{ opacity: 0, y: -10 }}
             animate={{ opacity: 1, y: 0 }}
-            className="flex items-center gap-2 p-2 bg-accent-primary-muted border border-accent-primary-border rounded-md"
+            className="flex items-center gap-2 px-3 py-2 bg-accent-primary-muted border border-accent-primary-border rounded-md"
           >
-            <span className="text-sm text-accent-primary font-medium" aria-live="polite">
+            <span className="mono-label text-accent-primary" aria-live="polite">
               {selectedAssets.size} selected
             </span>
             <div className="flex-1" />
-            <Button variant="ghost" size="sm" icon={Download} onClick={handleExportMultiple}>
+            <Button type="button" variant="ghost" size="xs" onClick={handleExportMultiple}>
               Export
             </Button>
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="xs"
               onClick={() => setSelectedAssets(new Set())}
               aria-label="Clear selection"
               title="Clear selection"
-              className="p-2 rounded-md text-accent-primary hover:bg-accent-primary-muted"
             >
-              <X className="w-4 h-4" aria-hidden="true" />
-            </button>
+              Clear
+            </Button>
           </motion.div>
         )}
       </div>
 
       <div ref={parentRef} className="flex-1 overflow-y-auto p-4">
         {filteredAssets.length === 0 ? (
-          <EmptyState
-            icon={FolderPlus}
-            title="No assets yet"
-            description="Generate some content to see it here."
-          >
-            <Button variant="secondary" size="sm" icon={FolderPlus} onClick={handleImport}>
-              Import media
-            </Button>
-          </EmptyState>
+          assetLibrary.length === 0 ? (
+            <EmptyState
+              title="No assets yet"
+              description="Generated images, videos and audio land here. Import media to add files from disk."
+            >
+              <Button type="button" variant="secondary" size="sm" onClick={handleImport} disabled={isImporting}>
+                Import media
+              </Button>
+            </EmptyState>
+          ) : (
+            <EmptyState title="No matches" description="No asset matches the current search or type filter." />
+          )
         ) : (
           <div style={{ height: `${rowVirtualizer.getTotalSize()}px`, position: 'relative' }}>
             <p id={keyboardHintId} className="sr-only">
@@ -453,6 +441,10 @@ export function AssetsPanel() {
               return (
                 <div
                   key={virtualRow.key}
+                  // Tiles are square, so a grid row is as tall as the panel is
+                  // wide: measure each row instead of trusting the estimate.
+                  ref={rowVirtualizer.measureElement}
+                  data-index={virtualRow.index}
                   style={{
                     position: 'absolute',
                     top: 0,
@@ -460,14 +452,14 @@ export function AssetsPanel() {
                     width: '100%',
                     transform: `translateY(${virtualRow.start}px)`,
                   }}
-                  className={cn(viewMode === 'grid' ? 'grid grid-cols-2 gap-3' : 'space-y-2')}
+                  className={cn(viewMode === 'grid' ? 'grid grid-cols-2 gap-3 pb-3' : 'pb-2')}
                 >
                   {rowAssets.map((asset, colIdx) => (
                     <motion.div
                       key={asset.id}
                       initial={{ opacity: 0, y: 10 }}
                       animate={{ opacity: 1, y: 0 }}
-                      transition={{ delay: (startIdx + colIdx) * 0.03 }}
+                      transition={{ delay: Math.min(startIdx + colIdx, MAX_STAGGER_INDEX) * 0.03 }}
                       onClick={() => toggleSelection(asset.id)}
                       {...getItemProps(asset.id)}
                       onKeyDown={(event) => handleCardKeyDown(asset, event)}
@@ -511,11 +503,17 @@ export function AssetsPanel() {
                         )}
                       >
                         <div className="flex items-center gap-2">
-                          <span className="font-medium text-text-primary truncate">
+                          <span className="font-medium text-text-primary truncate" title={asset.name}>
                             {asset.name}
                           </span>
-                          {asset.favorite && (
-                            <Star className="w-3.5 h-3.5 text-status-warning fill-status-warning" />
+                          {selectedAssets.has(asset.id) && (
+                            <span className="inline-flex flex-shrink-0 items-center gap-1.5">
+                              <Led color="play" />
+                              <span className="mono-label text-text-primary">Selected</span>
+                            </span>
+                          )}
+                          {asset.favorite && viewMode === 'grid' && (
+                            <span className="mono-label flex-shrink-0 text-accent-primary">Favorite</span>
                           )}
                         </div>
                         <div
@@ -532,22 +530,23 @@ export function AssetsPanel() {
 
                       <div
                         className={cn(
-                          'flex items-center gap-1',
+                          'flex flex-wrap items-center justify-end gap-1',
                           viewMode === 'grid'
-                            ? 'absolute top-2 right-2 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity'
-                            : ''
+                            ? 'absolute top-2 left-2 right-2 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity'
+                            : 'flex-shrink-0'
                         )}
                       >
                         <button
                           type="button"
                           aria-label="Toggle favorite"
+                          aria-pressed={Boolean(asset.favorite)}
                           onClick={(e) => {
                             e.stopPropagation();
                             toggleAssetFavorite(asset.id);
                           }}
-                          className="p-2 rounded bg-surface/80 text-text-body hover:text-status-warning hover:bg-surface transition focus-visible:opacity-100"
+                          className={cn(TILE_ACTION_CLASS, asset.favorite && 'text-accent-primary')}
                         >
-                          <Star className={cn('w-3.5 h-3.5', asset.favorite && 'fill-status-warning text-status-warning')} />
+                          {asset.favorite ? 'Favorited' : 'Favorite'}
                         </button>
                         {asset.type !== 'audio' ? (
                           <button
@@ -557,18 +556,11 @@ export function AssetsPanel() {
                               e.stopPropagation();
                               handlePreview(asset);
                             }}
-                            className="p-2 rounded bg-surface/80 text-text-body hover:text-text-primary hover:bg-surface transition focus-visible:opacity-100"
+                            className={TILE_ACTION_CLASS}
                           >
-                            <ExternalLink className="w-3.5 h-3.5" />
+                            Open
                           </button>
-                        ) : (
-                          <div
-                            aria-label="Audio asset"
-                            className="p-2 rounded bg-surface/80 text-text-body"
-                          >
-                            <AudioLines className="w-3.5 h-3.5" />
-                          </div>
-                        )}
+                        ) : null}
                         {asset.type === 'video' ? (
                           <button
                             type="button"
@@ -578,9 +570,9 @@ export function AssetsPanel() {
                               void handleExtractFrame(asset);
                             }}
                             disabled={extractingAssetId === asset.id}
-                            className="p-2 rounded bg-surface/80 text-text-body hover:text-text-primary hover:bg-surface transition focus-visible:opacity-100 disabled:cursor-not-allowed disabled:opacity-50"
+                            className={TILE_ACTION_CLASS}
                           >
-                            <ImagePlus className="w-3.5 h-3.5" />
+                            {extractingAssetId === asset.id ? 'Extracting' : 'Extract frame'}
                           </button>
                         ) : null}
                         <button
@@ -590,15 +582,11 @@ export function AssetsPanel() {
                             e.stopPropagation();
                             handleExport(asset);
                           }}
-                          className="p-2 rounded bg-surface/80 text-text-body hover:text-text-primary hover:bg-surface transition focus-visible:opacity-100"
+                          className={TILE_ACTION_CLASS}
                         >
-                          <Download className="w-3.5 h-3.5" />
+                          Export
                         </button>
-                        <AddToCollectionMenu
-                          assetId={asset.id}
-                          iconOnly
-                          triggerClassName="p-2 rounded bg-surface/80 text-text-body hover:text-text-primary hover:bg-surface transition focus-visible:opacity-100"
-                        />
+                        <AddToCollectionMenu assetId={asset.id} triggerClassName={TILE_ACTION_CLASS} />
                         <button
                           type="button"
                           aria-label="Delete asset"
@@ -606,17 +594,11 @@ export function AssetsPanel() {
                             e.stopPropagation();
                             handleDelete(asset);
                           }}
-                          className="p-2 rounded bg-surface/80 text-text-body hover:text-status-error hover:bg-status-error-muted transition focus-visible:opacity-100"
+                          className={cn(TILE_ACTION_CLASS, 'hover:bg-status-error-muted hover:text-status-error')}
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          Delete
                         </button>
                       </div>
-
-                      {selectedAssets.has(asset.id) && (
-                        <div className="absolute top-2 left-2 w-5 h-5 rounded-full bg-accent-primary flex items-center justify-center">
-                          <Check className="w-3 h-3 text-void" />
-                        </div>
-                      )}
                     </motion.div>
                   ))}
                 </div>
@@ -626,25 +608,17 @@ export function AssetsPanel() {
         )}
       </div>
 
-      <div className="px-4 py-3 border-t border-border bg-elevated">
-        <div className="flex items-center justify-between text-xs text-text-muted">
-          <div className="flex items-center gap-3">
-            <span className="data-mono" aria-live="polite">{completedCount} items</span>
-            {filteredAssets.length > 0 && (
-              <button
-                type="button"
-                onClick={selectAll}
-                className="text-accent-primary hover:underline"
-              >
-                {selectedAssets.size === filteredAssets.length ? 'Deselect all' : 'Select all'}
-              </button>
-            )}
-          </div>
-          <div className="flex items-center gap-2">
-            <RefreshCw className="w-3 h-3" />
-            <span>Persisted Library</span>
-          </div>
-        </div>
+      <div className="flex items-center gap-3 px-4 py-2 border-t border-border bg-elevated">
+        <span className="data-mono text-text-muted" aria-live="polite">{completedCount} items</span>
+        {filteredAssets.length > 0 && (
+          <button
+            type="button"
+            onClick={selectAll}
+            className="mono-label h-7 rounded-md px-2 text-text-body transition hover:bg-surface hover:text-text-primary"
+          >
+            {selectedAssets.size === filteredAssets.length ? 'Deselect all' : 'Select all'}
+          </button>
+        )}
       </div>
       <ConfirmDialog
         open={deleteTarget !== null}

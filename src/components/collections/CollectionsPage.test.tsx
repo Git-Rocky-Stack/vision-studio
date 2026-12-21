@@ -64,6 +64,18 @@ describe('CollectionsPage', () => {
     expect(within(filters).getByRole('button', { name: 'Manual', pressed: false })).toBeInTheDocument();
   });
 
+  it('draws filters as segments and every control as words, with no icons', () => {
+    useAppStore.getState().createCollection({ name: 'My Favorites', type: 'manual' });
+    const { container } = render(<CollectionsPage />);
+    const filters = screen.getByRole('group', { name: 'Collection categories' });
+    expect(within(filters).getByRole('button', { name: 'All' })).toHaveClass('vs-segment', 'selected-cap');
+    expect(within(filters).getByRole('button', { name: 'Manual' })).not.toHaveClass('selected-cap');
+    expect(screen.getByRole('button', { name: 'Rename My Favorites' })).toHaveTextContent('Rename');
+    expect(screen.getByRole('button', { name: 'Delete My Favorites' })).toHaveTextContent('Delete');
+    expect(screen.getByPlaceholderText('Search collections')).toBeInTheDocument();
+    expect(container.querySelector('svg')).toBeNull();
+  });
+
   it('creates a new collection on button click', async () => {
     const user = userEvent.setup();
     render(<CollectionsPage />);

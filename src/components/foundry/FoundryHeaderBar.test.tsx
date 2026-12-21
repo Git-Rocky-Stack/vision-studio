@@ -106,13 +106,13 @@ describe('FoundryHeaderBar', () => {
     } as never);
     const { container } = render(<FoundryHeaderBar />);
 
-    expect(screen.getByText(/detecting/i)).toHaveTextContent('Detecting...');
+    expect(screen.getByText(/detecting/i)).toHaveTextContent(/^Detecting$/);
     // No profile means no verdict to report, so no LED is lit either way.
     expect(container.querySelector('span[aria-hidden="true"][style]')).toBeNull();
   });
 
   // The profile is read through the backend (hardware:get -> /api/hardware).
-  // With the backend down no answer is coming, so "Detecting..." never ends.
+  // With the backend down no answer is coming, so "Detecting" never ends.
   it('says the backend is offline instead of detecting forever', () => {
     window.electron = {
       auth: { setHfToken: vi.fn(), setCivitaiToken: vi.fn() },
@@ -126,6 +126,24 @@ describe('FoundryHeaderBar', () => {
     expect(screen.getByText('Backend offline')).toBeInTheDocument();
     expect(screen.queryByText(/detecting/i)).not.toBeInTheDocument();
     expect(container.querySelector('span[aria-hidden="true"][style]')).toBeNull();
+  });
+
+  // "Backend offline" sat on a raised cap with a chip icon and read as a
+  // button. It is a readout: a mono status word, nothing to press.
+  it('shows the GPU state as a readout, not a button', () => {
+    window.electron = {
+      auth: { setHfToken: vi.fn(), setCivitaiToken: vi.fn() },
+    } as unknown as typeof window.electron;
+    useAppStore.setState({
+      hardwareProfile: null,
+      systemInfo: { ...useAppStore.getState().systemInfo, backendConnected: false },
+    } as never);
+    const { container } = render(<FoundryHeaderBar />);
+
+    const status = screen.getByText('Backend offline');
+    expect(status).toHaveClass('mono-label');
+    expect(status.closest('.raised-control')).toBeNull();
+    expect(container.querySelector('svg')).toBeNull();
   });
 
   it('keeps showing the last-known GPU when the backend drops', () => {

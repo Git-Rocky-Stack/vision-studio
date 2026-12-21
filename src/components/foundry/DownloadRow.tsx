@@ -1,6 +1,7 @@
-import { Pause, Play, X, ExternalLink, AlertTriangle, Check, Loader2 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/appStore';
+import { Led } from '@/components/hardware';
+import { BusyIndicator } from '@/components/ui/BusyIndicator';
 import { cn } from '@/utils/cn';
 import { formatEta, formatSpeed } from '@/utils/formatUtils';
 import type { DownloadJob } from '@/types/model';
@@ -9,6 +10,10 @@ interface DownloadRowProps {
   job: DownloadJob;
   modelName: string;
 }
+
+/** One word control on the row; same cap as every compact toolbar word. */
+const ROW_ACTION_CLASS =
+  'mono-label h-7 rounded-md px-2 text-text-body transition hover:bg-elevated hover:text-text-primary';
 
 const ACTIVE_STATUSES = new Set<DownloadJob['status']>([
   'queued',
@@ -47,31 +52,28 @@ export function DownloadRow({ job, modelName }: DownloadRowProps) {
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
           {job.status === 'ready' ? (
-            <Check aria-hidden="true" className="h-4 w-4 flex-shrink-0 text-status-success" />
+            <Led color="play" />
           ) : job.status === 'error' ? (
-            <AlertTriangle aria-hidden="true" className="h-4 w-4 flex-shrink-0 text-status-error" />
+            <Led color="rec" />
+          ) : job.status === 'paused' ? (
+            <Led color="cue" />
           ) : (
-            <Loader2
-              aria-hidden="true"
-              className={cn(
-                'h-4 w-4 flex-shrink-0 text-text-muted',
-                job.status === 'downloading' && 'animate-spin',
-              )}
-            />
+            // The status word under the bar already says what is running.
+            <BusyIndicator label={job.status === 'downloading' ? 'Downloading' : 'Working'} labelHidden />
           )}
-          <span className="truncate text-sm font-medium text-text-primary" title={modelName}>
+          <span className="type-section truncate" title={modelName}>
             {modelName}
           </span>
         </div>
 
-        <div className="flex flex-shrink-0 items-center gap-1.5">
+        <div className="flex flex-shrink-0 items-center gap-1">
           {job.gate_url && (
             <button
               type="button"
               onClick={openGate}
-              className="mono-label inline-flex items-center gap-1 rounded border border-accent-primary-border px-2 py-1 text-accent-primary hover:bg-accent-primary-muted"
+              className="mono-label h-7 rounded-md border border-accent-primary-border px-2 text-accent-primary hover:bg-accent-primary-muted"
             >
-              <ExternalLink aria-hidden="true" className="h-3 w-3" /> Accept license
+              Accept license
             </button>
           )}
           {job.status === 'downloading' && (
@@ -79,9 +81,9 @@ export function DownloadRow({ job, modelName }: DownloadRowProps) {
               type="button"
               aria-label="Pause download"
               onClick={() => pauseDownload(job.model_id)}
-              className="rounded-md p-1.5 text-text-body hover:bg-elevated hover:text-text-primary"
+              className={ROW_ACTION_CLASS}
             >
-              <Pause aria-hidden="true" className="h-4 w-4" />
+              Pause
             </button>
           )}
           {job.status === 'paused' && (
@@ -89,9 +91,9 @@ export function DownloadRow({ job, modelName }: DownloadRowProps) {
               type="button"
               aria-label="Resume download"
               onClick={() => resumeDownload(job.model_id)}
-              className="rounded-md p-1.5 text-text-body hover:bg-elevated hover:text-text-primary"
+              className={ROW_ACTION_CLASS}
             >
-              <Play aria-hidden="true" className="h-4 w-4" />
+              Resume
             </button>
           )}
           {isActive && (
@@ -99,9 +101,9 @@ export function DownloadRow({ job, modelName }: DownloadRowProps) {
               type="button"
               aria-label="Cancel download"
               onClick={() => cancelDownload(job.model_id)}
-              className="rounded-md p-1.5 text-text-body hover:bg-status-error/10 hover:text-status-error"
+              className={cn(ROW_ACTION_CLASS, 'hover:bg-status-error/10 hover:text-status-error')}
             >
-              <X aria-hidden="true" className="h-4 w-4" />
+              Cancel
             </button>
           )}
         </div>
@@ -125,11 +127,15 @@ export function DownloadRow({ job, modelName }: DownloadRowProps) {
         />
       </div>
 
-      <div className="flex items-center justify-between gap-2 text-xs text-text-muted">
-        <span className="mono-label capitalize">
-          {job.status === 'error' ? (job.error ?? 'Failed') : job.status}
-        </span>
-        <span className="flex items-center gap-2">
+      <div className="flex items-center justify-between gap-2 text-text-muted">
+        {job.status === 'error' ? (
+          <span className="min-w-0 truncate type-caption text-status-error" title={job.error ?? undefined}>
+            {job.error ?? 'Failed'}
+          </span>
+        ) : (
+          <span className="mono-label">{job.status}</span>
+        )}
+        <span className="data-mono flex flex-shrink-0 items-center gap-2">
           {speed && <span>{speed}</span>}
           {eta && <span>{eta}</span>}
           <span>{progress}%</span>

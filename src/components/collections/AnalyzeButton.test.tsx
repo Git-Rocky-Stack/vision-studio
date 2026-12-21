@@ -48,18 +48,23 @@ describe('AnalyzeButton', () => {
     expect(useAppStore.getState().assetMetadata.size).toBe(2);
   });
 
-  it('is disabled and says everything is tagged once nothing is left', () => {
+  // Nothing left to do is a status, not a dead button.
+  it('says everything is tagged as a status, with no button, once nothing is left', () => {
     seedAssets('a cinematic portrait');
     useAppStore.getState().analyzeUntaggedAssets();
-    render(<AnalyzeButton />);
+    const { container } = render(<AnalyzeButton />);
 
-    const button = screen.getByRole('button', { name: /all assets tagged/i });
-    expect(button).toBeDisabled();
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.getByRole('status')).toHaveTextContent('All assets tagged');
+    // The status carries the success LED, not an icon.
+    expect(container.querySelector('svg')).toBeNull();
+    expect(container.querySelector('span[aria-hidden="true"][style]')).not.toBeNull();
   });
 
-  it('is disabled with an empty library rather than offering a no-op action', () => {
-    render(<AnalyzeButton />);
-    expect(screen.getByRole('button')).toBeDisabled();
+  it('offers no no-op action with an empty library', () => {
+    const { container } = render(<AnalyzeButton />);
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(container).toBeEmptyDOMElement();
   });
 
   it('tells the user when tagging is switched off instead of silently doing nothing', () => {
@@ -67,6 +72,8 @@ describe('AnalyzeButton', () => {
     useAppStore.setState({ taggingMode: 'off' });
     render(<AnalyzeButton />);
 
-    expect(screen.getByRole('button', { name: /tagging off/i })).toBeDisabled();
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.getByRole('status')).toHaveTextContent(/tagging off/i);
+    expect(screen.getByRole('status')).toHaveAttribute('title', 'Asset tagging is switched off in Settings.');
   });
 });

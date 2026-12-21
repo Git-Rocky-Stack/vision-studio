@@ -1,5 +1,3 @@
-import type { ElementType } from 'react';
-import { ShieldAlert, Lock, EyeOff, ShieldCheck } from 'lucide-react';
 import { cn } from '@/utils/cn';
 
 /** The security-relevant flags shared by ModelRecord and SearchResult. */
@@ -22,24 +20,18 @@ const TONE_CLASS: Record<'warning' | 'info' | 'safe', string> = {
 
 function Badge({
   tone,
-  icon: Icon,
   label,
   testId,
 }: {
   tone: 'warning' | 'info' | 'safe';
-  icon: ElementType;
   label: string;
   testId: string;
 }) {
   return (
     <span
       data-testid={testId}
-      className={cn(
-        'mono-label inline-flex items-center gap-1 rounded border px-1.5 py-0.5',
-        TONE_CLASS[tone],
-      )}
+      className={cn('mono-label inline-flex items-center rounded border px-1.5 py-0.5', TONE_CLASS[tone])}
     >
-      <Icon aria-hidden="true" className="h-3 w-3" />
       {label}
     </span>
   );
@@ -55,15 +47,15 @@ export function SecurityBadges({ record }: SecurityBadgesProps) {
   return (
     <div className="flex flex-wrap items-center gap-1.5">
       {record.format === 'pickle' && (
-        <Badge tone="warning" icon={ShieldAlert} label="Pickle" testId="badge-pickle" />
+        <Badge tone="warning" label="Pickle" testId="badge-pickle" />
       )}
       {record.trust_remote_code && (
-        <Badge tone="warning" icon={ShieldAlert} label="Remote code" testId="badge-trust-remote-code" />
+        <Badge tone="warning" label="Remote code" testId="badge-trust-remote-code" />
       )}
-      {record.gated && <Badge tone="info" icon={Lock} label="Gated" testId="badge-gated" />}
-      {record.nsfw && <Badge tone="warning" icon={EyeOff} label="NSFW" testId="badge-nsfw" />}
+      {record.gated && <Badge tone="info" label="Gated" testId="badge-gated" />}
+      {record.nsfw && <Badge tone="warning" label="NSFW" testId="badge-nsfw" />}
       {record.format === 'safetensors' && (
-        <Badge tone="safe" icon={ShieldCheck} label="Safetensors" testId="badge-safetensors" />
+        <Badge tone="safe" label="Safetensors" testId="badge-safetensors" />
       )}
     </div>
   );

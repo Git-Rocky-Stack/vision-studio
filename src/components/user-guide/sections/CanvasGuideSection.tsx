@@ -150,8 +150,8 @@ export function CanvasGuideSection() {
             </span>,
             <span>
               Drag a layer by its handle to reorder it (or focus the handle and press Arrow Up or
-              Arrow Down); top layers paint over lower ones. Toggle the eye to hide a layer without
-              deleting it, and the lock to prevent accidental edits.
+              Arrow Down); top layers paint over lower ones. Choose Hide to hide a layer without
+              deleting it, and Lock to prevent accidental edits.
             </span>,
             <span>
               Use the New Layer, Duplicate Layer, and Delete Layer buttons in the panel header.
@@ -219,7 +219,7 @@ export function CanvasGuideSection() {
               judge a change without undoing it.
             </span>,
             <span>
-              <strong>Export to Assets</strong> (the download button in the same toolbar) flattens
+              <strong>Export to Assets</strong> (in the same toolbar) flattens
               the image with its adjustments, filters, retouching, text, and shapes into a PNG,
               saves it to <code>&lt;output root&gt;/edits/</code>, and adds it to Assets. Turn
               Before/After off first; export is disabled while it is on.

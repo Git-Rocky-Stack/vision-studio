@@ -48,6 +48,19 @@ describe('FoundryPage', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Foundry' })).toHaveClass('type-title');
   });
 
+  // No eyebrow above the title, one tab look, and no icons anywhere on the page.
+  it('drops the kicker above the title and draws its tabs as segments', () => {
+    const { container } = render(<FoundryPage />);
+    const title = screen.getByRole('heading', { level: 1, name: 'Foundry' });
+    expect(title.previousElementSibling).toBeNull();
+    expect(screen.queryByText('Models')).toBeNull();
+    for (const tab of screen.getAllByRole('tab')) {
+      expect(tab).toHaveClass('vs-segment');
+    }
+    expect(screen.getByRole('tab', { name: 'Discover' })).toHaveClass('selected-cap');
+    expect(container.querySelector('svg')).toBeNull();
+  });
+
   it('switches sections when a section tab is clicked', () => {
     render(<FoundryPage />);
     const selectedTabs = () =>

@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { Check } from 'lucide-react';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
+import { Led } from '@/components/hardware';
 
 type TokenSetter = (token: string) => Promise<{ success: boolean; persisted?: boolean }>;
 
@@ -60,14 +60,17 @@ function TokenRow({
         size="sm"
         aria-label={`Save ${provider}`}
         isLoading={saving}
+        loadingLabel="Saving"
         onClick={save}
       >
         Save
       </Button>
       {saved && (
-        <span className="inline-flex items-center gap-1 pb-2 text-xs text-status-success">
-          <Check aria-hidden="true" className="h-3.5 w-3.5" />{' '}
-          {saved === 'session' ? 'Saved until you quit' : 'Saved'}
+        <span role="status" className="inline-flex flex-shrink-0 items-center gap-1.5 pb-2.5">
+          <Led color="play" />
+          <span className="mono-label text-status-success">
+            {saved === 'session' ? 'Saved until you quit' : 'Saved'}
+          </span>
         </span>
       )}
     </div>
@@ -83,13 +86,13 @@ export function ModelTokensBar() {
   const auth = window.electron?.auth;
   return (
     <div className="space-y-3">
-      <p className="text-xs text-text-muted">
-        Add access tokens for gated or rate-limited downloads. Tokens are saved encrypted on this
+      <p className="type-caption">
+        Access tokens for gated or rate-limited downloads. Tokens are saved encrypted on this
         computer and cannot be read back.
       </p>
       <TokenRow
         provider="Hugging Face"
-        placeholder="hf_..."
+        placeholder="Starts with hf_"
         onSave={auth?.setHfToken}
       />
       <TokenRow provider="CivitAI" placeholder="CivitAI API key" onSave={auth?.setCivitaiToken} />

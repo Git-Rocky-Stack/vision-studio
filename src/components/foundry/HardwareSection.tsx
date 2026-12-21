@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { RefreshCw, Cpu, Gauge } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { Button } from '@/components/ui/Button';
 import { useAppStore } from '@/store/appStore';
 import type { ModelRecord, RuntimePlan } from '@/types/model';
+import { Led } from '@/components/hardware';
 import { FitChip } from './FitChip';
 
 /** Format a byte count as a human string, e.g. "24.0 GB". */
@@ -23,7 +23,7 @@ function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex flex-col gap-0.5">
       <span className="mono-label text-text-muted">{label}</span>
-      <span className="text-sm text-text-primary">{value}</span>
+      <span className="data-mono text-text-primary">{value}</span>
     </div>
   );
 }
@@ -50,17 +50,17 @@ function ModelFitRow({ model }: { model: ModelRecord }) {
   return (
     <li className="recessed-well flex items-center justify-between gap-2 rounded-md p-2">
       <div className="min-w-0">
-        <p className="truncate text-sm text-text-primary" title={model.name}>
+        <p className="truncate text-text-primary" title={model.name}>
           {model.name}
         </p>
-        <span className="mono-label text-text-muted">{model.base_architecture}</span>
+        <span className="data-mono text-text-muted">{model.base_architecture}</span>
       </div>
       <div className="flex flex-shrink-0 items-center gap-2">
-        {error && <span className="text-xs text-status-error">{error}</span>}
+        {error && <span className="type-caption text-status-error">{error}</span>}
         {loading || plan ? (
           <FitChip plan={plan} loading={loading} />
         ) : (
-          <Button variant="secondary" size="sm" icon={Gauge} onClick={checkFit}>
+          <Button type="button" variant="secondary" size="sm" onClick={checkFit}>
             Check fit
           </Button>
         )}
@@ -99,12 +99,13 @@ export function HardwareSection() {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="mono-label text-text-muted">Hardware profile</h2>
+        <h2 className="type-section">Hardware profile</h2>
         <Button
+          type="button"
           variant="secondary"
           size="sm"
-          icon={RefreshCw}
           isLoading={refreshing}
+          loadingLabel="Refreshing"
           onClick={refresh}
         >
           Refresh
@@ -112,15 +113,15 @@ export function HardwareSection() {
       </div>
 
       {hardwareProfile ? (
-        <div className="raised-panel rounded-md p-4">
+        <div className="raised-panel p-4">
           <div className="flex items-center gap-2 pb-3">
-            <Cpu aria-hidden="true" className="h-4 w-4 text-text-muted" />
-            <span className="text-sm font-medium text-text-primary">
+            <Led color={hardwareProfile.gpu_available ? 'play' : 'rec'} />
+            <span className="font-medium text-text-primary">
               {hardwareProfile.gpu_name ?? 'No CUDA GPU detected'}
             </span>
           </div>
           {hardwareProfile.gpu_unsupported_reason ? (
-            <p role="status" className="pb-3 text-xs text-status-warning">
+            <p role="status" className="pb-3 type-caption text-status-warning">
               {hardwareProfile.gpu_unsupported_reason}
             </p>
           ) : null}
@@ -146,15 +147,15 @@ export function HardwareSection() {
           </div>
         </div>
       ) : (
-        <p className="text-sm text-text-muted">
+        <p className="text-text-muted">
           Hardware information unavailable. Connect the backend, then refresh.
         </p>
       )}
 
       <div className="space-y-3">
-        <h2 className="mono-label text-text-muted">Model fit</h2>
+        <h2 className="type-section">Model fit</h2>
         {availableModels.length === 0 ? (
-          <p className="text-sm text-text-muted">
+          <p className="text-text-muted">
             No installed models to check. Acquire a model to preflight its hardware fit.
           </p>
         ) : (

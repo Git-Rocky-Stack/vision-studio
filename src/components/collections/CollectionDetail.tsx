@@ -1,6 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { FolderOpen, RefreshCw, X } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { useAppStore } from '@/store/appStore';
@@ -98,9 +97,9 @@ export const CollectionDetail = memo(function CollectionDetail({ collection }: C
             onClick={() => refreshSmartCollection(collection.id)}
             aria-label={`Refresh ${collection.name}`}
             title="Re-run the rules against the library"
-            className="flex h-8 w-8 items-center justify-center rounded-md text-text-muted transition hover:bg-elevated hover:text-text-primary"
+            className="mono-label h-7 rounded-md px-2 text-text-body transition hover:bg-elevated hover:text-text-primary"
           >
-            <RefreshCw className="h-4 w-4" aria-hidden="true" />
+            Refresh
           </button>
         )}
         <button
@@ -108,15 +107,14 @@ export const CollectionDetail = memo(function CollectionDetail({ collection }: C
           onClick={() => setActiveCollection(null)}
           aria-label="Close collection"
           title="Close collection"
-          className="flex h-8 w-8 items-center justify-center rounded-md text-text-muted transition hover:bg-elevated hover:text-text-primary"
+          className="mono-label h-7 rounded-md px-2 text-text-body transition hover:bg-elevated hover:text-text-primary"
         >
-          <X className="h-4 w-4" aria-hidden="true" />
+          Close
         </button>
       </div>
 
       {assets.length === 0 ? (
         <EmptyState
-          icon={FolderOpen}
           title="This collection is empty"
           description={
             isManual
@@ -152,7 +150,7 @@ export const CollectionDetail = memo(function CollectionDetail({ collection }: C
                         loading="lazy"
                         className="aspect-square w-full object-cover"
                       />
-                      <figcaption className="truncate px-2 py-1 type-caption text-text-body">
+                      <figcaption className="truncate px-2 py-1 type-caption" title={asset.name}>
                         {asset.name}
                       </figcaption>
                       {isManual && (
@@ -161,9 +159,9 @@ export const CollectionDetail = memo(function CollectionDetail({ collection }: C
                           onClick={() => removeAssetFromCollection(collection.id, asset.id)}
                           aria-label={`Remove ${asset.name} from ${collection.name}`}
                           title={`Remove from ${collection.name}`}
-                          className="absolute right-1 top-1 flex h-8 w-8 items-center justify-center rounded-md bg-void/80 text-text-muted opacity-0 transition hover:text-status-error focus-visible:opacity-100 group-hover:opacity-100"
+                          className="mono-label absolute right-1 top-1 h-7 rounded-md bg-void/80 px-2 text-text-body opacity-0 transition hover:text-status-error focus-visible:opacity-100 group-hover:opacity-100"
                         >
-                          <X className="h-3.5 w-3.5" aria-hidden="true" />
+                          Remove
                         </button>
                       )}
                     </figure>

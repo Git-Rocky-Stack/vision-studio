@@ -2,7 +2,7 @@ import type { ProvisionModel, ProvisionTier } from '@/types/model';
 
 /**
  * K3 first-run model selection: pure helpers behind the "Install core",
- * "Install everything" and "Custom..." choices.
+ * "Install everything" and "Custom" choices.
  *
  * Degradation contract for backends that predate tiers (no `tier` on any
  * model): every model is treated as one undifferentiated group, the "core"

@@ -1,5 +1,4 @@
 import { memo } from 'react';
-import { X } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import type { AssetTag } from '@/types/collections';
 
@@ -26,7 +25,7 @@ export const TagBadge = memo(function TagBadge({ tag, onRemove, className }: Tag
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 type-micro',
+        'mono-label inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5',
         CATEGORY_STYLES[tag.category],
         tag.source === 'ai' && 'opacity-80',
         className,
@@ -35,7 +34,7 @@ export const TagBadge = memo(function TagBadge({ tag, onRemove, className }: Tag
     >
       {tag.name}
       {tag.source === 'ai' && (
-        <span className="type-badge opacity-60">
+        <span className="opacity-60">
           {Math.round(tag.confidence * 100)}%
         </span>
       )}
@@ -43,10 +42,10 @@ export const TagBadge = memo(function TagBadge({ tag, onRemove, className }: Tag
         <button
           type="button"
           onClick={(e) => { e.stopPropagation(); onRemove(tag.id); }}
-          className="-my-1 -mr-1.5 ml-0 inline-flex h-6 w-6 items-center justify-center rounded-full hover:bg-sheen-medium"
+          className="-my-1 -mr-1.5 inline-flex min-h-6 items-center rounded-full px-1.5 text-text-muted hover:bg-sheen-medium hover:text-text-primary"
           aria-label={`Remove tag ${tag.name}`}
         >
-          <X className="w-2.5 h-2.5" />
+          Remove
         </button>
       )}
     </span>

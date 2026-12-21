@@ -15,7 +15,7 @@ const VISIBLE_DOWNLOAD_STATUSES = new Set<DownloadJob['status']>([
 ]);
 
 function SectionHeading({ children }: { children: React.ReactNode }) {
-  return <h2 className="mono-label text-text-muted">{children}</h2>;
+  return <h2 className="type-section">{children}</h2>;
 }
 
 /**
@@ -46,7 +46,7 @@ export function LibrarySection() {
       <section data-testid="foundry-downloads" className="space-y-3">
         <SectionHeading>Downloads</SectionHeading>
         {activeJobs.length === 0 ? (
-          <p className="text-sm text-text-muted">No active downloads.</p>
+          <p className="text-text-muted">No active downloads.</p>
         ) : (
           <div className="space-y-2">
             {activeJobs.map((job) => (
@@ -59,7 +59,7 @@ export function LibrarySection() {
       <section data-testid="foundry-installed" className="space-y-3">
         <SectionHeading>Installed models</SectionHeading>
         {installed.length === 0 ? (
-          <p className="text-sm text-text-muted">
+          <p className="text-text-muted">
             No models installed yet. Discover and acquire one, or add a library root below.
           </p>
         ) : (

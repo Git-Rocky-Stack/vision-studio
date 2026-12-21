@@ -155,7 +155,7 @@ export function GenerateGuideSection() {
             </span>,
             <span>
               Prompt history keeps the most recent 50 prompts on this machine. Save a prompt to
-              favorites (the heart) and filter the history to favorites to find it again.
+              favorites with Favorite and filter the history to favorites to find it again.
             </span>,
             <span>
               The <strong>template library</strong> applies a prompt template to the draft. Search
@@ -170,7 +170,7 @@ export function GenerateGuideSection() {
         <GuideList
           items={[
             <span>
-              Enable <strong>AI Director (RAG)</strong> in Settings &gt; AI &amp; Models to ground
+              Enable <strong>AI Director (RAG)</strong> in Settings, under AI &amp; Models, to ground
               prompt enhancement in your own context. Pick the sources (your prior prompts, your
               asset library, the model-prompting knowledge base), then use Rebuild index.
             </span>,

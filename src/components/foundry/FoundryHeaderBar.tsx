@@ -1,4 +1,3 @@
-import { Cpu } from 'lucide-react';
 import { useAppStore } from '@/store/appStore';
 import { Led } from '@/components/hardware';
 import { ModelTokensBar } from './ModelTokensBar';
@@ -14,7 +13,7 @@ export function FoundryHeaderBar() {
 
   // The profile is read through the backend, so with the backend down no
   // answer is coming: say so rather than promise a detection that never ends.
-  const pendingLabel = backendConnected ? 'Detecting...' : 'Backend offline';
+  const pendingLabel = backendConnected ? 'Detecting' : 'Backend offline';
   const gpuLabel = hardwareProfile
     ? (hardwareProfile.gpu_name ?? (hardwareProfile.gpu_available ? 'GPU detected' : 'CPU only'))
     : pendingLabel;
@@ -22,14 +21,17 @@ export function FoundryHeaderBar() {
 
   return (
     <div className="flex flex-col gap-4 border-b border-border pb-4 md:flex-row md:items-start md:justify-between">
-      <div className="raised-control inline-flex items-center gap-2 self-start rounded-md px-3 py-1.5">
-        <Cpu aria-hidden="true" className="h-4 w-4 text-text-muted" />
-        <span className="text-sm text-text-primary">{gpuLabel}</span>
-        {hardwareProfile && (
+      {/* A readout, not a control: the label, the detected device, its LED. */}
+      <div className="inline-flex items-center gap-2 self-start pt-1">
+        <span className="mono-label text-text-muted">GPU</span>
+        {hardwareProfile ? (
           <>
+            <span className="data-mono text-text-primary">{gpuLabel}</span>
             <Led color={ready ? 'play' : 'rec'} size={6} />
             <span className="sr-only">{ready ? 'GPU ready' : 'No GPU available'}</span>
           </>
+        ) : (
+          <span className="mono-label text-text-body">{gpuLabel}</span>
         )}
       </div>
       <div className="w-full md:max-w-md">

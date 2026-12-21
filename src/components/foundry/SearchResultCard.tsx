@@ -1,15 +1,8 @@
 import { useState } from 'react';
-import {
-  Download,
-  ExternalLink,
-  Heart,
-  ArrowDownToLine,
-  Loader2,
-  Check,
-  AlertTriangle,
-} from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { Button } from '@/components/ui/Button';
+import { BusyIndicator } from '@/components/ui/BusyIndicator';
+import { Led } from '@/components/hardware';
 import { useAppStore } from '@/store/appStore';
 import { cn } from '@/utils/cn';
 import type { SearchResult, ConsentKind } from '@/types/model';
@@ -81,7 +74,7 @@ export function SearchResultCard({ result }: SearchResultCardProps) {
   const renderAction = () => {
     if (job?.gate_url) {
       return (
-        <Button variant="primary" size="sm" icon={ExternalLink} onClick={openGate}>
+        <Button type="button" variant="primary" size="sm" onClick={openGate}>
           Accept license
         </Button>
       );
@@ -89,45 +82,54 @@ export function SearchResultCard({ result }: SearchResultCardProps) {
     if (job) {
       if (job.status === 'ready') {
         return (
-          <span className="inline-flex items-center gap-1.5 text-sm text-status-success">
-            <Check aria-hidden="true" className="h-4 w-4" /> Installed
+          <span className="inline-flex items-center gap-2">
+            <Led color="play" />
+            <span className="mono-label text-status-success">Installed</span>
           </span>
         );
       }
       if (job.status === 'error') {
         return (
-          <span className="inline-flex items-center gap-1.5 text-sm text-status-error">
-            <AlertTriangle aria-hidden="true" className="h-4 w-4" /> Failed
+          <span className="inline-flex items-center gap-2">
+            <Led color="rec" />
+            <span className="mono-label text-status-error">Failed</span>
           </span>
         );
       }
-      // queued / downloading / verifying / paused
+      // queued / downloading / verifying: still moving. Paused is waiting on
+      // the user, so its LED holds still.
+      if (job.status === 'paused') {
+        return (
+          <span className="inline-flex items-center gap-2">
+            <Led color="cue" />
+            <span className="mono-label text-text-muted">Paused</span>
+          </span>
+        );
+      }
       const label =
         job.status === 'downloading'
           ? `Downloading ${Math.round(job.progress)}%`
           : job.status.charAt(0).toUpperCase() + job.status.slice(1);
-      return (
-        <span className="inline-flex items-center gap-1.5 text-sm text-text-muted">
-          <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> {label}
-        </span>
-      );
+      return <BusyIndicator label={label} />;
     }
     return (
-      <Button variant="primary" size="sm" icon={Download} onClick={startAcquire}>
+      <Button type="button" variant="primary" size="sm" onClick={startAcquire}>
         Acquire
       </Button>
     );
   };
 
   return (
-    <div className="raised-panel flex flex-1 flex-col gap-3 rounded-md p-3">
+    <div className="raised-panel flex flex-1 flex-col gap-3 p-3">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="truncate text-sm font-medium text-text-primary" title={result.name}>
+          <h3 className="type-section truncate" title={result.name}>
             {result.name}
-          </p>
+          </h3>
           {result.author && (
-            <p className="mono-label truncate text-text-muted">{result.author}</p>
+            <p className="data-mono truncate text-text-muted" title={result.author}>
+              {result.author}
+            </p>
           )}
         </div>
         <span
@@ -141,24 +143,18 @@ export function SearchResultCard({ result }: SearchResultCardProps) {
         </span>
       </div>
 
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-text-muted">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-text-muted">
         <span className="mono-label">{result.capability}</span>
-        <span className="inline-flex items-center gap-1">
-          <ArrowDownToLine aria-hidden="true" className="h-3 w-3" />
-          {formatCount(result.downloads)}
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <Heart aria-hidden="true" className="h-3 w-3" />
-          {formatCount(result.likes)}
-        </span>
-        <span>{result.size}</span>
+        <span className="data-mono">{formatCount(result.downloads)} downloads</span>
+        <span className="data-mono">{formatCount(result.likes)} likes</span>
+        <span className="data-mono">{result.size}</span>
       </div>
 
       <SecurityBadges record={result} />
 
       <div className="mt-auto flex items-center justify-between gap-2 pt-1">
         {result.license ? (
-          <span className="mono-label truncate text-text-muted" title={result.license}>
+          <span className="data-mono truncate text-text-muted" title={result.license}>
             {result.license}
           </span>
         ) : (

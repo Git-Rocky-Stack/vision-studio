@@ -1,16 +1,14 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import {
-  AlertTriangle, Check, Cpu, Download, ExternalLink, HardDrive, ListChecks, Loader2, Pause,
-  Play, RefreshCw, ShieldCheck, X,
-} from 'lucide-react';
 import { useAppStore } from '@/store/appStore';
 import { cn } from '@/utils/cn';
 import { formatBytes, formatEta, formatSpeed } from '@/utils/formatUtils';
+import { Led } from '@/components/hardware';
+import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { useDialogFocus } from '@/hooks/useDialogFocus';
 import type { ProvisionModel } from '@/types/model';
-import { ProvisionCustomPicker } from './ProvisionCustomPicker';
+import { DiskCheckLine, ProvisionCustomPicker } from './ProvisionCustomPicker';
 import {
   defaultCustomSelection,
   installChoices,
@@ -35,7 +33,7 @@ export function diskCheck(freeBytes: number | null, remainingBytes: number): Dis
   if (freeBytes === null || !Number.isFinite(freeBytes) || freeBytes <= 0) {
     return {
       level: 'unknown',
-      message: 'Disk check unavailable - free space is still verified per download.',
+      message: 'Disk check unavailable. Free space is still verified per download.',
     };
   }
   const free = formatBytes(freeBytes);
@@ -49,8 +47,9 @@ export function diskCheck(freeBytes: number | null, remainingBytes: number): Dis
   if (freeBytes < remainingBytes * TIGHT_HEADROOM) {
     return { level: 'tight', message: `Space is tight: ${needed} needed, ${free} free.` };
   }
-  return { level: 'ok', message: `Disk check: ${free} free - enough for the remaining ${needed}.` };
+  return { level: 'ok', message: `Disk check: ${free} free, enough for the remaining ${needed}.` };
 }
+
 
 const ROW_STATUS_LABEL: Record<ProvisionModel['status'], string> = {
   ready: 'Ready',
@@ -73,20 +72,11 @@ function ModelRow({ row }: { row: ProvisionModel }) {
     <div data-testid={`provision-row-${row.id}`} className="recessed-well rounded-md p-3">
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
-          {row.status === 'ready' ? (
-            <Check aria-hidden="true" className="h-4 w-4 flex-shrink-0 text-status-success" />
-          ) : row.status === 'error' ? (
-            <AlertTriangle aria-hidden="true" className="h-4 w-4 flex-shrink-0 text-status-error" />
-          ) : (
-            <Loader2
-              aria-hidden="true"
-              className={cn(
-                'h-4 w-4 flex-shrink-0 text-text-muted',
-                row.status === 'downloading' && 'animate-spin',
-              )}
-            />
-          )}
-          <span className="truncate text-sm text-text-primary" title={row.name}>
+          <Led
+            color={row.status === 'ready' ? 'play' : row.status === 'error' ? 'rec' : 'cue'}
+            pulse={row.status === 'downloading' || row.status === 'verifying'}
+          />
+          <span className="truncate text-text-primary" title={row.name}>
             {row.name}
           </span>
         </div>
@@ -95,12 +85,12 @@ function ModelRow({ row }: { row: ProvisionModel }) {
             <button
               type="button"
               onClick={() => row.gate_url && openExternal(row.gate_url)}
-              className="mono-label inline-flex items-center gap-1 rounded border border-accent-primary-border px-2 py-1 text-accent-primary hover:bg-accent-primary-muted"
+              className="mono-label inline-flex h-7 items-center rounded-md border border-accent-primary-border px-2 text-accent-primary hover:bg-accent-primary-muted"
             >
-              <ExternalLink aria-hidden="true" className="h-3 w-3" /> Accept license
+              Accept license
             </button>
           )}
-          <span className="mono-label text-text-muted">{formatBytes(modelSize(row))}</span>
+          <span className="data-mono text-text-muted">{formatBytes(modelSize(row))}</span>
         </div>
       </div>
       <div
@@ -128,7 +118,7 @@ function ModelRow({ row }: { row: ProvisionModel }) {
         >
           {row.status === 'error' ? (row.error ?? 'Failed') : ROW_STATUS_LABEL[row.status]}
         </span>
-        <span className="mono-label text-text-muted">{progress}%</span>
+        <span className="data-mono text-text-muted">{progress}%</span>
       </div>
     </div>
   );
@@ -251,46 +241,41 @@ export function FirstRunProvisioning() {
   const installChoiceButtons = canChoose && (
     <>
       {choices.core && (
-        <button
+        <Button
           type="button"
+          variant="primary"
+          size="lg"
           data-testid="provision-install-core"
           onClick={() => startWith({ modelIds: choices.core!.ids })}
           disabled={coreBlocked || provisionBusy}
           title={`${choices.core.count} core ${choices.core.count === 1 ? 'model' : 'models'}`}
-          className="btn-chrome vx-btn-chrome inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50"
         >
-          <Download aria-hidden="true" className="h-4 w-4" />
           Install core ({formatBytes(choices.core.bytes)})
-        </button>
+        </Button>
       )}
-      <button
+      <Button
         type="button"
+        variant={choices.core ? 'secondary' : 'primary'}
+        size="lg"
         data-testid="provision-install"
         onClick={() => startWith()}
         disabled={installBlocked || provisionBusy}
         title={`${choices.everything.count} ${choices.everything.count === 1 ? 'model' : 'models'}`}
-        className={cn(
-          'inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50',
-          choices.core
-            ? 'rounded-md border border-border text-text-body transition-colors hover:border-border-hover hover:text-text-primary'
-            : 'btn-chrome vx-btn-chrome',
-        )}
       >
-        <Download aria-hidden="true" className="h-4 w-4" />
         Install everything ({formatBytes(provisionStatus.remaining_bytes)})
-      </button>
-      <button
+      </Button>
+      <Button
         type="button"
+        variant="secondary"
+        size="lg"
         data-testid="provision-custom-toggle"
         onClick={() => (customOpen ? setCustomOpen(false) : openCustom())}
         aria-expanded={customOpen}
         aria-controls={customPanelId}
         disabled={provisionBusy}
-        className="inline-flex items-center gap-2 rounded-md border border-border px-4 py-2.5 text-sm text-text-body transition-colors hover:border-border-hover hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50"
       >
-        <ListChecks aria-hidden="true" className="h-4 w-4" />
-        Custom...
-      </button>
+        Custom
+      </Button>
     </>
   );
 
@@ -308,18 +293,15 @@ export function FirstRunProvisioning() {
         tabIndex={-1}
         className="raised-panel my-auto w-full max-w-3xl overflow-hidden rounded-sm outline-none"
       >
-        {/* Polished-silver identity band - replaces the old unstyleable native
+        {/* Polished-silver identity band: replaces the old unstyleable native
             Windows welcome dialog (electron dialog.showMessageBox). */}
         <div className="chrome-plate px-8 py-5">
-          <p className="mono-label text-void/60">First-run setup</p>
-          <h1 className="mt-1 text-2xl font-semibold text-void">Welcome to Vision Studio</h1>
+          <h1 className="type-title text-void">Welcome to Vision Studio</h1>
         </div>
 
         <div className="p-8">
-        <h2 className="text-lg font-semibold text-text-primary">
-          Install the model library
-        </h2>
-        <p className="mt-2 max-w-[65ch] text-sm leading-relaxed text-text-body">
+        <h2 className="type-section">Install the model library</h2>
+        <p className="mt-2 max-w-[65ch] text-text-body">
           Vision Studio runs entirely on your machine.{' '}
           {choices.tiered
             ? 'Install the core set to start creating with every primary capability, install everything, or pick models yourself.'
@@ -335,11 +317,10 @@ export function FirstRunProvisioning() {
           {hardwareProfile !== null && (
             <span
               className={cn(
-                'mono-label inline-flex items-center gap-1.5',
+                'mono-label',
                 hardwareProfile.gpu_available ? 'text-text-body' : 'text-status-warning',
               )}
             >
-              <Cpu aria-hidden="true" className="h-3.5 w-3.5" />
               {hardwareProfile.gpu_available
                 ? `GPU detected: ${hardwareProfile.gpu_name ?? 'Unknown GPU'}`
                 : hardwareProfile.gpu_unsupported_reason
@@ -350,30 +331,22 @@ export function FirstRunProvisioning() {
           <span className="mono-label text-text-body">
             {formatBytes(provisionStatus.remaining_bytes)} to download
           </span>
-          <span
-            className={cn(
-              'mono-label inline-flex items-center gap-1.5',
-              disk.level === 'insufficient' && 'text-status-error',
-              disk.level === 'tight' && 'text-status-warning',
-              disk.level === 'ok' && 'text-status-success',
-              disk.level === 'unknown' && 'text-text-muted',
-            )}
-          >
-            <HardDrive aria-hidden="true" className="h-3.5 w-3.5" />
-            {disk.message}
-          </span>
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-3">
+          <DiskCheckLine disk={disk} />
           {disk.level === 'insufficient' && (
-            <button
+            <Button
               type="button"
+              variant="secondary"
+              size="xs"
               data-testid="provision-disk-recheck"
               onClick={() => {
                 void loadHardwareProfile();
                 void refreshProvisionStatus();
               }}
-              className="mono-label inline-flex items-center gap-1 rounded border border-border px-2 py-1 text-text-body hover:border-border-hover hover:text-text-primary"
             >
-              <RefreshCw aria-hidden="true" className="h-3 w-3" /> Re-check
-            </button>
+              Re-check
+            </Button>
           )}
         </div>
 
@@ -382,11 +355,8 @@ export function FirstRunProvisioning() {
             data-testid="provision-disclosure"
             className="recessed-well mt-6 rounded-md p-4"
           >
-            <p className="mono-label inline-flex items-center gap-1.5 text-text-primary">
-              <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5" />
-              What installs, and under which terms
-            </p>
-            <ul className="mt-3 flex flex-col gap-2.5 text-xs leading-relaxed text-text-body">
+            <h3 className="type-section">What installs, and under which terms</h3>
+            <ul className="mt-3 flex flex-col gap-2 type-caption">
               <li>
                 Every file installs from its pinned upstream source and is
                 integrity-verified (SHA-256 / LFS) before use.
@@ -402,16 +372,15 @@ export function FirstRunProvisioning() {
               )}
               {provisionStatus.attribution && (
                 <li>
-                  Stability AI models install under the Stability AI Community License -
+                  Stability AI models install under the Stability AI Community License,
                   free for individuals and organizations under $1M annual revenue. This
                   install is marked "{provisionStatus.attribution}".{' '}
                   <button
                     type="button"
                     onClick={() => openExternal(STABILITY_LICENSE_URL)}
-                    className="inline-flex items-center gap-1 text-accent-primary underline decoration-border underline-offset-2 hover:text-accent-primary-hover"
+                    className="text-accent-primary underline decoration-border underline-offset-2 hover:text-accent-primary-hover"
                   >
                     Read the license
-                    <ExternalLink aria-hidden="true" className="h-3 w-3" />
                   </button>
                 </li>
               )}
@@ -449,7 +418,7 @@ export function FirstRunProvisioning() {
               <span className="mono-label text-text-body">
                 {provisionStatus.ready_count}/{provisionStatus.total_count} models ready
               </span>
-              <span className="mono-label flex items-center gap-3 text-text-muted">
+              <span className="data-mono flex items-center gap-3 text-text-muted">
                 {speed && <span>{speed}</span>}
                 {eta && <span>{eta}</span>}
                 <span>{overallPct}%</span>
@@ -461,8 +430,8 @@ export function FirstRunProvisioning() {
               ))}
             </div>
             {derived.untracked > 0 && (
-              <p className="mono-label mt-2 text-text-muted">
-                {derived.untracked} {derived.untracked === 1 ? 'model' : 'models'} not selected - add{' '}
+              <p className="mt-2 type-caption">
+                {derived.untracked} {derived.untracked === 1 ? 'model' : 'models'} not selected. Add{' '}
                 {derived.untracked === 1 ? 'it' : 'them'} here or from the Foundry anytime.
               </p>
             )}
@@ -484,8 +453,8 @@ export function FirstRunProvisioning() {
         )}
 
         {provisionActionError && (
-          <p className="mt-4 flex items-center gap-2 text-sm text-status-error" role="alert">
-            <AlertTriangle aria-hidden="true" className="h-4 w-4 flex-shrink-0" />
+          <p className="mt-4 flex items-center gap-2 text-status-error" role="alert">
+            <Led color="rec" />
             {provisionActionError}
           </p>
         )}
@@ -494,79 +463,80 @@ export function FirstRunProvisioning() {
           {!derived.started ? (
             <>
               {installChoiceButtons}
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="lg"
                 data-testid="provision-skip"
                 onClick={dismissFirstRunProvisioning}
-                className="rounded-md border border-border px-4 py-2.5 text-sm text-text-body transition-colors hover:border-border-hover hover:text-text-primary"
               >
                 Skip for now
-              </button>
+              </Button>
             </>
           ) : (
             <>
-              <button
+              <Button
                 type="button"
+                variant={canChoose ? 'secondary' : 'primary'}
+                size="lg"
                 data-testid="provision-background"
                 onClick={dismissFirstRunProvisioning}
-                className={cn(
-                  'inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium',
-                  canChoose
-                    ? 'rounded-md border border-border text-text-body transition-colors hover:border-border-hover hover:text-text-primary'
-                    : 'btn-chrome vx-btn-chrome',
-                )}
               >
                 Continue in background
-              </button>
+              </Button>
               {installChoiceButtons}
               {derived.live && (
-                <button
+                <Button
                   type="button"
+                  variant="secondary"
+                  size="lg"
                   data-testid="provision-pause"
                   onClick={() => void pauseProvisioning()}
                   disabled={provisionBusy}
-                  className="inline-flex items-center gap-2 rounded-md border border-border px-4 py-2.5 text-sm text-text-body transition-colors hover:border-border-hover hover:text-text-primary disabled:opacity-50"
                 >
-                  <Pause aria-hidden="true" className="h-4 w-4" /> Pause all
-                </button>
+                  Pause all
+                </Button>
               )}
               {!derived.live && derived.paused && (
-                <button
+                <Button
                   type="button"
+                  variant="secondary"
+                  size="lg"
                   data-testid="provision-resume"
                   onClick={() => void resumeProvisioning()}
                   disabled={provisionBusy}
-                  className="inline-flex items-center gap-2 rounded-md border border-border px-4 py-2.5 text-sm text-text-body transition-colors hover:border-border-hover hover:text-text-primary disabled:opacity-50"
                 >
-                  <Play aria-hidden="true" className="h-4 w-4" /> Resume all
-                </button>
+                  Resume all
+                </Button>
               )}
               {provisionStatus.error_count > 0 && (
-                <button
+                <Button
                   type="button"
+                  variant="secondary"
+                  size="lg"
                   data-testid="provision-retry"
                   onClick={() => void resumeProvisioning()}
                   disabled={provisionBusy}
-                  className="inline-flex items-center gap-2 rounded-md border border-border px-4 py-2.5 text-sm text-text-body transition-colors hover:border-border-hover hover:text-text-primary disabled:opacity-50"
                 >
-                  <RefreshCw aria-hidden="true" className="h-4 w-4" />
                   Retry failed ({provisionStatus.error_count})
-                </button>
+                </Button>
               )}
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="lg"
+                className="ml-auto"
                 data-testid="provision-cancel"
                 onClick={() => setConfirmCancel(true)}
                 disabled={provisionBusy}
-                className="ml-auto inline-flex items-center gap-2 rounded-md px-3 py-2.5 text-sm text-text-muted transition-colors hover:bg-status-error/10 hover:text-status-error disabled:opacity-50"
               >
-                <X aria-hidden="true" className="h-4 w-4" /> Cancel setup
-              </button>
+                Cancel setup
+              </Button>
             </>
           )}
         </div>
 
-        <p className="mt-6 text-xs text-text-muted">
+        <p className="mt-6 type-caption">
           Features that need a specific model stay honestly disabled until that model is
           installed. You can resume, verify, or add models anytime from the Foundry.
         </p>

@@ -14,12 +14,10 @@ export function GuideStepList({ steps }: GuideStepListProps) {
     <ol className="space-y-3">
       {steps.map((step, index) => (
         <li key={step.title} className="flex gap-3 rounded-sm border border-border bg-elevated px-4 py-4">
-          <div className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full border border-accent-primary-border bg-accent-primary-muted type-ui text-accent-primary">
-            {index + 1}
-          </div>
+          <span className="w-5 flex-shrink-0 pt-0.5 data-mono text-text-muted">{index + 1}</span>
           <div className="min-w-0">
-            <p className="type-ui text-text-primary">{step.title}</p>
-            <div className="mt-1 max-w-[70ch] text-sm text-text-body">{step.description}</div>
+            <p className="type-section">{step.title}</p>
+            <div className="mt-1 max-w-[70ch] text-text-body">{step.description}</div>
           </div>
         </li>
       ))}

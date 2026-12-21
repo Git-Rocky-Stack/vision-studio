@@ -74,7 +74,7 @@ export function StoryGuideSection() {
             {
               title: 'Commit the draft',
               description:
-                'Choose Commit to Storyboard once the structure looks right (or Commit Draft from the draft banner). Accepted scenes are added to the project board and accepted elements to the Element library; dropped items are discarded. Discard Draft throws the whole draft away.',
+                'Choose Commit to Storyboard once the structure looks right (or Commit on the draft banner). Accepted scenes are added to the project board and accepted elements to the Element library; dropped items are discarded. Discard throws the whole draft away.',
             },
           ]}
         />
@@ -109,7 +109,7 @@ export function StoryGuideSection() {
               one lands one second after the last, at the neutral camera.
             </span>,
             <span>
-              Select a keyframe chip to edit it, or use its trash button to delete it. A scene with
+              Select a keyframe chip to edit it, or use its Delete control to delete it. A scene with
               camera keyframes is badged CAM in the timeline&apos;s Storyboard mode. Camera moves
               are saved with the scene; they are not yet applied to playback or MP4 export.
             </span>,

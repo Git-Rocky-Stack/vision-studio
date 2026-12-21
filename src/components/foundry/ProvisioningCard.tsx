@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { Download, Pause, Play, ShieldCheck } from 'lucide-react';
+import { Button } from '@/components/ui/Button';
 import { useAppStore } from '@/store/appStore';
 import { hasLiveProvisionJob } from '@/store/slices/provisioningSlice';
 import { formatBytes } from '@/utils/formatUtils';
@@ -44,74 +44,78 @@ export function ProvisioningCard() {
   );
 
   return (
-    <section data-testid="provisioning-card" className="raised-panel mt-6 rounded-sm p-4">
+    <section data-testid="provisioning-card" className="raised-panel mt-6 p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <p className="mono-label text-text-muted">Model library</p>
-          <p className="mt-1 text-sm text-text-primary">
+          <h2 className="type-section">Model library</h2>
+          <p className="mt-1 text-text-body">
             {provisionStatus.complete
               ? `All ${provisionStatus.total_count} models installed`
-              : `${provisionStatus.ready_count}/${provisionStatus.total_count} models installed - ${formatBytes(provisionStatus.remaining_bytes)} remaining`}
+              : `${provisionStatus.ready_count} of ${provisionStatus.total_count} models installed, ${formatBytes(provisionStatus.remaining_bytes)} remaining`}
           </p>
           {attributionShown && (
-            <p className="mono-label mt-1 text-text-muted">{provisionStatus.attribution}</p>
+            <p className="mt-1 type-caption">{provisionStatus.attribution}</p>
           )}
         </div>
         <div className="flex flex-shrink-0 flex-wrap items-center gap-2">
           {!provisionStatus.complete && !live && !paused && (
             <>
-              <button
+              <Button
                 type="button"
+                variant="primary"
+                size="sm"
                 data-testid="provisioning-card-install"
                 onClick={() => void startProvisioning()}
                 disabled={provisionBusy}
-                className="btn-chrome vx-btn-chrome inline-flex items-center gap-2 px-3 py-2 text-sm disabled:opacity-50"
               >
-                <Download aria-hidden="true" className="h-4 w-4" />
                 Install remaining
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
+                variant="secondary"
+                size="sm"
                 data-testid="provisioning-card-open"
                 onClick={openFirstRunProvisioning}
-                className="rounded-md border border-border px-3 py-2 text-sm text-text-body hover:border-border-hover hover:text-text-primary"
               >
                 Open setup screen
-              </button>
+              </Button>
             </>
           )}
           {live && (
-            <button
+            <Button
               type="button"
+              variant="secondary"
+              size="sm"
               data-testid="provisioning-card-pause"
               onClick={() => void pauseProvisioning()}
               disabled={provisionBusy}
-              className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm text-text-body hover:border-border-hover hover:text-text-primary disabled:opacity-50"
             >
-              <Pause aria-hidden="true" className="h-4 w-4" /> Pause
-            </button>
+              Pause
+            </Button>
           )}
           {paused && (
-            <button
+            <Button
               type="button"
+              variant="secondary"
+              size="sm"
               data-testid="provisioning-card-resume"
               onClick={() => void resumeProvisioning()}
               disabled={provisionBusy}
-              className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm text-text-body hover:border-border-hover hover:text-text-primary disabled:opacity-50"
             >
-              <Play aria-hidden="true" className="h-4 w-4" /> Resume
-            </button>
+              Resume
+            </Button>
           )}
-          <button
+          <Button
             type="button"
+            variant="secondary"
+            size="sm"
             data-testid="provisioning-card-verify"
             onClick={() => void reverifyProvisioning()}
             disabled={provisionBusy || live}
             title="Re-hash installed weights against the manifest and re-fetch any corrupt file"
-            className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm text-text-body hover:border-border-hover hover:text-text-primary disabled:opacity-50"
           >
-            <ShieldCheck aria-hidden="true" className="h-4 w-4" /> Verify and repair
-          </button>
+            Verify and repair
+          </Button>
         </div>
       </div>
       {(live || paused) && (
@@ -130,7 +134,7 @@ export function ProvisioningCard() {
         </div>
       )}
       {provisionActionError && (
-        <p className="mt-2 text-xs text-status-error" role="alert">{provisionActionError}</p>
+        <p className="mt-2 type-caption text-status-error" role="alert">{provisionActionError}</p>
       )}
     </section>
   );
