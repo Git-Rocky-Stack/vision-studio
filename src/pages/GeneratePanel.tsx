@@ -43,7 +43,8 @@ import type { GenerateCollapsibleSectionId } from '@/store/layoutPreferences';
 import type { UserAccountSummary } from '@/types/electron';
 import type { MediaAsset, ReferenceSet } from '@/types/media';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ChromeButton, Led } from '@/components/hardware';
+import { Led } from '@/components/hardware';
+import { Button } from '@/components/ui/Button';
 import { BusyIndicator } from '@/components/ui/BusyIndicator';
 import { DisclosureState } from '@/components/ui/DisclosureState';
 import { SEGMENT_GROUP_CLASS, segmentClass } from '@/components/ui/segment';
@@ -1746,18 +1747,17 @@ export function GeneratePanel() {
               </div>
             </motion.div>
           ) : (
-            <ChromeButton
+            <Button
               key="generate"
               type="button"
               data-testid="generate-button"
               onClick={handleGenerate}
               disabled={!imageConfig.prompt.trim()}
-              variant="chrome"
               size="lg"
-              className="w-full"
+              fullWidth
             >
               {generateActionLabel}
-            </ChromeButton>
+            </Button>
           )}
         </AnimatePresence>
       </div>

@@ -12,7 +12,7 @@ import { ModelSelector } from '@/components/generate/ModelSelector';
 import { cn } from '@/utils/cn';
 import type { UserAccountSummary } from '@/types/electron';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ChromeButton, Led } from '@/components/hardware';
+import { Led } from '@/components/hardware';
 import { BusyIndicator } from '@/components/ui/BusyIndicator';
 import { RouteStatusCard } from '@/components/generate/RouteStatusCard';
 
@@ -480,15 +480,14 @@ export function QuickGeneratePanel() {
         >
           Clear
         </Button>
-        <ChromeButton
-          variant="chrome"
+        <Button
           onClick={handleGenerate}
           disabled={genStatus.isGenerating || !prompt.trim()}
           size="lg"
           className="flex-1"
         >
           {genStatus.isGenerating ? 'Generating' : 'Generate'}
-        </ChromeButton>
+        </Button>
       </div>
     </div>
   );

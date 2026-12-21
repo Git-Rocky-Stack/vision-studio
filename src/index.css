@@ -222,12 +222,6 @@
   --shadow-accent: 0 0 0 1px var(--color-accent-primary-border), 0 0 18px rgba(230, 230, 230, 0.08), 0 12px 28px rgba(0, 0, 0, 0.32);
   --shadow-accent-subtle: 0 0 0 1px var(--color-accent-primary-border), 0 0 12px rgba(230, 230, 230, 0.06);
 
-  /* Status shadows */
-  --shadow-success: 0 0 8px rgba(34, 197, 94, 0.3);
-  --shadow-warning: 0 0 8px rgba(234, 179, 8, 0.3);
-  --shadow-error: 0 0 8px rgba(239, 68, 68, 0.3);
-  --shadow-info: 0 0 8px rgba(56, 189, 248, 0.3);
-
   /* Transition durations */
   --duration-fast: 150ms;
   --duration-normal: 200ms;
@@ -488,7 +482,7 @@ body[data-theme='light'] {
    (an active pad's text-accent-primary) still wins over the reset below.
    light-theme-hardware-island.test.ts holds this block to the @theme values. */
 @layer components {
-  :is(:root, body)[data-theme='light'] :is(.raised-panel, .recessed-well, .raised-control, .faceplate-stripe, .vx-faceplate, .vx-btn) {
+  :is(:root, body)[data-theme='light'] :is(.raised-panel, .recessed-well, .raised-control, .faceplate-stripe, .vx-faceplate) {
     color-scheme: dark;
     color: var(--color-text-body);
 
@@ -1331,71 +1325,9 @@ input[type="range"]::-webkit-slider-thumb:hover {
 .vx-switch { transition: transform var(--duration-click) var(--ease-click); }
 .vx-switch:hover { transform: translateY(-1px); }
 .vx-switch:active { transform: translateY(0); }
-/* ChromeButton. All of its visuals live here: inline styles would outrank the
-   hover and pressed rules below, which is how the cap lost both. */
-.vx-btn {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  font-family: var(--font-mono);
-  font-weight: var(--font-weight-semibold);
-  text-transform: uppercase;
-  letter-spacing: 1px;
-  white-space: nowrap;
-  border-radius: var(--radius-control);
-  cursor: pointer;
-  transition:
-    background var(--duration-click) var(--ease-click),
-    border-color var(--duration-click) var(--ease-click),
-    box-shadow var(--duration-click) var(--ease-click),
-    transform var(--duration-click) var(--ease-click);
-}
-.vx-btn-sm { padding: 7px 12px; font-size: 11px; }
-.vx-btn-md { padding: 10px 18px; font-size: 12px; }
-.vx-btn-lg { padding: 12px 22px; font-size: 13px; }
-.vx-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-  filter: saturate(0.6);
-}
-/* Ghost cap - dark carbon secondary, the raised-control material with a
-   brighter rim and an edge-light strip. */
-.vx-btn-ghost {
-  background: linear-gradient(180deg, #1F1F1F 0%, #171717 60%, #121212 100%);
-  color: var(--color-platinum);
-  border: 1px solid rgba(255,255,255,0.18);
-  box-shadow:
-    inset 0 1px 0 rgba(255,255,255,0.10),
-    inset 0 -1px 0 rgba(0,0,0,0.5),
-    0 1px 2px rgba(0,0,0,0.6),
-    0 4px 8px rgba(0,0,0,0.4);
-}
-.vx-btn-ghost::before {
-  content: "";
-  position: absolute;
-  top: 2px; left: 14px; right: 14px;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.18), transparent);
-  pointer-events: none;
-}
-.vx-btn-ghost:not(:disabled):hover {
-  background: linear-gradient(180deg, #262626 0%, #1C1C1C 60%, #161616 100%);
-  border-color: rgba(255,255,255,0.28);
-  box-shadow:
-    inset 0 1px 0 rgba(255,255,255,0.14),
-    inset 0 -1px 0 rgba(0,0,0,0.5),
-    0 1px 2px rgba(0,0,0,0.6),
-    0 6px 12px rgba(0,0,0,0.45);
-}
-.vx-btn-ghost:not(:disabled):active {
-  background: linear-gradient(180deg, #121212 0%, #171717 100%);
-  transform: translateY(1px);
-  box-shadow:
-    inset 0 2px 4px rgba(0,0,0,0.6),
-    inset 0 -1px 0 rgba(255,255,255,0.04);
-}
+/* Chrome cap motion for Button's primary and cinema variants (.btn-chrome
+   paints the cap). Kept in the stylesheet: an inline background or shadow
+   would outrank these hover and pressed rules. */
 .vx-btn-chrome:not(:disabled):hover {
   background: linear-gradient(180deg, #FFF 0%, #F5F5F5 50%, #E0E0E0 100%);
   box-shadow:
@@ -1422,7 +1354,7 @@ input[type="range"]::-webkit-slider-thumb:hover {
   }
 }
 .vx-pad:focus-visible, .vx-mini-pad:focus-visible, .vx-template-pad:focus-visible,
-.vx-model-card:focus-visible, .vx-switch:focus-visible, .vx-btn:focus-visible {
+.vx-model-card:focus-visible, .vx-switch:focus-visible {
   outline: 2px solid var(--color-chrome);
   outline-offset: 2px;
 }

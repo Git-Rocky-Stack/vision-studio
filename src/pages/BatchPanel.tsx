@@ -31,7 +31,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import type { ViewMode, SortBy, FilterBy } from '@/components/batch/ResultsGrid';
 import type { BatchParams, UserAccountSummary } from '@/types/electron';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ChromeButton, Led } from '@/components/hardware';
+import { Led } from '@/components/hardware';
 import { RouteStatusCard } from '@/components/generate/RouteStatusCard';
 import { appJobWatcher } from '@/features/jobs/appJobWatcher';
 import {
@@ -1169,15 +1169,14 @@ export function BatchPromptQueue() {
             >
               Export
             </Button>
-            <ChromeButton
-              variant="chrome"
+            <Button
               onClick={() => void handleStartBatch()}
               disabled={filledCount === 0}
               size="lg"
               className="flex-1"
             >
               Start Batch ({filledCount})
-            </ChromeButton>
+            </Button>
           </>
         )}
       </div>
