@@ -781,15 +781,6 @@ p, li, dd, blockquote {
 
 /* ---- Animations ---- */
 
-@keyframes pulse-glow {
-  0%, 100% {
-    box-shadow: 0 0 5px rgba(230, 230, 230, 0.14);
-  }
-  50% {
-    box-shadow: 0 0 18px rgba(230, 230, 230, 0.2);
-  }
-}
-
 @keyframes slide-in-left {
   from { opacity: 0; transform: translateX(-20px); }
   to { opacity: 1; transform: translateX(0); }
@@ -819,19 +810,6 @@ p, li, dd, blockquote {
   100% { transform: translate(0, 0); }
 }
 
-@keyframes glow-pulse {
-  0%, 100% {
-    box-shadow:
-      0 0 8px rgba(230, 230, 230, 0.1),
-      0 0 18px rgba(230, 230, 230, 0.05);
-  }
-  50% {
-    box-shadow:
-      0 0 10px rgba(230, 230, 230, 0.16),
-      0 0 24px rgba(230, 230, 230, 0.08);
-  }
-}
-
 @keyframes float-particle {
   0% { transform: translateY(0) translateX(0); opacity: 0; }
   10% { opacity: 0.4; }
@@ -842,14 +820,6 @@ p, li, dd, blockquote {
 @keyframes cinema-fade {
   0% { opacity: 0; transform: scale(0.98); }
   100% { opacity: 1; transform: scale(1); }
-}
-
-.animate-pulse-glow {
-  animation: pulse-glow 2s ease-in-out infinite;
-}
-
-.animate-glow-pulse {
-  animation: glow-pulse 2.5s ease-in-out infinite;
 }
 
 .animate-slide-in-left {
@@ -889,8 +859,6 @@ p, li, dd, blockquote {
 /* Reduced motion: disable decorative animations */
 @media (prefers-reduced-motion: reduce) {
   .film-grain,
-  .animate-pulse-glow,
-  .animate-glow-pulse,
   .btn-chrome-cinema,
   .animate-slide-in-left,
   .animate-fade-in,
@@ -1008,9 +976,10 @@ input[type="range"]::-webkit-slider-thumb {
   transition: background-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
 }
 
+/* Glow is reserved for LEDs (DESIGN.md): the thumb answers a hover by
+   brightening and growing. */
 input[type="range"]::-webkit-slider-thumb:hover {
   background: var(--color-accent-primary-hover);
-  box-shadow: 0 0 10px var(--color-accent-primary-glow);
   transform: scale(1.15);
 }
 
@@ -1330,33 +1299,6 @@ input[type="range"]::-webkit-slider-thumb:hover {
   0%, 100% { opacity: 0.6; }
   50% { opacity: 1; }
 }
-@keyframes vu-live {
-  0%, 100% { opacity: 0.15; }
-  50% { opacity: 1; }
-}
-@keyframes jog-spin {
-  0% { transform: translateX(-50%) rotate(0deg); }
-  100% { transform: translateX(-50%) rotate(360deg); }
-}
-@keyframes jog-ring-pulse {
-  0%, 100% { box-shadow: 0 0 16px rgba(56,189,248,0.3), inset 0 0 16px rgba(56,189,248,0.1); }
-  50% { box-shadow: 0 0 24px rgba(56,189,248,0.5), inset 0 0 20px rgba(56,189,248,0.15); }
-}
-@keyframes ticker-scroll {
-  0% { transform: translateX(100%); }
-  100% { transform: translateX(-100%); }
-}
-@keyframes boot-row {
-  0% { opacity: 0; transform: translateX(-4px); }
-  100% { opacity: 1; transform: translateX(0); }
-}
-@keyframes boot-vu {
-  0% { height: 0; }
-  50% { height: 100%; }
-  100% { height: 60%; }
-}
-@keyframes boot-fade-in { from { opacity: 0; } to { opacity: 1; } }
-@keyframes boot-hide { to { opacity: 0; visibility: hidden; pointer-events: none; } }
 
 /* ---- Ported primitive interaction states (vx-*) ----------------------- */
 .vx-pad, .vx-mini-pad, .vx-template-pad, .vx-model-card {
