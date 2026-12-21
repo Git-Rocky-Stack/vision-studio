@@ -21,7 +21,7 @@ describe('EmptyState', () => {
 
   // Words only: the title carries the state, with no icon tile above it.
   it('draws no icon and no tile', () => {
-    render(<EmptyState icon={() => <svg />} title="No assets yet" />);
+    render(<EmptyState title="No assets yet" />);
 
     const state = screen.getByTestId('empty-state');
     expect(state.querySelector('svg')).toBeNull();

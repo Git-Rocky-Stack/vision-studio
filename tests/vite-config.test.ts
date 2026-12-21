@@ -25,9 +25,6 @@ describe('Vite renderer build config', () => {
     expect(manualChunks('C:/vision-studio/node_modules/framer-motion/dist/es/index.mjs', rollupContext)).toBe(
       'vendor-motion'
     );
-    expect(manualChunks('C:/vision-studio/node_modules/lucide-react/dist/esm/icons/check.js', rollupContext)).toBe(
-      'vendor-icons'
-    );
     expect(manualChunks('C:/vision-studio/node_modules/konva/lib/index.js', rollupContext)).toBe('vendor-canvas');
   });
 });

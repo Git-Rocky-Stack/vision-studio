@@ -9,13 +9,6 @@ interface ButtonProps
   /** Label shown beside the busy LED while isLoading (e.g. real progress). */
   loadingLabel?: React.ReactNode;
   fullWidth?: boolean;
-  /**
-   * @deprecated Ignored. The app ships no icons; buttons carry words only.
-   * Kept for one migration step so callers can be converted area by area.
-   */
-  icon?: unknown;
-  /** @deprecated Ignored, see `icon`. */
-  iconPosition?: unknown;
 }
 
 /**
@@ -33,8 +26,6 @@ export function Button({
   fullWidth,
   className,
   disabled,
-  icon: _icon,
-  iconPosition: _iconPosition,
   ...props
 }: ButtonProps) {
   // whitespace-nowrap: a label is one phrase. In a narrow dock it holds its

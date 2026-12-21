@@ -84,4 +84,3 @@ Models under the FLUX.1 [dev] non-commercial license, and other redistribution-r
 - **Tailwind CSS** - [MIT](https://github.com/tailwindlabs/tailwindcss/blob/main/LICENSE)
 - **Framer Motion** - [MIT](https://github.com/framer/motion/blob/main/LICENSE.md)
 - **Konva / react-konva** - [MIT](https://github.com/konvajs/konva/blob/master/LICENSE)
-- **lucide-react** - [ISC](https://github.com/lucide-icons/lucide/blob/main/LICENSE)

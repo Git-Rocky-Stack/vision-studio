@@ -43,16 +43,13 @@ describe('Button', () => {
     expect(onClick).not.toHaveBeenCalled();
   });
 
-  // The app ships no icons: a button is its words. A caller still passing the
-  // deprecated icon prop gets the label alone, never an SVG.
+  // The app ships no icons: a button is its words, and the API offers no
+  // icon slot to fill.
   it('renders words only, never an icon', () => {
-    const TestIcon = ({ className }: { className?: string }) => (
-      <svg data-testid="test-icon" className={className} />
-    );
-    render(<Button icon={TestIcon}>Save</Button>);
+    render(<Button>Save</Button>);
 
     const button = screen.getByRole('button', { name: 'Save' });
-    expect(screen.queryByTestId('test-icon')).toBeNull();
+    expect(button).toHaveTextContent('Save');
     expect(button.querySelector('svg')).toBeNull();
   });
 

@@ -3,11 +3,6 @@ import type { ReactNode } from 'react';
 import { cn } from '@/utils/cn';
 
 interface EmptyStateProps {
-  /**
-   * @deprecated Ignored. Empty states carry no icon tile; kept for one
-   * migration step so callers can be converted area by area.
-   */
-  icon?: unknown;
   title: string;
   description?: ReactNode;
   /** The way out of the empty state: one action, two at most. */

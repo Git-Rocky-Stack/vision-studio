@@ -38,11 +38,10 @@ of what ships.
 | electron-store, electron-updater | MIT |
 | clsx | MIT |
 | tailwind-merge | MIT |
-| lucide-react | ISC |
 | @fontsource/ibm-plex-sans, @fontsource/ibm-plex-sans-condensed, @fontsource/ibm-plex-mono | OFL-1.1 (IBM Plex fonts) |
 
-Production JavaScript dependency licenses (102 packages, the full transitive
-closure): MIT (89), ISC (4), OFL-1.1 (3), BSD-2-Clause, BSD-3-Clause,
+Production JavaScript dependency licenses (101 packages, the full transitive
+closure): MIT (89), ISC (3), OFL-1.1 (3), BSD-2-Clause, BSD-3-Clause,
 BlueOak-1.0.0, 0BSD, Python-2.0 (`argparse`), and `(MIT OR CC0-1.0)`
 (`type-fest`). All are permissive and MIT-compatible for redistribution.
 

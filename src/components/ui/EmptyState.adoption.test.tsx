@@ -93,7 +93,7 @@ describe('empty states share one treatment', () => {
 
   it('templates when a search matches nothing', () => {
     render(<TemplatesPanel />);
-    fireEvent.change(screen.getByPlaceholderText('Search templates...'), {
+    fireEvent.change(screen.getByPlaceholderText('Search templates'), {
       target: { value: 'no template is called this' },
     });
     expectSharedEmptyState('No templates found');

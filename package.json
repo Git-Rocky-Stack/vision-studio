@@ -78,7 +78,6 @@
     "electron-updater": "^6.3.9",
     "framer-motion": "^14.12.0",
     "konva": "^10.2.0",
-    "lucide-react": "^1.72.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-konva": "^19.2.2",

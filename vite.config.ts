@@ -31,10 +31,6 @@ function splitRendererVendorChunk(id: string): string | undefined {
     return 'vendor-motion';
   }
 
-  if (normalizedId.includes('/node_modules/lucide-react/')) {
-    return 'vendor-icons';
-  }
-
   if (
     normalizedId.includes('/node_modules/konva/') ||
     normalizedId.includes('/node_modules/react-konva/')
