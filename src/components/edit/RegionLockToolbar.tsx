@@ -1,12 +1,5 @@
 import { memo } from 'react';
-import { cn } from '@/utils/cn';
-import {
-  Square,
-  Pen,
-  Paintbrush,
-  Eraser,
-  ArrowDownUp,
-} from 'lucide-react';
+import { segmentClass } from '@/components/ui/segment';
 import type { MaskType } from '@/types/project';
 
 export type RegionTool = MaskType | 'select';
@@ -20,12 +13,13 @@ interface RegionLockToolbarProps {
   onInvertToggle: () => void;
 }
 
-const TOOLS: { id: RegionTool; label: string; icon: React.ElementType; shortcut: string }[] = [
-  { id: 'select', label: 'Select', icon: Square, shortcut: 'V' },
-  { id: 'rectangle', label: 'Rectangle', icon: Square, shortcut: 'R' },
-  { id: 'polygon', label: 'Lasso', icon: Pen, shortcut: 'L' },
-  { id: 'brush', label: 'Brush', icon: Paintbrush, shortcut: 'B' },
-  { id: 'erase', label: 'Eraser', icon: Eraser, shortcut: 'E' },
+/** `word` is the pad's visible label; it is always part of `label`. */
+const TOOLS: { id: RegionTool; label: string; word: string; shortcut: string }[] = [
+  { id: 'select', label: 'Select', word: 'Select', shortcut: 'V' },
+  { id: 'rectangle', label: 'Rectangle', word: 'Rect', shortcut: 'R' },
+  { id: 'polygon', label: 'Lasso', word: 'Lasso', shortcut: 'L' },
+  { id: 'brush', label: 'Brush', word: 'Brush', shortcut: 'B' },
+  { id: 'erase', label: 'Eraser', word: 'Erase', shortcut: 'E' },
 ];
 
 export const RegionLockToolbar = memo(function RegionLockToolbar({
@@ -44,48 +38,35 @@ export const RegionLockToolbar = memo(function RegionLockToolbar({
       aria-label="Region mask tools"
     >
       {/* Tool buttons */}
-      <div className="flex flex-col gap-1 p-1.5 raised-panel">
+      <div className="flex w-20 flex-col gap-1 p-1.5 raised-panel">
         {TOOLS.map((tool) => {
-          const Icon = tool.icon;
           const isActive = activeTool === tool.id;
           return (
             <button
               key={tool.id}
+              type="button"
               onClick={() => onToolChange(tool.id)}
-              className={cn(
-                'relative flex items-center justify-center w-9 h-9 rounded-md',
-                'transition duration-150',
-                isActive
-                  ? 'bg-accent-primary-muted text-accent-primary'
-                  : 'text-text-body hover:text-text-primary hover:bg-elevated'
-              )}
+              className={segmentClass(isActive, 'w-full justify-start')}
               aria-label={`${tool.label} (${tool.shortcut})`}
               aria-pressed={isActive}
               title={`${tool.label} (${tool.shortcut})`}
             >
-              <Icon className="w-4 h-4" aria-hidden="true" />
+              {tool.word}
             </button>
           );
         })}
 
-        {/* Separator */}
-        <div className="w-6 h-px bg-border mx-auto" />
+        <div className="my-0.5 h-px bg-border" aria-hidden="true" />
 
-        {/* Invert toggle */}
         <button
+          type="button"
           onClick={onInvertToggle}
-          className={cn(
-            'relative flex items-center justify-center w-9 h-9 rounded-md',
-            'transition duration-150',
-            isInverted
-              ? 'bg-accent-primary-muted text-accent-primary'
-              : 'text-text-body hover:text-text-primary hover:bg-elevated'
-          )}
+          className={segmentClass(isInverted, 'w-full justify-start')}
           aria-label="Invert mask"
           aria-pressed={isInverted}
           title="Invert mask (I)"
         >
-          <ArrowDownUp className="w-4 h-4" aria-hidden="true" />
+          Invert
         </button>
       </div>
 
@@ -110,7 +91,7 @@ export const RegionLockToolbar = memo(function RegionLockToolbar({
             aria-label="Brush size"
             title={`Brush size: ${brushSize}px`}
           />
-          <span className="type-caption">
+          <span className="data-mono text-text-body">
             {brushSize}px
           </span>
         </div>

@@ -22,39 +22,28 @@ import {
 import type { ImageAdjustments } from '@/types/editor';
 import type { ReferenceSlotType } from '@/types/media';
 import type { CanvasControlLayer } from '@/types/project';
-import {
-  Sun,
-  Sparkles,
-  Crop,
-  Type,
-  Wand2,
-  Palette,
-  RotateCcw,
-  Undo2,
-  Redo2,
-  SplitSquareHorizontal,
-  History,
-  Lock,
-  Layers3,
-  GitBranch,
-  Image as ImageIcon,
-  PaintBucket,
-  Download,
-} from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { Button } from '@/components/ui/Button';
+import { DisclosureState } from '@/components/ui/DisclosureState';
+import { EmptyState } from '@/components/ui/EmptyState';
 import { isLikelyVideoPath } from '@/components/ui/MediaPreview';
+import { segmentClass } from '@/components/ui/segment';
 import { isWorkspaceShortcutBlocked } from '@/utils/modalGuard';
 
 type PropertiesTab = 'adjustments' | 'filters' | 'crop' | 'text' | 'ai' | 'control' | 'region';
 
+/** A word button in the dock toolbar: the compact control-label recipe. */
+const TOOLBAR_WORD =
+  'mono-label inline-flex h-7 items-center rounded-md px-2 transition disabled:cursor-not-allowed disabled:opacity-40';
+const TOOLBAR_WORD_IDLE = 'text-text-body enabled:hover:bg-surface enabled:hover:text-text-primary';
+const TOOLBAR_WORD_ON = 'raised-control selected-cap text-accent-primary';
+
 const ADJUSTMENT_GROUPS: {
   title: string;
-  icon: React.ElementType;
   fields: { key: keyof ImageAdjustments; label: string; min: number; max: number }[];
 }[] = [
   {
     title: 'Light',
-    icon: Sun,
     fields: [
       { key: 'exposure', label: 'Exposure', min: -100, max: 100 },
       { key: 'brightness', label: 'Brightness', min: -100, max: 100 },
@@ -67,7 +56,6 @@ const ADJUSTMENT_GROUPS: {
   },
   {
     title: 'Color',
-    icon: Palette,
     fields: [
       { key: 'saturation', label: 'Saturation', min: -100, max: 100 },
       { key: 'temperature', label: 'Temperature', min: -100, max: 100 },
@@ -76,7 +64,6 @@ const ADJUSTMENT_GROUPS: {
   },
   {
     title: 'Detail',
-    icon: Sparkles,
     fields: [
       { key: 'sharpness', label: 'Sharpness', min: 0, max: 100 },
       { key: 'noiseReduction', label: 'Noise Reduction', min: 0, max: 100 },
@@ -84,7 +71,6 @@ const ADJUSTMENT_GROUPS: {
   },
   {
     title: 'Effects',
-    icon: Wand2,
     fields: [
       { key: 'blur', label: 'Blur', min: 0, max: 100 },
       { key: 'vignette', label: 'Vignette', min: 0, max: 100 },
@@ -352,14 +338,14 @@ export function EditPropertiesPanel() {
     setEditFilters({ selected: toggleLookFilter(editFilters, filterId) });
   };
 
-  const tabs: { id: PropertiesTab; label: string; icon: React.ElementType }[] = [
-    { id: 'adjustments', label: 'Adjust', icon: Sun },
-    { id: 'filters', label: 'Filters', icon: Sparkles },
-    { id: 'crop', label: 'Crop', icon: Crop },
-    { id: 'text', label: 'Text', icon: Type },
-    { id: 'ai', label: 'AI Tools', icon: Wand2 },
-    { id: 'control', label: 'Control', icon: Layers3 },
-    { id: 'region', label: 'Region', icon: Lock },
+  const tabs: { id: PropertiesTab; label: string }[] = [
+    { id: 'adjustments', label: 'Adjust' },
+    { id: 'filters', label: 'Filters' },
+    { id: 'crop', label: 'Crop' },
+    { id: 'text', label: 'Text' },
+    { id: 'ai', label: 'AI Tools' },
+    { id: 'control', label: 'Control' },
+    { id: 'region', label: 'Region' },
   ];
 
   const handleCreateCanvasControlLayer = (type: CanvasControlLayer['type']) => {
@@ -439,6 +425,14 @@ export function EditPropertiesPanel() {
     setActiveTab('adjustments');
   };
 
+  const promotionScope = activeTimelineClipId
+    ? 'clip'
+    : activeSceneId
+      ? 'scene'
+      : activeProjectId
+        ? 'project'
+        : 'working';
+
   const handlePromoteReference = () => {
     if (!currentImageAssetPath || isVideoSource) {
       return;
@@ -484,62 +478,42 @@ export function EditPropertiesPanel() {
 
   return (
     <div className="h-full flex flex-col bg-surface">
-      {/* Edit Toolbar */}
-      <div className="flex items-center justify-between px-3 py-2 border-b border-border bg-elevated">
-        <div className="flex items-center gap-1">
+      {/* Edit toolbar: history on the left, view and output on the right. */}
+      <div className="flex flex-wrap items-center justify-between gap-1 border-b border-border bg-elevated px-2 py-2">
+        <div className="flex items-center gap-0.5">
           <button
             type="button"
             onClick={undo}
             disabled={!canUndo}
-            className={cn(
-              'relative p-2 rounded-md transition',
-              canUndo
-                ? 'text-text-body hover:text-text-primary hover:bg-surface'
-                : 'text-text-muted/40 cursor-not-allowed'
-            )}
+            className={cn(TOOLBAR_WORD, TOOLBAR_WORD_IDLE)}
             title="Undo (Ctrl+Z)"
             aria-label={canUndo ? `Undo (${undoCount} actions)` : 'Undo'}
           >
-            <Undo2 className="w-4 h-4" />
-            {undoCount > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-accent-primary text-void type-badge flex items-center justify-center">
-                {Math.min(undoCount, 99)}
-              </span>
-            )}
+            Undo
           </button>
           <button
             type="button"
             onClick={redo}
             disabled={!canRedo}
-            className={cn(
-              'p-2 rounded-md transition',
-              canRedo
-                ? 'text-text-body hover:text-text-primary hover:bg-surface'
-                : 'text-text-muted/40 cursor-not-allowed'
-            )}
+            className={cn(TOOLBAR_WORD, TOOLBAR_WORD_IDLE)}
             title="Redo (Ctrl+Y)"
             aria-label="Redo"
           >
-            <Redo2 className="w-4 h-4" />
+            Redo
           </button>
         </div>
 
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-0.5">
           <button
             type="button"
             onClick={() => setEditCompareOriginal(!editCompareOriginal)}
             disabled={!currentImage}
             aria-pressed={editCompareOriginal}
             aria-label="Before/After compare"
-            className={cn(
-              'p-2 rounded-md transition disabled:cursor-not-allowed disabled:opacity-40',
-              editCompareOriginal
-                ? 'bg-accent-primary-muted text-accent-primary'
-                : 'text-text-body hover:text-text-primary hover:bg-surface'
-            )}
+            className={cn(TOOLBAR_WORD, editCompareOriginal ? TOOLBAR_WORD_ON : TOOLBAR_WORD_IDLE)}
             title="Before/After: show the original without edits"
           >
-            <SplitSquareHorizontal className="w-4 h-4" />
+            Compare
           </button>
           <div className="relative" ref={historyRef}>
             <button
@@ -548,15 +522,10 @@ export function EditPropertiesPanel() {
               aria-expanded={showHistory}
               aria-haspopup="true"
               aria-label="Edit history"
-              className={cn(
-                'p-2 rounded-md transition',
-                showHistory
-                  ? 'bg-accent-primary-muted text-accent-primary'
-                  : 'text-text-body hover:text-text-primary hover:bg-surface'
-              )}
+              className={cn(TOOLBAR_WORD, showHistory ? TOOLBAR_WORD_ON : TOOLBAR_WORD_IDLE)}
               title="History"
             >
-              <History className="w-4 h-4" />
+              History
             </button>
             {showHistory && (
               <div
@@ -609,10 +578,11 @@ export function EditPropertiesPanel() {
             onClick={() => void handleExport()}
             disabled={!currentImage || isExporting || editCompareOriginal}
             aria-label="Export edited image to Assets"
+            aria-busy={isExporting || undefined}
             title={editCompareOriginal ? 'Turn off Before/After to export' : 'Export to Assets'}
-            className="p-2 rounded-md text-text-body transition hover:bg-surface hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40"
+            className={cn(TOOLBAR_WORD, TOOLBAR_WORD_IDLE)}
           >
-            <Download className="w-4 h-4" />
+            Export
           </button>
         </div>
       </div>
@@ -628,28 +598,27 @@ export function EditPropertiesPanel() {
         </p>
       )}
 
-      {/* Tab Bar */}
-      <div className="px-2 py-2 border-b border-border">
-        <div className="flex gap-1" role="tablist" aria-label="Edit properties">
+      {/* Tab bar: a two-row segment grid, so every label stays whole in the
+          320px dock instead of wrapping inside its tab. */}
+      <div className="border-b border-border px-3 py-2">
+        <div
+          className="grid grid-cols-[repeat(auto-fit,minmax(4.25rem,1fr))] gap-1"
+          role="tablist"
+          aria-label="Edit properties"
+        >
           {tabs.map((tab) => {
-            const Icon = tab.icon;
             const isActive = activeTab === tab.id;
             return (
               <button
                 key={tab.id}
+                type="button"
                 role="tab"
                 id={`tab-${tab.id}`}
                 aria-selected={isActive}
                 aria-controls={`tabpanel-${tab.id}`}
                 onClick={() => setActiveTab(tab.id)}
-                className={cn(
-                  'flex-1 flex flex-col items-center gap-1 py-2 rounded-md transition type-caption',
-                  isActive
-                    ? 'bg-accent-primary-muted text-accent-primary'
-                    : 'text-text-body hover:text-text-primary hover:bg-elevated'
-                )}
+                className={segmentClass(isActive, 'w-full px-1')}
               >
-                <Icon className="w-3.5 h-3.5" />
                 {tab.label}
               </button>
             );
@@ -657,75 +626,48 @@ export function EditPropertiesPanel() {
         </div>
       </div>
 
-      <div className="border-b border-border bg-elevated/70 px-3 py-3">
-        {isVideoSource ? (
-          <div className="space-y-1">
-            <p className="type-ui text-text-primary">Frame-first editing</p>
-            <p className="type-caption text-text-body">
-              A video source is selected. Extract a frame from Viewer, Canvas, or Composition Preview before using still-image edit tools.
-            </p>
+      {/* Round-trip: only when there is a frame to send somewhere. */}
+      {isVideoSource ? (
+        <p className="border-b border-border px-3 py-2 type-caption">
+          Video source selected. Extract a still frame in the Viewer to edit it here.
+        </p>
+      ) : currentImageAssetPath ? (
+        <section aria-labelledby="edit-round-trip-heading" className="space-y-2 border-b border-border px-3 py-3">
+          <h2 id="edit-round-trip-heading" className="type-section">Round-trip this frame</h2>
+          <p className="type-caption">
+            {`Edits save to Assets. Add this frame to the ${promotionScope} references${
+              activeTimelineClipId ? ', or make it the clip poster' : ''
+            }.`}
+          </p>
+          <div className="flex items-end gap-2">
+            <label className="min-w-0 flex-1 space-y-1">
+              <span className="mono-label block text-text-muted">Reference slot</span>
+              <select
+                value={promotionSlot}
+                onChange={(event) => setPromotionSlot(event.target.value as ReferenceSlotType)}
+                className="w-full rounded-md border border-border bg-surface px-2 py-1.5 text-text-primary"
+              >
+                <option value="style">Style</option>
+                <option value="composition">Composition</option>
+                <option value="character">Character</option>
+                <option value="pose">Pose</option>
+                <option value="motion">Motion</option>
+              </select>
+            </label>
+            <Button variant="secondary" size="sm" onClick={handlePromoteReference}>
+              Add reference
+            </Button>
           </div>
-        ) : currentImageAssetPath ? (
-          <div className="space-y-3">
-            <div className="space-y-1">
-              <p className="type-ui text-text-primary">Round-trip this frame</p>
-              <p className="type-caption text-text-body">
-                Derived edits are already saved into Assets. Promote the current frame into references or the selected clip workflow.
-              </p>
-            </div>
-            <div className="grid gap-2 md:grid-cols-[minmax(0,132px),minmax(0,1fr)]">
-              <label className="space-y-1">
-                <span className="type-caption text-text-muted">Reference slot</span>
-                <select
-                  value={promotionSlot}
-                  onChange={(event) => setPromotionSlot(event.target.value as ReferenceSlotType)}
-                  className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-text-primary"
-                >
-                  <option value="style">Style</option>
-                  <option value="composition">Composition</option>
-                  <option value="character">Character</option>
-                  <option value="pose">Pose</option>
-                  <option value="motion">Motion</option>
-                </select>
-              </label>
-              <div className="flex flex-wrap items-end gap-2">
-                <button
-                  type="button"
-                  onClick={handlePromoteReference}
-                  className="inline-flex items-center rounded-md border border-accent-primary-border bg-accent-primary-muted px-3 py-2 type-ui text-accent-primary transition hover:bg-elevated"
-                >
-                  {activeTimelineClipId
-                    ? 'Add as clip reference'
-                    : activeSceneId
-                      ? 'Add as scene reference'
-                      : activeProjectId
-                        ? 'Add as project reference'
-                        : 'Add as working reference'}
-                </button>
-                {activeTimelineClipId ? (
-                  <button
-                    type="button"
-                    onClick={handlePromoteClipPoster}
-                    className="inline-flex items-center rounded-md border border-border px-3 py-2 type-ui text-text-body transition hover:border-border-hover hover:bg-surface hover:text-text-primary"
-                  >
-                    Set selected clip poster
-                  </button>
-                ) : null}
-              </div>
-            </div>
-            {promotionStatus ? (
-              <p className="type-caption text-text-primary">{promotionStatus}</p>
-            ) : null}
-          </div>
-        ) : (
-          <div className="space-y-1">
-            <p className="type-ui text-text-primary">Round-trip will appear here</p>
-            <p className="type-caption text-text-body">
-              Load or extract a still frame to promote it into Assets, references, and timeline clip workflows.
-            </p>
-          </div>
-        )}
-      </div>
+          {activeTimelineClipId ? (
+            <Button variant="ghost" size="sm" onClick={handlePromoteClipPoster}>
+              Set clip poster
+            </Button>
+          ) : null}
+          {promotionStatus ? (
+            <p role="status" className="type-caption text-text-primary">{promotionStatus}</p>
+          ) : null}
+        </section>
+      ) : null}
 
       {/* Tab Content */}
       <div className="flex-1 min-h-0 overflow-y-auto" role="tabpanel" id={`tabpanel-${activeTab}`} aria-labelledby={`tab-${activeTab}`}>
@@ -740,17 +682,17 @@ export function EditPropertiesPanel() {
               className="p-4 space-y-4"
             >
               {ADJUSTMENT_GROUPS.map((group) => {
-                const Icon = group.icon;
                 const isExpanded = expandedGroups.includes(group.title);
                 return (
                   <div key={group.title}>
                     <button
+                      type="button"
                       onClick={() => toggleGroup(group.title)}
-                      className="flex min-h-6 items-center gap-2 w-full text-left mb-3"
+                      className="mb-3 flex min-h-6 w-full items-center justify-between gap-2 text-left"
                       aria-expanded={isExpanded}
                     >
-                      <Icon className="w-3.5 h-3.5 text-accent-primary" />
-                      <span className="text-label text-text-primary">{group.title}</span>
+                      <span className="mono-label text-text-primary">{group.title}</span>
+                      <DisclosureState open={isExpanded} />
                     </button>
                     <AnimatePresence>
                       {isExpanded && (
@@ -778,13 +720,9 @@ export function EditPropertiesPanel() {
               })}
 
               <div className="pt-4 border-t border-border">
-                <button
-                  onClick={resetImageAdjustments}
-                  className="flex items-center gap-2 w-full py-2 type-ui text-text-muted hover:text-text-primary transition justify-center"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  Reset All Adjustments
-                </button>
+                <Button variant="ghost" size="sm" fullWidth onClick={resetImageAdjustments}>
+                  Reset all adjustments
+                </Button>
               </div>
             </motion.div>
           )}
@@ -891,43 +829,42 @@ export function EditPropertiesPanel() {
                   onDelete={() => deleteCanvasControlLayer(activeSceneId, activeCanvasControlLayer.id)}
                 />
               ) : (
-                <div className="flex flex-col items-center justify-center py-12 text-center">
-                  <Layers3 className="mb-3 h-8 w-8 text-text-muted opacity-40" />
-                  <p className="type-caption">No control layer selected</p>
-                  <p className="mt-1 mb-4 type-caption">
-                    Create or select a canvas control layer, then draw its mask on the canvas.
-                  </p>
-                  <div className="grid w-full max-w-xs grid-cols-1 gap-2">
-                    <button
-                      type="button"
+                <EmptyState
+                  className="h-auto"
+                  title="No control layer selected"
+                  description={
+                    activeSceneId
+                      ? 'Add a control layer, then draw its mask on the canvas.'
+                      : 'Select a scene first. Control layers belong to a scene.'
+                  }
+                >
+                  <div className="grid w-full max-w-xs gap-2" role="group" aria-label="Add control layer">
+                    <Button
+                      variant="primary"
+                      size="sm"
                       onClick={() => handleCreateCanvasControlLayer('controlnet')}
                       disabled={!activeSceneId}
-                      className="btn-chrome vx-btn-chrome inline-flex items-center justify-center gap-2 px-4 py-2 type-ui transition-colors disabled:cursor-not-allowed disabled:opacity-40"
                     >
-                      <GitBranch className="h-4 w-4" />
                       Add ControlNet Layer
-                    </button>
-                    <button
-                      type="button"
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
                       onClick={() => handleCreateCanvasControlLayer('reference-image')}
                       disabled={!activeSceneId}
-                      className="inline-flex items-center justify-center gap-2 rounded-md border border-border bg-surface px-4 py-2 text-text-primary type-ui transition-colors hover:bg-elevated disabled:cursor-not-allowed disabled:opacity-40"
                     >
-                      <ImageIcon className="h-4 w-4" />
                       Add Reference Layer
-                    </button>
-                    <button
-                      type="button"
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
                       onClick={() => handleCreateCanvasControlLayer('inpaint-mask')}
                       disabled={!activeSceneId}
-                      className="inline-flex items-center justify-center gap-2 rounded-md border border-border bg-surface px-4 py-2 text-text-primary type-ui transition-colors hover:bg-elevated disabled:cursor-not-allowed disabled:opacity-40"
                     >
-                      <PaintBucket className="h-4 w-4" />
                       Add Inpaint Mask
-                    </button>
+                    </Button>
                   </div>
-                  {!activeSceneId && <p className="mt-3 type-caption">Select a scene first</p>}
-                </div>
+                </EmptyState>
               )}
             </motion.div>
           )}
@@ -966,27 +903,29 @@ export function EditPropertiesPanel() {
                     }}
                   />
                   {(regionError || regionTool.error) && (
-                    <p role="alert" className="mt-2 px-4 type-caption text-status-error">
+                    <p role="alert" className="mt-2 type-caption text-status-error">
                       {regionError ?? regionTool.error}
                     </p>
                   )}
                   {!regionError && !regionTool.error && regionTool.notice && (
-                    <p role="status" className="mt-2 px-4 type-caption text-status-warning">
+                    <p role="status" className="mt-2 type-caption text-status-warning">
                       {regionTool.notice}
                     </p>
                   )}
                 </>
               ) : (
-                <div className="flex flex-col items-center justify-center py-12 text-center">
-                  <Lock className="w-8 h-8 text-text-muted mb-3 opacity-40" />
-                  <p className="type-caption">
-                    No region selected
-                  </p>
-                  <p className="type-caption mt-1 mb-4">
-                    Create a region lock, then draw its mask on the canvas
-                  </p>
-                  <button
-                    type="button"
+                <EmptyState
+                  className="h-auto"
+                  title="No region selected"
+                  description={
+                    activeSceneId
+                      ? 'Create a region lock, then draw its mask on the canvas.'
+                      : 'Select a scene first. Region locks belong to a scene.'
+                  }
+                >
+                  <Button
+                    variant="primary"
+                    size="sm"
                     data-testid="create-region-lock"
                     disabled={!activeSceneId}
                     onClick={() => {
@@ -999,16 +938,10 @@ export function EditPropertiesPanel() {
                       setActiveRegionId(lock.id);
                       setActiveMaskTool('rectangle');
                     }}
-                    className="btn-chrome vx-btn-chrome px-4 py-2 type-ui transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     Create Region Lock
-                  </button>
-                  {!activeSceneId && (
-                    <p className="type-caption mt-3">
-                      Select a scene first
-                    </p>
-                  )}
-                </div>
+                  </Button>
+                </EmptyState>
               )}
             </motion.div>
           )}

@@ -1,7 +1,7 @@
 import { memo, useCallback, useId } from 'react';
-import { GitBranch, GitCompare, Pin, Repeat2 } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import { useAppStore } from '@/store/appStore';
+import { Button } from '@/components/ui/Button';
 import { SettingsDiffPanel } from './SettingsDiffPanel';
 import { toGenerationDraftFromIteration } from '@/features/generation/iterationDraft';
 import type { IterationNode as IterationNodeType } from '@/types/iteration';
@@ -45,21 +45,24 @@ export const IterationNodeDetail = memo(function IterationNodeDetail({
     <div className={cn('flex flex-col gap-3 p-3', className)}>
       {/* Header */}
       <div className="flex items-center gap-2">
-        <h3 className="type-body-sm font-semibold text-text-primary flex-1 truncate">
+        <h3
+          className="type-section flex-1 truncate"
+          title={node.generationJob.params?.prompt || node.id}
+        >
           {node.generationJob.params?.prompt?.slice(0, 60) || node.id}
         </h3>
         <button
           type="button"
           onClick={() => pinIteration(node.id)}
           className={cn(
-            'icon-button p-1 rounded-md transition-colors',
+            'mono-label h-7 flex-shrink-0 rounded-md px-2 transition-colors',
             node.isPinned
-              ? 'text-accent-primary bg-accent-primary-muted'
+              ? 'raised-control selected-cap text-accent-primary'
               : 'text-text-muted hover:text-text-primary hover:bg-elevated',
           )}
           aria-label={node.isPinned ? 'Unpin' : 'Pin'}
         >
-          <Pin className="w-4 h-4" />
+          {node.isPinned ? 'Unpin' : 'Pin'}
         </button>
       </div>
 
@@ -76,51 +79,44 @@ export const IterationNodeDetail = memo(function IterationNodeDetail({
       )}
 
       {/* Actions */}
-      <div className="flex gap-2">
-        <button
-          type="button"
+      <div className="flex flex-wrap gap-1">
+        <Button
+          variant={isCompared ? 'secondary' : 'ghost'}
+          size="xs"
           onClick={() => toggleIterationComparison(node.id)}
-          className={cn(
-            'flex items-center gap-1.5 rounded-md px-2 py-1 type-body-sm transition-colors',
-            isCompared
-              ? 'bg-accent-primary-muted text-accent-primary'
-              : 'text-text-muted hover:bg-elevated hover:text-text-primary',
-          )}
+          className={cn(isCompared && 'selected-cap text-accent-primary')}
           aria-label={isCompared ? 'Remove from comparison' : 'Compare this iteration'}
         >
-          <GitCompare className="w-3.5 h-3.5" />
           {isCompared ? 'Compared' : 'Compare'}
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
+          variant="ghost"
+          size="xs"
           onClick={() => startFrom('fork')}
-          className="flex items-center gap-1.5 px-2 py-1 rounded-md type-body-sm text-text-muted hover:text-text-primary hover:bg-elevated transition-colors"
           aria-label="Fork from this iteration"
         >
-          <GitBranch className="w-3.5 h-3.5" />
           Fork
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
+          variant="ghost"
+          size="xs"
           onClick={() => startFrom('re-roll')}
-          className="flex items-center gap-1.5 px-2 py-1 rounded-md type-body-sm text-text-muted hover:text-text-primary hover:bg-elevated transition-colors"
           aria-label="Re-roll from this iteration"
         >
-          <Repeat2 className="w-3.5 h-3.5" />
           Re-roll
-        </button>
+        </Button>
       </div>
 
       {/* Note */}
       <div>
-        <label htmlFor={noteId} className="type-micro text-text-muted mb-1 block">Note</label>
+        <label htmlFor={noteId} className="mono-label mb-1 block text-text-muted">Note</label>
         <textarea
           id={noteId}
           value={node.note}
           onChange={(e) => setIterationNote(node.id, e.target.value)}
-          placeholder="Add a note..."
+          placeholder="Add a note"
           rows={2}
-          className="w-full rounded-md border border-border bg-void px-2 py-1.5 type-body-sm text-text-primary placeholder:text-text-muted focus:border-accent-primary resize-none"
+          className="w-full rounded-md border border-border bg-void px-2 py-1.5 text-text-primary placeholder:text-text-muted focus:border-accent-primary resize-none"
         />
       </div>
     </div>

@@ -169,8 +169,8 @@ const RegionMask = memo(function RegionMask({
           stays primary-on-dark in both themes instead of white on a tint. */}
       <div
         className={cn(
-          'recessed-well absolute -top-7 left-0 flex items-center gap-1.5',
-          'px-2 py-0.5 type-ui text-text-primary whitespace-nowrap',
+          'recessed-well mono-label absolute -top-7 left-0 flex items-center gap-1.5',
+          'px-2 py-0.5 text-text-primary whitespace-nowrap',
           'pointer-events-none'
         )}
         role="status"
@@ -179,10 +179,10 @@ const RegionMask = memo(function RegionMask({
         data-state-color={stateColor}
       >
         <Led color={stateColor} size={6} />
-        <span className="font-semibold">{name}</span>
+        <span>{name}</span>
         <span className="h-3 w-px bg-border-hover" aria-hidden="true" />
-        <span>{toolLabel}</span>
-        <span className="text-text-muted">{Math.round(strength * 100)}%</span>
+        <span className="text-text-body">{toolLabel}</span>
+        <span className="data-mono text-text-muted">{Math.round(strength * 100)}%</span>
       </div>
 
       {/* Erase / invert indicators */}

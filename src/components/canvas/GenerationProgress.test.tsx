@@ -32,4 +32,12 @@ describe('GenerationProgress', () => {
     expect(screen.getByText('local')).toBeInTheDocument();
     expect(screen.getByText('44% complete')).toBeInTheDocument();
   });
+
+  it('says it is generating with a busy LED and a word, not a pulsing ellipsis', () => {
+    render(<GenerationProgress />);
+
+    expect(screen.getByTestId('busy-indicator')).toHaveTextContent('Generating');
+    expect(screen.queryByText(/\.\.\./)).toBeNull();
+    expect(screen.getByText('11 of 25')).toBeInTheDocument();
+  });
 });

@@ -25,6 +25,13 @@ describe('RegionLockToolbar', () => {
     expect(screen.getByLabelText(/eraser/i)).toBeInTheDocument();
   });
 
+  it('shows each tool as a word, not an icon', () => {
+    const { container } = render(<RegionLockToolbar {...defaultProps} />);
+    expect(container.querySelector('svg')).toBeNull();
+    expect(screen.getByLabelText(/rectangle/i)).toHaveTextContent('Rect');
+    expect(screen.getByLabelText('Invert mask')).toHaveTextContent('Invert');
+  });
+
   it('renders invert button', () => {
     render(<RegionLockToolbar {...defaultProps} />);
     expect(screen.getByLabelText('Invert mask')).toBeInTheDocument();

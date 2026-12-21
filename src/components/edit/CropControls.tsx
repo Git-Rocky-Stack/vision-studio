@@ -1,16 +1,7 @@
 import { useId } from 'react';
-import { cn } from '@/utils/cn';
 import { Button } from '@/components/ui/Button';
 import { Slider } from '@/components/ui/Slider';
-import {
-  Crop,
-  FlipHorizontal,
-  FlipVertical,
-  RotateCw,
-  Ruler,
-  Check,
-  X,
-} from 'lucide-react';
+import { segmentClass } from '@/components/ui/segment';
 
 interface CropAspect {
   id: string;
@@ -44,7 +35,7 @@ interface CropControlsProps {
   onCustomHeightChange: (h: number) => void;
   onApply: () => void;
   onCancel: () => void;
-  /** True while the crop request is in flight; Apply shows a spinner and is disabled. */
+  /** True while the crop request is in flight; Apply shows its busy LED and is disabled. */
   isApplying?: boolean;
 }
 
@@ -69,28 +60,17 @@ export function CropControls({
   const fieldId = useId();
   return (
     <div className="space-y-4">
-      {/* Header */}
-      <div className="flex items-center gap-2">
-        <Crop className="w-3.5 h-3.5 text-accent-primary" />
-        <span className="text-label text-text-primary">Crop & Transform</span>
-      </div>
-
       {/* Aspect Ratio Presets */}
       <div className="space-y-2" role="group" aria-labelledby={`${fieldId}-aspect`}>
-        <p id={`${fieldId}-aspect`} className="text-label text-text-body">Aspect Ratio</p>
-        <div className="grid grid-cols-2 gap-2">
+        <p id={`${fieldId}-aspect`} className="mono-label text-text-body">Aspect ratio</p>
+        <div className="grid grid-cols-4 gap-1">
           {CROP_ASPECTS.map((aspect) => (
             <button
               key={aspect.id}
               type="button"
               onClick={() => onCropAspectChange(aspect.id)}
               aria-pressed={cropAspect === aspect.id}
-              className={cn(
-                'py-2 px-3 rounded-md border text-xs font-medium transition text-center',
-                cropAspect === aspect.id
-                  ? 'border-accent-primary-border bg-accent-primary-muted text-accent-primary'
-                  : 'border-border bg-elevated text-text-body hover:border-border-hover'
-              )}
+              className={segmentClass(cropAspect === aspect.id, 'w-full px-1')}
             >
               {aspect.label}
             </button>
@@ -102,7 +82,7 @@ export function CropControls({
       {cropAspect === 'custom' && (
         <div className="grid grid-cols-2 gap-2">
           <div>
-            <label htmlFor={`${fieldId}-width`} className="text-label text-text-body mb-1 block">Width</label>
+            <label htmlFor={`${fieldId}-width`} className="mono-label mb-1 block text-text-body">Width</label>
             <input
               id={`${fieldId}-width`}
               type="number"
@@ -112,7 +92,7 @@ export function CropControls({
             />
           </div>
           <div>
-            <label htmlFor={`${fieldId}-height`} className="text-label text-text-body mb-1 block">Height</label>
+            <label htmlFor={`${fieldId}-height`} className="mono-label mb-1 block text-text-body">Height</label>
             <input
               id={`${fieldId}-height`}
               type="number"
@@ -125,51 +105,34 @@ export function CropControls({
       )}
 
       {/* Rotation */}
-      <div className="flex items-start gap-2">
-        <RotateCw className="mt-0.5 w-3.5 h-3.5 flex-shrink-0 text-text-muted" aria-hidden="true" />
-        <div className="min-w-0 flex-1">
-        <Slider
-          label="Rotation"
-          value={rotation}
-          min={-45}
-          max={45}
-          step={0.5}
-          onChange={onRotationChange}
-          valueFormatter={(v) => `${v}°`}
-        />
-        </div>
-      </div>
+      <Slider
+        label="Rotation"
+        value={rotation}
+        min={-45}
+        max={45}
+        step={0.5}
+        onChange={onRotationChange}
+        valueFormatter={(v) => `${v} deg`}
+      />
 
       {/* Flip Buttons */}
       <div className="space-y-2" role="group" aria-labelledby={`${fieldId}-flip`}>
-        <p id={`${fieldId}-flip`} className="text-label text-text-body">Flip</p>
-        <div className="flex gap-2">
+        <p id={`${fieldId}-flip`} className="mono-label text-text-body">Flip</p>
+        <div className="grid grid-cols-2 gap-1">
           <button
             type="button"
             onClick={() => onFlipHChange(!flipH)}
             aria-pressed={flipH}
-            className={cn(
-              'flex-1 flex items-center justify-center gap-2 py-3 rounded-md border text-xs font-medium transition',
-              flipH
-                ? 'border-accent-primary-border bg-accent-primary-muted text-accent-primary'
-                : 'border-border bg-elevated text-text-body hover:border-border-hover'
-            )}
+            className={segmentClass(flipH, 'w-full')}
           >
-            <FlipHorizontal className="w-4 h-4" />
             Horizontal
           </button>
           <button
             type="button"
             onClick={() => onFlipVChange(!flipV)}
             aria-pressed={flipV}
-            className={cn(
-              'flex-1 flex items-center justify-center gap-2 py-3 rounded-md border text-xs font-medium transition',
-              flipV
-                ? 'border-accent-primary-border bg-accent-primary-muted text-accent-primary'
-                : 'border-border bg-elevated text-text-body hover:border-border-hover'
-            )}
+            className={segmentClass(flipV, 'w-full')}
           >
-            <FlipVertical className="w-4 h-4" />
             Vertical
           </button>
         </div>
@@ -177,30 +140,26 @@ export function CropControls({
 
       {/* Crop Dimensions Display */}
       {cropDimensions && (
-        <div className="recessed-well p-3">
-          <div className="flex items-center gap-2">
-            <Ruler className="w-3.5 h-3.5 text-text-muted" />
-            <span className="text-label text-text-body">Crop Area</span>
-          </div>
-          <p className="data-mono text-text-primary mt-1">
-            {cropDimensions.width} x {cropDimensions.height}px
-          </p>
+        <div className="recessed-well flex items-center justify-between gap-2 px-3 py-2">
+          <span className="mono-label text-text-body">Crop area</span>
+          <span className="data-mono text-text-primary">
+            {cropDimensions.width} x {cropDimensions.height} px
+          </span>
         </div>
       )}
 
       {/* Apply / Cancel */}
       <div className="flex gap-2 pt-2 border-t border-border">
-        <Button variant="ghost" size="sm" icon={X} onClick={onCancel}>
+        <Button variant="ghost" size="sm" onClick={onCancel}>
           Cancel
         </Button>
         <Button
           variant="primary"
           size="sm"
-          icon={Check}
           fullWidth
           onClick={onApply}
           isLoading={isApplying}
-          loadingLabel="Cropping..."
+          loadingLabel="Cropping"
           disabled={isApplying}
         >
           Apply Crop

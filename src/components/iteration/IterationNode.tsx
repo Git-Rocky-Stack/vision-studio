@@ -1,5 +1,4 @@
 import { memo } from 'react';
-import { GitBranch, GitCompare, Pin } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import { useAppStore } from '@/store/appStore';
 import type { IterationNode as IterationNodeType } from '@/types/iteration';
@@ -55,17 +54,12 @@ export const IterationNode = memo(function IterationNode({
       aria-pressed={isActive}
       data-compare-selected={isCompared ? 'true' : 'false'}
     >
-      {/* Branch indicator */}
-      {isBranchStart && (
-        <GitBranch className="w-3 h-3 text-accent-primary flex-shrink-0" aria-label="Branch start" />
-      )}
-
       {/* Thumbnail */}
       <div className="w-8 h-8 rounded-sm overflow-hidden bg-void flex-shrink-0">
         {node.thumbnail ? (
           <img src={node.thumbnail} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" />
         ) : (
-          <div className="w-full h-full flex items-center justify-center text-text-muted type-micro">
+          <div className="mono-label w-full h-full flex items-center justify-center text-text-muted">
             {node.generationJob.type === 'image' ? 'IMG' : 'VID'}
           </div>
         )}
@@ -73,15 +67,21 @@ export const IterationNode = memo(function IterationNode({
 
       {/* Info */}
       <div className="flex flex-col min-w-0 flex-1">
-        <span className="type-body-sm truncate">{node.generationJob.params?.prompt?.slice(0, 30) || node.id}</span>
-        {node.settingsDiff && (
-          <span className="type-micro text-text-muted truncate">
-            {Object.keys(node.settingsDiff).length} change{Object.keys(node.settingsDiff).length !== 1 ? 's' : ''}
+        <span className="type-caption truncate text-text-primary">{node.generationJob.params?.prompt?.slice(0, 30) || node.id}</span>
+        {(isBranchStart || node.settingsDiff) && (
+          <span className="flex min-w-0 items-center gap-2">
+            {isBranchStart && <span className="mono-label flex-shrink-0 text-accent-primary" title="First iteration on this branch">Branch</span>}
+            {node.settingsDiff && (
+              <span className="data-mono truncate text-text-muted">
+                {Object.keys(node.settingsDiff).length} change{Object.keys(node.settingsDiff).length !== 1 ? 's' : ''}
+              </span>
+            )}
           </span>
         )}
       </div>
 
-      <div className="flex items-center gap-1">
+      {/* Compare and Pin show on hover and focus; their set states stay lit. */}
+      <div className="flex flex-shrink-0 items-center gap-0.5">
         <button
           type="button"
           onClick={(e) => {
@@ -89,26 +89,26 @@ export const IterationNode = memo(function IterationNode({
             toggleIterationComparison(node.id);
           }}
           className={cn(
-            'rounded p-0.5 transition-colors',
+            'mono-label h-6 rounded-md px-1.5 transition',
             isCompared
               ? 'text-accent-primary'
-              : 'opacity-0 text-text-muted group-hover:opacity-100 hover:text-text-primary',
+              : 'opacity-0 text-text-muted focus-visible:opacity-100 group-hover:opacity-100 hover:text-text-primary',
           )}
           aria-label={isCompared ? 'Remove from comparison' : 'Compare iteration'}
         >
-          <GitCompare className="h-3 w-3" />
+          {isCompared ? 'Compared' : 'Compare'}
         </button>
 
         {node.isPinned ? (
-          <Pin className="w-3 h-3 text-accent-primary fill-accent-primary flex-shrink-0" aria-label="Pinned" />
+          <span className="mono-label px-1.5 text-accent-primary">Pinned</span>
         ) : (
           <button
             type="button"
             onClick={(e) => { e.stopPropagation(); onPin?.(node.id); }}
-            className="opacity-0 group-hover:opacity-100 transition-opacity p-0.5"
+            className="mono-label h-6 rounded-md px-1.5 text-text-muted opacity-0 transition focus-visible:opacity-100 group-hover:opacity-100 hover:text-text-primary"
             aria-label="Pin iteration"
           >
-            <Pin className="w-3 h-3 text-text-muted" />
+            Pin
           </button>
         )}
       </div>

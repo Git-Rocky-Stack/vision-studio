@@ -1,7 +1,8 @@
 import { memo, useMemo, useRef, useState } from 'react';
-import { ArrowLeftRight, GitBranch, X } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import { useAppStore } from '@/store/appStore';
+import { Button } from '@/components/ui/Button';
+import { SEGMENT_GROUP_CLASS, segmentClass } from '@/components/ui/segment';
 import { computeSettingsDiff } from '@/utils/iterationTreeUtils';
 import { SettingsDiffPanel } from './SettingsDiffPanel';
 import type { ComparisonMode } from '@/types/iteration';
@@ -60,43 +61,30 @@ export const ComparisonPanel = memo(function ComparisonPanel({
       <div className="flex flex-wrap items-start justify-between gap-2 rounded-md border border-border bg-surface px-3 py-2">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="type-ui text-text-primary">Compare iterations</h3>
+            <h3 className="type-section">Compare iterations</h3>
             {isCrossBranch && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-accent-primary-border bg-accent-primary-muted px-2 py-0.5 type-badge text-accent-primary">
-                <GitBranch className="h-3 w-3" />
+              <span className="mono-label rounded-full border border-accent-primary-border bg-accent-primary-muted px-2 py-0.5 text-accent-primary">
                 Cross branch
               </span>
             )}
           </div>
-          <p className="mt-1 type-caption text-text-muted">
+          <p className="mt-1 type-caption">
             {leftBranch?.name ?? 'Branch'} vs {rightBranch?.name ?? 'Branch'}
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={swapIterationComparison}
-            className="inline-flex items-center gap-1 rounded-md border border-border px-2.5 py-1.5 type-ui text-text-body transition-colors hover:border-border-hover hover:bg-elevated hover:text-text-primary"
-            aria-label="Swap comparison sides"
-          >
-            <ArrowLeftRight className="h-3.5 w-3.5" />
+        <div className="flex items-center gap-1">
+          <Button variant="secondary" size="xs" onClick={swapIterationComparison} aria-label="Swap comparison sides">
             Swap
-          </button>
-          <button
-            type="button"
-            onClick={clearIterationComparison}
-            className="inline-flex items-center gap-1 rounded-md border border-border px-2.5 py-1.5 type-ui text-text-body transition-colors hover:border-border-hover hover:bg-elevated hover:text-text-primary"
-            aria-label="Clear Compare"
-          >
-            <X className="h-3.5 w-3.5" />
+          </Button>
+          <Button variant="secondary" size="xs" onClick={clearIterationComparison} aria-label="Clear Compare">
             Clear Compare
-          </button>
+          </Button>
         </div>
       </div>
 
       {/* Mode selector */}
-      <div className="flex gap-1" role="tablist" aria-label="Comparison mode">
+      <div className={SEGMENT_GROUP_CLASS} role="tablist" aria-label="Comparison mode">
         {modes.map((mode) => (
           <button
             key={mode.id}
@@ -104,12 +92,7 @@ export const ComparisonPanel = memo(function ComparisonPanel({
             role="tab"
             aria-selected={comparisonMode === mode.id}
             onClick={() => setIterationComparisonMode(mode.id)}
-            className={cn(
-              'rounded-md px-2.5 py-1 type-micro transition-colors',
-              comparisonMode === mode.id
-                ? 'bg-accent-primary-muted text-accent-primary border border-accent-primary-border'
-                : 'text-text-muted hover:text-text-body border border-transparent hover:bg-elevated',
-            )}
+            className={segmentClass(comparisonMode === mode.id)}
           >
             {mode.label}
           </button>
@@ -128,7 +111,7 @@ export const ComparisonPanel = memo(function ComparisonPanel({
             {left.thumbnail ? (
               <img src={left.thumbnail} alt="Left iteration" className="w-full" />
             ) : (
-              <div className="aspect-square bg-void flex items-center justify-center text-text-muted type-body-sm">No image</div>
+              <div className="aspect-square bg-void flex items-center justify-center type-caption">No image</div>
             )}
           </button>
           <button
@@ -140,7 +123,7 @@ export const ComparisonPanel = memo(function ComparisonPanel({
             {right.thumbnail ? (
               <img src={right.thumbnail} alt="Right iteration" className="w-full" />
             ) : (
-              <div className="aspect-square bg-void flex items-center justify-center text-text-muted type-body-sm">No image</div>
+              <div className="aspect-square bg-void flex items-center justify-center type-caption">No image</div>
             )}
           </button>
         </div>
@@ -156,7 +139,7 @@ export const ComparisonPanel = memo(function ComparisonPanel({
             {right.thumbnail ? (
               <img src={right.thumbnail} alt="Right iteration" className="w-full h-full object-cover" />
             ) : (
-              <div className="w-full h-full bg-void flex items-center justify-center text-text-muted type-body-sm">No image</div>
+              <div className="w-full h-full bg-void flex items-center justify-center type-caption">No image</div>
             )}
           </div>
           <div
@@ -166,7 +149,7 @@ export const ComparisonPanel = memo(function ComparisonPanel({
             {left.thumbnail ? (
               <img src={left.thumbnail} alt="Left iteration" className="w-full h-full object-cover" />
             ) : (
-              <div className="w-full h-full bg-void flex items-center justify-center text-text-muted type-body-sm">No image</div>
+              <div className="w-full h-full bg-void flex items-center justify-center type-caption">No image</div>
             )}
           </div>
           <div

@@ -1,6 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { Stage, Layer, Rect, Image as KonvaImage, Line, Text, Transformer } from 'react-konva';
-import { ImageIcon } from 'lucide-react';
 import { useAppStore } from '@/store/appStore';
 import { selectActiveRegionLock } from '@/store/slices/projectSlice';
 import { useShallow } from 'zustand/react/shallow';
@@ -928,7 +927,6 @@ export function EditCanvas() {
         <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
           <EmptyState
             className="pointer-events-auto h-auto"
-            icon={ImageIcon}
             title="Load an image to start editing"
             description="Generate one, or pick a result in the Viewer and send it to the canvas."
           >

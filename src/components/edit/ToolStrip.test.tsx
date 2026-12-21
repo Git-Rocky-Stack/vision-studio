@@ -36,6 +36,16 @@ describe('ToolStrip', () => {
     }
   });
 
+  it('shows every tool as a word pad, not an icon, with the active one capped', () => {
+    const { container } = render(<ToolStrip />);
+    expect(container.querySelector('svg')).toBeNull();
+    const eraser = screen.getByRole('button', { name: 'Eraser (E)' });
+    expect(eraser).toHaveTextContent('Erase');
+    expect(eraser).toHaveClass('vs-segment');
+    fireEvent.click(eraser);
+    expect(eraser).toHaveClass('selected-cap');
+  });
+
   it('has no disabled tools', () => {
     render(<ToolStrip />);
     for (const button of screen.getAllByRole('button')) {

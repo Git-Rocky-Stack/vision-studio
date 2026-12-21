@@ -88,15 +88,28 @@ describe('IterationTimeline', () => {
     expect(screen.getByTestId('iteration-timeline-node-iter-1')).toHaveAttribute('aria-current', 'step');
   });
 
-  it('toggles comparison from timeline items and marks compared nodes', async () => {
+  it('toggles comparison for the selected step and marks compared nodes', async () => {
     const user = userEvent.setup();
     seedIterationPath();
 
     render(<IterationTimeline />);
 
+    // One word toggle in the header acts on the selected step.
+    await user.click(screen.getByTestId('iteration-timeline-node-iter-1'));
     await user.click(screen.getByRole('button', { name: 'Compare iteration step 1' }));
 
     expect(useAppStore.getState().comparisonIds).toEqual(['iter-1']);
     expect(screen.getByTestId('iteration-timeline-node-iter-1')).toHaveAttribute('data-compare-selected', 'true');
+    const toggle = screen.getByRole('button', { name: 'Remove from comparison' });
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    expect(toggle).toHaveTextContent('Compared');
+  });
+
+  it('marks steps with words and LEDs, never icons', () => {
+    seedIterationPath();
+
+    const { container } = render(<IterationTimeline />);
+
+    expect(container.querySelector('svg')).toBeNull();
   });
 });

@@ -1,5 +1,4 @@
 import { memo } from 'react';
-import { ArrowRight } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import type { SettingsDiff } from '@/types/iteration';
 
@@ -18,18 +17,21 @@ export const SettingsDiffPanel = memo(function SettingsDiffPanel({
 
   return (
     <div className={cn('recessed-well p-2', className)}>
-      <h4 className="type-micro font-medium text-text-muted mb-1.5">Settings Changes</h4>
-      <div className="space-y-1">
-        {entries.map(([key, value]) => (
-          <div key={key} className="flex items-center gap-2 type-micro">
-            <span className="text-text-muted">{key}</span>
-            <ArrowRight className="w-3 h-3 text-accent-primary flex-shrink-0" />
-            <span className="text-text-primary font-medium truncate">
-              {typeof value === 'number' ? value : String(value ?? '')}
-            </span>
-          </div>
-        ))}
-      </div>
+      <h4 className="mono-label mb-1.5 text-text-muted">Settings Changes</h4>
+      {/* Each row is the setting and the value it changed to. */}
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1">
+        {entries.map(([key, value]) => {
+          const shown = typeof value === 'number' ? String(value) : String(value ?? '');
+          return (
+            <div key={key} className="contents">
+              <dt className="mono-label text-text-muted">{key}</dt>
+              <dd className="data-mono truncate text-text-primary" title={shown}>
+                {shown}
+              </dd>
+            </div>
+          );
+        })}
+      </dl>
     </div>
   );
 });

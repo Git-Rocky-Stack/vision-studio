@@ -2,57 +2,46 @@ import { memo } from 'react';
 import { cn } from '@/utils/cn';
 import { useAppStore } from '@/store/appStore';
 import { Tooltip } from '@/components/ui/Tooltip';
+import { segmentClass } from '@/components/ui/segment';
 import type { EditTool } from '@/types/editor';
-import {
-  Move,
-  Maximize2,
-  Crop,
-  RotateCw,
-  Paintbrush,
-  Eraser,
-  Stamp,
-  Bandage,
-  Type,
-  Shapes,
-  PenTool,
-  Hand,
-  ZoomIn,
-  Pipette,
-} from 'lucide-react';
 
 interface ToolDef {
   id: EditTool;
-  icon: React.ElementType;
+  /** Full tool name: the accessible name and the tooltip. */
   label: string;
+  /** The word on the pad. Always contained in `label`, so a spoken name matches. */
+  word: string;
   shortcut: string;
+  /** Pads a long word across two grid cells instead of clipping it. */
+  wide?: boolean;
 }
 
 const toolGroups: ToolDef[][] = [
   // Selection & Transform
   [
-    { id: 'move', icon: Move, label: 'Move', shortcut: 'V' },
-    { id: 'scale', icon: Maximize2, label: 'Scale', shortcut: 'T' },
-    { id: 'crop', icon: Crop, label: 'Crop', shortcut: 'C' },
-    { id: 'rotate', icon: RotateCw, label: 'Rotate', shortcut: 'R' },
+    { id: 'move', label: 'Move', word: 'Move', shortcut: 'V' },
+    { id: 'scale', label: 'Scale', word: 'Scale', shortcut: 'T' },
+    { id: 'crop', label: 'Crop', word: 'Crop', shortcut: 'C' },
+    { id: 'rotate', label: 'Rotate', word: 'Rotate', shortcut: 'R' },
   ],
   // Drawing
   [
-    { id: 'brush', icon: Paintbrush, label: 'Brush', shortcut: 'B' },
-    { id: 'eraser', icon: Eraser, label: 'Eraser', shortcut: 'E' },
-    { id: 'clone', icon: Stamp, label: 'Clone Stamp', shortcut: 'S' },
-    { id: 'heal', icon: Bandage, label: 'Heal', shortcut: 'J' },
+    { id: 'brush', label: 'Brush', word: 'Brush', shortcut: 'B' },
+    { id: 'eraser', label: 'Eraser', word: 'Erase', shortcut: 'E' },
+    { id: 'clone', label: 'Clone Stamp', word: 'Clone', shortcut: 'S' },
+    { id: 'heal', label: 'Heal', word: 'Heal', shortcut: 'J' },
   ],
   // Shapes & Text
   [
-    { id: 'text', icon: Type, label: 'Text', shortcut: 'X' },
-    { id: 'shape', icon: Shapes, label: 'Shape', shortcut: 'U' },
-    { id: 'pen', icon: PenTool, label: 'Pen', shortcut: 'P' },
+    { id: 'text', label: 'Text', word: 'Text', shortcut: 'X' },
+    { id: 'shape', label: 'Shape', word: 'Shape', shortcut: 'U' },
+    { id: 'pen', label: 'Pen', word: 'Pen', shortcut: 'P' },
   ],
   // Navigation
   [
-    { id: 'hand', icon: Hand, label: 'Hand', shortcut: 'H' },
-    { id: 'zoom', icon: ZoomIn, label: 'Zoom', shortcut: 'Z' },
-    { id: 'eyedropper', icon: Pipette, label: 'Eyedropper', shortcut: 'I' },
+    { id: 'hand', label: 'Hand', word: 'Hand', shortcut: 'H' },
+    { id: 'zoom', label: 'Zoom', word: 'Zoom', shortcut: 'Z' },
+    { id: 'eyedropper', label: 'Eyedropper', word: 'Eyedropper', shortcut: 'I', wide: true },
   ],
 ];
 
@@ -60,20 +49,17 @@ export const ToolStrip = memo(function ToolStrip() {
   const activeEditTool = useAppStore(s => s.activeEditTool);
   const setActiveEditTool = useAppStore(s => s.setActiveEditTool);
 
-  // A wrapping toolbar, not a single column: the strip lives at the top of a
-  // 320px dock above the properties panel, and fourteen stacked tools pushed
-  // every adjustment control below the fold.
+  // A grid of word pads, one tool group per row: four columns fit the 320px
+  // dock with every word whole, and the rows keep each group together.
   return (
     <div
       role="toolbar"
       aria-label="Edit tools"
-      className="flex flex-shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-3 py-2"
+      className="flex flex-shrink-0 flex-col gap-1 border-b border-border px-3 py-2"
     >
       {toolGroups.map((group, groupIdx) => (
-        // Each group wraps as a unit, so a row never ends on an orphaned tool.
-        <div key={groupIdx} role="group" className="flex items-center gap-1">
+        <div key={groupIdx} role="group" className="grid grid-cols-4 gap-1">
           {group.map((tool) => {
-            const Icon = tool.icon;
             const isActive = activeEditTool === tool.id;
             const name = `${tool.label} (${tool.shortcut})`;
             return (
@@ -83,14 +69,9 @@ export const ToolStrip = memo(function ToolStrip() {
                   onClick={() => setActiveEditTool(tool.id)}
                   aria-label={name}
                   aria-pressed={isActive}
-                  className={cn(
-                    'flex h-10 w-10 items-center justify-center rounded-md transition-colors',
-                    isActive
-                      ? 'bg-accent-primary-muted text-accent-primary'
-                      : 'text-text-body hover:bg-elevated hover:text-text-primary'
-                  )}
+                  className={segmentClass(isActive, cn('w-full px-1', tool.wide && 'col-span-2'))}
                 >
-                  <Icon className="h-4 w-4" aria-hidden="true" />
+                  {tool.word}
                 </button>
               </Tooltip>
             );

@@ -1,16 +1,7 @@
 import { memo, useId } from 'react';
 import { cn } from '@/utils/cn';
 import { Button } from '@/components/ui/Button';
-import {
-  Wand2,
-  Palette,
-  ArrowUpCircle,
-  Trash2,
-  Lock,
-  Unlock,
-  Blend,
-  Eraser,
-} from 'lucide-react';
+import { segmentClass } from '@/components/ui/segment';
 import type { RegionLock, AITool } from '@/types/project';
 import { REGION_TOOL_AVAILABILITY, regionToolUsesPrompt } from '@/features/edit/regionLockGeneration';
 import { FEATHER_MAX } from '@/features/edit/regionBlend';
@@ -23,12 +14,20 @@ interface RegionLockPropertiesProps {
   isGenerating?: boolean;
 }
 
-const AI_TOOLS: { id: AITool; label: string; icon: React.ElementType; description: string }[] = [
-  { id: 'generative-fill', label: 'Generative Fill', icon: Wand2, description: 'Fill region with AI-generated content' },
-  { id: 'style-transfer', label: 'Style Transfer', icon: Palette, description: 'Restyle the region, keeping its structure' },
-  { id: 'upscale', label: 'Upscale', icon: ArrowUpCircle, description: 'Upscale the region to higher resolution' },
-  { id: 'remove', label: 'Remove', icon: Eraser, description: 'Remove content and fill with surroundings' },
+const AI_TOOLS: { id: AITool; label: string; description: string }[] = [
+  { id: 'generative-fill', label: 'Generative Fill', description: 'Fill region with AI-generated content' },
+  { id: 'style-transfer', label: 'Style Transfer', description: 'Restyle the region, keeping its structure' },
+  { id: 'upscale', label: 'Upscale', description: 'Upscale the region to higher resolution' },
+  { id: 'remove', label: 'Remove', description: 'Remove content and fill with surroundings' },
 ];
+
+/** Field labels are instrument labels. */
+const FIELD_LABEL = 'mono-label mb-1.5 block text-text-body';
+const TEXT_FIELD = cn(
+  'w-full px-3 py-2 rounded-md bg-void border border-border',
+  'text-text-primary placeholder:text-text-muted',
+  'focus:border-accent-primary transition-colors duration-150',
+);
 
 export const RegionLockProperties = memo(function RegionLockProperties({
   region,
@@ -57,11 +56,11 @@ export const RegionLockProperties = memo(function RegionLockProperties({
 
   return (
     <div
-      className="flex flex-col gap-4 p-4"
+      className="flex flex-col gap-4"
       data-testid="region-lock-properties"
     >
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2">
         <h3 className="type-section">
           Region Lock
         </h3>
@@ -69,19 +68,19 @@ export const RegionLockProperties = memo(function RegionLockProperties({
           type="button"
           onClick={onDelete}
           className={cn(
-            'p-2 rounded-md text-text-muted',
+            'mono-label h-7 rounded-md px-2 text-text-muted',
             'hover:text-status-error hover:bg-status-error-muted',
             'transition-colors duration-150',
           )}
           aria-label="Delete region lock"
         >
-          <Trash2 className="w-4 h-4" aria-hidden="true" />
+          Delete
         </button>
       </div>
 
       {/* Region name */}
       <div>
-        <label htmlFor={nameId} className="block type-caption font-medium mb-1.5">
+        <label htmlFor={nameId} className={FIELD_LABEL}>
           Name
         </label>
         <input
@@ -89,13 +88,7 @@ export const RegionLockProperties = memo(function RegionLockProperties({
           type="text"
           value={name}
           onChange={(e) => onUpdate({ name: e.target.value })}
-          className={cn(
-            'w-full px-3 py-2 rounded-md bg-void border border-border',
-            'type-ui text-text-primary',
-            'focus:border-accent-primary',
-            'transition-colors duration-150',
-            'placeholder:text-text-muted'
-          )}
+          className={TEXT_FIELD}
           placeholder="Region name"
           aria-label="Region name"
         />
@@ -104,7 +97,7 @@ export const RegionLockProperties = memo(function RegionLockProperties({
       {/* Prompt - only for tools that use it (Remove and Upscale ignore it) */}
       {regionToolUsesPrompt(aiTool) && (
         <div>
-          <label htmlFor={promptId} className="block type-caption font-medium mb-1.5">
+          <label htmlFor={promptId} className={FIELD_LABEL}>
             Prompt
           </label>
           <textarea
@@ -112,17 +105,11 @@ export const RegionLockProperties = memo(function RegionLockProperties({
             value={prompt}
             onChange={(e) => onUpdate({ prompt: e.target.value })}
             rows={3}
-            className={cn(
-              'w-full px-3 py-2 rounded-md bg-void border border-border',
-              'type-ui text-text-primary resize-y',
-              'focus:border-accent-primary',
-              'transition-colors duration-150',
-              'placeholder:text-text-muted'
-            )}
+            className={cn(TEXT_FIELD, 'resize-y')}
             placeholder={
               aiTool === 'generative-fill'
-                ? 'Describe what to generate in this region...'
-                : 'Describe the style to apply...'
+                ? 'Describe what to generate in this region'
+                : 'Describe the style to apply'
             }
             aria-label="Region prompt"
           />
@@ -131,12 +118,11 @@ export const RegionLockProperties = memo(function RegionLockProperties({
 
       {/* AI Tool selector */}
       <div role="group" aria-labelledby={toolsLabelId}>
-        <p id={toolsLabelId} className="block type-caption font-medium mb-1.5">
+        <p id={toolsLabelId} className={FIELD_LABEL}>
           AI Tool
         </p>
-        <div className="grid grid-cols-2 gap-1.5">
+        <div className="grid grid-cols-2 gap-1">
           {AI_TOOLS.map((tool) => {
-            const Icon = tool.icon;
             const isActive = aiTool === tool.id;
             const availability = REGION_TOOL_AVAILABILITY[tool.id];
             return (
@@ -145,20 +131,12 @@ export const RegionLockProperties = memo(function RegionLockProperties({
                 type="button"
                 onClick={() => onUpdate({ aiTool: tool.id })}
                 disabled={!availability.available}
-                className={cn(
-                  'flex items-center gap-1.5 px-2.5 py-2 rounded-md text-left',
-                  'transition duration-150',
-                  'disabled:cursor-not-allowed disabled:opacity-40',
-                  isActive
-                    ? 'bg-accent-primary-muted text-accent-primary border border-accent-primary-border'
-                    : 'bg-void text-text-body border border-border enabled:hover:border-border-hover enabled:hover:text-text-primary'
-                )}
+                className={segmentClass(isActive, 'w-full min-w-0 px-1')}
                 aria-pressed={isActive}
                 aria-describedby={availability.available ? undefined : `${fieldId}-unavailable-${tool.id}`}
                 title={availability.available ? tool.description : availability.reason}
               >
-                <Icon className="w-3.5 h-3.5 flex-shrink-0" aria-hidden="true" />
-                <span className="type-ui truncate">{tool.label}</span>
+                <span className="truncate">{tool.label}</span>
               </button>
             );
           })}
@@ -177,10 +155,10 @@ export const RegionLockProperties = memo(function RegionLockProperties({
       {/* Strength slider */}
       <div>
         <div className="flex items-center justify-between mb-1.5">
-          <label htmlFor={strengthId} className="type-caption font-medium">
+          <label htmlFor={strengthId} className="mono-label text-text-body">
             Strength
           </label>
-          <span className="type-ui text-text-primary">
+          <span className="data-mono text-text-primary">
             {Math.round(strength * 100)}%
           </span>
         </div>
@@ -203,10 +181,7 @@ export const RegionLockProperties = memo(function RegionLockProperties({
       {/* Blend edges toggle - drives the client-side paste-back (regionBlend.ts) */}
       <div>
       <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <Blend className="w-4 h-4 text-text-muted" aria-hidden="true" />
-          <span id={blendLabelId} className="type-ui text-text-primary">Blend Edges</span>
-        </div>
+        <span id={blendLabelId} className="mono-label text-text-body">Blend Edges</span>
         <button
           type="button"
           onClick={() =>
@@ -241,10 +216,10 @@ export const RegionLockProperties = memo(function RegionLockProperties({
       {/* Feather radius slider - the width of the paste-back's soft edge */}
       <div>
         <div className="flex items-center justify-between mb-1.5">
-          <label htmlFor={featherId} className="type-caption font-medium">
+          <label htmlFor={featherId} className="mono-label text-text-body">
             Feather
           </label>
-          <span className={cn('type-ui', mask.blendEdges ? 'text-text-primary' : 'text-text-muted')}>
+          <span className={cn('data-mono', mask.blendEdges ? 'text-text-primary' : 'text-text-muted')}>
             {mask.featherRadius}px
           </span>
         </div>
@@ -272,14 +247,7 @@ export const RegionLockProperties = memo(function RegionLockProperties({
 
       {/* Invert mask toggle */}
       <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          {invertMask ? (
-            <Unlock className="w-4 h-4 text-accent-primary" aria-hidden="true" />
-          ) : (
-            <Lock className="w-4 h-4 text-text-muted" aria-hidden="true" />
-          )}
-          <span className="type-ui text-text-primary">Invert Mask</span>
-        </div>
+        <span className="mono-label text-text-body" aria-hidden="true">Invert Mask</span>
         <button
           type="button"
           onClick={() => onUpdate({ invertMask: !invertMask })}
@@ -313,10 +281,10 @@ export const RegionLockProperties = memo(function RegionLockProperties({
         fullWidth
         onClick={onGenerate}
         isLoading={isGenerating}
+        loadingLabel="Generating"
         className="mt-2"
       >
-        <Wand2 className="w-4 h-4" aria-hidden="true" />
-        {isGenerating ? 'Generating...' : 'Generate Region'}
+        Generate Region
       </Button>
     </div>
   );

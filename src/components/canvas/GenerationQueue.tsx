@@ -3,7 +3,6 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { cn } from '@/utils/cn';
 import { useAppStore } from '@/store/appStore';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ImageIcon } from 'lucide-react';
 import { ImageWithFallback } from '@/components/ui/ImageWithFallback';
 import type { GenerationQueueItem } from '@/types/generation';
 
@@ -74,9 +73,7 @@ export const GenerationQueue = memo(function GenerationQueue() {
             loading="lazy"
           />
         ) : (
-          <div className="w-full h-full bg-elevated flex items-center justify-center">
-            <ImageIcon className="w-4 h-4 text-text-muted" />
-          </div>
+          <div className="w-full h-full bg-elevated" />
         )}
       </motion.button>
 
@@ -89,7 +86,7 @@ export const GenerationQueue = memo(function GenerationQueue() {
             exit={{ opacity: 0, y: 5 }}
             className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-48 p-2 bg-elevated border border-border rounded-md shadow-overlay pointer-events-none"
           >
-            <p className="line-clamp-2 type-ui text-text-primary">
+            <p className="line-clamp-2 type-caption text-text-primary">
               {item.prompt}
             </p>
             <p className="mt-1 type-caption">

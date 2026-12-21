@@ -1,24 +1,11 @@
 import { memo, useCallback, useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import {
-  ChevronDown,
-  ChevronUp,
-  Copy,
-  Eye,
-  EyeOff,
-  GitBranch,
-  GripVertical,
-  Image as ImageIcon,
-  Layers,
-  PaintBucket,
-  Plus,
-  Trash2,
-} from 'lucide-react';
 
 import { useAppStore } from '@/store/appStore';
 import { selectActiveScene } from '@/store/slices/projectSlice';
 import type { CanvasControlLayer, CanvasControlLayerType } from '@/types/project';
 import { cn } from '@/utils/cn';
+import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 
 interface CanvasControlLayerRailProps {
@@ -29,11 +16,10 @@ const CREATE_OPTIONS: Array<{
   type: CanvasControlLayerType;
   label: string;
   shortLabel: string;
-  icon: typeof GitBranch;
 }> = [
-  { type: 'controlnet', label: 'Add Control Layer', shortLabel: 'Control', icon: GitBranch },
-  { type: 'reference-image', label: 'Add Reference Layer', shortLabel: 'Reference', icon: ImageIcon },
-  { type: 'inpaint-mask', label: 'Add Inpaint Mask', shortLabel: 'Mask', icon: PaintBucket },
+  { type: 'controlnet', label: 'Add Control Layer', shortLabel: 'Control' },
+  { type: 'reference-image', label: 'Add Reference Layer', shortLabel: 'Reference' },
+  { type: 'inpaint-mask', label: 'Add Inpaint Mask', shortLabel: 'Mask' },
 ];
 
 /** dataTransfer type carrying a dragged control layer id. */
@@ -49,28 +35,14 @@ export function moveLayerId(layerIds: string[], layerId: string, targetIndex: nu
   return next;
 }
 
-const ICON_BUTTON =
-  'inline-flex h-8 w-8 items-center justify-center rounded-md text-text-body transition-colors hover:bg-elevated hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-text-body';
+/** A word control on a layer row: the compact control-label recipe. */
+const ROW_WORD =
+  'mono-label inline-flex h-7 items-center rounded-md px-1.5 text-text-body transition-colors hover:bg-elevated hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-text-body';
 
-const LAYER_META: Record<
-  CanvasControlLayerType,
-  { label: string; icon: typeof GitBranch; accentClassName: string }
-> = {
-  controlnet: {
-    label: 'ControlNet',
-    icon: GitBranch,
-    accentClassName: 'text-text-primary',
-  },
-  'reference-image': {
-    label: 'Reference',
-    icon: ImageIcon,
-    accentClassName: 'text-accent-primary',
-  },
-  'inpaint-mask': {
-    label: 'Inpaint Mask',
-    icon: PaintBucket,
-    accentClassName: 'text-accent-primary',
-  },
+const LAYER_TYPE_LABELS: Record<CanvasControlLayerType, string> = {
+  controlnet: 'ControlNet',
+  'reference-image': 'Reference',
+  'inpaint-mask': 'Inpaint Mask',
 };
 
 function LayerRow({
@@ -114,8 +86,7 @@ function LayerRow({
     })),
   );
 
-  const meta = LAYER_META[layer.type];
-  const LayerIcon = meta.icon;
+  const typeLabel = LAYER_TYPE_LABELS[layer.type];
   const isFirst = orderIndex === 0;
   const isLast = orderIndex === layerCount - 1;
 
@@ -153,7 +124,7 @@ function LayerRow({
       }}
       onDragEnd={onDragEndLayer}
       className={cn(
-        'rounded-sm border transition',
+        'cursor-grab rounded-sm border transition active:cursor-grabbing',
         isActive ? 'border-accent-primary-border bg-accent-primary-muted shadow-accent-subtle' : 'border-border bg-surface/75',
         isDropTarget && 'border-t-2 border-t-accent-primary',
       )}
@@ -168,31 +139,22 @@ function LayerRow({
         onKeyDown={handleKeyDown}
         aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
         className={cn(
-          'flex w-full items-start gap-3 rounded-md px-3 py-2.5 text-left transition-colors',
+          'flex w-full items-start rounded-md px-3 py-2.5 text-left transition-colors',
           isActive ? 'text-text-primary' : 'text-text-body hover:bg-elevated/70 hover:text-text-primary',
         )}
         aria-pressed={isActive}
         aria-label={`Select ${layer.name}`}
       >
-        <div className="flex min-w-0 flex-1 items-start gap-3">
-          <GripVertical
-            className="mt-2 h-4 w-4 flex-shrink-0 cursor-grab text-text-muted"
-            aria-hidden="true"
-          />
-          <div className="mt-0.5 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md border border-border bg-canvas">
-            <LayerIcon className={cn('h-4 w-4', meta.accentClassName)} aria-hidden="true" />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2">
+            <span className="data-mono text-text-muted">
+              {String(orderIndex + 1).padStart(2, '0')}
+            </span>
+            <p className="truncate type-caption text-text-primary" title={layer.name}>{layer.name}</p>
           </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
-              <span className="mono-label text-text-muted">
-                {String(orderIndex + 1).padStart(2, '0')}
-              </span>
-              <p className="truncate type-ui text-text-primary">{layer.name}</p>
-            </div>
-            <p className="mt-1 mono-label text-text-muted">
-              {layer.visible ? meta.label : `${meta.label} Hidden`}
-            </p>
-          </div>
+          <p className="mt-1 mono-label text-text-muted">
+            {layer.visible ? typeLabel : `${typeLabel} Hidden`}
+          </p>
         </div>
       </button>
 
@@ -204,11 +166,11 @@ function LayerRow({
             onMove(layer.id, orderIndex - 1);
           }}
           disabled={isFirst}
-          className={ICON_BUTTON}
+          className={ROW_WORD}
           aria-label={`Move ${layer.name} up`}
           title="Move up (Alt+Up)"
         >
-          <ChevronUp className="h-4 w-4" aria-hidden="true" />
+          Up
         </button>
         <button
           type="button"
@@ -217,11 +179,11 @@ function LayerRow({
             onMove(layer.id, orderIndex + 1);
           }}
           disabled={isLast}
-          className={ICON_BUTTON}
+          className={ROW_WORD}
           aria-label={`Move ${layer.name} down`}
           title="Move down (Alt+Down)"
         >
-          <ChevronDown className="h-4 w-4" aria-hidden="true" />
+          Down
         </button>
         <span className="mr-auto" aria-hidden="true" />
         <button
@@ -230,11 +192,11 @@ function LayerRow({
             event.stopPropagation();
             updateCanvasControlLayer(sceneId, layer.id, { visible: !layer.visible });
           }}
-          className={ICON_BUTTON}
+          className={ROW_WORD}
           aria-label={`${layer.visible ? 'Hide' : 'Show'} ${layer.name}`}
           title={layer.visible ? 'Hide layer' : 'Show layer'}
         >
-          {layer.visible ? <Eye className="h-4 w-4" aria-hidden="true" /> : <EyeOff className="h-4 w-4" aria-hidden="true" />}
+          {layer.visible ? 'Hide' : 'Show'}
         </button>
         <button
           type="button"
@@ -243,11 +205,11 @@ function LayerRow({
             setActiveRegionId(null);
             duplicateCanvasControlLayer(sceneId, layer.id);
           }}
-          className={ICON_BUTTON}
+          className={ROW_WORD}
           aria-label={`Duplicate ${layer.name}`}
           title="Duplicate layer"
         >
-          <Copy className="h-4 w-4" aria-hidden="true" />
+          Duplicate
         </button>
         <button
           type="button"
@@ -255,11 +217,11 @@ function LayerRow({
             event.stopPropagation();
             deleteCanvasControlLayer(sceneId, layer.id);
           }}
-          className={cn(ICON_BUTTON, 'hover:bg-status-error-muted hover:text-status-error')}
+          className={cn(ROW_WORD, 'hover:bg-status-error-muted hover:text-status-error')}
           aria-label={`Delete ${layer.name}`}
           title="Delete layer"
         >
-          <Trash2 className="h-4 w-4" aria-hidden="true" />
+          Delete
         </button>
       </div>
     </div>
@@ -340,39 +302,29 @@ export const CanvasControlLayerRail = memo(function CanvasControlLayerRail({
       aria-label="Canvas control layers"
       data-testid="canvas-control-layer-rail"
     >
-      <div className="border-b border-border px-3 py-3">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <p className="type-section">Canvas Control Layers</p>
-            <p className="mt-1 text-xs text-text-muted">
-              Select, add, and stage control inputs directly on the canvas.
-            </p>
-          </div>
-          <span className="rounded-full border border-border px-2 py-0.5 mono-label text-text-muted">
-            {scene.canvasControlLayers.length}
-          </span>
-        </div>
+      <div className="flex items-center justify-between gap-3 border-b border-border px-3 py-3">
+        <h2 className="type-section">Canvas Control Layers</h2>
+        <span className="data-mono rounded-full border border-border px-2 text-text-muted">
+          {scene.canvasControlLayers.length}
+        </span>
       </div>
 
-      <div className="grid grid-cols-3 gap-1.5 border-b border-border px-3 py-3">
-        {CREATE_OPTIONS.map(({ type, label, shortLabel, icon: Icon }) => (
-          <button
+      <div className="flex items-center gap-1 border-b border-border px-3 py-2" role="group" aria-label="Add layer">
+        <span className="mono-label mr-1 text-text-muted" aria-hidden="true">Add</span>
+        {CREATE_OPTIONS.map(({ type, label, shortLabel }) => (
+          <Button
             key={type}
-            type="button"
+            variant="secondary"
+            size="xs"
             onClick={() => {
               setActiveRegionId(null);
               createCanvasControlLayer(scene.id, { type });
             }}
-            className="inline-flex flex-col items-center justify-center gap-1 rounded-md border border-border bg-canvas px-2 py-2 text-center text-text-body transition hover:border-border-hover hover:bg-elevated hover:text-text-primary"
             aria-label={label}
             title={label}
           >
-            <span className="flex h-7 w-7 items-center justify-center rounded-md border border-border bg-surface">
-              <Plus className="h-3 w-3" />
-              <Icon className="ml-[-2px] h-3.5 w-3.5" />
-            </span>
-            <span className="text-xs font-medium leading-tight">{shortLabel}</span>
-          </button>
+            {shortLabel}
+          </Button>
         ))}
       </div>
 
@@ -385,7 +337,6 @@ export const CanvasControlLayerRail = memo(function CanvasControlLayerRail({
       >
         {scene.canvasControlLayers.length === 0 ? (
           <EmptyState
-            icon={Layers}
             title="No control layers yet"
             description="Start with a ControlNet guide, a reusable reference image, or an inpaint mask."
             className="h-auto"

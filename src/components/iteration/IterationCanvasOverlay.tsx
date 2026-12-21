@@ -63,7 +63,7 @@ export const IterationCanvasOverlay = memo(function IterationCanvasOverlay({ cla
 
   if (positions.length === 0) {
     return (
-      <div className={cn('flex items-center justify-center h-full text-text-muted type-body-sm', className)}>
+      <div className={cn('flex items-center justify-center h-full type-caption', className)}>
         No iterations to display
       </div>
     );
@@ -74,31 +74,37 @@ export const IterationCanvasOverlay = memo(function IterationCanvasOverlay({ cla
       className={cn('relative overflow-hidden bg-void', className)}
       onWheel={handleWheel}
     >
-      {/* Zoom controls */}
-      <div className="absolute top-2 right-2 z-10 flex gap-1 raised-panel p-1">
-        <button
-          type="button"
-          onClick={() => setScale((s) => Math.min(3, s * 1.2))}
-          className="raised-control px-2 py-1 type-micro text-text-muted transition-colors hover:text-text-primary"
-        >
-          +
-        </button>
+      {/* Zoom controls: Out and In either side of the live zoom readout. */}
+      <div className="absolute top-2 right-2 z-10 flex items-center gap-1 raised-panel p-1" role="group" aria-label="Overlay zoom">
         <button
           type="button"
           onClick={() => setScale((s) => Math.max(0.25, s / 1.2))}
-          className="raised-control px-2 py-1 type-micro text-text-muted transition-colors hover:text-text-primary"
+          className="raised-control mono-label px-2 py-1 text-text-muted transition-colors hover:text-text-primary"
+          aria-label="Zoom out"
         >
-          -
+          Out
+        </button>
+        <span className="data-mono min-w-[3rem] text-center text-text-body" aria-live="polite">
+          {Math.round(scale * 100)}%
+        </span>
+        <button
+          type="button"
+          onClick={() => setScale((s) => Math.min(3, s * 1.2))}
+          className="raised-control mono-label px-2 py-1 text-text-muted transition-colors hover:text-text-primary"
+          aria-label="Zoom in"
+        >
+          In
         </button>
         <button
           type="button"
           onClick={() => { setScale(1); setOffset({ x: 0, y: 0 }); }}
-          className="raised-control px-2 py-1 type-micro text-text-muted transition-colors hover:text-text-primary"
+          className="raised-control mono-label px-2 py-1 text-text-muted transition-colors hover:text-text-primary"
         >
           Reset
         </button>
       </div>
 
+      {/* The iteration graph itself: real nodes and edges, not decoration. */}
       <svg
         className="w-full h-full"
         style={{ transform: `translate(${offset.x}px, ${offset.y}px) scale(${scale})`, transformOrigin: '0 0' }}

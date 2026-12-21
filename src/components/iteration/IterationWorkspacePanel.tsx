@@ -10,8 +10,8 @@ const IterationOverlayPanel = memo(function IterationOverlayPanel() {
   return (
     <section className="flex h-full min-h-0 flex-col bg-surface" aria-label="Canvas overlay">
       <div className="border-b border-border px-3 py-2">
-        <h2 className="type-ui text-text-primary">Canvas overlay</h2>
-        <p className="mt-1 type-caption text-text-muted">
+        <h2 className="type-section">Canvas overlay</h2>
+        <p className="mt-1 type-caption">
           Browse the active selection and compare iterations while the overlay is visible on canvas.
         </p>
       </div>

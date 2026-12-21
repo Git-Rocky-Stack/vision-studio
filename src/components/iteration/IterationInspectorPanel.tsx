@@ -46,7 +46,7 @@ export const IterationInspectorPanel = memo(function IterationInspectorPanel({
   return (
     <div
       className={cn(
-        'flex h-full min-h-0 items-center justify-center px-4 text-center type-body-sm text-text-muted',
+        'flex h-full min-h-0 items-center justify-center px-4 text-center type-caption',
         className,
       )}
     >

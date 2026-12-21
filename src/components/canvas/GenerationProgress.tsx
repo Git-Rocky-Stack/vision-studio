@@ -1,12 +1,10 @@
 import { memo } from 'react';
 import { useAppStore } from '@/store/appStore';
-import { motion, useReducedMotion } from 'framer-motion';
+import { motion } from 'framer-motion';
+import { BusyIndicator } from '@/components/ui/BusyIndicator';
 
 export const GenerationProgress = memo(function GenerationProgress() {
   const activeJobs = useAppStore((s) => s.activeJobs);
-  // MotionConfig reducedMotion="user" (main.tsx) only skips transform and
-  // layout animations; an opacity loop keeps running, so stop it here.
-  const reduceMotion = useReducedMotion();
   const activeJob = activeJobs.find(
     (j) => j.status === 'pending' || j.status === 'processing'
   );
@@ -34,8 +32,8 @@ export const GenerationProgress = memo(function GenerationProgress() {
       {/* Backdrop blur */}
       <div className="absolute inset-0 bg-void/40 backdrop-blur-sm" />
 
-      {/* Progress surface */}
-      <div className="relative flex flex-col items-center gap-3 rounded-md border border-border bg-elevated/95 px-6 py-5 shadow-overlay">
+      {/* Progress surface. The ring is drawn from the job's real progress. */}
+      <div className="relative flex flex-col items-center gap-3 rounded-overlay border border-border bg-elevated/95 px-6 py-5 shadow-overlay">
         <div
           className="relative w-[120px] h-[120px]"
           role="progressbar"
@@ -47,6 +45,7 @@ export const GenerationProgress = memo(function GenerationProgress() {
           <svg
             viewBox="0 0 120 120"
             className="w-full h-full -rotate-90"
+            aria-hidden="true"
           >
             {/* Track */}
             <circle
@@ -78,31 +77,25 @@ export const GenerationProgress = memo(function GenerationProgress() {
             </defs>
           </svg>
 
-          {/* Center text */}
-          <div className="absolute inset-0 flex flex-col items-center justify-center">
-            <span className="type-title">
-              {currentStep}
-              <span className="text-text-muted text-sm"> / {totalSteps}</span>
+          {/* Centre readout: the step the ring has reached. */}
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-0.5">
+            <span className="data-mono text-text-primary">
+              {currentStep} of {totalSteps}
             </span>
+            <span className="mono-label text-text-muted">Steps</span>
           </div>
         </div>
 
-        <div className="text-center">
-          <motion.p
-            className="type-section text-text-body"
-            animate={reduceMotion ? { opacity: 1 } : { opacity: [0.5, 1, 0.5] }}
-            transition={reduceMotion ? { duration: 0 } : { duration: 2, repeat: Infinity }}
-          >
-            Generating...
-          </motion.p>
+        <div className="flex flex-col items-center text-center">
+          <BusyIndicator label="Generating" />
           <p className="mt-1 type-caption" aria-live="polite">
             {Math.round(progress)}% complete
           </p>
           <div className="mt-3 flex items-center justify-center gap-1.5">
-            <span className="rounded-md border border-border bg-canvas px-2 py-1 type-meta text-text-body">
+            <span className="rounded-md border border-border bg-canvas px-2 py-1 data-mono text-text-body">
               {model}
             </span>
-            <span className="rounded-md border border-accent-primary-border bg-accent-primary-muted px-2 py-1 type-meta text-accent-primary">
+            <span className="mono-label rounded-md border border-accent-primary-border bg-accent-primary-muted px-2 py-1 text-accent-primary">
               {runtime}
             </span>
           </div>

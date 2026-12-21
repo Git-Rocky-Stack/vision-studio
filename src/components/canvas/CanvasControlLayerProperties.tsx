@@ -1,22 +1,10 @@
 import { memo } from 'react';
-import {
-  AlertTriangle,
-  ArrowDownUp,
-  CheckCircle2,
-  Eye,
-  EyeOff,
-  GitBranch,
-  Image as ImageIcon,
-  PaintBucket,
-  Pen,
-  Paintbrush,
-  Square,
-  Eraser,
-  Trash2,
-} from 'lucide-react';
 
 import { cn } from '@/utils/cn';
 import { useAppStore } from '@/store/appStore';
+import { Led } from '@/components/hardware';
+import { Button } from '@/components/ui/Button';
+import { segmentClass } from '@/components/ui/segment';
 import {
   requiredRecordsFor,
   supportedPreprocessors,
@@ -42,24 +30,32 @@ interface CanvasControlLayerPropertiesProps {
 const LAYER_TYPES: Array<{
   id: CanvasControlLayerType;
   label: string;
-  icon: typeof GitBranch;
 }> = [
-  { id: 'controlnet', label: 'ControlNet', icon: GitBranch },
-  { id: 'reference-image', label: 'Reference', icon: ImageIcon },
-  { id: 'inpaint-mask', label: 'Inpaint Mask', icon: PaintBucket },
+  { id: 'controlnet', label: 'ControlNet' },
+  { id: 'reference-image', label: 'Reference' },
+  { id: 'inpaint-mask', label: 'Inpaint' },
 ];
 
+/** `word` is the pad's visible label; it is always part of `label`. */
 const MASK_TOOLS: Array<{
   id: MaskTool;
   label: string;
-  icon: typeof Square;
+  word: string;
 }> = [
-  { id: 'select', label: 'Select', icon: Square },
-  { id: 'rectangle', label: 'Rectangle', icon: Square },
-  { id: 'polygon', label: 'Lasso', icon: Pen },
-  { id: 'brush', label: 'Brush', icon: Paintbrush },
-  { id: 'erase', label: 'Eraser', icon: Eraser },
+  { id: 'select', label: 'Select', word: 'Select' },
+  { id: 'rectangle', label: 'Rectangle', word: 'Rect' },
+  { id: 'polygon', label: 'Lasso', word: 'Lasso' },
+  { id: 'brush', label: 'Brush', word: 'Brush' },
+  { id: 'erase', label: 'Eraser', word: 'Erase' },
 ];
+
+/** Field labels are instrument labels. */
+const FIELD_LABEL = 'mono-label mb-1.5 block text-text-body';
+/** Prose fields are sans; value fields (paths, numbers, hex) are data-mono. */
+const FIELD_BOX =
+  'w-full rounded-md border border-border bg-void px-3 py-2 text-text-primary placeholder:text-text-muted transition-colors duration-150 focus:border-accent-primary';
+const TEXT_FIELD = FIELD_BOX;
+const VALUE_FIELD = cn(FIELD_BOX, 'data-mono');
 
 export const CanvasControlLayerProperties = memo(function CanvasControlLayerProperties({
   layer,
@@ -110,28 +106,24 @@ export const CanvasControlLayerProperties = memo(function CanvasControlLayerProp
   const isReady = readinessIssues.length === 0;
 
   return (
-    <div className="flex flex-col gap-4 p-4" data-testid="canvas-control-layer-properties">
-      <div className="flex items-center justify-between">
-        <div>
-          <h3 className="type-section">Control Layer</h3>
-          <p className="mt-1 type-caption text-text-body">
-            Configure the selected canvas-native generation layer.
-          </p>
-        </div>
+    <div className="flex flex-col gap-4" data-testid="canvas-control-layer-properties">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="type-section">Control Layer</h3>
         <button
           type="button"
           onClick={onDelete}
           className={cn(
-            'rounded-md p-1.5 text-text-muted transition-colors duration-150',
+            'mono-label h-7 rounded-md px-2 text-text-muted transition-colors duration-150',
             'hover:bg-status-error-muted hover:text-status-error',
           )}
           aria-label="Delete control layer"
         >
-          <Trash2 className="h-4 w-4" aria-hidden="true" />
+          Delete
         </button>
       </div>
 
       <div
+        role="status"
         className={cn(
           'rounded-sm border px-3 py-3',
           isReady
@@ -140,20 +132,12 @@ export const CanvasControlLayerProperties = memo(function CanvasControlLayerProp
         )}
       >
         <div className="flex items-center gap-2">
-          {isReady ? (
-            <CheckCircle2 className="h-4 w-4 text-accent-primary" aria-hidden="true" />
-          ) : (
-            <AlertTriangle className="h-4 w-4 text-status-warning" aria-hidden="true" />
-          )}
-          <p className="type-ui text-text-primary">
+          <Led color={isReady ? 'play' : 'cue'} size={6} />
+          <p className={cn('mono-label', isReady ? 'text-text-primary' : 'text-status-warning')}>
             {isReady ? 'Layer ready for generation' : 'Layer needs setup'}
           </p>
         </div>
-        {isReady ? (
-          <p className="mt-1 type-caption text-text-body">
-            Mask, source inputs, and step settings are ready to resolve into generation requests.
-          </p>
-        ) : (
+        {isReady ? null : (
           <ul className="mt-2 space-y-1">
             {readinessIssues.map((issue) => (
               <li key={issue} className="type-caption text-text-body">
@@ -166,42 +150,31 @@ export const CanvasControlLayerProperties = memo(function CanvasControlLayerProp
 
       <div className="grid gap-4">
         <label className="block">
-          <span className="mb-1.5 block type-caption font-medium">Name</span>
+          <span className={FIELD_LABEL}>Name</span>
           <input
             type="text"
             value={layer.name}
             onChange={(event) => onUpdate({ name: event.target.value })}
-            className={cn(
-              'w-full rounded-md border border-border bg-void px-3 py-2',
-              'type-ui text-text-primary placeholder:text-text-muted',
-              'transition-colors duration-150 focus:border-accent-primary',
-            )}
+            className={TEXT_FIELD}
             placeholder="Layer name"
             aria-label="Control layer name"
           />
         </label>
 
         <div>
-          <span className="mb-1.5 block type-caption font-medium">Layer Type</span>
-          <div className="grid grid-cols-3 gap-1.5">
+          <span className={FIELD_LABEL}>Layer Type</span>
+          <div className="grid grid-cols-3 gap-1">
             {LAYER_TYPES.map((option) => {
-              const Icon = option.icon;
               const isActive = layer.type === option.id;
               return (
                 <button
                   key={option.id}
                   type="button"
                   onClick={() => onUpdate({ type: option.id })}
-                  className={cn(
-                    'flex items-center justify-center gap-1.5 rounded-md border px-2.5 py-2 text-center transition duration-150',
-                    isActive
-                      ? 'border-accent-primary-border bg-accent-primary-muted text-accent-primary'
-                      : 'border-border bg-void text-text-body hover:border-border-hover hover:text-text-primary',
-                  )}
+                  className={segmentClass(isActive, 'w-full px-1')}
                   aria-pressed={isActive}
                 >
-                  <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span className="type-ui">{option.label}</span>
+                  {option.label}
                 </button>
               );
             })}
@@ -210,8 +183,8 @@ export const CanvasControlLayerProperties = memo(function CanvasControlLayerProp
 
         <div>
           <div className="flex items-center justify-between gap-3">
-            <span className="type-caption font-medium">Mask Editing</span>
-            <span className="type-caption text-text-muted">
+            <span className="mono-label text-text-body">Mask Editing</span>
+            <span className="type-caption">
               {layer.mask.points.length > 0
                 ? `${layer.mask.type} mask`
                 : 'No mask drawn yet'}
@@ -220,26 +193,20 @@ export const CanvasControlLayerProperties = memo(function CanvasControlLayerProp
           <p className="mt-1 type-caption text-text-body">
             Use the canvas mask tools to define where this layer applies.
           </p>
-          <div className="mt-3 grid grid-cols-5 gap-1.5">
+          <div className="mt-3 grid grid-cols-5 gap-1">
             {MASK_TOOLS.map((tool) => {
-              const Icon = tool.icon;
               const isActive = activeMaskTool === tool.id;
               return (
                 <button
                   key={tool.id}
                   type="button"
                   onClick={() => onMaskToolChange(tool.id)}
-                  className={cn(
-                    'flex items-center justify-center rounded-md border px-2 py-2 transition duration-150',
-                    isActive
-                      ? 'border-accent-primary-border bg-accent-primary-muted text-accent-primary'
-                      : 'border-border bg-void text-text-body hover:border-border-hover hover:text-text-primary',
-                  )}
+                  className={segmentClass(isActive, 'w-full px-1')}
                   aria-label={`${tool.label} mask tool`}
                   aria-pressed={isActive}
                   title={tool.label}
                 >
-                  <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                  {tool.word}
                 </button>
               );
             })}
@@ -247,16 +214,12 @@ export const CanvasControlLayerProperties = memo(function CanvasControlLayerProp
         </div>
 
         <label className="block">
-          <span className="mb-1.5 block type-caption font-medium">Source Path</span>
+          <span className={FIELD_LABEL}>Source Path</span>
           <input
             type="text"
             value={layer.sourcePath ?? ''}
             onChange={(event) => onUpdate({ sourcePath: event.target.value || undefined })}
-            className={cn(
-              'w-full rounded-md border border-border bg-void px-3 py-2',
-              'type-ui text-text-primary placeholder:text-text-muted',
-              'transition-colors duration-150 focus:border-accent-primary',
-            )}
+            className={VALUE_FIELD}
             placeholder="C:/path/to/source.png"
             aria-label="Control layer source path"
           />
@@ -265,15 +228,11 @@ export const CanvasControlLayerProperties = memo(function CanvasControlLayerProp
         {supportsControlNetSettings && (
           <>
             <label className="block">
-              <span className="mb-1.5 block type-caption font-medium">Preprocessor</span>
+              <span className={FIELD_LABEL}>Preprocessor</span>
               <select
                 value={layer.preprocessor ?? ''}
                 onChange={(event) => onUpdate({ preprocessor: event.target.value || undefined })}
-                className={cn(
-                  'w-full rounded-md border border-border bg-void px-3 py-2',
-                  'type-ui text-text-primary',
-                  'transition-colors duration-150 focus:border-accent-primary',
-                )}
+                className={TEXT_FIELD}
                 aria-label="ControlNet preprocessor"
               >
                 {!layer.preprocessor ? <option value="">Choose a preprocessor</option> : null}
@@ -311,15 +270,9 @@ export const CanvasControlLayerProperties = memo(function CanvasControlLayerProp
                       This layer needs {missingRecords.map((id) => `'${id}'`).join(' and ')} on the
                       current checkpoint.
                     </p>
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab('foundry')}
-                      className={cn(
-                        'mt-2 type-caption font-medium text-accent-primary underline underline-offset-2',
-                      )}
-                    >
+                    <Button variant="secondary" size="xs" className="mt-2" onClick={() => setActiveTab('foundry')}>
                       Manage in Foundry
-                    </button>
+                    </Button>
                   </>
                 )}
               </div>
@@ -330,8 +283,8 @@ export const CanvasControlLayerProperties = memo(function CanvasControlLayerProp
         {supportsWeight && (
           <label className="block">
             <div className="mb-1.5 flex items-center justify-between">
-              <span className="type-caption font-medium">Weight</span>
-              <span className="type-ui text-text-primary">
+              <span className="mono-label text-text-body">Weight</span>
+              <span className="data-mono text-text-primary">
                 {(layer.weight ?? 1).toFixed(2)}
               </span>
             </div>
@@ -383,15 +336,9 @@ export const CanvasControlLayerProperties = memo(function CanvasControlLayerProp
                   {missingReferenceRecords.map((id) => `'${id}'`).join(' and ')} on the
                   current checkpoint.
                 </p>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('foundry')}
-                  className={cn(
-                    'mt-2 type-caption font-medium text-accent-primary underline underline-offset-2',
-                  )}
-                >
+                <Button variant="secondary" size="xs" className="mt-2" onClick={() => setActiveTab('foundry')}>
                   Manage in Foundry
-                </button>
+                </Button>
               </>
             )}
           </div>
@@ -401,7 +348,7 @@ export const CanvasControlLayerProperties = memo(function CanvasControlLayerProp
           <>
             <div className="grid grid-cols-2 gap-3">
               <label className="block">
-                <span className="mb-1.5 block type-caption font-medium">Start Step</span>
+                <span className={FIELD_LABEL}>Start Step</span>
                 <input
                   type="number"
                   min={0}
@@ -413,17 +360,13 @@ export const CanvasControlLayerProperties = memo(function CanvasControlLayerProp
                         event.target.value === '' ? undefined : Number(event.target.value),
                     })
                   }
-                  className={cn(
-                    'w-full rounded-md border border-border bg-void px-3 py-2',
-                    'type-ui text-text-primary placeholder:text-text-muted',
-                    'transition-colors duration-150 focus:border-accent-primary',
-                  )}
+                  className={VALUE_FIELD}
                   placeholder="0"
                   aria-label="Control layer start step"
                 />
               </label>
               <label className="block">
-                <span className="mb-1.5 block type-caption font-medium">End Step</span>
+                <span className={FIELD_LABEL}>End Step</span>
                 <input
                   type="number"
                   min={0}
@@ -435,11 +378,7 @@ export const CanvasControlLayerProperties = memo(function CanvasControlLayerProp
                         event.target.value === '' ? undefined : Number(event.target.value),
                     })
                   }
-                  className={cn(
-                    'w-full rounded-md border border-border bg-void px-3 py-2',
-                    'type-ui text-text-primary placeholder:text-text-muted',
-                    'transition-colors duration-150 focus:border-accent-primary',
-                  )}
+                  className={VALUE_FIELD}
                   placeholder="100"
                   aria-label="Control layer end step"
                 />
@@ -451,34 +390,26 @@ export const CanvasControlLayerProperties = memo(function CanvasControlLayerProp
         {supportsPromptOverrides && (
           <>
             <label className="block">
-              <span className="mb-1.5 block type-caption font-medium">Prompt Override</span>
+              <span className={FIELD_LABEL}>Prompt Override</span>
               <textarea
                 value={layer.prompt ?? ''}
                 onChange={(event) => onUpdate({ prompt: event.target.value || undefined })}
                 rows={3}
-                className={cn(
-                  'w-full rounded-md border border-border bg-void px-3 py-2',
-                  'type-ui text-text-primary placeholder:text-text-muted resize-y',
-                  'transition-colors duration-150 focus:border-accent-primary',
-                )}
+                className={cn(TEXT_FIELD, 'resize-y')}
                 placeholder="Optional prompt override for this layer"
                 aria-label="Control layer prompt override"
               />
             </label>
 
             <label className="block">
-              <span className="mb-1.5 block type-caption font-medium">Negative Override</span>
+              <span className={FIELD_LABEL}>Negative Override</span>
               <textarea
                 value={layer.negativePrompt ?? ''}
                 onChange={(event) =>
                   onUpdate({ negativePrompt: event.target.value || undefined })
                 }
                 rows={2}
-                className={cn(
-                  'w-full rounded-md border border-border bg-void px-3 py-2',
-                  'type-ui text-text-primary placeholder:text-text-muted resize-y',
-                  'transition-colors duration-150 focus:border-accent-primary',
-                )}
+                className={cn(TEXT_FIELD, 'resize-y')}
                 placeholder="Optional negative override"
                 aria-label="Control layer negative prompt override"
               />
@@ -488,7 +419,7 @@ export const CanvasControlLayerProperties = memo(function CanvasControlLayerProp
 
         <div className="grid grid-cols-[minmax(0,1fr),auto] items-center gap-3 rounded-sm border border-border bg-void px-3 py-3">
           <div>
-            <p className="type-ui text-text-primary">Layer Visibility</p>
+            <p className="mono-label text-text-body">Layer Visibility</p>
             <p className="type-caption text-text-body">
               Hidden layers stay persisted but do not participate in generation.
             </p>
@@ -496,23 +427,17 @@ export const CanvasControlLayerProperties = memo(function CanvasControlLayerProp
           <button
             type="button"
             onClick={() => onUpdate({ visible: !layer.visible })}
-            className={cn(
-              'relative flex h-9 min-w-20 items-center justify-center gap-1.5 rounded-md px-3 transition duration-150',
-              layer.visible
-                ? 'bg-accent-primary-muted text-accent-primary'
-                : 'border border-border bg-surface text-text-body',
-            )}
+            className={segmentClass(layer.visible, 'min-w-20')}
             aria-pressed={layer.visible}
           >
-            {layer.visible ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
-            <span className="type-ui">{layer.visible ? 'Visible' : 'Hidden'}</span>
+            {layer.visible ? 'Visible' : 'Hidden'}
           </button>
         </div>
 
         <label className="block">
           <div className="mb-1.5 flex items-center justify-between">
-            <span className="type-caption font-medium">Preview Opacity</span>
-            <span className="type-ui text-text-primary">
+            <span className="mono-label text-text-body">Preview Opacity</span>
+            <span className="data-mono text-text-primary">
               {Math.round(layer.opacity * 100)}%
             </span>
           </div>
@@ -528,7 +453,7 @@ export const CanvasControlLayerProperties = memo(function CanvasControlLayerProp
         </label>
 
         <label className="block">
-          <span className="mb-1.5 block type-caption font-medium">Preview Tint</span>
+          <span className={FIELD_LABEL}>Preview Tint</span>
           <div className="flex items-center gap-2">
             <input
               type="color"
@@ -541,25 +466,18 @@ export const CanvasControlLayerProperties = memo(function CanvasControlLayerProp
               type="text"
               value={layer.previewTint}
               onChange={(event) => onUpdate({ previewTint: event.target.value })}
-              className={cn(
-                'w-full rounded-md border border-border bg-void px-3 py-2',
-                'type-ui text-text-primary placeholder:text-text-muted',
-                'transition-colors duration-150 focus:border-accent-primary',
-              )}
+              className={VALUE_FIELD}
               placeholder="#d1d5db"
               aria-label="Preview tint value"
             />
           </div>
         </label>
 
-        <div className="rounded-sm border border-border bg-void px-3 py-3">
-          <div className="mb-2 flex items-center gap-2">
-            <ArrowDownUp className="h-4 w-4 text-text-muted" aria-hidden="true" />
-            <span className="type-ui text-text-primary">Mask Bounds</span>
-          </div>
-          <p className="type-caption text-text-body">
-            {`${Math.round(layer.mask.bounds.x)}, ${Math.round(layer.mask.bounds.y)} / ${Math.round(layer.mask.bounds.width)} x ${Math.round(layer.mask.bounds.height)}`}
-          </p>
+        <div className="flex items-center justify-between gap-3 rounded-sm border border-border bg-void px-3 py-2">
+          <span className="mono-label text-text-body">Mask Bounds</span>
+          <span className="data-mono text-text-primary">
+            {`${Math.round(layer.mask.bounds.width)} x ${Math.round(layer.mask.bounds.height)} at ${Math.round(layer.mask.bounds.x)}, ${Math.round(layer.mask.bounds.y)}`}
+          </span>
         </div>
       </div>
     </div>

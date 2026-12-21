@@ -3,6 +3,7 @@ import { cn } from '@/utils/cn';
 import { useAppStore } from '@/store/appStore';
 import { useShallow } from 'zustand/react/shallow';
 import { ImageWithFallback } from '@/components/ui/ImageWithFallback';
+import { Button } from '@/components/ui/Button';
 import {
   DndContext,
   closestCenter,
@@ -20,23 +21,9 @@ import {
   arrayMove,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import {
-  GripVertical,
-  Eye,
-  EyeOff,
-  Lock,
-  Unlock,
-  Plus,
-  Copy,
-  Trash2,
-  Layers,
-  Type,
-  Shapes,
-  PenTool,
-  Pencil,
-} from 'lucide-react';
 import type { Layer } from '@/types/editor';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { EmptyState } from '@/components/ui/EmptyState';
 import { useFocusWhen } from '@/hooks/useFocusWhen';
 
 const BLEND_MODES = [
@@ -50,6 +37,10 @@ const BLEND_MODES = [
 ];
 
 /* --- Sortable Layer Row -------------------------------- */
+
+/** A word control on a layer row: the compact control-label recipe. */
+const ROW_WORD =
+  'mono-label inline-flex h-7 flex-shrink-0 items-center rounded-md px-1.5 transition hover:bg-elevated hover:text-text-primary disabled:opacity-40';
 
 function SortableLayerRow({
   layer,
@@ -177,7 +168,7 @@ function SortableLayerRow({
       style={style}
       onClick={onSelect}
       className={cn(
-        'flex items-center gap-2 px-2 py-1.5 rounded-md transition',
+        'group flex items-center gap-1 px-2 py-1.5 rounded-md transition',
         isDragging && 'opacity-50 z-50',
         isSelected
           ? 'bg-accent-primary-muted border-l-2 border-accent-primary'
@@ -192,9 +183,9 @@ function SortableLayerRow({
         onKeyDown={handleReorderKeyDown}
         aria-label={`Reorder ${layer.name}. Use Arrow Up or Arrow Down to move the layer.`}
         aria-keyshortcuts="ArrowUp ArrowDown"
-        className="p-0.5 min-w-[44px] min-h-[44px] text-text-muted hover:text-text-primary cursor-grab active:cursor-grabbing"
+        className={cn(ROW_WORD, 'cursor-grab text-text-muted active:cursor-grabbing')}
       >
-        <GripVertical className="w-3 h-3" aria-hidden="true" />
+        Move
       </button>
 
       {/* Visibility */}
@@ -203,13 +194,9 @@ function SortableLayerRow({
         onClick={(e) => { e.stopPropagation(); onToggleVisibility(); }}
         aria-label={layer.visible ? 'Hide layer' : 'Show layer'}
         aria-pressed={!layer.visible}
-        className="p-0.5 min-w-[44px] min-h-[44px] text-text-muted hover:text-text-primary transition"
+        className={cn(ROW_WORD, layer.visible ? 'text-text-muted' : 'text-text-primary')}
       >
-        {layer.visible ? (
-          <Eye className="w-3 h-3" aria-hidden="true" />
-        ) : (
-          <EyeOff className="w-3 h-3 opacity-40" aria-hidden="true" />
-        )}
+        {layer.visible ? 'Hide' : 'Show'}
       </button>
 
       {/* Thumbnail */}
@@ -221,19 +208,8 @@ function SortableLayerRow({
             className="w-full h-full object-cover"
             fallbackClassName="w-full h-full"
           />
-        ) : layer.type === 'text' ? (
-          <div className="w-full h-full flex items-center justify-center bg-elevated">
-            <Type className="w-3 h-3 text-text-muted" />
-          </div>
-        ) : layer.type === 'shape' ? (
-          <div className="w-full h-full flex items-center justify-center bg-elevated">
-            {layer.data?.kind === 'path' ? (
-              <PenTool className="w-3 h-3 text-text-muted" />
-            ) : (
-              <Shapes className="w-3 h-3 text-text-muted" />
-            )}
-          </div>
         ) : (
+          // Text and shape layers have no raster to preview; their names say what they are.
           <div className="w-full h-full bg-gradient-to-br from-elevated to-surface" />
         )}
       </div>
@@ -258,7 +234,7 @@ function SortableLayerRow({
               }
             }}
             ref={renameInputRef}
-            className="w-full bg-surface border border-accent-primary rounded px-1 py-0.5 text-xs text-text-primary"
+            className="w-full bg-surface border border-accent-primary rounded px-1 py-0.5 type-caption text-text-primary"
             onClick={(e) => e.stopPropagation()}
           />
         ) : (
@@ -275,13 +251,13 @@ function SortableLayerRow({
             aria-pressed={isSelected}
             aria-label={`Select ${layer.name}`}
             aria-keyshortcuts="ArrowUp ArrowDown Home End F2"
-            title="Double-click or press F2 to rename"
-            className="block w-full truncate rounded-sm text-left text-xs text-text-primary"
+            title={`${layer.name}. Double-click or press F2 to rename`}
+            className="block w-full truncate rounded-sm text-left type-caption text-text-primary"
           >
             {layer.name}
           </button>
         )}
-        <div className="flex items-center gap-2 mt-0.5">
+        <div className="flex items-center gap-1.5 mt-0.5">
           <span className="data-mono text-text-muted">
             {Math.round(layer.opacity * 100)}%
           </span>
@@ -290,7 +266,7 @@ function SortableLayerRow({
             value={layer.blendMode || 'Normal'}
             onChange={(e) => { e.stopPropagation(); onBlendModeChange(e.target.value); }}
             onClick={(e) => e.stopPropagation()}
-            className="appearance-none bg-elevated/50 border border-border rounded px-1.5 py-0.5 text-xs text-text-body cursor-pointer focus:border-accent-primary transition"
+            className="min-w-0 appearance-none bg-elevated/50 border border-border rounded px-1.5 py-0.5 type-caption text-text-body cursor-pointer focus:border-accent-primary transition"
           >
             {BLEND_MODES.map((mode) => (
               <option key={mode} value={mode}>
@@ -308,9 +284,15 @@ function SortableLayerRow({
         aria-label={`Rename ${layer.name}`}
         title="Rename (F2)"
         disabled={isEditing}
-        className="inline-flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md text-text-muted transition hover:bg-elevated hover:text-text-primary disabled:opacity-40"
+        className={cn(
+          ROW_WORD,
+          'text-text-muted',
+          // Shown on the selected row, on hover and on focus: F2 and
+          // double-click rename too, so the word need not crowd every row.
+          !isSelected && 'opacity-0 focus-visible:opacity-100 group-hover:opacity-100',
+        )}
       >
-        <Pencil className="w-3 h-3" aria-hidden="true" />
+        Rename
       </button>
 
       {/* Lock */}
@@ -319,13 +301,9 @@ function SortableLayerRow({
         onClick={(e) => { e.stopPropagation(); onToggleLock(); }}
         aria-label={layer.locked ? 'Unlock layer' : 'Lock layer'}
         aria-pressed={layer.locked}
-        className="p-0.5 min-w-[44px] min-h-[44px] text-text-muted hover:text-text-primary transition"
+        className={cn(ROW_WORD, layer.locked ? 'text-status-warning' : 'text-text-muted')}
       >
-        {layer.locked ? (
-          <Lock className="w-3 h-3 text-status-warning" aria-hidden="true" />
-        ) : (
-          <Unlock className="w-3 h-3" aria-hidden="true" />
-        )}
+        {layer.locked ? 'Unlock' : 'Lock'}
       </button>
     </div>
   );
@@ -449,55 +427,43 @@ export function LayerPanel() {
 
   return (
     <div className="border-t border-border">
-      {/* Header */}
-      <div className="flex items-center justify-between px-3 py-2">
-        <div className="flex items-center gap-2">
-          <Layers className="w-3.5 h-3.5 text-accent-primary" />
-          <span className="text-label text-text-primary">Layers</span>
-          <span className="data-mono text-text-muted">
-            {editLayers.length}
-          </span>
-        </div>
+      {/* Header. The dock stripe above already says LAYERS, so the row
+          carries the count and the three layer actions. */}
+      <div className="flex items-center justify-between gap-2 px-3 py-2">
+        <span className="mono-label text-text-muted">
+          {editLayers.length} {editLayers.length === 1 ? 'layer' : 'layers'}
+        </span>
         <div className="flex items-center gap-1">
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="xs"
             onClick={handleAddLayer}
             aria-label="New layer"
-            className="icon-button inline-flex h-8 w-8 items-center justify-center rounded text-text-muted hover:text-text-primary hover:bg-elevated transition"
-            title="New Layer"
+            title="New layer"
           >
-            <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
+            New
+          </Button>
+          <Button
+            variant="ghost"
+            size="xs"
             onClick={handleDuplicateLayer}
             disabled={!selectedLayerId}
-            className={cn(
-              'icon-button inline-flex h-8 w-8 items-center justify-center rounded transition',
-              selectedLayerId
-                ? 'text-text-muted hover:text-text-primary hover:bg-elevated'
-                : 'text-text-muted/30 cursor-not-allowed'
-            )}
             aria-label="Duplicate layer"
-            title="Duplicate Layer"
+            title={selectedLayerId ? 'Duplicate layer' : 'Select a layer to duplicate it'}
           >
-            <Copy className="w-3.5 h-3.5" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
+            Duplicate
+          </Button>
+          <Button
+            variant="ghost"
+            size="xs"
             onClick={handleDeleteLayer}
             disabled={!selectedLayerId}
-            className={cn(
-              'icon-button inline-flex h-8 w-8 items-center justify-center rounded transition',
-              selectedLayerId
-                ? 'text-text-muted hover:text-status-error hover:bg-status-error-muted'
-                : 'text-text-muted/30 cursor-not-allowed'
-            )}
+            className="hover:bg-status-error-muted hover:text-status-error"
             aria-label={`Remove layer ${editLayers.find((l) => l.id === selectedLayerId)?.name ?? ''}`}
-            title="Delete Layer"
+            title={selectedLayerId ? 'Remove layer' : 'Select a layer to remove it'}
           >
-            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-          </button>
+            Remove
+          </Button>
         </div>
       </div>
 
@@ -509,13 +475,12 @@ export function LayerPanel() {
         className="max-h-[200px] overflow-y-auto px-1 pb-2 scrollbar-hide"
       >
         {editLayers.length === 0 ? (
-          <div className="py-8 text-center">
-            <Layers className="w-8 h-8 text-text-muted mx-auto mb-2 opacity-20" />
-            <p className="text-xs text-text-muted">No layers</p>
-            <p className="type-caption mt-0.5">
-              Load an image to start
-            </p>
-          </div>
+          <EmptyState
+            size="compact"
+            className="h-auto"
+            title="No layers"
+            description="Add a layer, or load an image to start."
+          />
         ) : (
           <DndContext
             sensors={sensors}

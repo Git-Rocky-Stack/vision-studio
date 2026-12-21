@@ -182,13 +182,15 @@ describe('AIToolsPanel (#34 real tools)', () => {
     });
   });
 
-  it('fills the selected style chip from its token colour (no rgba(NaN))', () => {
+  it('marks the selected style chip with the shared selected segment, not an inline tint', () => {
     render(<AIToolsPanel />);
     fireEvent.click(screen.getByText('Style Transfer'));
-    fireEvent.click(screen.getByText('Monet'));
-    const style = screen.getByText('Monet').closest('button')!.getAttribute('style') ?? '';
-    expect(style).not.toContain('NaN');
-    expect(style).toContain('color-mix(in srgb, var(--color-feature-08)');
+    const monet = screen.getByText('Monet').closest('button')!;
+    fireEvent.click(monet);
+    expect(monet).toHaveAttribute('aria-pressed', 'true');
+    expect(monet).toHaveClass('vs-segment', 'selected-cap');
+    expect(monet.getAttribute('style') ?? '').toBe('');
+    expect(screen.getByText('Van Gogh').closest('button')).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('generative fill requires a mask AND a prompt before dispatching inpaint', () => {

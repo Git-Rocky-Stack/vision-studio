@@ -1,60 +1,46 @@
 import { useEffect, useId, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { cn } from '@/utils/cn';
-import { withAlpha } from '@/utils/colorUtils';
+import { Led } from '@/components/hardware';
 import { Button } from '@/components/ui/Button';
+import { DisclosureState } from '@/components/ui/DisclosureState';
 import { Slider } from '@/components/ui/Slider';
 import { isLikelyVideoPath } from '@/components/ui/MediaPreview';
+import { segmentClass } from '@/components/ui/segment';
 import { useAppStore } from '@/store/appStore';
 import { useEditTool } from '@/features/edit/useEditTool';
 import type { EditOperation } from '@/features/edit/runEditTool';
 import type { GuidedEditOperation } from '@/features/edit/runGuidedEditTool';
-import {
-  Scissors,
-  Maximize2,
-  Palette,
-  Paintbrush,
-  User,
-  Eraser,
-  Expand,
-  ChevronDown,
-  Loader2,
-  Wand2,
-  AlertCircle,
-  X,
-  ArrowUp,
-  ArrowDown,
-  ArrowLeft,
-  ArrowRight,
-  Replace,
-} from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 interface AITool {
   id: string;
   name: string;
   description: string;
-  icon: React.ElementType;
 }
 
 const AI_TOOLS: AITool[] = [
-  { id: 'bg-removal', name: 'Background Removal', description: 'Remove the background with U2-Net', icon: Scissors },
-  { id: 'upscale', name: 'AI Upscale', description: 'Enhance resolution with Real-ESRGAN', icon: Maximize2 },
-  { id: 'style-transfer', name: 'Style Transfer', description: 'Apply artistic styles to your image', icon: Palette },
-  { id: 'gen-fill', name: 'Generative Fill', description: 'Fill masked areas with AI content', icon: Paintbrush },
-  { id: 'face-enhance', name: 'Face Enhancement', description: 'Restore facial detail with GFPGAN', icon: User },
-  { id: 'object-removal', name: 'Object Removal', description: 'Remove unwanted objects seamlessly', icon: Eraser },
-  { id: 'outpaint', name: 'AI Expand', description: 'Extend image boundaries with AI', icon: Expand },
+  { id: 'bg-removal', name: 'Background Removal', description: 'Cut out the subject with U2-Net, or swap in a new background.' },
+  { id: 'upscale', name: 'AI Upscale', description: 'Raise resolution 2x or 4x with Real-ESRGAN.' },
+  { id: 'style-transfer', name: 'Style Transfer', description: 'Repaint the image in a preset style.' },
+  { id: 'gen-fill', name: 'Generative Fill', description: 'Paint a mask, then fill it from a prompt.' },
+  { id: 'face-enhance', name: 'Face Enhancement', description: 'Restore facial detail with GFPGAN.' },
+  { id: 'object-removal', name: 'Object Removal', description: 'Paint over an object to repaint it from its surroundings.' },
+  { id: 'outpaint', name: 'AI Expand', description: 'Extend the canvas past its edges.' },
 ];
 
 const STYLE_PRESETS = [
-  { id: 'van-gogh', name: 'Van Gogh', color: 'var(--color-feature-04)', modifier: 'in the style of Vincent van Gogh, swirling impasto brushstrokes, post-impressionist oil painting' },
-  { id: 'monet', name: 'Monet', color: 'var(--color-feature-08)', modifier: 'in the style of Claude Monet, impressionist oil painting, soft dappled light, plein air' },
-  { id: 'ukiyo-e', name: 'Ukiyo-e', color: 'var(--color-feature-01)', modifier: 'ukiyo-e woodblock print, flat colors, bold outlines, Edo period Japanese art' },
-  { id: 'comic', name: 'Comic', color: 'var(--color-feature-07)', modifier: 'comic book art, bold ink lines, halftone dots, dynamic composition' },
-  { id: 'watercolor', name: 'Watercolor', color: 'var(--color-feature-02)', modifier: 'watercolor painting, soft washes, flowing pigment, paper texture' },
-  { id: 'pencil', name: 'Pencil Sketch', color: '#636e72', modifier: 'pencil sketch, graphite drawing, cross-hatching, detailed shading' },
+  { id: 'van-gogh', name: 'Van Gogh', modifier: 'in the style of Vincent van Gogh, swirling impasto brushstrokes, post-impressionist oil painting' },
+  { id: 'monet', name: 'Monet', modifier: 'in the style of Claude Monet, impressionist oil painting, soft dappled light, plein air' },
+  { id: 'ukiyo-e', name: 'Ukiyo-e', modifier: 'ukiyo-e woodblock print, flat colors, bold outlines, Edo period Japanese art' },
+  { id: 'comic', name: 'Comic', modifier: 'comic book art, bold ink lines, halftone dots, dynamic composition' },
+  { id: 'watercolor', name: 'Watercolor', modifier: 'watercolor painting, soft washes, flowing pigment, paper texture' },
+  { id: 'pencil', name: 'Pencil Sketch', modifier: 'pencil sketch, graphite drawing, cross-hatching, detailed shading' },
 ];
+
+/** Prose inputs in the tool cards: sans body text, never a size utility. */
+const TEXT_INPUT =
+  'w-full bg-surface border border-border rounded-md px-3 py-2 text-text-primary placeholder:text-text-muted focus:border-accent-primary transition';
 
 // The three PR1 model-backed tools ride /api/v1/edit jobs.
 const OPERATION_BY_TOOL: Record<string, EditOperation> = {
@@ -204,15 +190,15 @@ export function AIToolsPanel() {
   };
 
   const fieldId = useId();
-  // Real progress next to the spinner while a tool runs (Button loadingLabel).
+  // Real progress beside the busy LED while a tool runs (Button loadingLabel).
   const processingLabel = progress > 0 ? `${Math.round(progress)}%` : undefined;
 
   // Shared mask controls for the two inpaint-mask tools.
   const maskControls = (
     <div className="space-y-3" data-testid="edit-ai-mask-controls">
       <div className="space-y-1.5" role="group" aria-labelledby={`${fieldId}-mask-tool`}>
-        <p id={`${fieldId}-mask-tool`} className="text-label text-text-body">Mask Tool</p>
-        <div className="flex gap-2">
+        <p id={`${fieldId}-mask-tool`} className="mono-label text-text-body">Mask tool</p>
+        <div className="grid grid-cols-2 gap-1">
           {([
             { id: 'brush', label: 'Brush' },
             { id: 'rectangle', label: 'Rectangle' },
@@ -222,12 +208,7 @@ export function AIToolsPanel() {
               type="button"
               onClick={() => setEditAiMaskTool(id)}
               aria-pressed={editAiMaskTool === id}
-              className={cn(
-                'flex-1 py-2 rounded-md border text-sm font-medium transition',
-                editAiMaskTool === id
-                  ? 'border-accent-primary-border bg-accent-primary-muted text-accent-primary'
-                  : 'border-border bg-surface text-text-body'
-              )}
+              className={segmentClass(editAiMaskTool === id, 'w-full')}
             >
               {label}
             </button>
@@ -244,29 +225,18 @@ export function AIToolsPanel() {
         />
       )}
       <div className="flex items-center justify-between gap-2">
-        <p className="type-caption text-text-muted">
-          {hasMask ? 'Mask ready - draw again to replace it.' : 'Draw over the area on the image.'}
+        <p className="type-caption">
+          {hasMask ? 'Mask ready. Draw again to replace it.' : 'Draw over the area on the image.'}
         </p>
-        <button
-          type="button"
-          onClick={() => setEditAiMask(null)}
-          disabled={!hasMask}
-          className="raised-control px-2 py-1 type-caption text-text-body disabled:opacity-40"
-        >
+        <Button variant="secondary" size="xs" onClick={() => setEditAiMask(null)} disabled={!hasMask}>
           Clear Mask
-        </button>
+        </Button>
       </div>
     </div>
   );
 
   return (
     <div className="space-y-3">
-      {/* Header */}
-      <div className="flex items-center gap-2">
-        <Wand2 className="w-3.5 h-3.5 text-accent-primary" />
-        <span className="text-label text-text-primary">AI Tools</span>
-      </div>
-
       {/* Last run failed - honest message, Foundry pointer when installable */}
       {error && (
         <div
@@ -274,26 +244,28 @@ export function AIToolsPanel() {
           data-testid="edit-tool-error"
           className="flex items-start gap-2 rounded-sm border border-status-error-border bg-status-error-muted px-3 py-2"
         >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-status-error" aria-hidden="true" />
+          <Led color="rec" size={6} className="mt-1.5 flex-shrink-0" />
           <p className="flex-1 type-caption text-status-error">{error}</p>
-          {/install .* from the Foundry/i.test(error) && (
+          <div className="flex flex-shrink-0 items-center gap-1">
+            {/install .* from the Foundry/i.test(error) && (
+              <button
+                type="button"
+                aria-label="Open Foundry"
+                onClick={() => setActiveTab('foundry')}
+                className="mono-label h-7 rounded-md px-2 text-status-error transition hover:bg-elevated hover:text-text-primary"
+              >
+                Open Foundry
+              </button>
+            )}
             <button
               type="button"
-              aria-label="Open Foundry"
-              onClick={() => setActiveTab('foundry')}
-              className="type-caption font-medium text-status-error underline underline-offset-2"
+              aria-label="Dismiss error"
+              onClick={clearFeedback}
+              className="mono-label h-7 rounded-md px-2 text-status-error transition hover:bg-elevated hover:text-text-primary"
             >
-              Open Foundry
+              Dismiss
             </button>
-          )}
-          <button
-            type="button"
-            aria-label="Dismiss error"
-            onClick={clearFeedback}
-            className="raised-control p-1 text-status-error hover:text-text-primary"
-          >
-            <X className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
+          </div>
         </div>
       )}
       {notice && !error && (
@@ -307,16 +279,15 @@ export function AIToolsPanel() {
             type="button"
             aria-label="Dismiss notice"
             onClick={clearFeedback}
-            className="raised-control p-1 text-text-muted hover:text-text-primary"
+            className="mono-label h-7 flex-shrink-0 rounded-md px-2 text-text-body transition hover:bg-surface hover:text-text-primary"
           >
-            <X className="h-3.5 w-3.5" aria-hidden="true" />
+            Dismiss
           </button>
         </div>
       )}
 
       {/* Tool Cards */}
       {AI_TOOLS.map((tool) => {
-        const Icon = tool.icon;
         const isExpanded = expandedTool === tool.id;
         const isProcessing = isToolProcessing(tool.id);
 
@@ -332,25 +303,18 @@ export function AIToolsPanel() {
           >
             {/* Card Header */}
             <button
+              type="button"
               onClick={() => toggleTool(tool.id)}
               aria-expanded={isExpanded}
-              className="w-full flex items-center gap-3 px-3 py-3 text-left"
+              className="flex w-full items-center gap-3 px-3 py-3 text-left"
             >
-              <div className="raised-control flex h-8 w-8 flex-shrink-0 items-center justify-center text-accent-primary">
-                <Icon className="w-4 h-4" />
-              </div>
-              <div className="flex-1 min-w-0">
+              <div className="min-w-0 flex-1">
                 <h4 className="type-section">
                   {tool.name}
                 </h4>
                 <p className="type-caption">{tool.description}</p>
               </div>
-              <ChevronDown
-                className={cn(
-                  'w-3.5 h-3.5 text-text-muted transition-transform flex-shrink-0',
-                  isExpanded && 'rotate-180'
-                )}
-              />
+              <DisclosureState open={isExpanded} />
             </button>
 
             {/* Expanded Controls */}
@@ -377,7 +341,6 @@ export function AIToolsPanel() {
                           variant="primary"
                           size="sm"
                           fullWidth
-                          icon={isProcessing ? Loader2 : Scissors}
                           isLoading={isProcessing}
                           loadingLabel={processingLabel}
                           disabled={!canApply}
@@ -392,19 +355,14 @@ export function AIToolsPanel() {
                         <input
                           value={bgReplacePrompt}
                           onChange={(e) => setBgReplacePrompt(e.target.value)}
-                          placeholder="Describe the new background..."
+                          placeholder="Describe the new background"
                           aria-label="Replacement background description"
-                          className="w-full bg-surface border border-border rounded-md px-3 py-2 text-xs text-text-primary placeholder:text-text-muted focus:border-accent-primary transition"
+                          className={TEXT_INPUT}
                         />
                         <Button
                           variant="secondary"
                           size="sm"
                           fullWidth
-                          icon={
-                            isRunning && runningOperation === 'background-replace'
-                              ? Loader2
-                              : Replace
-                          }
                           isLoading={isRunning && runningOperation === 'background-replace'}
                           loadingLabel={processingLabel}
                           disabled={!canApply || !bgReplacePrompt.trim()}
@@ -426,20 +384,15 @@ export function AIToolsPanel() {
                     {tool.id === 'upscale' && (
                       <>
                         <div className="space-y-1.5" role="group" aria-labelledby={`${fieldId}-scale`}>
-                          <p id={`${fieldId}-scale`} className="text-label text-text-body">Scale</p>
-                          <div className="flex gap-2">
+                          <p id={`${fieldId}-scale`} className="mono-label text-text-body">Scale</p>
+                          <div className="grid grid-cols-2 gap-1">
                             {([2, 4] as const).map((factor) => (
                               <button
                                 key={factor}
                                 type="button"
                                 onClick={() => setUpscaleFactor(factor)}
                                 aria-pressed={upscaleFactor === factor}
-                                className={cn(
-                                  'flex-1 py-2 rounded-md border text-sm font-medium transition',
-                                  upscaleFactor === factor
-                                    ? 'border-accent-primary-border bg-accent-primary-muted text-accent-primary'
-                                    : 'border-border bg-surface text-text-body'
-                                )}
+                                className={segmentClass(upscaleFactor === factor, 'w-full')}
                               >
                                 {factor}x
                               </button>
@@ -447,14 +400,14 @@ export function AIToolsPanel() {
                           </div>
                         </div>
                         <div className="space-y-1.5">
-                          <label htmlFor={`${fieldId}-upscale-model`} className="text-label text-text-body">
+                          <label htmlFor={`${fieldId}-upscale-model`} className="mono-label block text-text-body">
                             Model
                           </label>
                           <select
                             id={`${fieldId}-upscale-model`}
                             value={upscaleModel}
                             onChange={(e) => setUpscaleModel(e.target.value)}
-                            className="w-full appearance-none bg-elevated border border-border rounded-md px-3 py-2 text-xs text-text-primary focus:border-accent-primary transition"
+                            className="w-full appearance-none bg-elevated border border-border rounded-md px-3 py-2 text-text-primary focus:border-accent-primary transition"
                           >
                             <option value="general">General</option>
                             <option value="face">Face</option>
@@ -465,7 +418,6 @@ export function AIToolsPanel() {
                           variant="primary"
                           size="sm"
                           fullWidth
-                          icon={isProcessing ? Loader2 : Maximize2}
                           isLoading={isProcessing}
                           loadingLabel={processingLabel}
                           disabled={!canApply}
@@ -480,28 +432,17 @@ export function AIToolsPanel() {
                     {/* Style Transfer (guided pass - PR2) */}
                     {tool.id === 'style-transfer' && (
                       <>
-                        <div className="grid grid-cols-[repeat(auto-fill,minmax(80px,1fr))] gap-2">
+                        <div className="grid grid-cols-2 gap-1" role="group" aria-label="Style preset">
                           {STYLE_PRESETS.map((style) => (
                             <button
                               key={style.id}
+                              type="button"
                               onClick={() => setStylePreset(style.id)}
-                              className={cn(
-                                'py-2 rounded-md text-xs font-medium transition text-center',
-                                stylePreset === style.id
-                                  ? 'text-text-primary'
-                                  : 'bg-surface text-text-body border border-border'
-                              )}
-                              style={
-                                stylePreset === style.id
-                                  ? {
-                                      backgroundColor: withAlpha(style.color, 0.13),
-                                      color: style.color,
-                                      border: `1px solid ${withAlpha(style.color, 0.25)}`,
-                                    }
-                                  : undefined
-                              }
+                              aria-pressed={stylePreset === style.id}
+                              title={style.name}
+                              className={segmentClass(stylePreset === style.id, 'w-full min-w-0 px-1')}
                             >
-                              {style.name}
+                              <span className="truncate">{style.name}</span>
                             </button>
                           ))}
                         </div>
@@ -518,13 +459,12 @@ export function AIToolsPanel() {
                           onChange={(e) => setStylePrompt(e.target.value)}
                           placeholder="Add extra description (optional)"
                           aria-label="Style transfer description"
-                          className="w-full bg-surface border border-border rounded-md px-3 py-2 text-xs text-text-primary placeholder:text-text-muted focus:border-accent-primary transition"
+                          className={TEXT_INPUT}
                         />
                         <Button
                           variant="primary"
                           size="sm"
                           fullWidth
-                          icon={isProcessing ? Loader2 : Palette}
                           isLoading={isProcessing}
                           loadingLabel={processingLabel}
                           disabled={!canApply}
@@ -543,15 +483,14 @@ export function AIToolsPanel() {
                         <input
                           value={genFillPrompt}
                           onChange={(e) => setGenFillPrompt(e.target.value)}
-                          placeholder="Describe fill content..."
+                          placeholder="Describe fill content"
                           aria-label="Generative fill description"
-                          className="w-full bg-surface border border-border rounded-md px-3 py-2 text-xs text-text-primary placeholder:text-text-muted focus:border-accent-primary transition"
+                          className={TEXT_INPUT}
                         />
                         <Button
                           variant="primary"
                           size="sm"
                           fullWidth
-                          icon={isProcessing ? Loader2 : Paintbrush}
                           isLoading={isProcessing}
                           loadingLabel={processingLabel}
                           disabled={!canApply || !hasMask || !genFillPrompt.trim()}
@@ -577,7 +516,6 @@ export function AIToolsPanel() {
                           variant="primary"
                           size="sm"
                           fullWidth
-                          icon={isProcessing ? Loader2 : User}
                           isLoading={isProcessing}
                           loadingLabel={processingLabel}
                           disabled={!canApply}
@@ -593,15 +531,14 @@ export function AIToolsPanel() {
                     {tool.id === 'object-removal' && (
                       <>
                         {maskControls}
-                        <p className="type-caption text-text-muted">
-                          Removal is AI inpainting - the masked area is repainted from
+                        <p className="type-caption">
+                          Removal is AI inpainting: the masked area is repainted from
                           the surrounding scene.
                         </p>
                         <Button
                           variant="primary"
                           size="sm"
                           fullWidth
-                          icon={isProcessing ? Loader2 : Eraser}
                           isLoading={isProcessing}
                           loadingLabel={processingLabel}
                           disabled={!canApply || !hasMask}
@@ -617,34 +554,28 @@ export function AIToolsPanel() {
                     {tool.id === 'outpaint' && (
                       <>
                         <div className="space-y-1.5" role="group" aria-labelledby={`${fieldId}-direction`}>
-                          <p id={`${fieldId}-direction`} className="text-label text-text-body">Direction</p>
-                          <div className="grid grid-cols-4 gap-2">
+                          <p id={`${fieldId}-direction`} className="mono-label text-text-body">Direction</p>
+                          <div className="grid grid-cols-4 gap-1">
                             {[
-                              { id: 'up', icon: ArrowUp, label: 'Up' },
-                              { id: 'down', icon: ArrowDown, label: 'Down' },
-                              { id: 'left', icon: ArrowLeft, label: 'Left' },
-                              { id: 'right', icon: ArrowRight, label: 'Right' },
-                            ].map(({ id, icon: DirIcon, label }) => (
+                              { id: 'up', label: 'Up' },
+                              { id: 'down', label: 'Down' },
+                              { id: 'left', label: 'Left' },
+                              { id: 'right', label: 'Right' },
+                            ].map(({ id, label }) => (
                               <button
                                 key={id}
                                 type="button"
                                 onClick={() => toggleDirection(id)}
                                 aria-pressed={expandDirection.includes(id)}
-                                className={cn(
-                                  'flex flex-col items-center gap-1 py-2 rounded-md border text-xs transition',
-                                  expandDirection.includes(id)
-                                    ? 'border-accent-primary-border bg-accent-primary-muted text-accent-primary'
-                                    : 'border-border bg-surface text-text-body'
-                                )}
+                                className={segmentClass(expandDirection.includes(id), 'w-full px-1')}
                               >
-                                <DirIcon className="w-3.5 h-3.5" aria-hidden="true" />
                                 {label}
                               </button>
                             ))}
                           </div>
                         </div>
                         <div className="space-y-1.5">
-                          <label htmlFor={`${fieldId}-expand-pixels`} className="text-label text-text-body">
+                          <label htmlFor={`${fieldId}-expand-pixels`} className="mono-label block text-text-body">
                             Pixels
                           </label>
                           <input
@@ -660,15 +591,14 @@ export function AIToolsPanel() {
                         <input
                           value={expandPrompt}
                           onChange={(e) => setExpandPrompt(e.target.value)}
-                          placeholder="Describe expanded area..."
+                          placeholder="Describe expanded area"
                           aria-label="Expanded area description"
-                          className="w-full bg-surface border border-border rounded-md px-3 py-2 text-xs text-text-primary placeholder:text-text-muted focus:border-accent-primary transition"
+                          className={TEXT_INPUT}
                         />
                         <Button
                           variant="primary"
                           size="sm"
                           fullWidth
-                          icon={isProcessing ? Loader2 : Expand}
                           isLoading={isProcessing}
                           loadingLabel={processingLabel}
                           disabled={!canApply || expandDirection.length === 0}

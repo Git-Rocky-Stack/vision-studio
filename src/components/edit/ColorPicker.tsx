@@ -1,6 +1,5 @@
 import { useState, useRef, useEffect, useId } from 'react';
 import { cn } from '@/utils/cn';
-import { ChevronDown } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 const PRESET_COLORS = [
@@ -86,7 +85,6 @@ export function ColorPicker({ value, onChange, recentColors, label = 'Colour' }:
           aria-hidden="true"
         />
         <span className="data-mono text-text-primary">{value}</span>
-        <ChevronDown className="w-3 h-3 text-text-muted" aria-hidden="true" />
       </button>
 
       <AnimatePresence>
@@ -98,7 +96,7 @@ export function ColorPicker({ value, onChange, recentColors, label = 'Colour' }:
             initial={{ opacity: 0, y: -4 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -4 }}
-            className="absolute z-50 top-full left-0 mt-1 w-56 p-3 bg-elevated border border-border rounded-xl shadow-overlay space-y-3"
+            className="absolute z-50 top-full left-0 mt-1 w-56 p-3 bg-elevated border border-border rounded-overlay shadow-overlay space-y-3"
           >
             {/* Native color input */}
             <div className="flex items-center gap-2">

@@ -4,25 +4,20 @@ import { useAppStore } from '@/store/appStore';
 import { useShallow } from 'zustand/react/shallow';
 import { pipelineUnsupportedReason, startPipelineRun } from '@/features/pipeline/runPipelineExecution';
 import { pushNotice, reportActionError } from '@/features/notices';
-import {
-  Copy,
-  Save,
-  Pencil,
-  Info,
-  FolderOpen,
-  Maximize,
-  ZoomIn,
-  Sparkles,
-} from 'lucide-react';
 
 interface MenuItem {
   id: string;
   label: string;
-  icon: React.ElementType;
   action: () => void;
   disabled?: boolean;
   /** Why the item is disabled, shown as its tooltip. */
   reason?: string;
+}
+
+interface MenuSection {
+  /** A non-interactive label over the section's items. */
+  heading?: string;
+  items: MenuItem[];
 }
 
 interface CanvasContextMenuProps {
@@ -166,7 +161,6 @@ export function CanvasContextMenu({
     return {
       id: `refine-${p.id}`,
       label: p.name,
-      icon: Sparkles,
       action: () => {
         if (currentImageAssetPath && !unsupported) {
           const sourcePath = currentImageAssetPath;
@@ -190,51 +184,52 @@ export function CanvasContextMenu({
     };
   });
 
-  const sections: (MenuItem | 'divider')[][] = [
-    [
-      { id: 'copy', label: 'Copy Image', icon: Copy, action: handleCopyImage, disabled: !currentImage },
-      { id: 'save', label: 'Save As...', icon: Save, action: handleSaveAs, disabled: !currentImageAssetPath },
-      { id: 'edit', label: 'Send to Edit', icon: Pencil, action: handleSendToEdit, disabled: !currentImage },
-    ],
-    refineItems.length > 0
-      ? [{ id: 'refine-header' as const, label: 'Refine', icon: Sparkles, action: () => {}, disabled: true }, ...refineItems]
-      : [],
-    [
-      {
-        id: 'info',
-        label: 'Generation Info',
-        icon: Info,
-        action: () => {
-          onShowGenerationInfo?.();
-          onClose();
+  const sections: MenuSection[] = [
+    {
+      items: [
+        { id: 'copy', label: 'Copy Image', action: handleCopyImage, disabled: !currentImage },
+        { id: 'save', label: 'Save As', action: handleSaveAs, disabled: !currentImageAssetPath },
+        { id: 'edit', label: 'Send to Edit', action: handleSendToEdit, disabled: !currentImage },
+      ],
+    },
+    ...(refineItems.length > 0 ? [{ heading: 'Refine', items: refineItems }] : []),
+    {
+      items: [
+        {
+          id: 'info',
+          label: 'Generation Info',
+          action: () => {
+            onShowGenerationInfo?.();
+            onClose();
+          },
+          disabled: !currentImage || !onShowGenerationInfo,
+          reason: currentImage && !onShowGenerationInfo ? 'No generation record for this image.' : undefined,
         },
-        disabled: !currentImage || !onShowGenerationInfo,
-        reason: currentImage && !onShowGenerationInfo ? 'No generation record for this image.' : undefined,
-      },
-      { id: 'explorer', label: 'Open in Explorer', icon: FolderOpen, action: handleOpenInExplorer, disabled: !currentImageAssetPath },
-    ],
-    [
-      {
-        id: 'fit',
-        label: 'Zoom to Fit',
-        icon: Maximize,
-        action: () => {
-          onZoomToFit?.();
-          onClose();
+        { id: 'explorer', label: 'Open in Explorer', action: handleOpenInExplorer, disabled: !currentImageAssetPath },
+      ],
+    },
+    {
+      items: [
+        {
+          id: 'fit',
+          label: 'Zoom to Fit',
+          action: () => {
+            onZoomToFit?.();
+            onClose();
+          },
+          disabled: !onZoomToFit,
         },
-        disabled: !onZoomToFit,
-      },
-      {
-        id: 'zoom100',
-        label: 'Zoom to 100%',
-        icon: ZoomIn,
-        action: () => {
-          onZoom100?.();
-          onClose();
+        {
+          id: 'zoom100',
+          label: 'Zoom to 100%',
+          action: () => {
+            onZoom100?.();
+            onClose();
+          },
+          disabled: !onZoom100,
         },
-        disabled: !onZoom100,
-      },
-    ],
+      ],
+    },
   ];
 
   return (
@@ -276,7 +271,7 @@ export function CanvasContextMenu({
           if (match) match.focus();
         }
       }}
-      className="fixed z-50 min-w-[200px] py-1.5 bg-elevated border border-border rounded-xl shadow-overlay"
+      className="fixed z-50 min-w-[200px] py-1.5 bg-elevated border border-border rounded-overlay shadow-overlay"
       style={{ left: x, top: y }}
     >
       {actionError && (
@@ -285,35 +280,34 @@ export function CanvasContextMenu({
         </p>
       )}
       {sections.map((section, sectionIdx) => (
-        <div key={sectionIdx} role="presentation">
+        <div key={sectionIdx} role="group" aria-label={section.heading}>
           {sectionIdx > 0 && (
             <div className="my-2 mx-2 h-px bg-border" role="separator" />
           )}
-          {section.map((item) => {
-            if (item === 'divider') return null;
-            const menuItem = item as MenuItem;
-            const Icon = menuItem.icon;
-            return (
-              <button
-                key={menuItem.id}
-                type="button"
-                onClick={menuItem.action}
-                disabled={menuItem.disabled}
-                role="menuitem"
-                aria-disabled={menuItem.disabled}
-                title={menuItem.reason}
-                className={cn(
-                  'w-full flex items-center gap-3 px-3 py-2 text-left transition',
-                  menuItem.disabled
-                    ? 'text-text-muted cursor-not-allowed opacity-50'
-                    : 'text-text-primary hover:bg-accent-primary-muted hover:text-accent-primary'
-                )}
-              >
-                <Icon className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
-                <span className="text-sm">{menuItem.label}</span>
-              </button>
-            );
-          })}
+          {section.heading && (
+            <p className="mono-label px-3 pb-1 pt-0.5 text-text-muted" aria-hidden="true">
+              {section.heading}
+            </p>
+          )}
+          {section.items.map((menuItem) => (
+            <button
+              key={menuItem.id}
+              type="button"
+              onClick={menuItem.action}
+              disabled={menuItem.disabled}
+              role="menuitem"
+              aria-disabled={menuItem.disabled}
+              title={menuItem.reason}
+              className={cn(
+                'mono-label flex w-full items-center px-3 py-2 text-left transition',
+                menuItem.disabled
+                  ? 'text-text-muted cursor-not-allowed opacity-50'
+                  : 'text-text-primary hover:bg-accent-primary-muted hover:text-accent-primary'
+              )}
+            >
+              <span className="truncate">{menuItem.label}</span>
+            </button>
+          ))}
         </div>
       ))}
     </div>

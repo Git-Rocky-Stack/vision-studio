@@ -145,8 +145,9 @@ describe('RegionLockProperties', () => {
 
   it('shows loading state on generate button', () => {
     render(<RegionLockProperties {...defaultProps} isGenerating={true} />);
-    // Button replaces its children with a busy LED and "Working" when isLoading
-    expect(screen.getByText('Working')).toBeInTheDocument();
+    // Button replaces its children with a busy LED and the word for what runs
+    expect(screen.getByText('Generating')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /generating/i })).toBeDisabled();
   });
 
   it('calls onUpdate when blend edges is toggled', async () => {

@@ -65,7 +65,7 @@ describe('CanvasContextMenu', () => {
   it('keeps the menu open with the reason when Save As fails', async () => {
     const onClose = vi.fn();
     render(<CanvasContextMenu x={0} y={0} onClose={onClose} />);
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Save As...' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Save As' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Save failed: Disk full');
     expect(onClose).not.toHaveBeenCalled();
@@ -112,6 +112,15 @@ describe('CanvasContextMenu', () => {
 
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(windowHandler).not.toHaveBeenCalled();
+  });
+
+  it('labels the Refine pipelines as a named group, not a disabled menu item', () => {
+    const { container } = render(<CanvasContextMenu x={0} y={0} onClose={vi.fn()} />);
+    expect(screen.queryByRole('menuitem', { name: 'Refine' })).toBeNull();
+    expect(screen.getByRole('group', { name: 'Refine' })).toContainElement(
+      screen.getByRole('menuitem', { name: 'Upscale 4x' }),
+    );
+    expect(container.querySelector('svg')).toBeNull();
   });
 
   it('disables pipelines whose steps have no backend op, with the reason', () => {

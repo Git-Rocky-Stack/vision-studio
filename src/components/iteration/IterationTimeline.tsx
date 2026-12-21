@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { GitBranch, GitCompare, Pin } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import { useAppStore } from '@/store/appStore';
+import { Led } from '@/components/hardware';
 
 interface IterationTimelineProps {
   className?: string;
@@ -61,6 +61,9 @@ export const IterationTimeline = memo(function IterationTimeline({ className }: 
   const pinnedCount = timelineNodes.filter((node) => node.isPinned).length;
   const activeChangeCount = activeNode?.settingsDiff ? Object.keys(activeNode.settingsDiff).length : 0;
   const activeStatus = activeNode?.generationJob.status === 'completed' ? 'Ready' : activeNode?.generationJob.status ?? 'Pending';
+  const activeStepNumber = resolvedActiveIndex + 1;
+  const activeStepNode = timelineNodes[resolvedActiveIndex];
+  const isActiveCompared = activeStepNode ? (comparisonIds?.includes(activeStepNode.id) ?? false) : false;
 
   useEffect(() => {
     const viewport = viewportRef.current;
@@ -150,11 +153,10 @@ export const IterationTimeline = memo(function IterationTimeline({ className }: 
     return (
       <div
         className={cn(
-          'flex h-full items-center justify-center gap-2 px-3 text-text-muted type-body-sm',
+          'flex h-full items-center justify-center px-3 text-center type-caption',
           className,
         )}
       >
-        <GitBranch className="h-4 w-4 opacity-50" />
         Iterations appear here as you branch results
       </div>
     );
@@ -164,34 +166,48 @@ export const IterationTimeline = memo(function IterationTimeline({ className }: 
     <div className={cn('flex h-full min-h-0 flex-col bg-canvas/40', className)}>
       <div className="flex items-center justify-between gap-2 border-b border-border/80 px-2 py-1">
         <div className="min-w-0">
-          <div className="flex items-center gap-1.5">
-            <GitBranch className="h-3.5 w-3.5 text-text-muted" />
-            <span className="truncate type-ui text-text-primary">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="mono-label truncate text-text-primary" title={currentBranch?.name ?? 'Branch'}>
               {currentBranch?.name ?? 'Branch'}
             </span>
-            <span className="rounded-full border border-border bg-elevated px-1.5 py-0.5 type-badge text-text-muted">
+            <span className="mono-label flex-shrink-0 text-text-muted">
               {timelineNodes.length} {timelineNodes.length === 1 ? 'step' : 'steps'}
             </span>
           </div>
           <div
             data-testid="iteration-timeline-summary"
-            className="mt-0.5 flex items-center gap-2 type-micro text-text-muted"
+            className="mt-0.5 flex items-center gap-2 data-mono text-text-muted"
           >
             <span>
-              Step {resolvedActiveIndex + 1}/{timelineNodes.length}
+              Step {activeStepNumber}/{timelineNodes.length}
             </span>
             {pinnedCount > 0 && <span>{pinnedCount} pinned</span>}
             {activeChangeCount > 0 && <span>{formatChangeCount(activeChangeCount)}</span>}
           </div>
         </div>
 
-        <div className="hidden items-center gap-1 recessed-well px-2 py-1 sm:flex">
-          <span className="type-badge text-text-body">
-            {activeNode?.generationJob.type ?? 'image'}
+        <div className="flex flex-shrink-0 items-center gap-1">
+          <span className="mono-label hidden px-1 text-text-muted sm:inline">
+            {activeNode?.generationJob.type ?? 'image'} {activeStatus}
           </span>
-          <span className="type-badge text-text-muted">
-            {activeStatus}
-          </span>
+          {/* One compare toggle for the selected step: a word per node would
+              not fit a 36px thumbnail, and the floating badges crowded it. */}
+          {activeStepNode && (
+            <button
+              type="button"
+              onClick={() => toggleIterationComparison(activeStepNode.id)}
+              aria-pressed={isActiveCompared}
+              aria-label={isActiveCompared ? 'Remove from comparison' : `Compare iteration step ${activeStepNumber}`}
+              className={cn(
+                'mono-label h-6 rounded-md px-2 transition',
+                isActiveCompared
+                  ? 'raised-control selected-cap text-accent-primary'
+                  : 'text-text-body hover:bg-elevated hover:text-text-primary',
+              )}
+            >
+              {isActiveCompared ? 'Compared' : 'Compare'}
+            </button>
+          )}
         </div>
       </div>
 
@@ -255,50 +271,38 @@ export const IterationTimeline = memo(function IterationTimeline({ className }: 
                           className="h-full w-full object-cover"
                         />
                       ) : (
-                        <div className="flex h-full w-full items-center justify-center bg-void type-badge text-text-muted">
+                        <div className="flex h-full w-full items-center justify-center bg-void data-mono text-text-muted">
                           {index + 1}
                         </div>
                       )}
 
                       <div className="pointer-events-none absolute inset-x-0 bottom-0 h-4 bg-gradient-to-t from-void/85 via-void/20 to-transparent" />
 
-                      <span
-                        className={cn(
-                          'pointer-events-none absolute left-1 top-1 rounded-sm px-1 py-0.5 type-badge',
-                          isActive ? 'bg-accent-primary text-void' : 'bg-void/80 text-text-body',
-                        )}
-                      >
-                        {index + 1}
-                      </span>
-
-                      {node.isPinned && (
-                        <span className="pointer-events-none absolute right-1 top-1 rounded-sm border border-border bg-void/85 p-0.5 text-text-body">
-                          <Pin className="h-2.5 w-2.5" />
+                      {node.thumbnail && (
+                        <span
+                          className={cn(
+                            'pointer-events-none absolute left-0.5 top-0.5 rounded-sm px-0.5 data-mono leading-none',
+                            isActive ? 'bg-accent-primary text-void' : 'bg-void/80 text-text-body',
+                          )}
+                        >
+                          {index + 1}
                         </span>
+                      )}
+
+                      {/* Pinned: an LED, the instrument's own status mark. */}
+                      {node.isPinned && (
+                        <Led
+                          color="var(--color-accent-primary)"
+                          size={5}
+                          className="pointer-events-none absolute right-1 top-1"
+                        />
                       )}
 
                       {diffCount > 0 && (
-                        <span className="pointer-events-none absolute bottom-1 right-1 rounded-sm border border-border bg-void/85 px-1 py-0.5 type-badge text-text-muted">
+                        <span className="pointer-events-none absolute bottom-0.5 right-0.5 rounded-sm bg-void/85 px-0.5 data-mono leading-none text-text-muted">
                           {diffCount}
                         </span>
                       )}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        toggleIterationComparison(node.id);
-                      }}
-                      className={cn(
-                        'absolute -bottom-1 -right-1 rounded-full border bg-surface p-1 transition-colors',
-                        isCompared
-                          ? 'border-accent-primary-border text-accent-primary'
-                          : 'border-border text-text-muted hover:text-text-primary',
-                      )}
-                      aria-label={isCompared ? 'Remove from comparison' : `Compare iteration step ${index + 1}`}
-                    >
-                      <GitCompare className="h-3 w-3" />
                     </button>
                   </div>
                 </div>

@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { cn } from '@/utils/cn';
+import { Led } from '@/components/hardware';
 import { Slider } from '@/components/ui/Slider';
-import { Layers, Sparkles } from 'lucide-react';
+import { SEGMENT_GROUP_CLASS, segmentClass } from '@/components/ui/segment';
 import { LOOK_FILTERS, lookFilterCss } from '@/features/edit/imageFilters';
 
 // One definition drives both the CSS preview thumbnails here and the pixel
@@ -45,25 +46,16 @@ export function FilterGrid({
 
   return (
     <div className="space-y-4">
-      {/* Header */}
-      <div className="flex items-center gap-2">
-        <Sparkles className="w-3.5 h-3.5 text-accent-primary" />
-        <span className="text-label text-text-primary">Filters</span>
-      </div>
-
-      {/* Category Pills */}
-      <div className="flex flex-wrap gap-2">
+      {/* Category chips. The Filters tab already names this panel, so it
+          opens on the choices rather than a second title. */}
+      <div className={SEGMENT_GROUP_CLASS} role="group" aria-label="Filter category">
         {CATEGORIES.map((cat) => (
           <button
             key={cat.id}
+            type="button"
             onClick={() => setActiveCategory(cat.id)}
             aria-pressed={activeCategory === cat.id}
-            className={cn(
-              'px-2.5 py-1 rounded-full border text-xs font-medium transition',
-              activeCategory === cat.id
-                ? 'border-accent-primary-border bg-accent-primary-muted text-accent-primary'
-                : 'border-transparent bg-elevated text-text-body hover:text-text-primary'
-            )}
+            className={segmentClass(activeCategory === cat.id)}
           >
             {cat.label}
           </button>
@@ -77,6 +69,7 @@ export function FilterGrid({
           return (
             <button
               key={filter.id}
+              type="button"
               onClick={() => onToggleFilter(filter.id)}
               aria-pressed={isSelected}
               aria-label={`Filter: ${filter.name}`}
@@ -101,32 +94,13 @@ export function FilterGrid({
                 ) : (
                   <div className="w-full h-full bg-gradient-to-br from-surface to-elevated" />
                 )}
-                {isSelected && (
-                  <div className="absolute inset-0 bg-accent-primary/10 flex items-center justify-center">
-                    <div className="w-5 h-5 rounded-full bg-accent-primary flex items-center justify-center">
-                      <svg
-                        className="w-3 h-3 text-void"
-                        fill="none"
-                        viewBox="0 0 24 24"
-                        stroke="currentColor"
-                        strokeWidth={3}
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          d="M5 13l4 4L19 7"
-                        />
-                      </svg>
-                    </div>
-                  </div>
-                )}
+                {isSelected && <div className="absolute inset-0 bg-accent-primary/10" aria-hidden="true" />}
               </div>
-              <div className="px-2 py-1.5">
+              <div className="flex min-w-0 items-center gap-1.5 px-2 py-1.5">
+                {isSelected && <Led color="play" size={5} className="flex-shrink-0" />}
                 <span
-                  className={cn(
-                    'text-xs font-medium',
-                    isSelected ? 'text-accent-primary' : 'text-text-primary'
-                  )}
+                  className={cn('mono-label truncate', isSelected ? 'text-accent-primary' : 'text-text-primary')}
+                  title={filter.name}
                 >
                   {filter.name}
                 </span>
@@ -152,11 +126,9 @@ export function FilterGrid({
 
       {/* Stack Filters Toggle */}
       <div className="flex items-center justify-between py-2 border-t border-border">
-        <div className="flex items-center gap-2">
-          <Layers className="w-3.5 h-3.5 text-text-muted" />
-          <span className="text-xs text-text-body">Stack Filters</span>
-        </div>
+        <span className="mono-label text-text-body">Stack filters</span>
         <button
+          type="button"
           role="switch"
           aria-checked={stackMode}
           aria-label="Toggle stack filters"

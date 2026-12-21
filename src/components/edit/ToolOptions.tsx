@@ -1,30 +1,22 @@
 import { memo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { ArrowUpRight, Circle, Minus, Square } from 'lucide-react';
 
 import { ColorPicker } from '@/components/edit/ColorPicker';
 import { Button } from '@/components/ui/Button';
 import { Slider } from '@/components/ui/Slider';
 import { Switch } from '@/components/ui/Switch';
+import { segmentClass } from '@/components/ui/segment';
 import { cancelPenPath, finishPenPath } from '@/features/edit/penPath';
 import { RETOUCH_SIZE_MAX, RETOUCH_SIZE_MIN } from '@/features/edit/retouch';
 import { SHAPE_KIND_LABELS, isShapeLayer } from '@/features/edit/shapeLayers';
 import { useAppStore } from '@/store/appStore';
 import type { ShapeKind, ShapeStyle } from '@/types/editor';
-import { cn } from '@/utils/cn';
 
 /**
  * Options for the active canvas tool, under the tool strip: brush size and
  * colour, Clone Stamp / Heal sampling, Shape kind and style, and the Pen's
  * path controls. Tools without options render nothing.
  */
-
-const SHAPE_KIND_ICONS: Record<Exclude<ShapeKind, 'path'>, React.ElementType> = {
-  rectangle: Square,
-  ellipse: Circle,
-  line: Minus,
-  arrow: ArrowUpRight,
-};
 
 const NO_RECENT_COLORS: string[] = [];
 
@@ -140,7 +132,7 @@ export const ToolOptions = memo(function ToolOptions() {
 
       {tool === 'brush' && (
         <div className="flex items-center justify-between gap-2">
-          <span className="type-caption text-text-muted">Colour</span>
+          <span className="mono-label text-text-muted">Colour</span>
           <ColorPicker label="Brush colour" value={brushColor} onChange={setBrushColor} recentColors={NO_RECENT_COLORS} />
         </div>
       )}
@@ -178,7 +170,7 @@ export const ToolOptions = memo(function ToolOptions() {
           />
           <div className="recessed-well space-y-2 px-3 py-2">
             <div className="flex items-center justify-between gap-2">
-              <span className="type-caption text-text-muted">Source</span>
+              <span className="mono-label text-text-muted">Source</span>
               <span className="data-mono text-text-primary" data-testid="clone-source-status">
                 {cloneSource
                   ? `${Math.round(cloneSource.x)}, ${Math.round(cloneSource.y)}`
@@ -212,9 +204,8 @@ export const ToolOptions = memo(function ToolOptions() {
       )}
 
       {tool === 'shape' && (
-        <div role="radiogroup" aria-label="Shape" className="grid grid-cols-4 gap-1">
+        <div role="radiogroup" aria-label="Shape" className="grid grid-cols-2 gap-1">
           {(Object.keys(SHAPE_KIND_LABELS) as Exclude<ShapeKind, 'path'>[]).map((kind) => {
-            const Icon = SHAPE_KIND_ICONS[kind];
             const active = shapeKind === kind;
             return (
               <button
@@ -223,14 +214,8 @@ export const ToolOptions = memo(function ToolOptions() {
                 role="radio"
                 aria-checked={active}
                 onClick={() => setShapeKind(kind)}
-                className={cn(
-                  'flex flex-col items-center gap-1 rounded-md py-2 type-caption transition-colors',
-                  active
-                    ? 'bg-accent-primary-muted text-accent-primary'
-                    : 'text-text-body hover:bg-elevated hover:text-text-primary',
-                )}
+                className={segmentClass(active, 'w-full')}
               >
-                <Icon className="h-4 w-4" aria-hidden="true" />
                 {SHAPE_KIND_LABELS[kind]}
               </button>
             );
@@ -244,7 +229,7 @@ export const ToolOptions = memo(function ToolOptions() {
             <OptionsHint>Editing the selected {selectedShape.name.toLowerCase()}.</OptionsHint>
           )}
           <div className="flex items-center justify-between gap-2">
-            <span className="type-caption text-text-muted">Outline</span>
+            <span className="mono-label text-text-muted">Outline</span>
             <ColorPicker
               label="Outline colour"
               value={style.stroke}
@@ -261,7 +246,7 @@ export const ToolOptions = memo(function ToolOptions() {
             valueFormatter={(value) => `${value}px`}
           />
           <div className="flex items-center justify-between gap-2">
-            <span className="type-caption text-text-muted">Fill</span>
+            <span className="mono-label text-text-muted">Fill</span>
             <div className="flex items-center gap-2">
               {style.fillEnabled && (
                 <ColorPicker
@@ -288,7 +273,7 @@ export const ToolOptions = memo(function ToolOptions() {
       {tool === 'pen' && (
         <>
           <div className="flex items-center justify-between gap-2">
-            <span className="type-caption text-text-muted">Smooth curves</span>
+            <span className="mono-label text-text-muted">Smooth curves</span>
             <Switch label="Smooth curves" checked={penSmooth} onChange={setPenSmooth} />
           </div>
           <OptionsHint>

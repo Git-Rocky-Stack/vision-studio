@@ -15,17 +15,7 @@ import {
   textLayerName,
 } from '@/features/edit/textLayers';
 import type { TextStyle } from '@/types/editor';
-import {
-  Type,
-  AlignLeft,
-  AlignCenter,
-  AlignRight,
-  Italic,
-  Underline,
-  Plus,
-  Trash2,
-  ChevronDown,
-} from 'lucide-react';
+import { segmentClass } from '@/components/ui/segment';
 import { motion, AnimatePresence } from 'framer-motion';
 
 const FONT_WEIGHTS = [
@@ -154,20 +144,19 @@ export function TextControls() {
 
   return (
     <div className="space-y-4">
-      {/* Header */}
-      <div className="flex items-center gap-2 min-w-0">
-        <Type className="w-3.5 h-3.5 text-accent-primary" />
-        <span className="text-label text-text-primary">Text</span>
-        {selectedTextLayer && (
-          <span className="data-mono text-text-muted truncate">
+      {/* Which layer the controls write to, when one is selected. */}
+      {selectedTextLayer && (
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="mono-label flex-shrink-0 text-text-muted">Editing</span>
+          <span className="truncate type-caption text-text-primary" title={selectedTextLayer.name}>
             {selectedTextLayer.name}
           </span>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* Content */}
       <div className="space-y-1.5">
-        <label className="text-label text-text-body" htmlFor="text-layer-content">
+        <label className="mono-label block text-text-body" htmlFor="text-layer-content">
           Content
         </label>
         <textarea
@@ -177,13 +166,13 @@ export function TextControls() {
           onChange={(e) => handleContentChange(e.target.value)}
           placeholder={DEFAULT_TEXT_CONTENT}
           rows={2}
-          className="w-full bg-elevated border border-border rounded-md px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:border-accent-primary transition resize-y"
+          className="w-full bg-elevated border border-border rounded-md px-3 py-2 text-text-primary placeholder:text-text-muted focus:border-accent-primary transition resize-y"
         />
       </div>
 
       {/* Font Family */}
       <div className="space-y-1.5 relative" ref={fontDropdownRef}>
-        <p id={`${fieldId}-font`} className="text-label text-text-body">Font Family</p>
+        <p id={`${fieldId}-font`} className="mono-label text-text-body">Font family</p>
         <button
           type="button"
           aria-labelledby={`${fieldId}-font ${fieldId}-font-value`}
@@ -192,10 +181,10 @@ export function TextControls() {
           aria-haspopup="listbox"
           className="w-full flex items-center justify-between px-3 py-2 rounded-md bg-elevated border border-border hover:border-border-hover transition text-left"
         >
-          <span id={`${fieldId}-font-value`} className="text-sm text-text-primary" style={{ fontFamily: style.fontFamily }}>
+          {/* The value previews itself, so it is set in its own face. */}
+          <span id={`${fieldId}-font-value`} className="truncate text-text-primary" style={{ fontFamily: style.fontFamily }}>
             {style.fontFamily}
           </span>
-          <ChevronDown className={cn('w-3.5 h-3.5 text-text-muted transition-transform', showFontDropdown && 'rotate-180')} />
         </button>
         <AnimatePresence>
           {showFontDropdown && (
@@ -205,7 +194,7 @@ export function TextControls() {
               initial={{ opacity: 0, y: -4 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -4 }}
-              className="absolute z-50 left-0 right-0 top-full mt-1 bg-elevated border border-border rounded-xl shadow-overlay overflow-hidden max-h-48 overflow-y-auto"
+              className="absolute z-50 left-0 right-0 top-full mt-1 bg-elevated border border-border rounded-overlay shadow-overlay overflow-hidden max-h-48 overflow-y-auto"
             >
               {CANVAS_TEXT_FONTS.map((font) => (
                 <button
@@ -218,7 +207,7 @@ export function TextControls() {
                     setShowFontDropdown(false);
                   }}
                   className={cn(
-                    'w-full px-3 py-2 text-left text-sm transition',
+                    'w-full px-3 py-2 text-left transition',
                     style.fontFamily === font
                       ? 'bg-accent-primary-muted text-accent-primary'
                       : 'text-text-primary hover:bg-surface'
@@ -236,44 +225,30 @@ export function TextControls() {
       {/* Font Size + Weight */}
       <div className="grid grid-cols-2 gap-2">
         <div>
-          <label htmlFor={`${fieldId}-size`} className="text-label text-text-body mb-1 block">Size</label>
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => applyStyle({ fontSize: Math.max(12, style.fontSize - 2) })}
-              aria-label="Decrease font size"
-              className="p-2 rounded bg-elevated border border-border text-text-body hover:text-text-primary transition text-xs"
-            >
-              -
-            </button>
-            <input
-              id={`${fieldId}-size`}
-              type="number"
-              value={style.fontSize}
-              aria-label="Font size"
-              onChange={(e) =>
-                applyStyle({ fontSize: Math.max(12, Math.min(200, Number(e.target.value))) })
-              }
-              className="w-full bg-elevated border border-border rounded-md px-2 py-2 data-mono text-text-primary text-center focus:border-accent-primary transition"
-            />
-            <button
-              type="button"
-              onClick={() => applyStyle({ fontSize: Math.min(200, style.fontSize + 2) })}
-              aria-label="Increase font size"
-              className="p-2 rounded bg-elevated border border-border text-text-body hover:text-text-primary transition text-xs"
-            >
-              +
-            </button>
-          </div>
+          <label htmlFor={`${fieldId}-size`} className="mono-label mb-1 block text-text-body">Size</label>
+          {/* Arrow keys and the field's own stepper move it two points at a time. */}
+          <input
+            id={`${fieldId}-size`}
+            type="number"
+            min={12}
+            max={200}
+            step={2}
+            value={style.fontSize}
+            aria-label="Font size"
+            onChange={(e) =>
+              applyStyle({ fontSize: Math.max(12, Math.min(200, Number(e.target.value))) })
+            }
+            className="w-full bg-elevated border border-border rounded-md px-2 py-2 data-mono text-text-primary focus:border-accent-primary transition"
+          />
         </div>
         <div>
-          <label htmlFor={`${fieldId}-weight`} className="text-label text-text-body mb-1 block">Weight</label>
+          <label htmlFor={`${fieldId}-weight`} className="mono-label mb-1 block text-text-body">Weight</label>
           <select
             id={`${fieldId}-weight`}
             value={style.fontWeight}
             aria-label="Font weight"
             onChange={(e) => applyStyle({ fontWeight: Number(e.target.value) })}
-            className="w-full bg-elevated border border-border rounded-md px-2 py-2 text-sm text-text-primary focus:border-accent-primary transition"
+            className="w-full bg-elevated border border-border rounded-md px-2 py-2 text-text-primary focus:border-accent-primary transition"
           >
             {FONT_WEIGHTS.map((w) => (
               <option key={w.value} value={w.value}>
@@ -285,60 +260,46 @@ export function TextControls() {
       </div>
 
       {/* Style Toggles */}
-      <div className="flex gap-2">
-        <button
-          type="button"
-          onClick={() => applyStyle({ italic: !style.italic })}
-          aria-pressed={style.italic}
-          className={cn(
-            'flex-1 flex items-center justify-center gap-2 py-2 rounded-md border text-xs transition',
-            style.italic
-              ? 'border-accent-primary-border bg-accent-primary-muted text-accent-primary'
-              : 'border-border bg-elevated text-text-body hover:border-border-hover'
-          )}
-        >
-          <Italic className="w-3.5 h-3.5" />
-          Italic
-        </button>
-        <button
-          type="button"
-          onClick={() => applyStyle({ underline: !style.underline })}
-          aria-pressed={style.underline}
-          className={cn(
-            'flex-1 flex items-center justify-center gap-2 py-2 rounded-md border text-xs transition',
-            style.underline
-              ? 'border-accent-primary-border bg-accent-primary-muted text-accent-primary'
-              : 'border-border bg-elevated text-text-body hover:border-border-hover'
-          )}
-        >
-          <Underline className="w-3.5 h-3.5" />
-          Underline
-        </button>
+      <div className="space-y-1.5" role="group" aria-labelledby={`${fieldId}-style`}>
+        <p id={`${fieldId}-style`} className="mono-label text-text-body">Style</p>
+        <div className="grid grid-cols-2 gap-1">
+          <button
+            type="button"
+            onClick={() => applyStyle({ italic: !style.italic })}
+            aria-pressed={style.italic}
+            className={segmentClass(style.italic, 'w-full')}
+          >
+            Italic
+          </button>
+          <button
+            type="button"
+            onClick={() => applyStyle({ underline: !style.underline })}
+            aria-pressed={style.underline}
+            className={segmentClass(style.underline, 'w-full')}
+          >
+            Underline
+          </button>
+        </div>
       </div>
 
       {/* Text Alignment */}
       <div className="space-y-1.5" role="group" aria-labelledby={`${fieldId}-align`}>
-        <p id={`${fieldId}-align`} className="text-label text-text-body">Alignment</p>
-        <div className="flex gap-2">
+        <p id={`${fieldId}-align`} className="mono-label text-text-body">Alignment</p>
+        <div className="grid grid-cols-3 gap-1">
           {([
-            { id: 'left', icon: AlignLeft },
-            { id: 'center', icon: AlignCenter },
-            { id: 'right', icon: AlignRight },
-          ] as const).map(({ id, icon: Icon }) => (
+            { id: 'left', label: 'Left' },
+            { id: 'center', label: 'Center' },
+            { id: 'right', label: 'Right' },
+          ] as const).map(({ id, label }) => (
             <button
               key={id}
               type="button"
               onClick={() => applyStyle({ align: id })}
               aria-label={`Align ${id}`}
               aria-pressed={style.align === id}
-              className={cn(
-                'flex-1 flex items-center justify-center py-2 rounded-md border transition',
-                style.align === id
-                  ? 'border-accent-primary-border bg-accent-primary-muted text-accent-primary'
-                  : 'border-border bg-elevated text-text-body hover:border-border-hover'
-              )}
+              className={segmentClass(style.align === id, 'w-full')}
             >
-              <Icon className="w-4 h-4" />
+              {label}
             </button>
           ))}
         </div>
@@ -346,7 +307,7 @@ export function TextControls() {
 
       {/* Text Color */}
       <div className="space-y-1.5">
-        <p className="text-label text-text-body" aria-hidden="true">Color</p>
+        <p className="mono-label text-text-body" aria-hidden="true">Color</p>
         <ColorPicker
           label="Text colour"
           value={style.fill}
@@ -358,7 +319,7 @@ export function TextControls() {
       {/* Text Shadow */}
       <div className="space-y-2 border-t border-border pt-3">
         <div className="flex items-center justify-between">
-          <span className="text-label text-text-body">Text Shadow</span>
+          <span className="mono-label text-text-body">Text shadow</span>
           <Switch
             label="Text shadow"
             checked={style.shadowEnabled}
@@ -371,7 +332,7 @@ export function TextControls() {
             <Slider label="Y Offset" value={style.shadowOffsetY} min={-20} max={20} onChange={(v) => applyStyle({ shadowOffsetY: v })} />
             <Slider label="Blur" value={style.shadowBlur} min={0} max={30} onChange={(v) => applyStyle({ shadowBlur: v })} />
             <div className="space-y-1">
-              <p className="text-label text-text-body" aria-hidden="true">Shadow Color</p>
+              <p className="mono-label text-text-body" aria-hidden="true">Shadow color</p>
               <ColorPicker label="Shadow colour" value={style.shadowColor} onChange={(color) => applyStyle({ shadowColor: color })} recentColors={recentColors} />
             </div>
           </div>
@@ -381,7 +342,7 @@ export function TextControls() {
       {/* Text Stroke */}
       <div className="space-y-2 border-t border-border pt-3">
         <div className="flex items-center justify-between">
-          <span className="text-label text-text-body">Text Stroke</span>
+          <span className="mono-label text-text-body">Text stroke</span>
           <Switch
             label="Text stroke"
             checked={style.strokeEnabled}
@@ -392,7 +353,7 @@ export function TextControls() {
           <div className="space-y-3 pl-1">
             <Slider label="Width" value={style.strokeWidth} min={0} max={10} step={0.5} onChange={(v) => applyStyle({ strokeWidth: v })} />
             <div className="space-y-1">
-              <p className="text-label text-text-body" aria-hidden="true">Stroke Color</p>
+              <p className="mono-label text-text-body" aria-hidden="true">Stroke color</p>
               <ColorPicker label="Stroke colour" value={style.strokeColor} onChange={(color) => applyStyle({ strokeColor: color })} recentColors={recentColors} />
             </div>
           </div>
@@ -408,11 +369,11 @@ export function TextControls() {
 
       {/* Action Buttons */}
       <div className="flex gap-2 pt-2 border-t border-border">
-        <Button variant="primary" size="sm" icon={Plus} fullWidth onClick={handleAddText}>
+        <Button variant="primary" size="sm" fullWidth onClick={handleAddText}>
           Add Text
         </Button>
         {hasSelection && (
-          <Button variant="danger" size="sm" icon={Trash2} onClick={() => setShowDeleteConfirm(true)}>
+          <Button variant="danger" size="sm" onClick={() => setShowDeleteConfirm(true)}>
             Delete
           </Button>
         )}
