@@ -59,6 +59,8 @@ The app's existing `--font-size-*` rem scale and `.type-*` utilities remain for 
 
 No kicker or eyebrow label above a heading; no arbitrary `text-[13px]` sizes; no mono sentences.
 
+**Heading case.** A heading that names an area is Title Case (`Clip Inspector`, `Model Fit`, `Access Tokens`). A heading that is a message is a sentence (`No boards yet`, `Sequence preview unavailable`, `Install the model library`). A field's default is a sans placeholder, never a sentence typed into it as a mono value.
+
 **Never use** as primary fonts: Inter, Roboto, Arial, Helvetica, Open Sans, Lato, Montserrat, Poppins, Space Grotesk, system-ui, `-apple-system`. (DM Sans / Instrument Sans / JetBrains Mono were the app's previous fonts: fully replaced.)
 
 ---

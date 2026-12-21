@@ -103,7 +103,7 @@ export function StoryGuideSection() {
         <GuideList
           items={[
             <span>
-              With a scene selected, the <strong>Camera moves</strong> panel adds camera keyframes
+              With a scene selected, the <strong>Camera Moves</strong> panel adds camera keyframes
               to that scene. Each keyframe sets Pan X, Pan Y, Zoom, and Rotation at its time, with
               an interpolation and an easing strength. The first keyframe sits at 0 s and each new
               one lands one second after the last, at the neutral camera.

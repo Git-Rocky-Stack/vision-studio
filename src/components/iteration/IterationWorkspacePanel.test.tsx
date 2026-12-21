@@ -19,8 +19,8 @@ describe('IterationWorkspacePanel', () => {
     render(<IterationWorkspacePanel />);
 
     expect(screen.getByText('History')).toBeInTheDocument();
-    expect(screen.queryByLabelText('Expanded iteration timeline')).toBeNull();
-    expect(screen.queryByLabelText('Canvas overlay')).toBeNull();
+    expect(screen.queryByLabelText('Iteration Timeline')).toBeNull();
+    expect(screen.queryByLabelText('Stage Overlay')).toBeNull();
   });
 
   it('renders timeline mode when selected, to the exclusion of the others', () => {
@@ -28,11 +28,11 @@ describe('IterationWorkspacePanel', () => {
 
     render(<IterationWorkspacePanel />);
 
-    expect(screen.getByLabelText('Expanded iteration timeline')).toHaveAttribute(
+    expect(screen.getByLabelText('Iteration Timeline')).toHaveAttribute(
       'aria-label',
-      'Expanded iteration timeline'
+      'Iteration Timeline'
     );
-    expect(screen.queryByLabelText('Canvas overlay')).toBeNull();
+    expect(screen.queryByLabelText('Stage Overlay')).toBeNull();
     expect(screen.queryByText('History')).toBeNull();
   });
 
@@ -41,10 +41,10 @@ describe('IterationWorkspacePanel', () => {
 
     render(<IterationWorkspacePanel />);
 
-    expect(screen.getByLabelText('Canvas overlay')).toHaveTextContent(
-      'Browse the active selection and compare iterations while the overlay is visible on canvas.'
+    expect(screen.getByLabelText('Stage Overlay')).toHaveTextContent(
+      'Browse the active selection and compare iterations while the overlay is visible on the stage.'
     );
-    expect(screen.queryByLabelText('Expanded iteration timeline')).toBeNull();
+    expect(screen.queryByLabelText('Iteration Timeline')).toBeNull();
     expect(screen.queryByText('History')).toBeNull();
   });
 });

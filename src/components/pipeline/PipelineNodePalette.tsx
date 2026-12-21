@@ -85,7 +85,7 @@ export const PipelineNodePalette = memo(function PipelineNodePalette({
 
   return (
     <div className={cn('flex flex-col gap-2', className)}>
-      <h3 className="type-section">Step types</h3>
+      <h3 className="type-section">Step Types</h3>
       <input
         type="search"
         aria-label="Search step types"

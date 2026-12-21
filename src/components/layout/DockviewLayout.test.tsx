@@ -325,7 +325,7 @@ describe('DockviewLayout', () => {
     });
     render(<DockviewLayout />);
 
-    expect(screen.getByLabelText('Expanded iteration timeline')).toBeInTheDocument();
+    expect(screen.getByLabelText('Iteration Timeline')).toBeInTheDocument();
   });
 
   it('renders shell splitter handles for docked layouts', () => {

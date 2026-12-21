@@ -88,7 +88,7 @@ export const SceneCameraPanel = memo(function SceneCameraPanel({
   return (
     <div className={cn('rounded-md border border-border bg-surface p-3', className)}>
       <div className="flex items-center gap-2">
-        <h3 className="flex-1 type-section">Camera moves</h3>
+        <h3 className="flex-1 type-section">Camera Moves</h3>
         <Button type="button" variant="ghost" size="xs" onClick={handleAdd} aria-label="Add camera keyframe">
           Add
         </Button>

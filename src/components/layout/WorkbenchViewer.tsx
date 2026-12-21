@@ -458,7 +458,7 @@ export function WorkbenchViewer() {
           {/* Two rows: the density pair alone fills the compact rail's width. */}
           <div className="flex flex-col gap-2 border-b border-border px-3 py-2">
             <div className="flex min-w-0 items-baseline justify-between gap-3">
-              <h3 className="type-section">Recent outputs</h3>
+              <h3 className="type-section">Recent Outputs</h3>
               <span className="data-mono flex-shrink-0 text-text-muted">{items.length}</span>
             </div>
             <ReviewDensityToggle density={reviewDensity} onChange={setReviewDensity} />
@@ -526,12 +526,12 @@ function CompareReview({
 
   return (
     <section
-      aria-label="Compare review"
+      aria-label="Compare Review"
       className="flex h-full w-full min-h-0 flex-col rounded-md border border-border bg-canvas"
     >
       <div className="flex flex-shrink-0 items-center justify-between gap-3 border-b border-border px-4 py-3">
         <div className="flex min-w-0 items-baseline gap-3">
-          <h2 className="type-section">Compare review</h2>
+          <h2 className="type-section">Compare Review</h2>
           <span className="mono-label text-text-muted">{items.length} pinned</span>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2">

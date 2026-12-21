@@ -195,7 +195,7 @@ describe('User Guide accuracy', () => {
   it('covers story templates and scene camera moves without promising they render', () => {
     const text = textOf(<StoryGuideSection />);
     expect(text).toMatch(/Templates sub-mode/);
-    expect(text).toMatch(/Camera moves panel/);
+    expect(text).toMatch(/Camera Moves panel/);
     expect(text).toMatch(/not yet applied to playback or MP4 export/);
   });
 

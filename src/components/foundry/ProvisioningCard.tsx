@@ -47,7 +47,7 @@ export function ProvisioningCard() {
     <section data-testid="provisioning-card" className="raised-panel mt-6 p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="type-section">Model library</h2>
+          <h2 className="type-section">Model Library</h2>
           <p className="mt-1 text-text-body">
             {provisionStatus.complete
               ? `All ${provisionStatus.total_count} models installed`

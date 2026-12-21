@@ -99,7 +99,7 @@ export function HardwareSection() {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="type-section">Hardware profile</h2>
+        <h2 className="type-section">Hardware Profile</h2>
         <Button
           type="button"
           variant="secondary"
@@ -153,7 +153,7 @@ export function HardwareSection() {
       )}
 
       <div className="space-y-3">
-        <h2 className="type-section">Model fit</h2>
+        <h2 className="type-section">Model Fit</h2>
         {availableModels.length === 0 ? (
           <p className="text-text-muted">
             No installed models to check. Acquire a model to preflight its hardware fit.

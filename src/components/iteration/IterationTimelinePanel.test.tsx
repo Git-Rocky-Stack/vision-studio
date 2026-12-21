@@ -18,11 +18,11 @@ describe('IterationTimelinePanel', () => {
     // The section must carry the accessible name AND a real <h2>, not just have
     // the string present somewhere in the subtree - that is what lets assistive
     // technology jump to this panel.
-    const surface = screen.getByLabelText('Expanded iteration timeline');
+    const surface = screen.getByLabelText('Iteration Timeline');
     expect(surface.tagName).toBe('SECTION');
     expect(
-      screen.getByRole('heading', { level: 2, name: 'Expanded iteration timeline' })
-    ).toHaveTextContent('Expanded iteration timeline');
+      screen.getByRole('heading', { level: 2, name: 'Iteration Timeline' })
+    ).toHaveTextContent('Iteration Timeline');
     expect(surface).toHaveTextContent(
       'Review the active branch, inspect changes, and compare selected iterations.'
     );

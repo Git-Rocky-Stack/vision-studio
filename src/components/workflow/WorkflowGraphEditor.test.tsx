@@ -161,7 +161,7 @@ describe('WorkflowGraphEditor', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Prompt Encode to Sampler edge' }));
-    expect(screen.getByRole('heading', { name: 'Selected link' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Selected Link' })).toBeInTheDocument();
     // A link cannot start a connection; only Delete applies.
     expect(screen.queryByRole('button', { name: 'Start connection from selected node' })).not.toBeInTheDocument();
 

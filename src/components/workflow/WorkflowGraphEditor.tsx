@@ -598,7 +598,7 @@ export function WorkflowGraphEditor({
         ) : selectedEdge ? (
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
-              <h3 className="type-section">Selected link</h3>
+              <h3 className="type-section">Selected Link</h3>
               <p className="mt-1 data-mono text-text-muted">
                 {selectedEdge.sourceNodeId}.{selectedEdge.sourceOutput} to {selectedEdge.targetNodeId}.
                 {selectedEdge.targetInput}

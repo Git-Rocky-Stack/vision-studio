@@ -6,11 +6,11 @@ import { IterationTimeline } from './IterationTimeline';
 export const IterationTimelinePanel = memo(function IterationTimelinePanel() {
   return (
     <section
-      aria-label="Expanded iteration timeline"
+      aria-label="Iteration Timeline"
       className="flex h-full min-h-0 flex-col bg-surface"
     >
       <div className="border-b border-border px-3 py-2">
-        <h2 className="type-section">Expanded iteration timeline</h2>
+        <h2 className="type-section">Iteration Timeline</h2>
         <p className="mt-1 type-caption">
           Review the active branch, inspect changes, and compare selected iterations.
         </p>

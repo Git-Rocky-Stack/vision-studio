@@ -15,7 +15,7 @@ export function GettingStartedGuideSection() {
           {
             title: 'Install models on first launch',
             description:
-              'The first-run setup screen offers Install core, Install everything, or Custom to pick the models yourself. You can keep using the app while models install, or skip and come back later: the Model library card in the Foundry resumes, verifies, and repairs the install.',
+              'The first-run setup screen offers Install core, Install everything, or Custom to pick the models yourself. You can keep using the app while models install, or skip and come back later: the Model Library card in the Foundry resumes, verifies, and repairs the install.',
           },
           {
             title: 'Create or select a local account',

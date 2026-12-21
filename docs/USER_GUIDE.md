@@ -184,7 +184,7 @@ under **Settings > About**.
 
 ### Coming back later
 
-The **Model library** card at the top of the Foundry is the way back to the set:
+The **Model Library** card at the top of the Foundry is the way back to the set:
 it shows how many models are installed and how much is left, with **Install
 remaining**, **Open setup screen**, **Pause** / **Resume**, and **Verify and
 repair** (re-hashes the installed files against the manifest and re-downloads
@@ -194,7 +194,7 @@ any that are corrupt).
 
 Open **Foundry** from the left navigation bar. The header shows the GPU the
 engine detected and the token fields (**Hugging Face token**, **CivitAI token**).
-Below the Model library card are three sections.
+Below the Model Library card are three sections.
 
 ### Discover
 
@@ -230,7 +230,7 @@ launch.
 ### Hardware
 
 The detected GPU, VRAM total and free, system RAM, free disk, CUDA version and
-compute capability, and a **Model fit** list that checks each installed model
+compute capability, and a **Model Fit** list that checks each installed model
 against that hardware. Fit is shown as a coloured light and a label: a model fits,
 fits with offloading (slower), or is over budget for your GPU. **Refresh** reads
 the hardware again.
