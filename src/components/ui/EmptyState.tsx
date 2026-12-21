@@ -52,7 +52,7 @@ export function EmptyState({
         // Compact strips are short, not narrow: a 42ch measure wraps a
         // one-sentence hint onto a second line that the strip then clips, so
         // they take the full 72ch reading measure instead.
-        <p className={cn(compact ? 'mt-1 max-w-[72ch]' : 'mt-1.5 max-w-[42ch]', 'type-caption')}>
+        <p className={cn(compact ? 'mt-1 max-w-[72ch]' : 'mt-1.5 max-w-[42ch]', 'type-caption text-pretty')}>
           {description}
         </p>
       ) : null}

@@ -62,4 +62,11 @@ describe('EmptyState', () => {
     expect(screen.getByText('d').className).toContain('max-w-[72ch]');
     expect(screen.getByText('d').className).not.toContain('max-w-[42ch]');
   });
+
+  // "Open a project with a timeline to preview it" left "here." alone on
+  // its own line. Pretty wrapping keeps the last line from being one word.
+  it('wraps its description without a one-word last line', () => {
+    render(<EmptyState title="t" description="d" />);
+    expect(screen.getByText('d')).toHaveClass('text-pretty');
+  });
 });
