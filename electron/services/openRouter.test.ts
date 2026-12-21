@@ -642,7 +642,7 @@ describe('createOpenRouterService', () => {
         mode: 'clarify',
       });
       const elapsed = Date.now() - start;
-      // 1% tolerance — Windows timers can resolve ~10-15ms early which causes
+      // 1% tolerance - Windows timers can resolve ~10-15ms early which causes
       // a strict >= 1000 assertion to flake. The Retry-After contract is
       // "approximately N seconds", not millisecond-exact.
       expect(elapsed).toBeGreaterThanOrEqual(990);
@@ -1210,7 +1210,7 @@ describe('createOpenRouterService', () => {
 
       expect(observedMaxByKey.get('sk-or-v1-A')).toBeLessThanOrEqual(2);
       expect(observedMaxByKey.get('sk-or-v1-B')).toBeLessThanOrEqual(2);
-      // Both keys should have run concurrently — the max-per-key cap doesn't
+      // Both keys should have run concurrently - the max-per-key cap doesn't
       // serialize across keys.
     });
 

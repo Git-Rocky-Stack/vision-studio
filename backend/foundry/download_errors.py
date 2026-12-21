@@ -20,7 +20,7 @@ try:  # pragma: no cover - exercised indirectly
     )
 except Exception:  # pragma: no cover - hf not importable in this environment
     class _UnbindableHfError(Exception):
-        """Sentinel — never matched by isinstance against real exceptions."""
+        """Sentinel - never matched by isinstance against real exceptions."""
 
     GatedRepoError = _UnbindableHfError  # type: ignore[assignment,misc]
     EntryNotFoundError = _UnbindableHfError  # type: ignore[assignment,misc]

@@ -219,7 +219,7 @@ const steps = {
   async packageApp() {
     log('[7/10] Packaging with Electron Builder (unpacked)...', 'blue');
 
-    // Use Windows-specific config — produces win-unpacked directory
+    // Use Windows-specific config - produces win-unpacked directory
     const configPath = path.join(ROOT_DIR, 'electron-builder.windows.json');
     exec(`npx electron-builder --config "${configPath}" --win`, { cwd: ROOT_DIR });
 
@@ -231,7 +231,7 @@ const steps = {
 
     const issPath = path.join(ROOT_DIR, 'scripts', 'installer.iss');
 
-    // All candidate paths are hardcoded — no user input involved
+    // All candidate paths are hardcoded - no user input involved
     const isccCandidates = [
       path.join('C:', 'Program Files (x86)', 'Inno Setup 6', 'ISCC.exe'),
       path.join('C:', 'Program Files', 'Inno Setup 6', 'ISCC.exe'),

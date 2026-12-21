@@ -1,4 +1,4 @@
-"""ModelRecord — the atomic unit of the Model Foundry registry.
+"""ModelRecord - the atomic unit of the Model Foundry registry.
 
 M1 carries identity, classification, origin, and curated routing metadata.
 Live download/location/hardware-fit fields are added in later milestones.

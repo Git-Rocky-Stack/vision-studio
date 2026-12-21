@@ -1,7 +1,7 @@
 """
 Retrieval orchestration for M7 (S4, S7, S8, S10).
 
-Ingest: allow-list sanitize each record (only source/text/boost/label survive —
+Ingest: allow-list sanitize each record (only source/text/boost/label survive -
 secrets are structurally impossible to index), embed when the model is present,
 upsert into the index, persist. Query: semantic ranking when the embedder is
 available, deterministic lexical fallback otherwise; merge the curated KB for

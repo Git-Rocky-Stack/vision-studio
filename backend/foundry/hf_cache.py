@@ -1,7 +1,7 @@
 """huggingface_hub scan_cache_dir adapter (Model Foundry M3, spec 4.1 feed 2).
 
 Defensive: the library is mocked/absent on CI, and real caches contain broken
-entries (Spike B found two) — warnings are surfaced as degraded state, never
+entries (Spike B found two) - warnings are surfaced as degraded state, never
 raised. Dedup is by repo_id + revision against the verified catalog.
 """
 

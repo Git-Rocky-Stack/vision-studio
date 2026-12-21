@@ -3,7 +3,7 @@ Retrieval / AI Director API router (M7).
 
 Local-first retrieval store: ingest the renderer's sanitized corpus, query for
 budgeted context snippets, manage the index. No real embedding model or network
-in tests — the service is injected with a stub via the module-level `_service`.
+in tests - the service is injected with a stub via the module-level `_service`.
 
 Every route runs the service in a worker thread: the first call loads the
 index from disk and the embedding model (seconds), and every ingest/query

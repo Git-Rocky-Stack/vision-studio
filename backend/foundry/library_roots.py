@@ -15,7 +15,7 @@ _log = logging.getLogger(__name__)
 VALID_HINTS = {"comfyui", "a1111", "generic"}
 
 # Known-layout subdir name -> artifact_type. Header detection (Task 6) trumps
-# these when they disagree — the hint is a fast default, not an authority.
+# these when they disagree - the hint is a fast default, not an authority.
 LAYOUT_SUBDIR_TYPES: Dict[str, Dict[str, str]] = {
     "comfyui": {
         "checkpoints": "checkpoint",

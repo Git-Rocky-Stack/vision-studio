@@ -310,7 +310,7 @@ provision_orchestrator = ProvisionOrchestrator(
 
 
 def _verified_repo_ids() -> set:
-    """Catalog repo ids — the classifier's Verified short-circuit (spec 5.2)."""
+    """Catalog repo ids - the classifier's Verified short-circuit (spec 5.2)."""
     return {r.repo_id for r in model_registry.records.values() if r.repo_id}
 
 
@@ -3057,7 +3057,7 @@ async def delete_model(request: Request, model_id: str):
 
     ### Errors
     - `404`: Model not found or not installed locally
-    - `409`: Model is a linked library reference — remove its root instead
+    - `409`: Model is a linked library reference - remove its root instead
     """
     record = model_registry.get_record(model_id)
     if record is not None and record.get("source") == "linked":

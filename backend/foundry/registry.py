@@ -1,4 +1,4 @@
-"""ModelRegistry — the single backend-owned source of truth for the catalog.
+"""ModelRegistry - the single backend-owned source of truth for the catalog.
 
 M1 responsibilities: load the verified catalog, list/get ModelRecords as
 plain dicts (FastAPI-serializable), resolve legacy id aliases, and reconcile
@@ -148,11 +148,11 @@ class ModelRegistry:
         """Resolve a record's live status.
 
         Precedence (spec 4.6):
-          1. Wired status_provider — authoritative; detects flat single-file
+          1. Wired status_provider - authoritative; detects flat single-file
              artifacts and in-flight downloads.
-          2. Indexed layer with an available location — reports ready.
-          3. On-disk directory check — fallback for catalog-known records.
-          4. Indexed entry exists but no available location — not_found.
+          2. Indexed layer with an available location - reports ready.
+          3. On-disk directory check - fallback for catalog-known records.
+          4. Indexed entry exists but no available location - not_found.
           5. Catalog default (record.status).
         """
         if self._status_provider is not None:

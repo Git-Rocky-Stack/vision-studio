@@ -1,4 +1,4 @@
-"""Download telemetry — a pure, synchronous, clock-injectable byte accountant.
+"""Download telemetry - a pure, synchronous, clock-injectable byte accountant.
 
 ProgressSink is unit-testable with no network and a fake clock. The Download
 manager creates one sink per job (total = sum of per-file sizes from

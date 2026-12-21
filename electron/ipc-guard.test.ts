@@ -31,7 +31,7 @@ function contractListener<T extends (...args: never[]) => unknown>(fn: T): T {
 const noop = contractListener(() => undefined);
 
 // Every test uses a unique channel so the guard's module-level registry stays isolated.
-// Counter is monotonic across the whole file — never reset — because the guard's
+// Counter is monotonic across the whole file - never reset - because the guard's
 // internal map persists across tests.
 let channelCounter = 0;
 const nextChannel = (): string => `test:channel-${++channelCounter}`;

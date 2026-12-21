@@ -55,7 +55,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Name: "startmenu"; Description: "Create a Start Menu shortcut"; GroupDescription: "{cm:AdditionalIcons}"; Flags: checkedonce
 
 [Files]
-; Backend exe is ~2.4GB — store without compression to avoid OOM
+; Backend exe is ~2.4GB - store without compression to avoid OOM
 Source: "{#SourceDir}\resources\VisionStudio-Backend.exe"; DestDir: "{app}\resources"; Flags: ignoreversion nocompression
 ; Everything else with normal compression
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "resources\VisionStudio-Backend.exe"

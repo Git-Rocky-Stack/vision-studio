@@ -2,7 +2,7 @@
 
 Replaces substring-guessing with the real 8-byte-LE-length + JSON header block
 (spec section 4.4). Tensor-shape ARCHITECTURE detection is deliberately out of
-scope until Spike C / M4 — this module only assigns artifact_type.
+scope until Spike C / M4 - this module only assigns artifact_type.
 """
 
 import json
@@ -39,7 +39,7 @@ def read_safetensors_header(path: str) -> Dict[str, Any]:
 
 
 def classify_safetensors(header: Dict[str, Any]) -> str:
-    """checkpoint | lora | vae | controlnet | unknown — from tensor-key patterns."""
+    """checkpoint | lora | vae | controlnet | unknown - from tensor-key patterns."""
     keys = [key for key in header if key != "__metadata__"]
     if any(
         key.startswith(("lora_unet_", "lora_te_")) or ".lora_down." in key or ".lora_up." in key

@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 # ---------------------------------------------------------------------------
-# CUDA gate — must fire BEFORE any heavy import (torch import itself is safe
+# CUDA gate - must fire BEFORE any heavy import (torch import itself is safe
 # on CPU machines; the guard is purely about whether calibration is valid).
 # ---------------------------------------------------------------------------
 
@@ -61,7 +61,7 @@ _check_cuda()
 # Remaining imports (only reached on CUDA machines)
 # ---------------------------------------------------------------------------
 
-import torch  # noqa: E402  — safe here; CUDA already confirmed
+import torch  # noqa: E402  - safe here; CUDA already confirmed
 
 # Ensure the backend root is on sys.path so `from foundry...` / `from main...`
 # resolve correctly whether the script is run as `python tools/calibrate_vram.py`
@@ -123,11 +123,11 @@ def _ready_model_ids() -> List[str]:
 
 
 # ---------------------------------------------------------------------------
-# Inference stubs — smallest possible runs to capture peak VRAM
+# Inference stubs - smallest possible runs to capture peak VRAM
 # ---------------------------------------------------------------------------
 
 def _run_image_inference(pipeline: Any) -> None:
-    """One 128x128 / 2-step inference pass — just enough to warm all VRAM paths."""
+    """One 128x128 / 2-step inference pass - just enough to warm all VRAM paths."""
     with torch.inference_mode():
         pipeline(
             prompt="a red circle",
@@ -141,7 +141,7 @@ def _run_inpaint_inference(pipeline: Any) -> None:
     """One 128x128 / 2-step image+mask pass for inpaint pipelines.
 
     Inpaint pipelines (FluxFillPipeline) require image and mask_image and
-    crash in preprocess on a prompt-only call — feed a tiny dummy canvas
+    crash in preprocess on a prompt-only call - feed a tiny dummy canvas
     with a full-white mask (inpaint everything). Kwarg names verified
     against the installed diffusers FluxFillPipeline.__call__ signature.
     """
@@ -165,7 +165,7 @@ def _run_video_inference(pipeline: Any, plan: Any) -> None:
     with torch.inference_mode():
         # svd is the only image-conditioned video pipeline in the catalog;
         # key on the plan's own pipeline_class field (exact equality against
-        # the plan-declared class — never substring-sniffing the live object).
+        # the plan-declared class - never substring-sniffing the live object).
         if str(plan.pipeline_class) == "StableVideoDiffusionPipeline":
             from PIL import Image as _Image  # noqa: PLC0415
             dummy = _Image.new("RGB", (128, 128), color=(128, 128, 128))
@@ -220,7 +220,7 @@ def _calibrate_one(
 ) -> Optional[Dict[str, Any]]:
     """Load model_id, run one tiny inference, return measurement dict or None.
 
-    Returns None on any failure (plan refusal, OOM, load error) — a partial
+    Returns None on any failure (plan refusal, OOM, load error) - a partial
     patch of real numbers is better than an aborted run. All generator
     chatter (construction banners, "Loading model:", OOM rung messages) is
     redirected to stderr so stdout carries ONLY the final JSON patch.
@@ -231,10 +231,10 @@ def _calibrate_one(
     try:
         plan = resolve_plan(model_id)
     except ModelLoadRefusedError as exc:
-        print(f"  SKIP {model_id}: plan refused — {exc}", file=sys.stderr)
+        print(f"  SKIP {model_id}: plan refused - {exc}", file=sys.stderr)
         return None
     except Exception as exc:  # noqa: BLE001
-        print(f"  SKIP {model_id}: resolve_plan error — {exc}", file=sys.stderr)
+        print(f"  SKIP {model_id}: resolve_plan error - {exc}", file=sys.stderr)
         return None
 
     if plan.refusal:
@@ -273,14 +273,14 @@ def _calibrate_one(
                 _run_image_inference(pipeline)
 
         # Peak numbers are captured BEFORE the finally-block cleanup frees
-        # anything. reserved is what the allocator actually held at peak —
+        # anything. reserved is what the allocator actually held at peak -
         # the number the user's GPU must accommodate, not just what tensors
         # occupied.
         reserved = torch.cuda.max_memory_reserved(0)
         allocated = torch.cuda.max_memory_allocated(0)
 
         # load_model resolves its OWN plan and may consume OOM fallback rungs
-        # (precision:fp16, offload:cpu) — the tool-side plan can therefore lie
+        # (precision:fp16, offload:cpu) - the tool-side plan can therefore lie
         # about the dtype the measurement was actually taken at. Bless the
         # pipeline's REAL dtype, never the planned one.
         planned_precision = str(plan.precision)
@@ -312,9 +312,9 @@ def _calibrate_one(
             "gpu": torch.cuda.get_device_name(0),
         }
     except torch.cuda.OutOfMemoryError as exc:
-        print(f"  FAIL {model_id}: OOM — {exc}", file=sys.stderr)
+        print(f"  FAIL {model_id}: OOM - {exc}", file=sys.stderr)
     except Exception as exc:  # noqa: BLE001
-        print(f"  FAIL {model_id}: load/infer error — {exc}", file=sys.stderr)
+        print(f"  FAIL {model_id}: load/infer error - {exc}", file=sys.stderr)
     finally:
         # Cross-model isolation: drop the generator's held ref and the locals
         # FIRST, then gc.collect() (offload hooks create reference cycles that
@@ -339,7 +339,7 @@ def _parse_args() -> argparse.Namespace:
         description=(
             "CUDA-only VRAM calibration harness. "
             "Prints a JSON patch for verified-catalog.json to stdout. "
-            "NEVER writes the catalog — patch application is a human data edit."
+            "NEVER writes the catalog - patch application is a human data edit."
         )
     )
     parser.add_argument(
@@ -399,7 +399,7 @@ def main() -> None:
         if result is not None:
             patch[model_id] = result
 
-    # JSON patch to stdout ONLY — everything else went to stderr.
+    # JSON patch to stdout ONLY - everything else went to stderr.
     # parseable with: python -c "import json,sys; json.load(sys.stdin)"
     print(json.dumps(patch, indent=2))
 

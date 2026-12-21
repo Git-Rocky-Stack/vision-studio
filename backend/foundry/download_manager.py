@@ -1,4 +1,4 @@
-"""DownloadManager — the bounded-concurrency acquisition queue.
+"""DownloadManager - the bounded-concurrency acquisition queue.
 
 Layers on top of huggingface_hub (which already does per-file .incomplete
 resume, a per-file disk check, a size-consistency check, and an atomic move).
@@ -322,7 +322,7 @@ class DownloadManager:
         if event is not None:
             event.set()
         if job.status == "paused":
-            # No running task to trip the cancel event — clean up directly.
+            # No running task to trip the cancel event - clean up directly.
             record = self.get_record(model_id)
             if record is not None:
                 self._delete_partials(self._target_dir(record))

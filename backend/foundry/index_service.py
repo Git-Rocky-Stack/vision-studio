@@ -1,4 +1,4 @@
-"""IndexService — merges the three index feeds into the registry (spec 4.1).
+"""IndexService - merges the three index feeds into the registry (spec 4.1).
 
 Feeds: app-managed tree (models_dir), the local HF cache, and user library
 roots. State (incremental signatures + the last good records of every library
