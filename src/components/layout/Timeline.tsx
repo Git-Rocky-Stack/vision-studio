@@ -1,34 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { useShallow } from 'zustand/react/shallow';
-import {
-  AudioLines,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  ChevronUp,
-  Copy,
-  Eye,
-  EyeOff,
-  Film,
-  ImageIcon,
-  Layers,
-  Lock,
-  Download,
-  Pause,
-  Play,
-  Plus,
-  Scissors,
-  SkipBack,
-  SkipForward,
-  Square,
-  Trash2,
-  Unlock,
-  Volume2,
-  VolumeX,
-  ZoomIn,
-  ZoomOut,
-} from 'lucide-react';
 
 import { useAppStore } from '@/store/appStore';
 import { cn } from '@/utils/cn';
@@ -36,6 +8,8 @@ import { isEditableTarget, ownsNavigationKeys } from '@/utils/isEditableTarget';
 import { isWorkspaceShortcutBlocked } from '@/utils/modalGuard';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { DisclosureState } from '@/components/ui/DisclosureState';
+import { SEGMENT_GROUP_CLASS, segmentClass } from '@/components/ui/segment';
 import { StoryboardPlayback } from '@/components/timeline/StoryboardPlayback';
 import { AnimationTrackEditor } from '@/components/timeline/AnimationTrackEditor';
 import { TimelineClipInspector } from '@/components/timeline/TimelineClipInspector';
@@ -56,19 +30,34 @@ const RULER_HEIGHT = 32;
 const TRACK_HEIGHT = 68;
 const COLLAPSED_HEIGHT = 40;
 const EXPANDED_HEIGHT = 384;
-const DETAILS_DECK_HEIGHT = 160;
+/** The canvas-mode tool row under the lanes, then the track list and inspector. */
+const DECK_PANES_HEIGHT = 120;
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 4;
 const ZOOM_STEP = 0.5;
 const DEFAULT_IMAGE_CLIP_DURATION_MS = 2000;
 const DEFAULT_VIDEO_CLIP_DURATION_MS = 5000;
 const DEFAULT_AUDIO_CLIP_DURATION_MS = 5000;
-const TIMELINE_ACTION_BUTTON_CLASS =
-  'inline-flex h-7 flex-none items-center gap-1 whitespace-nowrap rounded-md border border-border-hover bg-panel-raised px-2 text-xs text-text-primary shadow-sm transition hover:border-accent-primary-border hover:bg-elevated disabled:cursor-not-allowed disabled:border-border disabled:bg-surface disabled:text-text-muted disabled:opacity-60';
-/** Sequence frame rates offered in the timeline header (film, PAL, NTSC-int, HFR). */
+/**
+ * A word button in a timeline toolbar: the compact toolbar size, the mono
+ * instrument label, no box until hovered. Every transport, clip, range and
+ * track control uses it, so the whole timeline reads as one instrument.
+ */
+const TOOL_BUTTON_CLASS =
+  'mono-label inline-flex h-7 flex-none items-center justify-center whitespace-nowrap rounded-md px-1.5 text-text-body transition hover:bg-elevated hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-text-body';
+const TOOL_BUTTON_DANGER_CLASS = cn(
+  TOOL_BUTTON_CLASS,
+  'hover:bg-status-error-muted hover:text-status-error',
+);
+/** Sequence frame rates offered for the timeline (film, PAL, NTSC-int, HFR). */
 const SEQUENCE_FPS_OPTIONS: readonly number[] = [12, 15, 24, 25, 30, 48, 50, 60];
-const TIMELINE_ACTION_SELECT_CLASS =
-  'h-7 max-w-[128px] flex-none rounded-md border border-border-hover bg-panel-raised px-2 text-xs text-text-primary shadow-sm';
+const TIMELINE_SELECT_CLASS =
+  'h-7 flex-none rounded-md border border-border-hover bg-panel-raised px-2 text-text-primary disabled:cursor-not-allowed disabled:opacity-40';
+const TIMELINE_MODES = [
+  { id: 'storyboard', label: 'Storyboard' },
+  { id: 'animation', label: 'Animation' },
+  { id: 'canvas', label: 'Canvas' },
+] as const;
 
 interface TimelineRetakeDraftRange {
   clipId: string;
@@ -183,7 +172,7 @@ const selectCurrentTime = (state: { currentTime: number }) => state.currentTime;
 
 const PlayheadTimecode = memo(function PlayheadTimecode({ fps }: { fps: number }) {
   const currentTime = useAppStore(selectCurrentTime);
-  return <span className="font-mono text-xs text-text-primary">{formatTimecode(currentTime, fps)}</span>;
+  return <span className="text-text-primary">{formatTimecode(currentTime, fps)}</span>;
 });
 
 const TrackPlayhead = memo(function TrackPlayhead({ totalDurationMs }: { totalDurationMs: number }) {
@@ -220,10 +209,26 @@ const CollapsedProgress = memo(function CollapsedProgress({ totalDurationMs }: {
   );
 });
 
+/** The playhead and the sequence length, as one data readout. */
+function TimecodeReadout({ fps, totalDurationMs }: { fps: number; totalDurationMs: number }) {
+  return (
+    <span className="data-mono flex-none whitespace-nowrap text-text-muted">
+      <PlayheadTimecode fps={fps} /> / {formatTimecode(totalDurationMs, fps)}
+    </span>
+  );
+}
+
+/** Play is the one lit control: a cap at rest, a selected cap while playing. */
+function playButtonClass(isPlaying: boolean) {
+  return cn(
+    TOOL_BUTTON_CLASS,
+    'raised-control w-[3.25rem] text-accent-primary hover:bg-transparent hover:text-accent-primary-hover',
+    isPlaying && 'selected-cap',
+  );
+}
+
 const TransportControls = memo(function TransportControls({
   isPlaying,
-  totalDurationMs,
-  fps,
   onTogglePlay,
   onStop,
   onStepBackward,
@@ -232,8 +237,6 @@ const TransportControls = memo(function TransportControls({
   onSkipToEnd,
 }: {
   isPlaying: boolean;
-  totalDurationMs: number;
-  fps: number;
   onTogglePlay: () => void;
   onStop: () => void;
   onStepBackward: () => void;
@@ -242,115 +245,103 @@ const TransportControls = memo(function TransportControls({
   onSkipToEnd: () => void;
 }) {
   return (
-    <div className="flex h-8 items-center gap-1.5 rounded-md border border-border bg-canvas px-1.5 shadow-sm">
+    <div role="group" aria-label="Transport" className="flex flex-none items-center gap-0.5">
       <button
         type="button"
         onClick={onSkipToStart}
-        className="rounded-md p-1.5 text-text-body transition hover:bg-surface hover:text-text-primary"
+        className={TOOL_BUTTON_CLASS}
         aria-label="Skip to beginning"
         title="Skip to beginning"
       >
-        <SkipBack className="h-3.5 w-3.5" />
+        Start
       </button>
       <button
         type="button"
         onClick={onStepBackward}
-        className="rounded-md p-1.5 text-text-body transition hover:bg-surface hover:text-text-primary"
+        className={TOOL_BUTTON_CLASS}
         aria-label="Step backward one frame"
         title="Step backward one frame"
       >
-        <ChevronLeft className="h-3.5 w-3.5" />
+        Back
       </button>
       <button
         type="button"
         onClick={onTogglePlay}
-        className={cn(
-          'rounded-md p-2 transition',
-          isPlaying
-            ? 'bg-accent-primary text-void shadow-accent-subtle'
-            : 'border border-accent-primary-border bg-accent-primary-muted text-accent-primary',
-        )}
+        className={playButtonClass(isPlaying)}
         aria-label={isPlaying ? 'Pause' : 'Play'}
       >
-        {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+        {isPlaying ? 'Pause' : 'Play'}
       </button>
       <button
         type="button"
         onClick={onStop}
-        className="rounded-md p-1.5 text-text-body transition hover:bg-surface hover:text-text-primary"
+        className={TOOL_BUTTON_CLASS}
         aria-label="Stop playback"
         title="Stop playback"
       >
-        <Square className="h-3.5 w-3.5" />
+        Stop
       </button>
       <button
         type="button"
         onClick={onStepForward}
-        className="rounded-md p-1.5 text-text-body transition hover:bg-surface hover:text-text-primary"
+        className={TOOL_BUTTON_CLASS}
         aria-label="Step forward one frame"
         title="Step forward one frame"
       >
-        <ChevronRight className="h-3.5 w-3.5" />
+        Next
       </button>
       <button
         type="button"
         onClick={onSkipToEnd}
-        className="rounded-md p-1.5 text-text-body transition hover:bg-surface hover:text-text-primary"
+        className={TOOL_BUTTON_CLASS}
         aria-label="Skip to end"
         title="Skip to end"
       >
-        <SkipForward className="h-3.5 w-3.5" />
+        End
       </button>
-      <div className="mx-1 h-5 w-px bg-border" />
-      <div className="flex min-w-[112px] items-center justify-end gap-1">
-        <PlayheadTimecode fps={fps} />
-        <span className="font-mono text-xs text-text-muted">/</span>
-        <span className="font-mono text-xs text-text-muted">{formatTimecode(totalDurationMs, fps)}</span>
-      </div>
     </div>
   );
 });
 
+/**
+ * Lane zoom, floated on the ruler it scales (the way Canvas floats its own
+ * zoom over the artboard). In the tool row it pushed the clip tools onto a
+ * second line at the 1200px window.
+ */
 const ZoomControls = memo(function ZoomControls({
   zoom,
   onZoomChange,
+  className,
 }: {
   zoom: number;
   onZoomChange: (zoom: number) => void;
+  className?: string;
 }) {
   return (
-    <div className="flex h-8 items-center gap-1.5 rounded-md border border-border bg-canvas px-2 shadow-sm">
+    <div
+      role="group"
+      aria-label="Timeline zoom"
+      className={cn('raised-panel flex h-7 items-center gap-0.5 px-0.5', className)}
+    >
       <button
         type="button"
         onClick={() => onZoomChange(Math.max(MIN_ZOOM, zoom - ZOOM_STEP))}
         disabled={zoom <= MIN_ZOOM}
-        className="icon-button rounded p-1 text-text-body transition disabled:cursor-not-allowed disabled:text-text-muted/40 hover:bg-surface hover:text-text-primary"
+        className={cn(TOOL_BUTTON_CLASS, 'h-6')}
         aria-label="Zoom out"
       >
-        <ZoomOut className="h-3.5 w-3.5" />
+        Out
       </button>
-      <input
-        aria-label="Timeline zoom level"
-        type="range"
-        min={MIN_ZOOM}
-        max={MAX_ZOOM}
-        step={ZOOM_STEP}
-        value={zoom}
-        onChange={(event) => onZoomChange(Number(event.target.value))}
-        // Drawn 8px tall inside a 24px box: the transparent border is part of the
-        // control, so the slider can be grabbed across the whole band (WCAG 2.5.8).
-        className="timeline-zoom-slider h-6 w-28 cursor-pointer appearance-none rounded-full border-y-8 border-transparent bg-clip-padding"
-      />
+      <span className="data-mono w-10 text-center text-text-primary">{Math.round(zoom * 100)}%</span>
       <button
         type="button"
         onClick={() => onZoomChange(Math.min(MAX_ZOOM, zoom + ZOOM_STEP))}
         disabled={zoom >= MAX_ZOOM}
-        className="icon-button rounded p-1 text-text-body transition disabled:cursor-not-allowed disabled:text-text-muted/40 hover:bg-surface hover:text-text-primary"
+        className={cn(TOOL_BUTTON_CLASS, 'h-6')}
         aria-label="Zoom in"
       >
-        <ZoomIn className="h-3.5 w-3.5" />
+        In
       </button>
-      <span className="w-10 text-right font-mono text-xs text-text-muted">{Math.round(zoom * 100)}%</span>
     </div>
   );
 });
@@ -410,7 +401,9 @@ const TimeRuler = memo(function TimeRuler({
 
   return (
     <div
-      className="relative border-b border-border bg-canvas"
+      // Sticky, so the scale (and the zoom floated on it) stays in view while
+      // the lanes scroll under it.
+      className="sticky top-0 z-30 border-b border-border bg-canvas"
       style={{ height: RULER_HEIGHT }}
       onClick={(event) => {
         const rect = event.currentTarget.getBoundingClientRect();
@@ -487,16 +480,17 @@ const TrackHeader = memo(function TrackHeader({
   onToggleLocked: () => void;
   onDelete: () => void;
 }) {
-  const TrackIcon = track.kind === 'video' ? Film : track.kind === 'audio' ? AudioLines : ImageIcon;
+  const engagedClass = 'text-accent-primary';
 
   // The row is not itself a control: a full-row select button sits behind the
   // content and the track toggles are its siblings, so no interactive element
   // is nested in another (a role="button" row holding buttons was invalid
-  // ARIA and made Enter on a toggle ambiguous).
+  // ARIA and made Enter on a toggle ambiguous). The content above it lets
+  // pointer events through to that button; only the toggles take them back.
   return (
     <div
       className={cn(
-        'relative flex h-[68px] w-full items-center gap-2 border-b border-border px-3 text-left transition',
+        'relative flex h-[68px] w-full flex-col justify-center gap-1 border-b border-border px-3 text-left transition',
         isSelected ? 'bg-accent-primary-muted' : 'bg-surface hover:bg-elevated/70',
       )}
       data-testid={`timeline-track-row-${track.id}`}
@@ -508,16 +502,13 @@ const TrackHeader = memo(function TrackHeader({
         aria-label={`Select track ${track.name}`}
         className="absolute inset-0 h-full w-full cursor-pointer"
       />
-      <div className="pointer-events-none relative flex h-9 w-9 items-center justify-center rounded-md border border-border bg-canvas">
-        <TrackIcon className="h-4 w-4 text-text-muted" aria-hidden="true" />
-      </div>
-      <div className="pointer-events-none relative min-w-0 flex-1">
-        <p className="truncate text-sm text-text-primary">{track.name}</p>
-        <p className="mt-1 mono-label text-text-muted">
-          {track.kind} track - {clipCount} clip{clipCount === 1 ? '' : 's'}
+      <div className="pointer-events-none relative flex min-w-0 items-baseline justify-between gap-2">
+        <p className="min-w-0 truncate text-text-primary" title={track.name}>{track.name}</p>
+        <p className="mono-label flex-none text-text-muted">
+          {track.kind}, {clipCount} clip{clipCount === 1 ? '' : 's'}
         </p>
       </div>
-      <div className="relative flex items-center gap-1">
+      <div className="pointer-events-none relative flex items-center gap-1">
         {track.kind === 'video' || track.kind === 'audio' ? (
           <button
             type="button"
@@ -525,10 +516,10 @@ const TrackHeader = memo(function TrackHeader({
               event.stopPropagation();
               onToggleMute();
             }}
-            className="icon-button rounded p-1 text-text-muted transition hover:bg-canvas hover:text-text-primary"
+            className={cn(TOOL_BUTTON_CLASS, 'pointer-events-auto', track.muted && engagedClass)}
             aria-label={track.muted ? 'Unmute track' : 'Mute track'}
           >
-            {track.muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
+            {track.muted ? 'Unmute' : 'Mute'}
           </button>
         ) : null}
         {track.kind === 'audio' ? (
@@ -538,15 +529,10 @@ const TrackHeader = memo(function TrackHeader({
               event.stopPropagation();
               onToggleSolo();
             }}
-            className={cn(
-              'rounded px-1.5 py-1 mono-label transition',
-              track.solo
-                ? 'bg-accent-primary-muted text-accent-primary'
-                : 'text-text-muted hover:bg-canvas hover:text-text-primary',
-            )}
+            className={segmentClass(track.solo, 'pointer-events-auto px-1.5')}
             aria-label={track.solo ? 'Disable solo track' : 'Solo track'}
           >
-            S
+            Solo
           </button>
         ) : null}
         <button
@@ -555,10 +541,10 @@ const TrackHeader = memo(function TrackHeader({
             event.stopPropagation();
             onToggleHidden();
           }}
-          className="icon-button rounded p-1 text-text-muted transition hover:bg-canvas hover:text-text-primary"
+          className={cn(TOOL_BUTTON_CLASS, 'pointer-events-auto', track.hidden && engagedClass)}
           aria-label={track.hidden ? 'Show track' : 'Hide track'}
         >
-          {track.hidden ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+          {track.hidden ? 'Show' : 'Hide'}
         </button>
         <button
           type="button"
@@ -566,10 +552,10 @@ const TrackHeader = memo(function TrackHeader({
             event.stopPropagation();
             onToggleLocked();
           }}
-          className="icon-button rounded p-1 text-text-muted transition hover:bg-canvas hover:text-text-primary"
+          className={cn(TOOL_BUTTON_CLASS, 'pointer-events-auto', track.locked && engagedClass)}
           aria-label={track.locked ? 'Unlock track' : 'Lock track'}
         >
-          {track.locked ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
+          {track.locked ? 'Unlock' : 'Lock'}
         </button>
         <button
           type="button"
@@ -578,11 +564,11 @@ const TrackHeader = memo(function TrackHeader({
             onDelete();
           }}
           disabled={track.locked}
-          className="icon-button rounded p-1 text-text-muted transition hover:bg-status-error-muted hover:text-status-error disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-text-muted"
+          className={cn(TOOL_BUTTON_DANGER_CLASS, 'pointer-events-auto ml-auto')}
           aria-label={`Delete track ${track.name}`}
           title={track.locked ? 'Unlock the track to delete it' : `Delete track ${track.name}`}
         >
-          <Trash2 className="h-3.5 w-3.5" />
+          Delete
         </button>
       </div>
     </div>
@@ -763,13 +749,13 @@ const TimelineClipBlock = memo(function TimelineClipBlock({
 
       <div className="relative flex h-full flex-col justify-between p-2.5">
         <div className="flex items-center justify-between gap-2">
-          <span className="truncate text-sm text-text-primary">{clip.label}</span>
+          <span className="truncate text-text-primary">{clip.label}</span>
           <span className="rounded-full bg-canvas/80 px-2 py-0.5 mono-label text-text-muted">
             {mediaAsset?.type ?? 'clip'}
           </span>
         </div>
         {clip.storyboardDerived ? (
-          <div className="flex min-w-0 items-center gap-1.5 text-xs">
+          <div className="flex min-w-0 items-center gap-1.5">
             <span className="rounded-full border border-border bg-canvas/80 px-1.5 py-0.5 mono-label text-text-muted">
               Derived
             </span>
@@ -789,18 +775,18 @@ const TimelineClipBlock = memo(function TimelineClipBlock({
             ) : null}
           </div>
         ) : null}
-        <div className="flex items-center justify-between gap-2 text-xs text-text-muted">
-          <span className="truncate">
+        <div className="flex items-center justify-between gap-2">
+          <span className="type-caption truncate">
             {clip.storyboardDerived
               ? (sceneName ?? 'Storyboard scene')
               : mediaAsset?.type === 'audio'
                 ? `Gain ${audioGainLabel} / Fade ${formatSecondsLabel(clip.fadeInMs)}`
                 : `${clip.transitionIn ? clip.transitionIn.type : 'cut'} / ${clip.transitionOut ? clip.transitionOut.type : 'cut'}`}
           </span>
-          <span className="font-mono">{formatSecondsLabel(clip.durationMs)}</span>
+          <span className="data-mono flex-none text-text-muted">{formatSecondsLabel(clip.durationMs)}</span>
         </div>
         {retakeRanges.length > 0 || hasDraftRetakeRange ? (
-          <div className="mt-1 flex items-center gap-1.5 text-xs">
+          <div className="mt-1 flex items-center gap-1.5">
             {retakeRanges.length > 0 ? (
               <span
                 className="rounded-full border border-accent-primary/30 bg-accent-primary-muted px-1.5 py-0.5 mono-label text-accent-primary"
@@ -911,6 +897,9 @@ export const Timeline = memo(function Timeline() {
   const [retakeDraftRange, setRetakeDraftRange] = useState<TimelineRetakeDraftRange | null>(null);
   const [isTrackSidebarCollapsed, setIsTrackSidebarCollapsed] = useState(false);
   const [isInspectorCollapsed, setIsInspectorCollapsed] = useState(false);
+  // Retake marking is a short focused task on one video clip: while it runs,
+  // the tool row holds only the retake controls, so they fit on one line.
+  const [retakeClipId, setRetakeClipId] = useState<string | null>(null);
 
   const activeProject = projects.find((project) => project.id === activeProjectId) ?? null;
   const storyboardScenes = activeProject?.scenes ?? EMPTY_SCENES;
@@ -997,15 +986,15 @@ export const Timeline = memo(function Timeline() {
     activeClipDraftRange?.endMs !== null &&
     activeClipDraftRange?.endMs !== undefined &&
     activeClipDraftRange.endMs > activeClipDraftRange.startMs;
-  const retakeToolbarMessage = !activeClip
-    ? 'Select a video clip to mark a retake range.'
-    : !canAuthorRetake
-      ? 'Retakes are only available on video clips.'
-      : canCreateRetake
-        ? formatRetakeRangeLabel(activeClipDraftRange!.startMs!, activeClipDraftRange!.endMs!)
-        : activeClipDraftRange?.startMs !== null || activeClipDraftRange?.endMs !== null
-          ? 'Mark the second retake boundary, then create the range.'
-          : 'Mark retake in and out on the selected clip.';
+  const isRetakeMode = Boolean(activeClip && canAuthorRetake && retakeClipId === activeClip.id);
+  const hasRetakeDraftEdge =
+    activeClipDraftRange !== null &&
+    (activeClipDraftRange.startMs !== null || activeClipDraftRange.endMs !== null);
+  const retakeStatusMessage = canCreateRetake
+    ? formatRetakeRangeLabel(activeClipDraftRange!.startMs!, activeClipDraftRange!.endMs!)
+    : hasRetakeDraftEdge
+      ? 'Mark the other end.'
+      : 'Mark in and out.';
 
   useEffect(() => {
     if (!mediaAssets.length) {
@@ -1213,6 +1202,7 @@ export const Timeline = memo(function Timeline() {
 
     if (nextRange) {
       setRetakeDraftRange(null);
+      setRetakeClipId(null);
       setActiveTimelineRetakeRange(nextRange.id);
     }
   }, [
@@ -1366,8 +1356,32 @@ export const Timeline = memo(function Timeline() {
     totalDurationMs,
   ]);
 
-  const showTimelineDetailsDeck =
-    timelineMode === 'canvas' && (!isTrackSidebarCollapsed || !isInspectorCollapsed);
+  const showDeckPanes = !isTrackSidebarCollapsed || !isInspectorCollapsed;
+  const sequenceClipCount = useMemo(
+    () => Array.from(clipsByTrackId.values()).reduce((count, clips) => count + clips.length, 0),
+    [clipsByTrackId],
+  );
+  const canExport = Boolean(activeSequence) && sequenceClipCount > 0;
+  const exportTitle = !activeSequence
+    ? 'Open a project to export its sequence.'
+    : sequenceClipCount === 0
+      ? 'Add a clip to the sequence to export it.'
+      : activeSequence.playRange
+        ? 'Export the play range as MP4'
+        : 'Export the sequence as MP4';
+
+  const hideTimelineButton = (
+    <button
+      type="button"
+      onClick={() => setIsCollapsed(true)}
+      className={TOOL_BUTTON_CLASS}
+      aria-label="Collapse timeline"
+      aria-expanded
+      title="Collapse timeline"
+    >
+      <DisclosureState open className="text-inherit" />
+    </button>
+  );
 
   if (isCollapsed) {
     return (
@@ -1375,43 +1389,212 @@ export const Timeline = memo(function Timeline() {
         initial={{ height: EXPANDED_HEIGHT }}
         animate={{ height: COLLAPSED_HEIGHT }}
         transition={{ duration: 0.2 }}
-        className="flex items-center gap-3 overflow-hidden border-t border-border bg-elevated px-4"
+        className="flex items-center gap-3 overflow-hidden border-t border-border bg-elevated px-3"
       >
         <button
           type="button"
           onClick={() => setIsCollapsed(false)}
-          className="icon-button rounded p-1 text-text-muted transition hover:text-text-primary"
+          className={TOOL_BUTTON_CLASS}
           aria-label="Expand timeline"
+          aria-expanded={false}
+          title="Expand timeline"
         >
-          <ChevronUp className="h-3.5 w-3.5" />
+          <DisclosureState open={false} className="text-inherit" />
         </button>
-        <div className="h-4 w-px bg-border" />
         <button
           type="button"
           onClick={toggleTimelinePlayback}
-          className={cn(
-            'rounded-md p-1.5 transition',
-            playState === 'playing'
-              ? 'bg-accent-primary text-void shadow-accent-subtle'
-              : 'border border-accent-primary-border bg-accent-primary-muted text-accent-primary',
-          )}
+          className={playButtonClass(playState === 'playing')}
           aria-label={playState === 'playing' ? 'Pause' : 'Play'}
         >
-          {playState === 'playing' ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+          {playState === 'playing' ? 'Pause' : 'Play'}
         </button>
-        <PlayheadTimecode fps={activeSequence?.fps ?? 24} />
-        <span className="font-mono text-xs text-text-muted">/</span>
-        <span className="font-mono text-xs text-text-muted">
-          {formatTimecode(totalDurationMs, activeSequence?.fps ?? 24)}
-        </span>
+        <TimecodeReadout fps={sequenceFps} totalDurationMs={totalDurationMs} />
         <CollapsedProgress totalDurationMs={totalDurationMs} />
-        <div className="flex items-center gap-1 text-text-muted">
-          <Layers className="h-3 w-3" />
-          <span className="data-mono">{sequenceTracks.length}</span>
-        </div>
+        <span className="data-mono flex-none text-text-muted">
+          {sequenceTracks.length} {sequenceTracks.length === 1 ? 'track' : 'tracks'}
+        </span>
       </motion.div>
     );
   }
+
+  // The play range marks the sequence, so it stays in the tool row whatever is
+  // selected; only retake marking (a task on one clip) takes the row over.
+  const playRangeGroup = activeSequence ? (
+    <div role="group" aria-label="Play range" className="flex flex-none items-center gap-0.5">
+      <span className="mono-label mr-1.5 text-text-muted">Range</span>
+      <button
+        type="button"
+        onClick={() =>
+          setTimelineSequencePlayRange(activeSequence.id, {
+            startMs: useAppStore.getState().currentTime,
+            endMs: activeSequence.playRange?.endMs ?? totalDurationMs,
+          })
+        }
+        className={TOOL_BUTTON_CLASS}
+        aria-label="Mark range in"
+        title="Start the play range at the playhead"
+      >
+        In
+      </button>
+      <button
+        type="button"
+        onClick={() =>
+          setTimelineSequencePlayRange(activeSequence.id, {
+            startMs: activeSequence.playRange?.startMs ?? 0,
+            endMs: useAppStore.getState().currentTime,
+          })
+        }
+        className={TOOL_BUTTON_CLASS}
+        aria-label="Mark range out"
+        title="End the play range at the playhead"
+      >
+        Out
+      </button>
+      <button
+        type="button"
+        onClick={() => setTimelineSequencePlayRange(activeSequence.id, null)}
+        disabled={!activeSequence.playRange}
+        className={TOOL_BUTTON_CLASS}
+        aria-label="Clear play range"
+        title={activeSequence.playRange ? 'Clear the play range' : 'No play range is set'}
+      >
+        Clear
+      </button>
+    </div>
+  ) : null;
+
+  const renderToolRowContext = () => {
+    // No project: the lanes say so, once.
+    if (!activeSequence) {
+      return null;
+    }
+
+    if (isRetakeMode && activeClip) {
+      return (
+        <>
+          <div role="group" aria-label="Retake range" className="flex flex-none items-center gap-0.5">
+            <span className="mono-label mr-1.5 text-text-muted">Retake</span>
+            <button
+              type="button"
+              onClick={() => handleMarkRetakeBoundary('startMs')}
+              className={TOOL_BUTTON_CLASS}
+              aria-label="Mark Retake In"
+              title="Start the retake range at the playhead"
+            >
+              In
+            </button>
+            <button
+              type="button"
+              onClick={() => handleMarkRetakeBoundary('endMs')}
+              className={TOOL_BUTTON_CLASS}
+              aria-label="Mark Retake Out"
+              title="End the retake range at the playhead"
+            >
+              Out
+            </button>
+          </div>
+          <span
+            className={cn(
+              'min-w-0 truncate',
+              canCreateRetake ? 'data-mono text-accent-primary' : 'type-caption',
+            )}
+            data-testid="timeline-retake-toolbar-status"
+          >
+            {retakeStatusMessage}
+          </span>
+          <div className="flex flex-none items-center gap-0.5">
+            <button
+              type="button"
+              onClick={handleCreateRetake}
+              disabled={!canCreateRetake}
+              className={TOOL_BUTTON_CLASS}
+              aria-label="Create Retake"
+            >
+              Create
+            </button>
+            <button
+              type="button"
+              onClick={handleClearRetakeDraft}
+              disabled={!activeClipDraftRange}
+              className={TOOL_BUTTON_CLASS}
+              aria-label="Clear Retake Range"
+            >
+              Clear
+            </button>
+            <button
+              type="button"
+              onClick={() => setRetakeClipId(null)}
+              className={TOOL_BUTTON_CLASS}
+              aria-label="Finish retake"
+              title="Leave retake marking"
+            >
+              Done
+            </button>
+          </div>
+        </>
+      );
+    }
+
+    if (activeClip) {
+      return (
+        <>
+          <div role="group" aria-label="Clip" className="flex flex-none items-center gap-0.5">
+            <button
+              type="button"
+              onClick={() => splitTimelineClip(activeClip.id, useAppStore.getState().currentTime)}
+              className={TOOL_BUTTON_CLASS}
+              aria-label="Split clip"
+              title="Split clip at the playhead (S)"
+            >
+              Split
+            </button>
+            <button
+              type="button"
+              onClick={() => duplicateTimelineClip(activeClip.id)}
+              className={TOOL_BUTTON_CLASS}
+              aria-label="Duplicate clip"
+              title="Duplicate clip (Ctrl+D)"
+            >
+              Duplicate
+            </button>
+            <button
+              type="button"
+              onClick={() => setDeleteTargetId(activeClip.id)}
+              className={TOOL_BUTTON_DANGER_CLASS}
+              aria-label="Delete clip"
+              title="Delete clip (Delete)"
+            >
+              Delete
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => setRetakeClipId(activeClip.id)}
+            disabled={!canAuthorRetake}
+            className={TOOL_BUTTON_CLASS}
+            aria-label="Mark retake range"
+            title={canAuthorRetake ? 'Mark a retake range on this clip' : 'Retakes need a video clip.'}
+          >
+            Retake
+          </button>
+          {playRangeGroup}
+        </>
+      );
+    }
+
+    return (
+      <>
+        {playRangeGroup}
+        {/* The inspector says this when it is open; one line, not two. */}
+        {isInspectorCollapsed ? (
+          <p className="type-caption min-w-0 truncate" title="Select a clip to split, duplicate, delete or retake it.">
+            Select a clip to edit it.
+          </p>
+        ) : null}
+      </>
+    );
+  };
 
   return (
     <motion.div
@@ -1421,18 +1604,36 @@ export const Timeline = memo(function Timeline() {
       transition={{ duration: 0.2 }}
       className="flex flex-col overflow-hidden border-t border-border bg-surface shadow-overlay"
     >
-      <div className="flex min-h-12 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border bg-elevated/90 px-3 py-1.5">
-        {/* Wraps to a second row when the workspace is narrow. It used to scroll
-            sideways, which hid the edit-mode switch at the default window size.
-            The group sizes from its content (basis auto, not 0) so that when
-            it and the zoom group cannot share a row, the zoom group wraps
-            below - a zero basis let the zoom group squeeze over the mode
-            switch at 1280px. */}
-        <div className="flex min-w-0 flex-[1_1_auto] flex-wrap items-center gap-x-2 gap-y-1">
+      {/* One row at the 1200px window: the mode, the transport and its
+          readout, and the collapse control. Everything that edits the
+          sequence lives in the canvas-mode tool row below the lanes, and the
+          lane zoom floats on the ruler. */}
+      <div className="flex h-11 flex-none flex-nowrap items-center gap-2 border-b border-border bg-elevated/90 px-3">
+        <div
+          role="group"
+          aria-label="Timeline mode"
+          className={cn(SEGMENT_GROUP_CLASS, 'flex-none flex-nowrap')}
+        >
+          {TIMELINE_MODES.map((mode) => {
+            const active = timelineMode === mode.id;
+            return (
+              <button
+                key={mode.id}
+                type="button"
+                onClick={() => setTimelineMode(mode.id)}
+                className={segmentClass(active, 'px-2')}
+                aria-label={`${mode.id} mode`}
+                aria-pressed={active}
+              >
+                {mode.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="ml-2 flex flex-none items-center gap-2">
           <TransportControls
             isPlaying={playState === 'playing'}
-            totalDurationMs={totalDurationMs}
-            fps={activeSequence?.fps ?? 24}
             onTogglePlay={toggleTimelinePlayback}
             onStop={timelineStop}
             onStepBackward={handleStepBackward}
@@ -1440,144 +1641,25 @@ export const Timeline = memo(function Timeline() {
             onSkipToStart={handleSkipToStart}
             onSkipToEnd={handleSkipToEnd}
           />
-
-          <div className="mx-1 h-5 w-px bg-border" />
-
-          <div className="flex h-8 flex-none items-center gap-0.5 rounded-md border border-border bg-canvas p-0.5 shadow-sm">
-            {(['storyboard', 'animation', 'canvas'] as const).map((mode) => {
-              const active = timelineMode === mode;
-              return (
-                <button
-                  key={mode}
-                  type="button"
-                  onClick={() => setTimelineMode(mode)}
-                  className={cn(
-                    'h-7 rounded-md px-2.5 text-xs capitalize transition',
-                    active
-                      ? 'bg-panel-raised text-accent-primary shadow-sm'
-                      : 'text-text-muted hover:bg-surface hover:text-text-body',
-                  )}
-                  aria-label={`${mode} mode`}
-                >
-                  {mode}
-                </button>
-              );
-            })}
-          </div>
-
-          {timelineMode === 'canvas' ? (
-            <>
-              <div className="mx-1 h-5 w-px bg-border" />
-
-              <button
-                type="button"
-                onClick={() =>
-                  activeClip && splitTimelineClip(activeClip.id, useAppStore.getState().currentTime)
-                }
-                disabled={!activeClip}
-                className="rounded-md p-1.5 text-text-body transition disabled:cursor-not-allowed disabled:text-text-muted/40 hover:bg-surface hover:text-text-primary"
-                aria-label="Split clip"
-                title="Split clip"
-              >
-                <Scissors className="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => activeClip && duplicateTimelineClip(activeClip.id)}
-                disabled={!activeClip}
-                className="rounded-md p-1.5 text-text-body transition disabled:cursor-not-allowed disabled:text-text-muted/40 hover:bg-surface hover:text-text-primary"
-                aria-label="Duplicate clip"
-                title="Duplicate clip"
-              >
-                <Copy className="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => activeClip && setDeleteTargetId(activeClip.id)}
-                disabled={!activeClip}
-                className="rounded-md p-1.5 text-text-body transition disabled:cursor-not-allowed disabled:text-text-muted/40 hover:bg-status-error-muted hover:text-status-error"
-                aria-label="Delete clip"
-                title="Delete clip"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </button>
-
-            </>
-          ) : null}
+          <TimecodeReadout fps={sequenceFps} totalDurationMs={totalDurationMs} />
         </div>
 
-        <div className="flex flex-none items-center gap-2">
-          <label className="flex flex-none items-center gap-1.5">
-            <span className="mono-label text-text-muted">FPS</span>
-            <select
-              aria-label="Sequence frame rate"
-              title="Sequence frame rate: drives frame stepping, timecode and export"
-              className={cn(TIMELINE_ACTION_SELECT_CLASS, 'w-[72px] data-mono disabled:cursor-not-allowed disabled:opacity-60')}
-              value={sequenceFps}
-              onChange={handleFpsChange}
-              disabled={!activeSequence}
+        <div className="ml-auto flex flex-none items-center gap-2">
+          {/* Onion skin draws over the storyboard frames, so it is offered
+              where it has an effect. */}
+          {timelineMode === 'storyboard' ? (
+            <button
+              type="button"
+              onClick={() => setOnionSkinEnabled(!onionSkinEnabled)}
+              className={segmentClass(onionSkinEnabled, 'px-2')}
+              aria-label="Toggle onion skin"
+              aria-pressed={onionSkinEnabled}
+              title="Show neighbouring frames over the current one"
             >
-              {fpsOptions.map((fps) => (
-                <option key={fps} value={fps}>
-                  {fps}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div className="mx-1 h-5 w-px bg-border" />
-          <ZoomControls zoom={zoom} onZoomChange={setZoom} />
-          {timelineMode === 'canvas' ? (
-            <>
-              <div className="mx-1 h-5 w-px bg-border" />
-              <button
-                type="button"
-                onClick={() => setIsTrackSidebarCollapsed((collapsed) => !collapsed)}
-                className="rounded-md border border-border bg-canvas p-1.5 text-text-body transition hover:bg-surface hover:text-text-primary"
-                aria-label={isTrackSidebarCollapsed ? 'Expand track list' : 'Collapse track list'}
-                title={isTrackSidebarCollapsed ? 'Expand track list' : 'Collapse track list'}
-              >
-                {isTrackSidebarCollapsed ? (
-                  <ChevronUp className="h-3.5 w-3.5" />
-                ) : (
-                  <ChevronDown className="h-3.5 w-3.5" />
-                )}
-              </button>
-              <button
-                type="button"
-                onClick={() => setIsInspectorCollapsed((collapsed) => !collapsed)}
-                className="rounded-md border border-border bg-canvas p-1.5 text-text-body transition hover:bg-surface hover:text-text-primary"
-                aria-label={isInspectorCollapsed ? 'Expand clip inspector' : 'Collapse clip inspector'}
-                title={isInspectorCollapsed ? 'Expand clip inspector' : 'Collapse clip inspector'}
-              >
-                {isInspectorCollapsed ? (
-                  <ChevronUp className="h-3.5 w-3.5" />
-                ) : (
-                  <ChevronDown className="h-3.5 w-3.5" />
-                )}
-              </button>
-            </>
+              Onion
+            </button>
           ) : null}
-          <div className="mx-1 h-5 w-px bg-border" />
-          <button
-            type="button"
-            onClick={() => setOnionSkinEnabled(!onionSkinEnabled)}
-            className={cn(
-              'rounded-md p-1.5 transition',
-              onionSkinEnabled ? 'bg-accent-primary-muted text-accent-primary' : 'text-text-body hover:bg-surface hover:text-text-primary',
-            )}
-            aria-label="Toggle onion skin"
-            aria-pressed={onionSkinEnabled}
-          >
-            <Layers className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setIsCollapsed(true)}
-            className="rounded-md p-1.5 text-text-body transition hover:bg-surface hover:text-text-primary"
-            aria-label="Collapse timeline"
-          >
-            <ChevronDown className="h-3.5 w-3.5" />
-          </button>
+          {hideTimelineButton}
         </div>
       </div>
 
@@ -1587,7 +1669,7 @@ export const Timeline = memo(function Timeline() {
         <AnimationTrackEditor className="flex-1" />
       ) : (
         <div className="flex min-h-0 flex-1 flex-col">
-          <div className="min-h-0 flex-1 overflow-hidden">
+          <div className="relative min-h-0 flex-1 overflow-hidden">
             {/* The scrolling sequence is a keyboard stop of its own (axe:
                 scrollable-region-focusable), so it is a named region. */}
             <div
@@ -1633,8 +1715,9 @@ export const Timeline = memo(function Timeline() {
                               width: `${Math.max(width - 0.6, 6)}%`,
                             }}
                             aria-label={`Scene: ${scene.name}`}
+                            title={scene.name}
                           >
-                            <span className="truncate text-xs">{scene.name}</span>
+                            <span className="mono-label block truncate">{scene.name}</span>
                           </button>
                         );
                       })}
@@ -1645,16 +1728,22 @@ export const Timeline = memo(function Timeline() {
                   <TrackPlayhead totalDurationMs={totalDurationMs} />
 
                   {sequenceTracks.length === 0 ? (
+                    // The one empty state for the timeline: the track list
+                    // below holds only its Add track button.
                     <EmptyState
-                      icon={Layers}
-                      title="No tracks yet"
-                      description="Add a track, then drop imported or generated media into the timeline."
+                      title={activeSequence ? 'No tracks yet' : 'No project open'}
+                      description={
+                        activeSequence
+                          ? 'Add a track to start editing.'
+                          : 'Open or create a project to edit its timeline.'
+                      }
                       size="compact"
                       className="h-auto border-b border-border"
                     />
                   ) : (
                     sequenceTracks.map((track) => {
                       const clips = clipsByTrackId.get(track.id) ?? [];
+                      const isTrackActive = (activeClip?.trackId ?? selectedTrackId) === track.id;
 
                       return (
                         <div
@@ -1668,24 +1757,24 @@ export const Timeline = memo(function Timeline() {
                         >
                           <div
                             className={cn(
-                              'pointer-events-none absolute left-3 top-2 z-20 inline-flex max-w-[180px] items-center gap-1.5 rounded-md border px-2 py-1 text-xs shadow-sm backdrop-blur-sm',
-                              (activeClip?.trackId ?? selectedTrackId) === track.id
-                                ? 'border-accent-primary-border bg-accent-primary-muted text-accent-primary'
-                                : 'border-border bg-surface/85 text-text-muted',
+                              'pointer-events-none absolute left-3 top-2 z-20 inline-flex max-w-[180px] items-center gap-1.5 rounded-md border px-2 py-1 shadow-sm backdrop-blur-sm',
+                              isTrackActive
+                                ? 'border-accent-primary-border bg-accent-primary-muted'
+                                : 'border-border bg-surface/85',
                             )}
                           >
-                            {track.kind === 'video' ? (
-                              <Film className="h-3 w-3 flex-none" />
-                            ) : track.kind === 'audio' ? (
-                              <AudioLines className="h-3 w-3 flex-none" />
-                            ) : (
-                              <ImageIcon className="h-3 w-3 flex-none" />
-                            )}
                             <span className="data-mono text-text-primary">
                               {track.kind === 'audio' ? 'A' : track.kind === 'video' ? 'V' : 'I'}
                               {track.orderIndex + 1}
                             </span>
-                            <span className="truncate">{track.name}</span>
+                            <span
+                              className={cn(
+                                'type-caption truncate',
+                                isTrackActive && 'text-accent-primary',
+                              )}
+                            >
+                              {track.name}
+                            </span>
                           </div>
 
                           {track.hidden ? (
@@ -1727,188 +1816,138 @@ export const Timeline = memo(function Timeline() {
                 </div>
               </div>
             </div>
+            <ZoomControls zoom={zoom} onZoomChange={setZoom} className="absolute right-4 top-0.5 z-40" />
           </div>
 
-          {showTimelineDetailsDeck ? (
-            <div
-              className={cn(
-                // The tools row sizes to its content so it can wrap; a fixed 40px row
-                // let a wrapped second line spill over the track header below it.
-                'grid flex-none grid-rows-[auto_minmax(0,1fr)] border-t border-border bg-panel/95 shadow-inner',
-                !isTrackSidebarCollapsed && !isInspectorCollapsed
-                  ? 'grid-cols-[minmax(240px,0.36fr)_minmax(0,0.64fr)]'
-                  : 'grid-cols-1',
-              )}
-              style={{ height: DETAILS_DECK_HEIGHT }}
-              data-testid="timeline-details-deck"
-            >
-              <div className="col-span-full flex min-h-10 min-w-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-border bg-elevated/60 px-3 py-1">
-                <span className="mr-1 flex-none text-xs text-text-muted">Clip & Range Tools</span>
-                <select
-                  aria-label="Media asset for timeline"
-                  className={TIMELINE_ACTION_SELECT_CLASS}
-                  value={selectedMediaAsset?.id ?? ''}
-                  onChange={(event) => setInsertMediaId(event.target.value)}
-                >
-                  {mediaAssets.length === 0 ? <option value="">No media</option> : null}
-                  {mediaAssets.map((asset) => (
-                    <option key={asset.id} value={asset.id}>
-                      {asset.name}
-                    </option>
-                  ))}
-                </select>
+          {/* The tool row: what the selection allows on the left, the panes
+              and the sequence output on the right. Groups that cannot apply
+              are left out rather than shown disabled. */}
+          <div
+            className="flex h-10 flex-none items-center gap-3 border-t border-border bg-elevated/60 px-3"
+            data-testid="timeline-tool-row"
+          >
+            <div className="flex min-w-0 flex-1 items-center gap-3">{renderToolRowContext()}</div>
+            <div className="flex flex-none items-center gap-2">
+              <div role="group" aria-label="Timeline panes" className={cn(SEGMENT_GROUP_CLASS, 'flex-nowrap')}>
                 <button
                   type="button"
-                  onClick={handleAddClip}
-                  disabled={!selectedMediaAsset}
-                  className={TIMELINE_ACTION_BUTTON_CLASS}
-                  aria-label="Add clip to timeline"
+                  onClick={() => setIsTrackSidebarCollapsed((collapsed) => !collapsed)}
+                  className={segmentClass(!isTrackSidebarCollapsed, 'px-2')}
+                  aria-label={isTrackSidebarCollapsed ? 'Expand track list' : 'Collapse track list'}
+                  aria-expanded={!isTrackSidebarCollapsed}
+                  title={isTrackSidebarCollapsed ? 'Expand track list' : 'Collapse track list'}
                 >
-                  <Plus className="h-3.5 w-3.5" />
-                  Add Clip
-                </button>
-
-                <div className="mx-1 h-5 w-px flex-none bg-border" />
-
-                <button
-                  type="button"
-                  onClick={() => handleMarkRetakeBoundary('startMs')}
-                  disabled={!canAuthorRetake}
-                  className={TIMELINE_ACTION_BUTTON_CLASS}
-                  aria-label="Mark Retake In"
-                >
-                  Retake In
+                  Tracks
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleMarkRetakeBoundary('endMs')}
-                  disabled={!canAuthorRetake}
-                  className={TIMELINE_ACTION_BUTTON_CLASS}
-                  aria-label="Mark Retake Out"
+                  onClick={() => setIsInspectorCollapsed((collapsed) => !collapsed)}
+                  className={segmentClass(!isInspectorCollapsed, 'px-2')}
+                  aria-label={isInspectorCollapsed ? 'Expand clip inspector' : 'Collapse clip inspector'}
+                  aria-expanded={!isInspectorCollapsed}
+                  title={isInspectorCollapsed ? 'Expand clip inspector' : 'Collapse clip inspector'}
                 >
-                  Retake Out
-                </button>
-                <button
-                  type="button"
-                  onClick={handleCreateRetake}
-                  disabled={!canCreateRetake}
-                  className={TIMELINE_ACTION_BUTTON_CLASS}
-                  aria-label="Create Retake"
-                >
-                  Create Retake
-                </button>
-                <button
-                  type="button"
-                  onClick={handleClearRetakeDraft}
-                  disabled={!activeClipDraftRange}
-                  className={TIMELINE_ACTION_BUTTON_CLASS}
-                  aria-label="Clear Retake Range"
-                >
-                  Clear Range
-                </button>
-                <span
-                  className={cn(
-                    'max-w-[180px] flex-none truncate whitespace-nowrap rounded-full border px-2 py-1 mono-label',
-                    canAuthorRetake
-                      ? 'border-accent-primary/25 bg-accent-primary-muted text-accent-primary'
-                      : 'border-border bg-canvas/70 text-text-muted',
-                  )}
-                  data-testid="timeline-retake-toolbar-status"
-                >
-                  {retakeToolbarMessage}
-                </span>
-
-                <div className="mx-1 h-5 w-px flex-none bg-border" />
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    activeSequence &&
-                    setTimelineSequencePlayRange(activeSequence.id, {
-                      startMs: useAppStore.getState().currentTime,
-                      endMs: activeSequence.playRange?.endMs ?? totalDurationMs,
-                    })
-                  }
-                  disabled={!activeSequence}
-                  className={TIMELINE_ACTION_BUTTON_CLASS}
-                  aria-label="Mark range in"
-                >
-                  Mark In
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    activeSequence &&
-                    setTimelineSequencePlayRange(activeSequence.id, {
-                      startMs: activeSequence.playRange?.startMs ?? 0,
-                      endMs: useAppStore.getState().currentTime,
-                    })
-                  }
-                  disabled={!activeSequence}
-                  className={TIMELINE_ACTION_BUTTON_CLASS}
-                  aria-label="Mark range out"
-                >
-                  Mark Out
-                </button>
-                <button
-                  type="button"
-                  onClick={() => activeSequence && setTimelineSequencePlayRange(activeSequence.id, null)}
-                  disabled={!activeSequence?.playRange}
-                  className={TIMELINE_ACTION_BUTTON_CLASS}
-                  aria-label="Clear play range"
-                >
-                  Clear Range
-                </button>
-
-                <div className="mx-1 h-5 w-px flex-none bg-border" />
-
-                <button
-                  type="button"
-                  onClick={() => setIsExportDialogOpen(true)}
-                  disabled={!activeSequence}
-                  className={TIMELINE_ACTION_BUTTON_CLASS}
-                  aria-label="Export timeline as MP4"
-                  data-testid="timeline-open-export"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  Export MP4
+                  Inspector
                 </button>
               </div>
+              <select
+                aria-label="Sequence frame rate"
+                title="Sequence frame rate: drives frame stepping, timecode and export"
+                className={cn(TIMELINE_SELECT_CLASS, 'data-mono w-[5.25rem]')}
+                value={sequenceFps}
+                onChange={handleFpsChange}
+                disabled={!activeSequence}
+              >
+                {fpsOptions.map((fps) => (
+                  <option key={fps} value={fps}>
+                    {fps} fps
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={() => setIsExportDialogOpen(true)}
+                disabled={!canExport}
+                className={TOOL_BUTTON_CLASS}
+                aria-label="Export timeline as MP4"
+                title={exportTitle}
+                data-testid="timeline-open-export"
+              >
+                Export MP4
+              </button>
+            </div>
+          </div>
 
+          {showDeckPanes ? (
+            <div
+              className={cn(
+                'grid flex-none border-t border-border bg-panel/95 shadow-inner',
+                !isTrackSidebarCollapsed && !isInspectorCollapsed
+                  ? 'grid-cols-[minmax(240px,0.4fr)_minmax(0,0.6fr)]'
+                  : 'grid-cols-1',
+              )}
+              style={{ height: DECK_PANES_HEIGHT }}
+              data-testid="timeline-details-deck"
+            >
               {isTrackSidebarCollapsed ? null : (
                 <div
                   className={cn(
-                    'min-w-0 overflow-hidden bg-canvas/80',
+                    'flex min-h-0 min-w-0 flex-col overflow-hidden bg-canvas/80',
                     !isInspectorCollapsed ? 'border-r border-border' : null,
                   )}
                   data-testid="timeline-track-sidebar"
                 >
-                  <div className="flex h-9 items-center justify-between border-b border-border px-3">
-                    <div className="min-w-0">
-                      <p className="type-ui text-text-primary">Tracks</p>
-                      <p className="truncate text-xs text-text-muted">
-                        {sequenceTracks.length === 0
-                          ? 'Add tracks to start editing'
-                          : `${sequenceTracks.length} track${sequenceTracks.length === 1 ? '' : 's'} in this sequence`}
+                  {/* What goes onto the tracks, and a new track. With no
+                      media the picker is left out and the caption says why. */}
+                  <div className="flex h-9 flex-none items-center gap-2 border-b border-border px-3">
+                    {activeSequence && mediaAssets.length > 0 ? (
+                      <>
+                        <select
+                          aria-label="Media asset for timeline"
+                          className={cn(TIMELINE_SELECT_CLASS, 'min-w-0 flex-1 truncate')}
+                          value={selectedMediaAsset?.id ?? ''}
+                          onChange={(event) => setInsertMediaId(event.target.value)}
+                          title={selectedMediaAsset?.name}
+                        >
+                          {mediaAssets.map((asset) => (
+                            <option key={asset.id} value={asset.id}>
+                              {asset.name}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          onClick={handleAddClip}
+                          disabled={!selectedMediaAsset}
+                          className={TOOL_BUTTON_CLASS}
+                          aria-label="Add clip to timeline"
+                          title="Add the chosen media to the selected track"
+                        >
+                          Add clip
+                        </button>
+                      </>
+                    ) : (
+                      <p className="type-caption min-w-0 flex-1 truncate">
+                        {activeSequence ? 'Import or generate media to add clips.' : null}
                       </p>
-                    </div>
+                    )}
                     <button
                       type="button"
                       onClick={handleAddTrack}
-                      className="inline-flex h-6 items-center gap-1 rounded-md border border-border bg-surface px-2 text-xs text-text-primary transition hover:bg-elevated"
+                      disabled={!activeSequence}
+                      className={TOOL_BUTTON_CLASS}
                       aria-label="Add track"
                     >
-                      <Plus className="h-3 w-3" />
-                      Track
+                      Add track
                     </button>
                   </div>
                   {/* A scrolling region must be a keyboard stop of its own: with no
-                      tracks it holds only a message, and nothing inside takes focus. */}
+                      tracks it holds nothing, and nothing inside takes focus. */}
                   <div
                     role="region"
                     aria-label="Timeline tracks"
                     tabIndex={0}
-                    className="timeline-detail-scroll h-[calc(100%-36px)] overflow-y-auto"
+                    className="timeline-detail-scroll min-h-0 flex-1 overflow-y-auto"
                   >
                     {sequenceTracks.map((track) => (
                       <TrackHeader
@@ -1927,11 +1966,6 @@ export const Timeline = memo(function Timeline() {
                         onDelete={() => setTrackDeleteTargetId(track.id)}
                       />
                     ))}
-                    {sequenceTracks.length === 0 ? (
-                      <div className="flex h-full min-h-[68px] items-center justify-center px-3 text-center text-xs text-text-muted">
-                        No tracks yet. Add a track or drop media into the timeline.
-                      </div>
-                    ) : null}
                   </div>
                 </div>
               )}

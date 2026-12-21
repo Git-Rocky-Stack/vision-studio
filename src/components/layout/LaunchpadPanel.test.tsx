@@ -69,6 +69,21 @@ describe('LaunchpadPanel: quick actions', () => {
   });
 });
 
+describe('LaunchpadPanel: type and icons', () => {
+  beforeEach(resetStore);
+  afterEach(cleanup);
+
+  it('sets section headings as headings and draws no icons', () => {
+    const { container } = render(<LaunchpadPanel />);
+
+    expect(container.querySelector('svg')).toBeNull();
+    for (const name of ['Start', 'Recent renders', 'Projects']) {
+      expect(screen.getByRole('heading', { level: 2, name })).toHaveClass('type-section');
+    }
+    expect(screen.getByRole('button', { name: /new project/i })).toHaveClass('mono-label');
+  });
+});
+
 describe('LaunchpadPanel: recent work', () => {
   beforeEach(resetStore);
   afterEach(cleanup);

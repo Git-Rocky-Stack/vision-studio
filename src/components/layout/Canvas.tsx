@@ -3,15 +3,6 @@ import { isEditableTarget } from '@/utils/isEditableTarget';
 import { isWorkspaceShortcutBlocked } from '@/utils/modalGuard';
 import { useAppStore } from '@/store/appStore';
 import { useShallow } from 'zustand/react/shallow';
-import {
-  ZoomIn,
-  ZoomOut,
-  Maximize,
-  Grid3X3,
-  Hand,
-  Loader2,
-  Sparkles,
-} from 'lucide-react';
 import { memo, useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { RegionLockOverlay } from '@/components/edit/RegionLockOverlay';
@@ -22,7 +13,14 @@ import { CanvasControlLayerRail } from '@/components/canvas/CanvasControlLayerRa
 import { CanvasContextMenu } from '@/components/canvas/CanvasContextMenu';
 import { IterationCanvasOverlay } from '@/components/iteration/IterationCanvasOverlay';
 import { MediaPreview, isLikelyVideoPath } from '@/components/ui/MediaPreview';
+import { Button } from '@/components/ui/Button';
+import { BusyIndicator } from '@/components/ui/BusyIndicator';
+import { segmentClass } from '@/components/ui/segment';
 import { extractFrameToEdit } from '@/features/media/frameExtraction';
+
+/** A word button in the floating view toolbar: the compact toolbar size. */
+const CANVAS_TOOL_CLASS =
+  'mono-label h-7 rounded-md px-2 text-text-body transition hover:bg-elevated hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-text-body';
 
 export const Canvas = memo(function Canvas() {
   const {
@@ -452,47 +450,46 @@ export const Canvas = memo(function Canvas() {
 
       {/* Canvas Toolbar */}
       <div className="absolute top-4 left-1/2 -translate-x-1/2 z-10">
-        <div className="flex items-center gap-1.5 px-2 py-1.5 raised-panel">
+        <div className="flex items-center gap-1 px-1.5 py-1 raised-panel" role="group" aria-label="Canvas view">
           <button
+            type="button"
             onClick={handleZoomOut}
-            className="p-2 rounded-md text-text-body hover:text-text-primary hover:bg-elevated transition disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:text-text-body disabled:hover:bg-transparent"
+            className={CANVAS_TOOL_CLASS}
             aria-label="Zoom out"
             disabled={zoom <= 25}
           >
-            <ZoomOut className="w-4 h-4" />
+            Out
           </button>
-          <span className="data-mono text-text-primary w-14 text-center">
+          <span className="data-mono text-text-primary w-12 text-center">
             {zoom}%
           </span>
           <button
+            type="button"
             onClick={handleZoomIn}
-            className="p-2 rounded-md text-text-body hover:text-text-primary hover:bg-elevated transition disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:text-text-body disabled:hover:bg-transparent"
+            className={CANVAS_TOOL_CLASS}
             aria-label="Zoom in"
             disabled={zoom >= 200}
           >
-            <ZoomIn className="w-4 h-4" />
+            In
           </button>
-          <div className="w-px h-4 bg-border mx-1" />
+          <div className="w-px h-4 bg-border mx-1" aria-hidden="true" />
           <button
+            type="button"
             onClick={handleResetZoom}
-            className="p-2 rounded-md text-text-body hover:text-text-primary hover:bg-elevated transition"
+            className={CANVAS_TOOL_CLASS}
             aria-label="Reset view"
+            title="Reset to 100% and recentre"
           >
-            <Maximize className="w-4 h-4" />
+            Reset
           </button>
-          <div className="w-px h-4 bg-border mx-1" />
           <button
+            type="button"
             onClick={() => setShowGrid(!showGrid)}
-            className={cn(
-              'p-2 rounded-md transition',
-              showGrid
-                ? 'text-accent-primary bg-accent-primary-muted border border-accent-primary-border'
-                : 'text-text-body hover:text-text-primary hover:bg-elevated'
-            )}
+            className={segmentClass(showGrid)}
             aria-label="Toggle grid"
             aria-pressed={showGrid}
           >
-            <Grid3X3 className="w-4 h-4" />
+            Grid
           </button>
         </div>
       </div>
@@ -567,11 +564,11 @@ export const Canvas = memo(function Canvas() {
                 <motion.div
                   initial={{ opacity: 0, y: 20 }}
                   animate={{ opacity: 1, y: 0 }}
-                  className="raised-panel w-full max-w-lg px-6 py-6 text-center"
+                  className="raised-panel w-full max-w-xl p-6 text-center"
                 >
                   <div
                     ref={videoPreviewRef}
-                    className="mx-auto mb-4 aspect-video w-full max-w-sm overflow-hidden rounded-sm border border-border bg-void"
+                    className="mx-auto mb-4 aspect-video w-full max-w-xs overflow-hidden rounded-sm border border-border bg-void"
                   >
                     <MediaPreview
                       kind="video"
@@ -584,54 +581,39 @@ export const Canvas = memo(function Canvas() {
                       showPlayBadge
                     />
                   </div>
-                  <div className="space-y-2">
-                    <h3 className="text-xl font-semibold text-text-primary">
-                      Video selected
-                    </h3>
-                    <p className="text-sm text-text-body">
-                      Canvas editing stays frame-based. Extract the current playback frame to continue editing, reference it, or send it back to the timeline.
-                    </p>
-                    {frameStatus ? (
-                      <p className="text-xs text-text-primary">{frameStatus}</p>
-                    ) : null}
-                  </div>
+                  <h3 className="type-section">Video selected</h3>
+                  <p className="mt-1 text-text-body">
+                    Canvas edits frames. Extract the current frame to edit it.
+                  </p>
+                  {frameStatus ? (
+                    <p className="mt-2 type-caption text-text-primary">{frameStatus}</p>
+                  ) : null}
+                  {/* Two rows by intent: what to do with this file, then where
+                      to go instead. */}
                   <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-                    <button
-                      type="button"
+                    <Button
+                      variant="primary"
+                      size="sm"
                       onClick={() => void handleExtractFrame()}
-                      disabled={isExtractingFrame}
-                      className="inline-flex items-center rounded-md border border-accent-primary-border bg-accent-primary-muted px-3 py-2 type-ui text-accent-primary transition hover:bg-elevated disabled:cursor-not-allowed disabled:opacity-50"
+                      isLoading={isExtractingFrame}
+                      loadingLabel="Extracting"
                     >
-                      {isExtractingFrame ? 'Extracting...' : 'Extract frame'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleOpenVideoSource()}
-                      className="inline-flex items-center rounded-md border border-border px-3 py-2 type-ui text-text-body transition hover:border-border-hover hover:bg-elevated hover:text-text-primary"
-                    >
+                      Extract frame
+                    </Button>
+                    <Button variant="secondary" size="sm" onClick={() => void handleOpenVideoSource()}>
                       Open file
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleRevealVideoSource()}
-                      className="inline-flex items-center rounded-md border border-border px-3 py-2 type-ui text-text-body transition hover:border-border-hover hover:bg-elevated hover:text-text-primary"
-                    >
+                    </Button>
+                    <Button variant="secondary" size="sm" onClick={() => void handleRevealVideoSource()}>
                       Show in folder
-                    </button>
-                    <button
-                      type="button"
-                      onClick={openViewer}
-                      className="inline-flex items-center rounded-md border border-accent-primary-border bg-accent-primary-muted px-3 py-2 type-ui text-accent-primary transition hover:bg-elevated"
-                    >
+                    </Button>
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+                    <Button variant="ghost" size="sm" onClick={openViewer}>
                       Return to Viewer
-                    </button>
-                    <button
-                      type="button"
-                      onClick={openStoryboard}
-                      className="inline-flex items-center rounded-md border border-border px-3 py-2 type-ui text-text-body transition hover:border-border-hover hover:bg-elevated hover:text-text-primary"
-                    >
+                    </Button>
+                    <Button variant="ghost" size="sm" onClick={openStoryboard}>
                       Open Storyboard
-                    </button>
+                    </Button>
                   </div>
                 </motion.div>
               </div>
@@ -639,7 +621,7 @@ export const Canvas = memo(function Canvas() {
               <>
                 {isImageLoading && (
                   <div className="absolute inset-0 flex items-center justify-center bg-surface/50">
-                    <Loader2 className="w-8 h-8 text-accent-primary animate-spin" />
+                    <BusyIndicator label="Loading image" />
                   </div>
                 )}
                 <img
@@ -652,9 +634,9 @@ export const Canvas = memo(function Canvas() {
               </>
             ) : imageError ? (
               <div className="absolute inset-0 flex flex-col items-center justify-center text-text-body">
-                <div className="text-center space-y-2">
-                  <p className="text-sm text-status-error">Failed to load image</p>
-                  <p className="data-mono text-text-muted">The file may be corrupted or missing</p>
+                <div className="text-center">
+                  <p className="text-status-error">Failed to load image</p>
+                  <p className="mt-1 type-caption">The file may be corrupted or missing.</p>
                 </div>
               </div>
             ) : (
@@ -662,48 +644,21 @@ export const Canvas = memo(function Canvas() {
                 <motion.div
                   initial={{ opacity: 0, y: 20 }}
                   animate={{ opacity: 1, y: 0 }}
-                  className="raised-panel w-full max-w-md px-8 py-10 text-center"
+                  className="raised-panel flex w-full max-w-lg flex-col items-center gap-4 p-6 text-center"
                 >
-                  <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-md border border-accent-primary-border bg-accent-primary-muted shadow-accent-subtle">
-                    <Sparkles className="h-6 w-6 text-accent-primary" />
-                  </div>
-                  <div>
-                    <h3 className="text-xl font-semibold text-text-primary">
-                      Start with an image, scene, or prompt
-                    </h3>
-                    <p className="text-sm text-text-body mt-1">
-                      Choose a workflow and build from every result.
-                    </p>
-                  </div>
+                  <h3 className="type-section">Start with an image, scene, or prompt</h3>
                   <div className="flex flex-wrap items-center justify-center gap-2">
-                    <button
-                      type="button"
-                      onClick={openGenerate}
-                      className="inline-flex items-center rounded-md border border-accent-primary-border bg-accent-primary-muted px-3 py-2 type-ui text-accent-primary transition hover:bg-elevated"
-                    >
+                    <Button variant="primary" size="sm" onClick={openGenerate}>
                       Generate from prompt
-                    </button>
-                    <button
-                      type="button"
-                      onClick={openViewer}
-                      className="inline-flex items-center rounded-md border border-border px-3 py-2 type-ui text-text-body transition hover:border-border-hover hover:bg-elevated hover:text-text-primary"
-                    >
+                    </Button>
+                    <Button variant="secondary" size="sm" onClick={openViewer}>
                       Open Viewer
-                    </button>
-                    <button
-                      type="button"
-                      onClick={openStoryboard}
-                      className="inline-flex items-center rounded-md border border-border px-3 py-2 type-ui text-text-body transition hover:border-border-hover hover:bg-elevated hover:text-text-primary"
-                    >
+                    </Button>
+                    <Button variant="secondary" size="sm" onClick={openStoryboard}>
                       Open Storyboard
-                    </button>
+                    </Button>
                   </div>
-                  <div className="flex items-center gap-2 justify-center text-xs text-text-muted">
-                    <Hand className="w-3.5 h-3.5" />
-                    <span>Shift + Drag to pan</span>
-                    <span className="h-3 w-px bg-border" aria-hidden="true" />
-                    <span>Scroll to zoom</span>
-                  </div>
+                  <p className="type-caption">Shift and drag to pan. Scroll to zoom.</p>
                 </motion.div>
               </div>
             )}
@@ -757,11 +712,13 @@ export const Canvas = memo(function Canvas() {
       {/* Canvas Info */}
       <div className="absolute bottom-4 left-4 z-10">
         <div className="recessed-well px-3 py-1.5">
-          <span className="data-mono text-text-body">
-            {isVideoSource
-              ? 'Video source selected, frame editing pending'
-              : `${imageSize.width} x ${imageSize.height}px, Artboard 1`}
-          </span>
+          {isVideoSource ? (
+            <span className="type-caption">Video source selected. Extract a frame to edit it.</span>
+          ) : (
+            <span className="data-mono text-text-body">
+              {`${imageSize.width} x ${imageSize.height}px, Artboard 1`}
+            </span>
+          )}
         </div>
       </div>
 

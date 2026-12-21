@@ -1,24 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Columns2,
-  GitBranch,
-  GitCompare,
-  Grid3X3,
-  ImageIcon,
-  ImagePlus,
-  Layers,
-  Pencil,
-  Plus,
-  SplitSquareHorizontal,
-  X,
-  type LucideIcon,
-} from 'lucide-react';
 
 import { useAppStore, type AppState } from '@/store/appStore';
 import { useShallow } from 'zustand/react/shallow';
 import { MediaPreview } from '@/components/ui/MediaPreview';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { SEGMENT_GROUP_CLASS, segmentClass } from '@/components/ui/segment';
+import { Led } from '@/components/hardware';
 import type { GenerationDraft } from '@/types/generation';
 import { DEFAULT_GENERATION_CONFIG } from '@/types/project';
 import { cn } from '@/utils/cn';
@@ -28,11 +16,11 @@ import { ReviewDensityToggle } from './ReviewDensityToggle';
 
 type CompareMode = Exclude<AppState['comparisonMode'], 'off'>;
 
-const compareModes: { id: CompareMode; label: string; icon: LucideIcon }[] = [
-  { id: 'side-by-side', label: 'Side by Side', icon: Columns2 },
-  { id: 'slider', label: 'Slider', icon: SplitSquareHorizontal },
-  { id: 'onion', label: 'Onion Skin', icon: Layers },
-  { id: 'grid', label: 'Grid', icon: Grid3X3 },
+const compareModes: { id: CompareMode; label: string }[] = [
+  { id: 'side-by-side', label: 'Side by Side' },
+  { id: 'slider', label: 'Slider' },
+  { id: 'onion', label: 'Onion Skin' },
+  { id: 'grid', label: 'Grid' },
 ];
 
 interface ViewerItem {
@@ -334,23 +322,19 @@ export function WorkbenchViewer() {
 
   if (!activeItem) {
     return (
-      <EmptyState
-        className="bg-void"
-        icon={ImageIcon}
-        title="Outputs will appear here."
-        titleAs="h2"
-        description="Generate or import an image or video to review it beside Canvas and Workflow."
-      >
-        {/* The viewer is a Generate view, so this only shows when it is
-            hosted somewhere else; there it would switch to its own tab. */}
-        {activeTab !== 'generate' ? (
-          <Button variant="primary" size="sm" onClick={() => setActiveTab('generate')}>
+      // One way out: Generate makes outputs, so it is the action anywhere
+      // else. The viewer is a Generate view, where that button would switch
+      // to the tab it is on, so there the action is Assets instead.
+      <EmptyState className="bg-void" size="compact" title="Outputs will appear here." titleAs="h2">
+        {activeTab === 'generate' ? (
+          <Button variant="secondary" size="sm" onClick={() => setActiveTab('assets')}>
+            Open Assets
+          </Button>
+        ) : (
+          <Button variant="secondary" size="sm" onClick={() => setActiveTab('generate')}>
             Open Generate
           </Button>
-        ) : null}
-        <Button variant="secondary" size="sm" onClick={() => setActiveTab('assets')}>
-          Open Assets
-        </Button>
+        )}
       </EmptyState>
     );
   }
@@ -385,114 +369,76 @@ export function WorkbenchViewer() {
 
       <div className="flex flex-shrink-0 border-t border-border bg-surface">
         <section className="min-w-0 flex-1 border-r border-border p-4">
-          <div className="flex items-start justify-between gap-4">
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="truncate type-section">
-                  {activeItem.label}
-                </h2>
-                <span className="rounded border border-border px-2 py-0.5 type-caption">
-                  {activeItem.source}
-                </span>
-                {activeItem.generationType === 'video' ? (
-                  <span className="rounded border border-border px-2 py-0.5 type-caption">
-                    Motion
-                  </span>
-                ) : null}
-              </div>
-              <p className="mt-2 line-clamp-2 text-sm text-text-body">{activeItem.prompt}</p>
-            </div>
+          <div className="flex min-w-0 items-baseline gap-3">
+            <h2 className="min-w-0 truncate type-section" title={activeItem.label}>
+              {activeItem.label}
+            </h2>
+            <span className="mono-label flex-shrink-0 text-text-muted">{activeItem.source}</span>
+          </div>
+          <p className="mt-1 line-clamp-2 text-text-body">{activeItem.prompt}</p>
 
-            <div className="flex shrink-0 gap-2">
-              <button
-                type="button"
-                onClick={addToBoard}
-                disabled={!activeProject}
-                className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 type-ui text-text-body transition hover:border-border-hover hover:bg-elevated hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                Add to Board
-              </button>
-              <button
-                type="button"
-                onClick={branchVariant}
-                className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 type-ui text-text-body transition hover:border-border-hover hover:bg-elevated hover:text-text-primary"
-              >
-                <GitBranch className="h-3.5 w-3.5" />
-                Branch Variant
-              </button>
-              <button
-                type="button"
-                onClick={toggleComparePin}
-                className={cn(
-                  'inline-flex items-center gap-2 rounded-md border px-3 py-2 type-ui transition',
-                  isPinned
-                    ? 'border-accent-primary-border bg-accent-primary-muted text-accent-primary'
-                    : 'border-border text-text-body hover:border-border-hover hover:bg-elevated hover:text-text-primary'
-                )}
-              >
-                <GitCompare className="h-3.5 w-3.5" />
-                {isPinned ? 'Pinned' : 'Pin Compare'}
-              </button>
-              <button
-                type="button"
-                onClick={() => void sendToEdit()}
-                disabled={isExtractingFrame}
-                className="inline-flex items-center gap-2 rounded-md border border-accent-primary-border bg-accent-primary-muted px-3 py-2 type-ui text-accent-primary transition hover:bg-elevated"
-              >
-                {activeItem.generationType === 'video' ? (
-                  <ImagePlus className="h-3.5 w-3.5" />
-                ) : (
-                  <Pencil className="h-3.5 w-3.5" />
-                )}
-                {activeItem.generationType === 'video'
-                  ? isExtractingFrame
-                    ? 'Extracting...'
-                    : 'Extract to Edit'
-                  : 'Send to Edit'}
-              </button>
-            </div>
+          {/* Whole buttons wrap in a narrow centre; a label never does. */}
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <Button
+              variant="primary"
+              size="xs"
+              onClick={() => void sendToEdit()}
+              isLoading={isExtractingFrame}
+              loadingLabel="Extracting"
+            >
+              {activeItem.generationType === 'video' ? 'Extract to Edit' : 'Send to Edit'}
+            </Button>
+            <Button
+              variant="secondary"
+              size="xs"
+              onClick={addToBoard}
+              disabled={!activeProject}
+              title={activeProject ? undefined : 'Open a project to add this output to its board.'}
+            >
+              Add to Board
+            </Button>
+            <Button variant="secondary" size="xs" onClick={branchVariant}>
+              Branch Variant
+            </Button>
+            <Button
+              variant="secondary"
+              size="xs"
+              aria-pressed={isPinned}
+              className={isPinned ? 'selected-cap text-accent-primary' : undefined}
+              onClick={toggleComparePin}
+            >
+              {isPinned ? 'Pinned' : 'Pin Compare'}
+            </Button>
           </div>
 
           {activeItem.generationType === 'video' ? (
-            <div className="mt-3 rounded-md border border-border bg-elevated px-3 py-2">
-              <p className="type-ui text-text-primary">Video review is live</p>
-              <p className="mt-1 type-caption text-text-body">
-                Playback controls are active above. Extract the current frame into Canvas and it will land in Assets as a reusable still.
+            <div className="mt-3">
+              <p className="type-caption">
+                Extract to Edit opens the current frame in Canvas and saves it to Assets as a still.
               </p>
               {frameStatus ? (
-                <p className="mt-2 type-caption text-text-primary">{frameStatus}</p>
+                <p className="mt-1 type-caption text-text-primary">{frameStatus}</p>
               ) : null}
             </div>
           ) : null}
 
           {comparisonImages.length > 0 ? (
-            <div
-              data-testid="viewer-compare-status"
-              className={cn(
-                'mt-3 rounded-md border px-3 py-2',
-                showCompareReview
-                  ? 'border-accent-primary-border bg-accent-primary-muted'
-                  : 'border-border bg-elevated',
-              )}
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="type-ui text-text-primary">
+            <div data-testid="viewer-compare-status" className="mt-3">
+              <div className="flex items-center gap-2">
+                <Led color={showCompareReview ? 'play' : 'cue'} size={6} />
+                <p className="text-text-primary">
                   {showCompareReview ? 'Compare review ready' : 'Compare queue started'}
                 </p>
-                <span className="rounded-full border border-border px-2 py-0.5 type-caption text-text-body">
-                  {comparisonImages.length} pinned
-                </span>
               </div>
-              <p className="mt-1 type-caption text-text-body">
+              <p className="mt-1 type-caption">
                 {showCompareReview
                   ? `${compareModeLabel} is active for the pinned outputs.`
-                  : 'Pin one more output to open the compare review surface.'}
+                  : 'Pin one more output to open the compare review.'}
               </p>
             </div>
           ) : null}
 
-          <dl className="mt-3 grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
+          <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
             <Metadata label="Model" value={activeItem.model ?? 'Unknown'} />
             <Metadata label="Seed" value={activeItem.seed === null ? 'Random' : String(activeItem.seed)} />
             <Metadata
@@ -509,12 +455,11 @@ export function WorkbenchViewer() {
             isCompact ? 'w-[232px]' : 'w-[280px]',
           )}
         >
-          <div className="flex items-center justify-between gap-3 border-b border-border px-3 py-2">
-            <div className="min-w-0">
-              <p className="type-caption text-text-muted">Recent outputs</p>
-              <p className="truncate type-caption text-text-muted">
-                {items.length} items ready for review
-              </p>
+          {/* Two rows: the density pair alone fills the compact rail's width. */}
+          <div className="flex flex-col gap-2 border-b border-border px-3 py-2">
+            <div className="flex min-w-0 items-baseline justify-between gap-3">
+              <h3 className="type-section">Recent outputs</h3>
+              <span className="data-mono flex-shrink-0 text-text-muted">{items.length}</span>
             </div>
             <ReviewDensityToggle density={reviewDensity} onChange={setReviewDensity} />
           </div>
@@ -585,14 +530,13 @@ function CompareReview({
       className="flex h-full w-full min-h-0 flex-col rounded-md border border-border bg-canvas"
     >
       <div className="flex flex-shrink-0 items-center justify-between gap-3 border-b border-border px-4 py-3">
-        <div>
+        <div className="flex min-w-0 items-baseline gap-3">
           <h2 className="type-section">Compare review</h2>
-          <p className="mt-1 type-caption">{items.length} pinned</p>
+          <span className="mono-label text-text-muted">{items.length} pinned</span>
         </div>
-        <div className="flex flex-wrap justify-end gap-2">
-          <div className="flex rounded-md border border-border bg-void p-1">
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <div className={SEGMENT_GROUP_CLASS} role="group" aria-label="Compare mode">
             {compareModes.map((compareMode) => {
-              const Icon = compareMode.icon;
               const isActive = mode === compareMode.id;
 
               return (
@@ -601,26 +545,16 @@ function CompareReview({
                   type="button"
                   aria-pressed={isActive}
                   onClick={() => onModeChange(compareMode.id)}
-                  className={cn(
-                    'inline-flex items-center gap-2 rounded px-2.5 py-1.5 type-ui transition',
-                    isActive
-                      ? 'bg-accent-primary-muted text-accent-primary'
-                      : 'text-text-body hover:bg-elevated hover:text-text-primary'
-                  )}
+                  className={segmentClass(isActive)}
                 >
-                  <Icon className="h-3.5 w-3.5" />
                   {compareMode.label}
                 </button>
               );
             })}
           </div>
-          <button
-            type="button"
-            onClick={onClear}
-            className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 type-ui text-text-body transition hover:border-border-hover hover:bg-elevated hover:text-text-primary"
-          >
+          <Button variant="secondary" size="xs" onClick={onClear}>
             Clear Compare
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -658,7 +592,7 @@ function CompareReview({
           <CompareLabel item={firstItem} className="absolute left-3 top-3" />
           <CompareLabel item={secondItem} className="absolute right-3 top-3" />
           <div className="absolute bottom-4 left-4 right-4 flex items-center gap-3 rounded-md border border-border bg-void/80 px-3 py-2 backdrop-blur-sm">
-            <span className="type-caption">Before</span>
+            <span className="mono-label text-text-muted">Before</span>
             <input
               type="range"
               aria-label="Comparison split"
@@ -668,7 +602,7 @@ function CompareReview({
               onChange={(event) => setSliderPosition(Number(event.target.value))}
               className="min-w-0 flex-1 accent-accent-primary"
             />
-            <span className="type-caption">After</span>
+            <span className="mono-label text-text-muted">After</span>
           </div>
         </div>
       )}
@@ -700,7 +634,7 @@ function CompareReview({
           <CompareLabel item={firstItem} className="absolute left-3 top-3" />
           <CompareLabel item={secondItem} className="absolute right-3 top-3" />
           <label className="absolute bottom-4 left-1/2 flex w-72 max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-3 rounded-md border border-border bg-void/80 px-3 py-2 backdrop-blur-sm">
-            <span className="type-ui text-text-body">Overlay</span>
+            <span className="mono-label text-text-body">Overlay</span>
             <input
               type="range"
               aria-label="Overlay opacity"
@@ -710,7 +644,7 @@ function CompareReview({
               onChange={(event) => setOnionOpacity(Number(event.target.value))}
               className="min-w-0 flex-1 accent-accent-primary"
             />
-            <span className="w-8 text-right type-meta text-text-muted">{onionOpacity}%</span>
+            <span className="data-mono w-10 text-right text-text-muted">{onionOpacity}%</span>
           </label>
         </div>
       )}
@@ -831,9 +765,9 @@ function SideBySideCompare({
               type="button"
               aria-label={`Remove ${item.label} from compare`}
               onClick={() => onRemove(item.imagePath)}
-              className="rounded-md border border-border bg-void/70 p-1.5 text-text-muted transition hover:border-border-hover hover:text-text-primary"
+              className="mono-label h-7 flex-shrink-0 rounded-md border border-border bg-void/70 px-2 text-text-body transition hover:border-border-hover hover:text-text-primary"
             >
-              <X className="h-3.5 w-3.5" />
+              Remove
             </button>
           </div>
         </article>
@@ -845,8 +779,8 @@ function SideBySideCompare({
 function CompareLabel({ item, className }: { item: ViewerItem; className?: string }) {
   return (
     <div className={cn('min-w-0 rounded-md border border-border bg-void/70 px-2 py-1 backdrop-blur-sm', className)}>
-      <p className="truncate type-ui text-text-primary">{item.label}</p>
-      <p className="mt-0.5 type-caption">{item.source}</p>
+      <p className="truncate text-text-primary" title={item.label}>{item.label}</p>
+      <p className="mono-label mt-0.5 text-text-muted">{item.source}</p>
     </div>
   );
 }
@@ -854,8 +788,8 @@ function CompareLabel({ item, className }: { item: ViewerItem; className?: strin
 function Metadata({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <dt className="type-caption">{label}</dt>
-      <dd className="mt-1 truncate type-meta text-text-primary">{value}</dd>
+      <dt className="mono-label text-text-muted">{label}</dt>
+      <dd className="data-mono mt-1 truncate text-text-primary" title={value}>{value}</dd>
     </div>
   );
 }

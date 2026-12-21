@@ -1,7 +1,8 @@
 import { lazy, memo, Suspense, useCallback } from 'react';
 import { useAppStore } from '@/store/appStore';
 import { cn } from '@/utils/cn';
-import { MonoLabel } from '@/components/hardware';
+import { BusyIndicator } from '@/components/ui/BusyIndicator';
+import { SEGMENT_GROUP_CLASS, segmentClass } from '@/components/ui/segment';
 import { GeneratePanel } from '@/pages/GeneratePanel';
 import { IterationTimeline } from '@/components/iteration/IterationTimeline';
 import { WorkflowLibraryPanel } from '@/components/workflow/WorkflowLibraryPanel';
@@ -37,9 +38,16 @@ const PipelineWorkspace = lazy(() =>
 );
 
 function PanelLoadingFallback() {
+  // The named group is what the e2e helpers wait on; the busy LED inside is
+  // the app's one loading treatment.
   return (
-    <div role="status" aria-label="Loading panel" className="flex h-full items-center justify-center">
-      <div className="h-6 w-6 animate-pulse rounded-full bg-elevated" />
+    <div
+      role="group"
+      aria-label="Loading panel"
+      aria-busy="true"
+      className="flex h-full items-center justify-center"
+    >
+      <BusyIndicator label="Loading" />
     </div>
   );
 }
@@ -57,7 +65,7 @@ interface SegmentedControlProps {
 function SegmentedControl({ options, value, onChange }: SegmentedControlProps) {
   return (
     <div
-      className="recessed-well flex gap-0.5 p-0.5"
+      className={cn(SEGMENT_GROUP_CLASS, 'flex w-full flex-nowrap')}
       role="tablist"
       id="settings-segmented-control"
       aria-label="Settings sub-mode"
@@ -71,14 +79,9 @@ function SegmentedControl({ options, value, onChange }: SegmentedControlProps) {
             role="tab"
             aria-selected={isActive}
             onClick={() => onChange(option.value)}
-            className={cn(
-              'flex-1 rounded-md px-2.5 py-1.5 text-center transition',
-              isActive
-                ? 'raised-control text-accent-primary'
-                : 'text-text-body hover:text-text-primary'
-            )}
+            className={segmentClass(isActive, 'flex-1')}
           >
-            <MonoLabel tone={isActive ? 'chrome' : 'silver'}>{option.label}</MonoLabel>
+            {option.label}
           </button>
         );
       })}

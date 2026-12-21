@@ -136,6 +136,19 @@ describe('DockviewSettingsPanel', () => {
     expect(heading).toHaveClass('sr-only');
   });
 
+  // The sub-mode strip is the shared segment, with its tab semantics intact.
+  it('draws the sub-mode strip as segment tabs', () => {
+    useAppStore.setState({ activeTab: 'generate', activeSubMode: 'generate' });
+
+    render(<DockviewSettingsPanel />);
+
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['Generate', 'Quick', 'Batch', 'Studio']);
+    for (const tab of tabs) expect(tab).toHaveClass('vs-segment');
+    expect(screen.getByRole('tab', { name: 'Generate' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'Generate' })).toHaveClass('selected-cap');
+  });
+
   it('still docks the storyboard on the Story tab', async () => {
     useAppStore.getState().setActiveTab('story');
 

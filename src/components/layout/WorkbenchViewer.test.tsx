@@ -60,9 +60,25 @@ describe('WorkbenchViewer', () => {
 
     render(<WorkbenchViewer />);
 
-    expect(screen.getByText('Video review is live')).toBeInTheDocument();
+    expect(
+      screen.getByText('Extract to Edit opens the current frame in Canvas and saves it to Assets as a still.'),
+    ).toHaveClass('type-caption');
     expect(screen.getByTestId('viewer-active-preview').querySelector('video')).not.toBeNull();
     expect(screen.getByRole('button', { name: 'Extract to Edit' })).toBeInTheDocument();
+  });
+
+  // The review actions are the shared word buttons, and the info strip
+  // carries no icons.
+  it('draws the review actions as mono word buttons without icons', () => {
+    seedVideoAsset();
+
+    const { container } = render(<WorkbenchViewer />);
+
+    for (const name of ['Extract to Edit', 'Add to Board', 'Branch Variant', 'Pin Compare']) {
+      expect(screen.getByRole('button', { name })).toHaveClass('mono-label');
+    }
+    expect(container.querySelector('svg')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Pin Compare' })).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('extracts a managed frame from video assets into Canvas editing', async () => {

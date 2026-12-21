@@ -1,5 +1,4 @@
 import { useMemo } from 'react';
-import { ImageIcon } from 'lucide-react';
 
 import { useAppStore } from '@/store/appStore';
 import { useShallow } from 'zustand/react/shallow';
@@ -18,7 +17,6 @@ interface GalleryItem {
   posterPath: string | null;
   generationType: 'image' | 'video';
   createdAt: number;
-  source: string;
 }
 
 export function WorkbenchGalleryDock() {
@@ -58,7 +56,6 @@ export function WorkbenchGalleryDock() {
       posterPath: resolveAssetThumbnail(asset) || asset.path,
       generationType: (asset.type === 'video' ? 'video' : 'image') as 'image' | 'video',
       createdAt: new Date(asset.createdAt).getTime(),
-      source: asset.type === 'video' ? 'Video asset' : 'Image asset',
     }));
 
     const batchItems = batchResults.map((result) => ({
@@ -69,7 +66,6 @@ export function WorkbenchGalleryDock() {
       posterPath: result.imagePath,
       generationType: 'image' as const,
       createdAt: new Date(result.createdAt).getTime(),
-      source: result.isFavorite ? 'Favorite batch' : 'Batch result',
     }));
 
     return [...assetItems, ...batchItems]
@@ -81,30 +77,24 @@ export function WorkbenchGalleryDock() {
   return (
     <div className="flex h-full min-h-0 flex-col bg-surface">
       {items.length === 0 ? (
-        <EmptyState
-          icon={ImageIcon}
-          title="Review captures will appear here."
-          description="Generate a result or open Assets to start a tighter review loop."
-        >
-          {/* On the Generate tab this button would switch to the tab it is on. */}
-          {activeTab !== 'generate' ? (
-            <Button variant="primary" size="sm" onClick={() => setActiveTab('generate')}>
+        // One way out: Generate makes captures, so it is the action anywhere
+        // else. On the Generate tab that would switch to the tab it is on, so
+        // the action there is Assets, where existing media can be opened.
+        <EmptyState size="compact" title="Review captures will appear here.">
+          {activeTab === 'generate' ? (
+            <Button variant="secondary" size="sm" onClick={() => setActiveTab('assets')}>
+              Open Assets
+            </Button>
+          ) : (
+            <Button variant="secondary" size="sm" onClick={() => setActiveTab('generate')}>
               Open Generate
             </Button>
-          ) : null}
-          <Button variant="secondary" size="sm" onClick={() => setActiveTab('assets')}>
-            Open Assets
-          </Button>
+          )}
         </EmptyState>
       ) : (
         <>
           <div className="flex items-center justify-between gap-3 border-b border-border px-3 py-2">
-            <div className="min-w-0">
-              <p className="type-caption text-text-muted">{items.length} recent captures</p>
-              <p className="truncate type-caption text-text-muted">
-                Click any card to review it in the viewer.
-              </p>
-            </div>
+            <p className="mono-label min-w-0 truncate text-text-muted">{items.length} recent</p>
             <ReviewDensityToggle
               density={reviewDensity}
               onChange={setReviewDensity}
@@ -148,15 +138,10 @@ export function WorkbenchGalleryDock() {
                   />
                 </div>
                 <div className={cn('space-y-1', isCompact ? 'p-2' : 'p-3')}>
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="truncate type-ui text-text-primary">{item.label}</p>
-                    {!isCompact ? (
-                      <span className="shrink-0 rounded border border-border px-1.5 py-0.5 type-caption">
-                        {item.source}
-                      </span>
-                    ) : null}
-                  </div>
-                  <p className={cn('type-caption text-text-body', isCompact ? 'line-clamp-1' : 'line-clamp-2')}>
+                  <p className="truncate text-text-primary" title={item.label}>
+                    {item.label}
+                  </p>
+                  <p className={cn('type-caption', isCompact ? 'line-clamp-1' : 'line-clamp-2')}>
                     {item.prompt}
                   </p>
                 </div>

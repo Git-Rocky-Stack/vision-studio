@@ -1,9 +1,8 @@
 import { memo, useMemo } from 'react';
-import { Sparkles, Zap, Layers3, Clapperboard, FolderPlus, ImageOff } from 'lucide-react';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { Button } from '@/components/ui/Button';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/appStore';
-import { MonoLabel } from '@/components/hardware';
 import { cn } from '@/utils/cn';
 import { resolveAssetThumbnail } from '@/features/assets/assetRecords';
 import type { ActiveSubMode, ActiveTab } from '@/types/navigation';
@@ -26,7 +25,6 @@ interface QuickAction {
   id: string;
   label: string;
   hint: string;
-  icon: typeof Sparkles;
   tab: ActiveTab;
   subMode: ActiveSubMode;
 }
@@ -36,7 +34,6 @@ const QUICK_ACTIONS: QuickAction[] = [
     id: 'generate',
     label: 'New generation',
     hint: 'Full control over prompt, model and sampler',
-    icon: Sparkles,
     tab: 'generate',
     subMode: 'generate',
   },
@@ -44,7 +41,6 @@ const QUICK_ACTIONS: QuickAction[] = [
     id: 'quick',
     label: 'Quick generate',
     hint: 'Prompt in, image out',
-    icon: Zap,
     tab: 'generate',
     subMode: 'quick',
   },
@@ -52,7 +48,6 @@ const QUICK_ACTIONS: QuickAction[] = [
     id: 'batch',
     label: 'Batch run',
     hint: 'Sweep prompts or settings in one pass',
-    icon: Layers3,
     tab: 'generate',
     subMode: 'batch',
   },
@@ -60,7 +55,6 @@ const QUICK_ACTIONS: QuickAction[] = [
     id: 'storyboard',
     label: 'Storyboard',
     hint: 'Plan scenes, characters and shots',
-    icon: Clapperboard,
     tab: 'story',
     subMode: 'storyboard',
   },
@@ -124,9 +118,9 @@ export const LaunchpadPanel = memo(function LaunchpadPanel() {
       <div className="mx-auto flex max-w-4xl flex-col gap-8 p-6">
         {/* Quick actions */}
         <section aria-labelledby="launchpad-start">
-          <MonoLabel as="h2" id="launchpad-start" tone="chrome">
+          <h2 id="launchpad-start" className="type-section">
             Start
-          </MonoLabel>
+          </h2>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             {QUICK_ACTIONS.map((action) => (
               <button
@@ -134,20 +128,12 @@ export const LaunchpadPanel = memo(function LaunchpadPanel() {
                 type="button"
                 onClick={() => runQuickAction(action)}
                 className={cn(
-                  'raised-panel flex items-start gap-3 rounded-md p-3 text-left transition',
+                  'raised-panel flex min-w-0 flex-col items-start gap-1 rounded-md p-3 text-left transition',
                   'hover:border-border-hover hover:shadow-accent-subtle',
                 )}
               >
-                <action.icon
-                  className="mt-0.5 h-4 w-4 flex-shrink-0 text-accent-primary"
-                  aria-hidden="true"
-                />
-                <span className="min-w-0">
-                  <span className="block truncate type-body-sm font-medium text-text-primary">
-                    {action.label}
-                  </span>
-                  <span className="block type-micro text-text-muted">{action.hint}</span>
-                </span>
+                <span className="mono-label block max-w-full truncate text-text-primary">{action.label}</span>
+                <span className="type-caption block">{action.hint}</span>
               </button>
             ))}
           </div>
@@ -155,15 +141,15 @@ export const LaunchpadPanel = memo(function LaunchpadPanel() {
 
         {/* Recent renders */}
         <section aria-labelledby="launchpad-recent">
-          <MonoLabel as="h2" id="launchpad-recent" tone="chrome">
+          <h2 id="launchpad-recent" className="type-section">
             Recent renders
-          </MonoLabel>
+          </h2>
           {recent.length === 0 ? (
             <EmptyState
-              icon={ImageOff}
+              size="compact"
               title="No renders yet"
-              description="Anything you generate lands here"
-              className="mt-3 h-auto"
+              description="Generated images and videos appear here."
+              className="mt-3 h-auto items-start px-0 text-left"
             />
           ) : (
             <ul className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(112px,1fr))] gap-3">
@@ -187,9 +173,7 @@ export const LaunchpadPanel = memo(function LaunchpadPanel() {
                         className="h-full w-full object-cover transition-transform group-hover:scale-105"
                       />
                     </span>
-                    <span className="block truncate px-2 py-1 type-micro text-text-muted">
-                      {asset.name}
-                    </span>
+                    <span className="type-caption block truncate px-2 py-1">{asset.name}</span>
                   </button>
                 </li>
               ))}
@@ -200,26 +184,16 @@ export const LaunchpadPanel = memo(function LaunchpadPanel() {
         {/* Projects */}
         <section aria-labelledby="launchpad-projects">
           <div className="flex items-center gap-3">
-            <MonoLabel as="h2" id="launchpad-projects" tone="chrome">
+            <h2 id="launchpad-projects" className="type-section">
               Projects
-            </MonoLabel>
-            <button
-              type="button"
-              onClick={startProject}
-              className={cn(
-                'ml-auto inline-flex items-center gap-1.5 rounded-md border border-border px-2 py-1',
-                'type-micro text-text-body transition hover:border-border-hover hover:bg-elevated hover:text-text-primary',
-              )}
-            >
-              <FolderPlus className="h-3.5 w-3.5" aria-hidden="true" />
+            </h2>
+            <Button variant="secondary" size="xs" className="ml-auto" onClick={startProject}>
               New project
-            </button>
+            </Button>
           </div>
 
           {projects.length === 0 ? (
-            <p className="mt-3 rounded-md border border-border bg-surface p-4 type-body-sm text-text-muted">
-              No projects yet. Create one to plan scenes, characters and shots.
-            </p>
+            <p className="type-caption mt-3">No projects yet. A project holds the scenes, characters and shots of one story.</p>
           ) : (
             <ul className="mt-3 grid gap-2 sm:grid-cols-2">
               {projects.slice(0, PROJECT_LIMIT).map((project) => (
@@ -228,13 +202,14 @@ export const LaunchpadPanel = memo(function LaunchpadPanel() {
                     type="button"
                     onClick={() => openProject(project.id)}
                     aria-label={`Open project ${project.name}`}
+                    title={project.name}
                     className={cn(
                       'flex w-full items-center justify-between gap-3 rounded-md border border-border bg-surface px-3 py-2 text-left transition',
                       'hover:border-border-hover hover:bg-elevated',
                     )}
                   >
-                    <span className="truncate type-body-sm text-text-primary">{project.name}</span>
-                    <span className="flex-shrink-0 type-micro text-text-muted">
+                    <span className="min-w-0 truncate text-text-primary">{project.name}</span>
+                    <span className="data-mono flex-shrink-0 text-text-muted">
                       {project.scenes.length} {project.scenes.length === 1 ? 'scene' : 'scenes'}
                     </span>
                   </button>

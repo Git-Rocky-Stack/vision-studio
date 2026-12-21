@@ -176,11 +176,15 @@ describe('Timeline integration', () => {
     expect(ruler).toHaveAttribute('aria-valuetext', expect.stringMatching(/^0s of /));
   });
 
+  // Onion skin draws over the storyboard frames, so its toggle is offered in
+  // storyboard mode, where it has an effect.
   it('onion skin toggle works', async () => {
     const user = userEvent.setup();
     seedProjectAndMedia();
     render(<Timeline />);
 
+    expect(screen.queryByLabelText('Toggle onion skin')).not.toBeInTheDocument();
+    await user.click(screen.getByLabelText('storyboard mode'));
     expect(useAppStore.getState().onionSkinEnabled).toBe(false);
 
     await user.click(screen.getByLabelText('Toggle onion skin'));
@@ -255,11 +259,12 @@ describe('Timeline integration', () => {
     expect(useAppStore.getState().timelineSequences[0].playRange).toBeNull();
   });
 
-  it('opens the timeline export dialog from the transport controls', async () => {
+  it('opens the timeline export dialog from the tool row', async () => {
     const user = userEvent.setup();
     seedProjectAndMedia();
     render(<Timeline />);
 
+    await user.click(screen.getByLabelText('Add clip to timeline'));
     await user.click(screen.getByLabelText('Export timeline as MP4'));
 
     expect(screen.getByTestId('timeline-export-dialog')).toBeInTheDocument();
@@ -356,6 +361,11 @@ describe('Timeline integration', () => {
     const clip = useAppStore.getState().timelineClips[0];
     await user.click(screen.getByTestId(`timeline-clip-${clip.id}`));
 
+    // Retake marking takes the tool row over until it is done.
+    await user.click(screen.getByRole('button', { name: 'Mark retake range' }));
+    expect(screen.getByTestId('timeline-retake-toolbar-status')).toHaveTextContent('Mark in and out.');
+    expect(screen.getByLabelText('Create Retake')).toBeDisabled();
+
     useAppStore.getState().seekTo(300);
     await user.click(screen.getByLabelText('Mark Retake In'));
     useAppStore.getState().seekTo(1100);
@@ -369,6 +379,125 @@ describe('Timeline integration', () => {
     expect(useAppStore.getState().activeTimelineRetakeRangeId).toBe(updatedClip.retakeRanges[0].id);
     expect(screen.getByTestId(`timeline-clip-retake-range-${clip.id}-${updatedClip.retakeRanges[0].id}`)).toBeInTheDocument();
     expect(screen.getByTestId(`timeline-clip-retake-badge-${clip.id}`)).toHaveTextContent('1 retake');
+    // Creating the range ends the task: the clip tools come back.
+    expect(screen.queryByTestId('timeline-retake-toolbar-status')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Split clip')).toBeInTheDocument();
+  });
+
+  // The tool row used to hold about nine always-disabled buttons and a clipped
+  // uppercase status chip. Groups that cannot apply now stay out of it.
+  describe('tool row', () => {
+    it('leaves the clip tools out until a clip is selected', async () => {
+      const user = userEvent.setup();
+      seedProjectAndMedia();
+      render(<Timeline />);
+
+      for (const name of ['Split clip', 'Duplicate clip', 'Delete clip', 'Mark retake range', 'Mark Retake In']) {
+        expect(screen.queryByLabelText(name)).not.toBeInTheDocument();
+      }
+      // The sequence-level range stays: it needs no clip.
+      expect(screen.getByLabelText('Mark range in')).toBeEnabled();
+
+      await user.click(screen.getByLabelText('Add clip to timeline'));
+      expect(screen.getByLabelText('Split clip')).toBeEnabled();
+      expect(screen.getByRole('button', { name: 'Mark retake range' })).toBeEnabled();
+    });
+
+    it('says once what enables the clip tools when the inspector is closed', async () => {
+      const user = userEvent.setup();
+      seedProjectAndMedia();
+      render(<Timeline />);
+
+      // The open inspector says it; the row does not repeat it.
+      expect(screen.queryByText('Select a clip to edit it.')).not.toBeInTheDocument();
+
+      await user.click(screen.getByLabelText('Collapse clip inspector'));
+      const caption = screen.getByText('Select a clip to edit it.');
+      expect(caption).toHaveClass('type-caption');
+      expect(caption).not.toHaveClass('mono-label');
+    });
+
+    it('offers retakes on video clips only, and says why', async () => {
+      const user = userEvent.setup();
+      seedProjectAndMedia();
+      render(<Timeline />);
+
+      await user.selectOptions(screen.getByLabelText('Media asset for timeline'), 'media-image');
+      await user.click(screen.getByLabelText('Add clip to timeline'));
+
+      const retake = screen.getByRole('button', { name: 'Mark retake range' });
+      expect(retake).toBeDisabled();
+      expect(retake).toHaveAttribute('title', 'Retakes need a video clip.');
+    });
+
+    it('keeps Export MP4 in view, disabled with a reason, until the sequence has a clip', async () => {
+      const user = userEvent.setup();
+      seedProjectAndMedia();
+      render(<Timeline />);
+
+      const exportButton = screen.getByLabelText('Export timeline as MP4');
+      expect(exportButton).toBeDisabled();
+      expect(exportButton).toHaveAttribute('title', 'Add a clip to the sequence to export it.');
+
+      await user.click(screen.getByLabelText('Add clip to timeline'));
+      expect(exportButton).toBeEnabled();
+    });
+
+    it('explains a missing media picker instead of showing an empty one', () => {
+      const state = useAppStore.getState();
+      const project = state.createProject('No media');
+      state.setActiveProject(project.id);
+      state.setActiveTimelineSequence(state.ensureTimelineSequenceForProject(project.id)!.id);
+      render(<Timeline />);
+
+      expect(screen.queryByLabelText('Media asset for timeline')).not.toBeInTheDocument();
+      expect(screen.getByText('Import or generate media to add clips.')).toHaveClass('type-caption');
+      expect(screen.getByLabelText('Add track')).toBeEnabled();
+    });
+  });
+
+  // Words, not icons: every timeline control carries a mono instrument label.
+  it('draws its controls as words, with no icons', () => {
+    seedProjectAndMedia();
+    const { container } = render(<Timeline />);
+
+    expect(container.querySelector('svg')).toBeNull();
+    for (const [label, word] of [
+      ['Skip to beginning', 'Start'],
+      ['Step backward one frame', 'Back'],
+      ['Play', 'Play'],
+      ['Stop playback', 'Stop'],
+      ['Step forward one frame', 'Next'],
+      ['Skip to end', 'End'],
+      ['Collapse timeline', 'Hide'],
+      ['Zoom out', 'Out'],
+      ['Zoom in', 'In'],
+      ['Add track', 'Add track'],
+    ] as const) {
+      const control = screen.getByLabelText(label);
+      expect(control).toHaveTextContent(word);
+      expect(control.className + (control.firstElementChild?.className ?? '')).toContain('mono-label');
+    }
+    // The mode switch is the shared segment, not capitalised sans.
+    const canvasMode = screen.getByLabelText('canvas mode');
+    expect(canvasMode).toHaveClass('vs-segment');
+    expect(canvasMode).toHaveAttribute('aria-pressed', 'true');
+    expect(canvasMode).not.toHaveClass('capitalize');
+  });
+
+  // One empty state for an empty sequence, not one in the lanes and another
+  // in the track list.
+  it('shows a single empty state when the sequence has no tracks', () => {
+    const { sequence } = seedProjectAndMedia();
+    const state = useAppStore.getState();
+    for (const track of state.timelineTracks.filter((item) => item.sequenceId === sequence.id)) {
+      state.deleteTimelineTrack(track.id);
+    }
+    render(<Timeline />);
+
+    expect(screen.getAllByTestId('empty-state')).toHaveLength(1);
+    expect(screen.getByText('No tracks yet')).toHaveClass('type-section');
+    expect(screen.queryByText(/No tracks yet\. Add a track/)).not.toBeInTheDocument();
   });
 
   it('shows storyboard-derived scene context and beat markers on timeline clips', () => {

@@ -160,10 +160,14 @@ describe('Workbench review surfaces', () => {
     expect(useAppStore.getState().activeTab).toBe('generate');
   });
 
-  // The viewer and the gallery offer the same pair of actions. The gallery drew
-  // them as mono instrument buttons, the viewer as small sans ones.
-  it.each(['Open Generate', 'Open Assets'])('draws %s the same in the viewer and the gallery', (name) => {
-    useAppStore.getState().setActiveTab('assets');
+  // The viewer and the gallery offer the same way out. The gallery drew it as
+  // a mono instrument button, the viewer as a small sans one. Each empty state
+  // offers one action: Open Generate off the Generate tab, Open Assets on it.
+  it.each([
+    ['Open Generate', 'assets'],
+    ['Open Assets', 'generate'],
+  ] as const)('draws %s the same in the viewer and the gallery', (name, tab) => {
+    useAppStore.getState().setActiveTab(tab);
     const viewer = render(<WorkbenchViewer />);
     const viewerButton = screen.getByRole('button', { name });
     const viewerClasses = viewerButton.className;
@@ -174,5 +178,32 @@ describe('Workbench review surfaces', () => {
 
     expect(viewerClasses).toContain('mono-label');
     expect(viewerClasses).toBe(galleryButton.className);
+  });
+
+  // Four empty states can share one screen (centre, gallery, boards, history),
+  // so each is the compact words-only block with at most one way out.
+  it.each([
+    ['gallery', () => <WorkbenchGalleryDock />],
+    ['viewer', () => <WorkbenchViewer />],
+  ] as const)('keeps the %s empty state to one action and no icon', (_name, renderSurface) => {
+    for (const tab of ['generate', 'canvas'] as const) {
+      useAppStore.getState().setActiveTab(tab);
+      const view = render(renderSurface());
+      const state = screen.getByTestId('empty-state');
+      expect(state.querySelector('svg')).toBeNull();
+      expect(state.querySelector('[data-empty-state-actions]')?.querySelectorAll('button')).toHaveLength(1);
+      view.unmount();
+    }
+  });
+
+  it('draws the density switch as the shared segment pair', () => {
+    useAppStore.setState({ assetLibrary: [makeAsset()] } as any);
+
+    render(<WorkbenchGalleryDock />);
+
+    const compact = screen.getByRole('button', { name: 'Compact' });
+    expect(compact).toHaveClass('vs-segment');
+    expect(compact).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: 'Comfortable' })).toHaveAttribute('aria-pressed', 'true');
   });
 });

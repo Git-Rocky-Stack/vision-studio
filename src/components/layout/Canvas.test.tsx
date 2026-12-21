@@ -142,6 +142,31 @@ describe('Canvas', () => {
     expect(useAppStore.getState().centerView).toBe('viewer');
   });
 
+  // Words, not icons: the floating view toolbar and the empty-canvas card.
+  it('draws the view toolbar and the empty card in words', () => {
+    const { container } = render(<Canvas />);
+
+    expect(container.querySelector('svg')).toBeNull();
+    for (const [label, word] of [
+      ['Zoom out', 'Out'],
+      ['Zoom in', 'In'],
+      ['Reset view', 'Reset'],
+      ['Toggle grid', 'Grid'],
+    ] as const) {
+      const control = screen.getByRole('button', { name: label });
+      expect(control).toHaveTextContent(word);
+      expect(control.className).toMatch(/mono-label|vs-segment/);
+    }
+    expect(screen.getByRole('button', { name: 'Toggle grid' })).toHaveAttribute('aria-pressed', 'false');
+
+    // One primary action; the other two are secondary.
+    expect(screen.getByRole('button', { name: 'Generate from prompt' })).toHaveClass('btn-chrome');
+    expect(screen.getByRole('button', { name: 'Open Storyboard' })).toHaveClass('raised-control');
+    expect(screen.getByText('Shift and drag to pan. Scroll to zoom.')).toHaveClass('type-caption');
+    // The artboard readout stays a data value.
+    expect(screen.getByText('1024 x 1024px, Artboard 1')).toHaveClass('data-mono');
+  });
+
   it('mounts the iteration canvas overlay in overlay mode', () => {
     useAppStore.setState({ iterationView: 'overlay' });
 
