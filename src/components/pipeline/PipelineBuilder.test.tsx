@@ -16,6 +16,7 @@ vi.mock('@/features/pipeline/runPipelineExecution', async (importOriginal) => {
 });
 
 import { PipelineBuilder } from './PipelineBuilder';
+import { isWorkspaceShortcutBlocked } from '@/utils/modalGuard';
 
 function pipelineNamed(name: string) {
   return useAppStore.getState().pipelines.find((p) => p.name === name)!;
@@ -42,12 +43,28 @@ describe('PipelineBuilder', () => {
     expect(startPipelineRun).toHaveBeenCalledWith(pipeline.id, 'C:/assets/a.png');
   });
 
-  it('disables Run with an honest reason for a pipeline with an unsupported step', () => {
+  it('disables Run and says plainly why for a saved pipeline with a Custom step', () => {
     useAppStore.getState().setCurrentImage('preview.png', 'C:/assets/a.png');
-    render(<PipelineBuilder pipeline={pipelineNamed('Denoise Clean')} />);
+    useAppStore.getState().createPipeline({
+      name: 'Old Custom',
+      description: '',
+      steps: [{ id: 'c1', type: 'custom', label: 'Custom', params: {}, enabled: true }],
+    });
+    render(<PipelineBuilder pipeline={pipelineNamed('Old Custom')} />);
     const run = screen.getByRole('button', { name: 'Run pipeline' });
     expect(run).toBeDisabled();
-    expect(run.getAttribute('title')).toMatch(/Denoise steps have no backend operation/);
+    expect(run.getAttribute('title')).toMatch(/Custom steps cannot run/);
+    expect(screen.getByText(/Custom steps cannot run in Vision Studio/)).toBeInTheDocument();
+  });
+
+  it('runs the Denoise Clean and HDR Enhance built-ins', () => {
+    useAppStore.getState().setCurrentImage('preview.png', 'C:/assets/a.png');
+    for (const name of ['Denoise Clean', 'HDR Enhance']) {
+      const { unmount } = render(<PipelineBuilder pipeline={pipelineNamed(name)} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Run pipeline' }));
+      expect(startPipelineRun).toHaveBeenLastCalledWith(pipelineNamed(name).id, 'C:/assets/a.png');
+      unmount();
+    }
   });
 
   it('offers Cancel while the latest run is in flight', () => {
@@ -99,8 +116,34 @@ describe('PipelineBuilder', () => {
     expect(useAppStore.getState().pipelines.some((p) => p.name === 'Renamed')).toBe(true);
   });
 
+  // The rename field's Escape used to reach the window unclaimed, so the review
+  // dock drawer closed with it.
+  it('claims the Escape that cancels a rename, so the workspace behind ignores it', () => {
+    const workspaceEscape = vi.fn();
+    const onWindowKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !isWorkspaceShortcutBlocked(event)) workspaceEscape();
+    };
+    window.addEventListener('keydown', onWindowKeyDown);
+    try {
+      useAppStore.getState().duplicatePipeline(pipelineNamed('Upscale 4x').id, 'My Pipeline');
+      render(<PipelineBuilder pipeline={pipelineNamed('My Pipeline')} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Rename pipeline' }));
+      const field = screen.getByRole('textbox', { name: 'Pipeline name' });
+      fireEvent.change(field, { target: { value: 'Half typed' } });
+
+      fireEvent.keyDown(field, { key: 'Escape' });
+
+      expect(screen.queryByRole('textbox', { name: 'Pipeline name' })).toBeNull();
+      expect(useAppStore.getState().pipelines.some((p) => p.name === 'Half typed')).toBe(false);
+      expect(workspaceEscape).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener('keydown', onWindowKeyDown);
+    }
+  });
+
   it('carries words, not icons, on every control', () => {
-    const { container } = render(<PipelineBuilder pipeline={pipelineNamed('Upscale 4x')} />);
+    useAppStore.getState().duplicatePipeline(pipelineNamed('Upscale 4x').id, 'My Pipeline');
+    const { container } = render(<PipelineBuilder pipeline={pipelineNamed('My Pipeline')} />);
     expect(container.querySelector('svg')).toBeNull();
     for (const name of ['Run pipeline', 'Duplicate pipeline']) {
       const button = screen.getByRole('button', { name });
@@ -108,5 +151,32 @@ describe('PipelineBuilder', () => {
       expect(button.textContent?.trim()).not.toBe('');
     }
     expect(screen.getByRole('button', { name: 'Remove Upscale 4x' })).toHaveTextContent('Remove');
+  });
+
+  it('offers no step edits on a built-in pipeline and says how to change it', () => {
+    render(<PipelineBuilder pipeline={pipelineNamed('HDR Enhance')} />);
+
+    expect(screen.getByText(/Built-in pipelines are read-only/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add step' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Remove / })).toBeNull();
+    expect(screen.queryByRole('switch')).toBeNull();
+
+    // Selecting a step still shows its run preview, but no settings to edit.
+    fireEvent.click(screen.getByRole('button', { name: 'HDR Color step 1' }));
+    expect(screen.queryByRole('heading', { name: /settings/ })).toBeNull();
+    expect(screen.queryByRole('slider')).toBeNull();
+    expect(screen.getByText('No preview')).toBeInTheDocument();
+  });
+
+  it('duplicates a built-in into an editable copy and opens it', () => {
+    const builtIn = pipelineNamed('HDR Enhance');
+    render(<PipelineBuilder pipeline={builtIn} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Duplicate pipeline' }));
+
+    const copy = pipelineNamed('HDR Enhance Copy');
+    expect(copy.isBuiltIn).toBe(false);
+    expect(copy.steps).toEqual(builtIn.steps);
+    expect(useAppStore.getState().activePipelineId).toBe(copy.id);
   });
 });

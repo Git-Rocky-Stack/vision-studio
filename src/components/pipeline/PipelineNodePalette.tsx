@@ -3,6 +3,7 @@ import { cn } from '@/utils/cn';
 import { useAppStore } from '@/store/appStore';
 import { useShallow } from 'zustand/react/shallow';
 import type { PipelineStepType, PipelineStep } from '@/types/pipeline';
+import { RUNNABLE_STEP_TYPES } from '@/features/pipeline/runPipelineExecution';
 import { motion, AnimatePresence } from 'framer-motion';
 
 interface StepTypeOption {
@@ -11,7 +12,7 @@ interface StepTypeOption {
   description: string;
 }
 
-const STEP_TYPES: StepTypeOption[] = [
+const ALL_STEP_TYPES: StepTypeOption[] = [
   { type: 'upscale', label: 'Upscale', description: 'Increase resolution' },
   { type: 'denoise', label: 'Denoise', description: 'Remove noise' },
   { type: 'sharpen', label: 'Sharpen', description: 'Enhance edges' },
@@ -21,8 +22,10 @@ const STEP_TYPES: StepTypeOption[] = [
   { type: 'style-transfer', label: 'Style Transfer', description: 'Apply artistic style' },
   { type: 'blur', label: 'Blur', description: 'Apply blur effect' },
   { type: 'crop-resize', label: 'Crop / Resize', description: 'Change dimensions' },
-  { type: 'custom', label: 'Custom', description: 'Custom processing' },
 ];
+
+/** Only the step types the executor can run (Custom has no operation). */
+const STEP_TYPES = ALL_STEP_TYPES.filter((option) => RUNNABLE_STEP_TYPES.includes(option.type));
 
 function makeStep(type: PipelineStepType): PipelineStep {
   return {

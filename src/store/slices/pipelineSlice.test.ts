@@ -57,6 +57,29 @@ describe('PipelineStore', () => {
     expect(useAppStore.getState().pipelines.find((p) => p.id === builtIn.id)).toBeDefined();
   });
 
+  it('updatePipeline refuses edits to a built-in preset', () => {
+    const builtIn = useAppStore.getState().pipelines.find((p) => p.name === 'HDR Enhance')!;
+    const before = structuredClone(builtIn);
+
+    useAppStore.getState().updatePipeline(builtIn.id, {
+      name: 'Renamed',
+      steps: [{ ...builtIn.steps[0], params: { saturation: 90 }, enabled: false }],
+    });
+
+    expect(useAppStore.getState().pipelines.find((p) => p.id === builtIn.id)).toEqual(before);
+  });
+
+  it('updatePipeline still edits a duplicated copy of a built-in', () => {
+    const builtIn = useAppStore.getState().pipelines.find((p) => p.name === 'HDR Enhance')!;
+    useAppStore.getState().duplicatePipeline(builtIn.id, 'My HDR');
+    const copy = useAppStore.getState().pipelines.find((p) => p.name === 'My HDR')!;
+
+    useAppStore.getState().updatePipeline(copy.id, { steps: [] });
+
+    expect(useAppStore.getState().pipelines.find((p) => p.id === copy.id)?.steps).toEqual([]);
+    expect(useAppStore.getState().pipelines.find((p) => p.id === builtIn.id)?.steps).toHaveLength(2);
+  });
+
   it('runPipeline creates an execution', () => {
     const builtIn = useAppStore.getState().pipelines[0];
     useAppStore.getState().runPipeline(builtIn.id, 'image-1');

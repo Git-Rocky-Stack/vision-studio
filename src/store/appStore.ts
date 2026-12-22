@@ -955,6 +955,31 @@ export function migratePersistedAppState(persistedState: unknown, fromVersion: n
   return next;
 }
 
+/**
+ * Built-in pipelines are read-only and always come from the shipped code, so a
+ * fix to a built-in (HDR Enhance's colour units) reaches every install. Older
+ * builds saved edits to built-ins in place: a stored built-in whose `modified`
+ * moved past its `created` was edited, and it is kept as the user's own copy,
+ * "<name> (edited)", rather than lost. User pipelines load as stored.
+ */
+export function mergePersistedPipelines(
+  stored: PipelineDefinition[],
+  shipped: PipelineDefinition[],
+): PipelineDefinition[] {
+  const builtIns = shipped.filter((pipeline) => pipeline.isBuiltIn);
+  const builtInIds = new Set(builtIns.map((pipeline) => pipeline.id));
+  const user: PipelineDefinition[] = [];
+  for (const pipeline of stored) {
+    if (!pipeline || typeof pipeline.id !== 'string' || !Array.isArray(pipeline.steps)) continue;
+    if (!pipeline.isBuiltIn && !builtInIds.has(pipeline.id)) {
+      user.push(pipeline);
+    } else if (pipeline.modified !== pipeline.created) {
+      user.push({ ...pipeline, id: `${pipeline.id}-edited`, name: `${pipeline.name} (edited)`, isBuiltIn: false });
+    }
+  }
+  return [...builtIns, ...user];
+}
+
 export function buildPersistedAppState(state: AppState) {
   const iterationGraph = capIterationGraphForPersist(state.iterationNodes, state.iterationBranches, {
     keepIds: [state.activeIterationId],
@@ -1194,16 +1219,10 @@ export const useAppStore = create<AppState>()(
           };
         }
         if (Array.isArray(persisted.pipelines)) {
-          // Saved pipelines (custom ones, and edits to built-ins) win; a
-          // built-in that a newer release added is still restored.
-          const saved = (persisted.pipelines as PipelineDefinition[]).filter(
-            (pipeline) => pipeline && typeof pipeline.id === 'string' && Array.isArray(pipeline.steps),
+          (persisted as Record<string, unknown>).pipelines = mergePersistedPipelines(
+            persisted.pipelines as PipelineDefinition[],
+            currentState.pipelines,
           );
-          const savedIds = new Set(saved.map((pipeline) => pipeline.id));
-          (persisted as Record<string, unknown>).pipelines = [
-            ...saved,
-            ...currentState.pipelines.filter((pipeline) => pipeline.isBuiltIn && !savedIds.has(pipeline.id)),
-          ];
         }
         const normalizedTimelineClips = normalizeTimelineClips(
           Array.isArray((persisted as Partial<AppState>).timelineClips)

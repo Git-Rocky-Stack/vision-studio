@@ -9,6 +9,8 @@ interface PipelineNodeProps {
   isSelected: boolean;
   isFirst: boolean;
   isLast: boolean;
+  /** Built-in pipelines: no enable switch and no Remove. */
+  readOnly?: boolean;
   onSelect: () => void;
   onToggle: () => void;
   onRemove: () => void;
@@ -25,6 +27,7 @@ export const PipelineNode = memo(function PipelineNode({
   index,
   isSelected,
   isFirst,
+  readOnly = false,
   onSelect,
   onToggle,
   onRemove,
@@ -64,24 +67,29 @@ export const PipelineNode = memo(function PipelineNode({
           {step.label}
         </span>
 
-        <div className="flex shrink-0 items-center gap-1">
-          <Switch checked={step.enabled} onChange={onToggle} label={`Toggle ${step.label}`} />
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onRemove();
-            }}
-            aria-label={`Remove ${step.label}`}
-            className={cn(
-              'mono-label h-7 rounded-md px-2 text-text-muted transition hover:bg-surface hover:text-status-error',
-              'opacity-0 focus-visible:opacity-100 group-hover:opacity-100',
-              isSelected && 'opacity-100',
-            )}
-          >
-            Remove
-          </button>
-        </div>
+        {/* A built-in step has no switch, so a disabled one says it is off in words. */}
+        {readOnly ? (
+          !step.enabled && <span className="mono-label shrink-0 text-text-muted">Off</span>
+        ) : (
+          <div className="flex shrink-0 items-center gap-1">
+            <Switch checked={step.enabled} onChange={onToggle} label={`Toggle ${step.label}`} />
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onRemove();
+              }}
+              aria-label={`Remove ${step.label}`}
+              className={cn(
+                'mono-label h-7 rounded-md px-2 text-text-muted transition hover:bg-surface hover:text-status-error',
+                'opacity-0 focus-visible:opacity-100 group-hover:opacity-100',
+                isSelected && 'opacity-100',
+              )}
+            >
+              Remove
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

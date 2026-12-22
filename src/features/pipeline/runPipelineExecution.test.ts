@@ -5,6 +5,8 @@ import type { PipelineStep } from '@/types/pipeline';
 import {
   cancelPipelineRun,
   pipelineUnsupportedReason,
+  RUNNABLE_STEP_TYPES,
+  STEP_RUNNERS,
   startPipelineRun,
   unsupportedStepMessage,
 } from './runPipelineExecution';
@@ -52,16 +54,16 @@ describe('startPipelineRun', () => {
   });
 
   it('refuses an unsupported step before running anything', async () => {
-    const pipeline = seedPipeline([step('a', 'upscale'), step('b', 'denoise')]);
+    const pipeline = seedPipeline([step('a', 'upscale'), step('b', 'custom')]);
     const upscale = landingRunner((s) => `${s}+up`);
 
     const result = await startPipelineRun(pipeline.id, 'src.png', { runners: { upscale } });
 
-    expect(result).toMatchObject({ status: 'error', error: unsupportedStepMessage('denoise') });
+    expect(result).toMatchObject({ status: 'error', error: unsupportedStepMessage('custom') });
     expect(upscale).not.toHaveBeenCalled();
     const execution = useAppStore.getState().pipelineExecutions[0];
     expect(execution.status).toBe('error');
-    expect(execution.stepResults[1]).toMatchObject({ status: 'error', error: unsupportedStepMessage('denoise') });
+    expect(execution.stepResults[1]).toMatchObject({ status: 'error', error: unsupportedStepMessage('custom') });
   });
 
   it('stops at a failing step and surfaces its message', async () => {
@@ -108,13 +110,27 @@ describe('pipelineUnsupportedReason', () => {
     useAppStore.setState(useAppStore.getInitialState(), true);
   });
 
-  it('accepts the built-ins backed by a real op and names the ones that are not', () => {
-    const byName = (name: string) => useAppStore.getState().pipelines.find((p) => p.name === name)!;
-    expect(pipelineUnsupportedReason(byName('Upscale 4x'))).toBeNull();
-    expect(pipelineUnsupportedReason(byName('Face Restore'))).toBeNull();
-    expect(pipelineUnsupportedReason(byName('Background Remove'))).toBeNull();
-    expect(pipelineUnsupportedReason(byName('Style Transfer'))).toBeNull();
-    expect(pipelineUnsupportedReason(byName('Denoise Clean'))).toBe(unsupportedStepMessage('denoise'));
-    expect(pipelineUnsupportedReason(byName('HDR Enhance'))).toBe(unsupportedStepMessage('color-correct'));
+  it('can run every built-in pipeline', () => {
+    for (const pipeline of useAppStore.getState().pipelines.filter((p) => p.isBuiltIn)) {
+      expect([pipeline.name, pipelineUnsupportedReason(pipeline)]).toEqual([pipeline.name, null]);
+    }
+  });
+
+  it('runs every step type the palette offers', () => {
+    for (const type of RUNNABLE_STEP_TYPES) {
+      expect(STEP_RUNNERS[type]).toBeTypeOf('function');
+    }
+    expect(RUNNABLE_STEP_TYPES).toEqual(
+      expect.arrayContaining(['denoise', 'sharpen', 'color-correct', 'blur', 'crop-resize']),
+    );
+  });
+
+  it('names a saved Custom step as one that cannot run', () => {
+    const pipeline = seedPipeline([step('a', 'upscale'), step('b', 'custom')]);
+    expect(RUNNABLE_STEP_TYPES).not.toContain('custom');
+    expect(pipelineUnsupportedReason(pipeline)).toBe(unsupportedStepMessage('custom'));
+    expect(unsupportedStepMessage('custom')).toBe(
+      'Custom steps cannot run in Vision Studio, so this pipeline cannot run. Remove the step or turn it off.',
+    );
   });
 });

@@ -123,10 +123,27 @@ describe('CanvasContextMenu', () => {
     expect(container.querySelector('svg')).toBeNull();
   });
 
-  it('disables pipelines whose steps have no backend op, with the reason', () => {
+  it('disables a pipeline with a step that cannot run, with the reason', () => {
+    useAppStore.setState({
+      currentImageAssetPath: 'C:/outputs/frame.png',
+      pipelines: [
+        ...useAppStore.getState().pipelines,
+        {
+          id: 'user-custom',
+          name: 'Saved Custom',
+          description: '',
+          steps: [{ id: 'c1', type: 'custom', label: 'Custom', params: {}, enabled: true }],
+          isBuiltIn: false,
+          created: '2026-01-01T00:00:00Z',
+          modified: '2026-01-01T00:00:00Z',
+        },
+      ],
+    });
     render(<CanvasContextMenu x={0} y={0} onClose={vi.fn()} />);
-    const denoise = screen.getByRole('menuitem', { name: 'Denoise Clean' });
-    expect(denoise).toBeDisabled();
-    expect(denoise.getAttribute('title')).toMatch(/no backend operation/);
+    const custom = screen.getByRole('menuitem', { name: 'Saved Custom' });
+    expect(custom).toBeDisabled();
+    expect(custom.getAttribute('title')).toMatch(/Custom steps cannot run/);
+    // The built-ins all run now, Denoise Clean included (pixelSteps.ts).
+    expect(screen.getByRole('menuitem', { name: 'Denoise Clean' })).toBeEnabled();
   });
 });

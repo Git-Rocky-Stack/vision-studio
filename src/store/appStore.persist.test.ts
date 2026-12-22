@@ -322,3 +322,53 @@ describe('generations cut off by a restart', () => {
     expect(settled.takes.map((entry) => entry.status)).toEqual(['failed', 'failed', 'candidate']);
   });
 });
+
+describe('built-in pipelines come from the shipped code on load', () => {
+  const OLD_HDR_STEPS = [
+    { id: 's1', type: 'color-correct', label: 'HDR Color', params: { saturation: 1.2, contrast: 1.1 }, enabled: true },
+    { id: 's2', type: 'sharpen', label: 'Detail Sharpen', params: { amount: 0.3 }, enabled: true },
+  ];
+  const shippedHdr = () =>
+    useAppStore.getInitialState().pipelines.find((pipeline) => pipeline.id === 'builtin-hdr-enhance')!;
+
+  it('replaces a stored built-in the user never edited with the shipped one', () => {
+    const stored = { ...shippedHdr(), steps: OLD_HDR_STEPS, created: '2026-01-01T00:00:00Z', modified: '2026-01-01T00:00:00Z' };
+    const merged = persistOptions().merge({ pipelines: [stored] }, useAppStore.getInitialState());
+
+    const hdr = merged.pipelines.filter((pipeline) => pipeline.name.startsWith('HDR Enhance'));
+    expect(hdr).toHaveLength(1);
+    expect(hdr[0].isBuiltIn).toBe(true);
+    expect(hdr[0].steps[0].params).toEqual({ saturation: 20, contrast: 10 });
+  });
+
+  it('keeps a built-in the user edited as their own copy, beside the shipped one', () => {
+    const edited = {
+      ...shippedHdr(),
+      steps: [...OLD_HDR_STEPS.slice(0, 1)],
+      created: '2026-01-01T00:00:00Z',
+      modified: '2026-02-01T00:00:00Z',
+    };
+    const merged = persistOptions().merge({ pipelines: [edited] }, useAppStore.getInitialState());
+
+    const shipped = merged.pipelines.find((pipeline) => pipeline.id === 'builtin-hdr-enhance');
+    expect(shipped?.isBuiltIn).toBe(true);
+    expect(shipped?.steps).toHaveLength(2);
+    const copy = merged.pipelines.find((pipeline) => pipeline.name === 'HDR Enhance (edited)');
+    expect(copy).toMatchObject({ isBuiltIn: false, steps: edited.steps });
+    expect(copy?.id).not.toBe('builtin-hdr-enhance');
+  });
+
+  it('keeps the user pipelines and restores every shipped built-in', () => {
+    const mine = {
+      id: 'user-1', name: 'Mine', description: '', isBuiltIn: false,
+      steps: [{ id: 'a', type: 'blur', label: 'Blur', params: {}, enabled: true }],
+      created: '2026-01-01T00:00:00Z', modified: '2026-01-01T00:00:00Z',
+    };
+    const merged = persistOptions().merge({ pipelines: [mine] }, useAppStore.getInitialState());
+
+    expect(merged.pipelines.find((pipeline) => pipeline.id === 'user-1')).toEqual(mine);
+    for (const builtIn of useAppStore.getInitialState().pipelines) {
+      expect(merged.pipelines.some((pipeline) => pipeline.id === builtIn.id && pipeline.isBuiltIn)).toBe(true);
+    }
+  });
+});

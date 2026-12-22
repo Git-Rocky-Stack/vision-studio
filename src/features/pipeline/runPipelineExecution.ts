@@ -2,18 +2,21 @@ import { useAppStore } from '@/store/appStore';
 import { runEditTool, type EditToolResult } from '@/features/edit/runEditTool';
 import { runGuidedEditTool } from '@/features/edit/runGuidedEditTool';
 import type { PipelineDefinition, PipelineStep, PipelineStepType } from '@/types/pipeline';
+import { createPixelStepRunner } from './pixelSteps';
 
 /**
  * Pipeline executor. A pipeline runs its enabled steps in order on one
- * image; each step is a real job on the existing edit bridge (the same
- * /api/v1/edit and guided-pass jobs the AI Tools panel submits), and its
- * output becomes the next step's input. The finished frame lands on the
- * Edit canvas exactly like an AI-tool result.
+ * image, and each step's output becomes the next step's input. AI steps
+ * (upscale, face restore, background remove, style transfer) are real jobs
+ * on the existing edit bridge (the same /api/v1/edit and guided-pass jobs the
+ * AI Tools panel submits). Colour correct, denoise, sharpen, blur and
+ * crop/resize run on the Edit canvas's own pixel pipeline (pixelSteps.ts).
+ * Every finished frame lands on the Edit canvas exactly like an AI-tool result.
  *
- * Step types with no backend operation (denoise, sharpen, colour correct,
- * blur, crop/resize, custom) are refused before anything runs, with an
- * honest message on that step, so a pipeline never half-runs and never
- * pretends to have done something it cannot.
+ * Custom steps have no operation, so the palette does not offer them, and a
+ * saved pipeline with one enabled is refused before anything runs, with a
+ * plain message on that step: a pipeline never half-runs and never pretends
+ * to have done something it cannot.
  */
 
 type StepRunner = (step: PipelineStep, sourcePath: string, signal: AbortSignal) => Promise<EditToolResult>;
@@ -32,12 +35,14 @@ const STEP_LABELS: Record<PipelineStepType, string> = {
 };
 
 export function unsupportedStepMessage(type: PipelineStepType): string {
-  return `${STEP_LABELS[type] ?? type} steps have no backend operation yet, so this pipeline cannot run.`;
+  return `${STEP_LABELS[type] ?? type} steps cannot run in Vision Studio, so this pipeline cannot run. Remove the step or turn it off.`;
 }
 
 function numberParam(value: unknown, fallback: number): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
 }
+
+const pixelStep: StepRunner = createPixelStepRunner();
 
 export const STEP_RUNNERS: Partial<Record<PipelineStepType, StepRunner>> = {
   upscale: (step, source_path, signal) =>
@@ -73,7 +78,15 @@ export const STEP_RUNNERS: Partial<Record<PipelineStepType, StepRunner>> = {
       },
       { signal },
     ),
+  'color-correct': pixelStep,
+  denoise: pixelStep,
+  sharpen: pixelStep,
+  blur: pixelStep,
+  'crop-resize': pixelStep,
 };
+
+/** The step types a pipeline can run, in palette order. The palette offers only these. */
+export const RUNNABLE_STEP_TYPES = Object.keys(STEP_RUNNERS) as PipelineStepType[];
 
 /** First reason this pipeline cannot run, or null when every enabled step maps to a real op. */
 export function pipelineUnsupportedReason(

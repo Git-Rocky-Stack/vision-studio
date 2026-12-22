@@ -81,7 +81,9 @@ function builtInPresets(): PipelineDefinition[] {
       name: 'HDR Enhance',
       description: 'Enhance dynamic range and color vibrancy',
       steps: [
-        { id: 's1', type: 'color-correct', label: 'HDR Color', params: { saturation: 1.2, contrast: 1.1 }, enabled: true },
+        // Colour values are the step settings' -100 to 100 offsets (the Edit
+        // Adjust units): +20 saturation and +10 contrast, i.e. x1.2 and x1.1.
+        { id: 's1', type: 'color-correct', label: 'HDR Color', params: { saturation: 20, contrast: 10 }, enabled: true },
         { id: 's2', type: 'sharpen', label: 'Detail Sharpen', params: { amount: 0.3 }, enabled: true },
       ],
       isBuiltIn: true,
@@ -123,12 +125,15 @@ export function createPipelineActions(set: AppSet) {
         ],
       })),
 
+    /** Built-in presets are read-only: duplicate one to get an editable copy. */
     updatePipeline: (id: string, updates: Partial<Pick<PipelineDefinition, 'name' | 'description' | 'steps'>>) =>
-      set((s) => ({
-        pipelines: s.pipelines.map((p) =>
-          p.id === id ? { ...p, ...updates, modified: now() } : p
-        ),
-      })),
+      set((s) => {
+        const pipeline = s.pipelines.find((p) => p.id === id);
+        if (!pipeline || pipeline.isBuiltIn) return s;
+        return {
+          pipelines: s.pipelines.map((p) => (p.id === id ? { ...p, ...updates, modified: now() } : p)),
+        };
+      }),
 
     deletePipeline: (id: string) =>
       set((s) => {

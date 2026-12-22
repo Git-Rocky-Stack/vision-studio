@@ -119,12 +119,13 @@ export const PipelineNodeConfig = memo(function PipelineNodeConfig({
                     step={0.05}
                     onChange={(v) => setParam('amount', v)}
                   />
+                  {/* Whole pixels: the sharpen step blurs with a box of this radius. */}
                   <Slider
                     label="Radius"
                     value={Number(p.radius ?? 1)}
-                    min={0.5}
+                    min={1}
                     max={5}
-                    step={0.5}
+                    step={1}
                     onChange={(v) => setParam('radius', v)}
                   />
                 </>
@@ -229,7 +230,7 @@ export const PipelineNodeConfig = memo(function PipelineNodeConfig({
                   <SelectInput
                     label="Type"
                     value={String(p.blurType ?? 'gaussian')}
-                    options={['gaussian', 'box', 'motion']}
+                    options={['gaussian', 'box']}
                     onChange={(v) => setParam('blurType', v)}
                   />
                   <Slider

@@ -37,16 +37,26 @@ export const PipelineBuilder = memo(function PipelineBuilder({
   const [nameValue, setNameValue] = useState(pipeline.name);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
-  const { updatePipeline, deletePipeline, duplicatePipeline, pipelineExecutions, currentImageAssetPath } =
-    useAppStore(
-      useShallow((s) => ({
-        updatePipeline: s.updatePipeline,
-        deletePipeline: s.deletePipeline,
-        duplicatePipeline: s.duplicatePipeline,
-        pipelineExecutions: s.pipelineExecutions,
-        currentImageAssetPath: s.currentImageAssetPath,
-      }))
-    );
+  const {
+    updatePipeline,
+    deletePipeline,
+    duplicatePipeline,
+    setActivePipelineId,
+    pipelineExecutions,
+    currentImageAssetPath,
+  } = useAppStore(
+    useShallow((s) => ({
+      updatePipeline: s.updatePipeline,
+      deletePipeline: s.deletePipeline,
+      duplicatePipeline: s.duplicatePipeline,
+      setActivePipelineId: s.setActivePipelineId,
+      pipelineExecutions: s.pipelineExecutions,
+      currentImageAssetPath: s.currentImageAssetPath,
+    }))
+  );
+  // Built-in presets are read-only (the store refuses edits to them): they
+  // offer Duplicate for an editable copy instead of step controls.
+  const readOnly = pipeline.isBuiltIn;
 
   const selectedStep = selectedStepIndex !== null ? pipeline.steps[selectedStepIndex] : null;
 
@@ -114,6 +124,13 @@ export const PipelineBuilder = memo(function PipelineBuilder({
     setEditingName(false);
   }
 
+  function handleDuplicate() {
+    duplicatePipeline(pipeline.id, `${pipeline.name} Copy`);
+    // The copy is appended; open it so its steps can be edited straight away.
+    const copy = useAppStore.getState().pipelines.at(-1);
+    if (copy && copy.id !== pipeline.id) setActivePipelineId(copy.id);
+  }
+
   function handleConfirmDelete() {
     setConfirmingDelete(false);
     if (!pipeline.isBuiltIn) {
@@ -140,6 +157,9 @@ export const PipelineBuilder = memo(function PipelineBuilder({
             onKeyDown={(e) => {
               if (e.key === 'Enter') handleSaveName();
               if (e.key === 'Escape') {
+                // Claimed, so the workspace's own Escape (the review drawer) ignores it.
+                e.preventDefault();
+                e.stopPropagation();
                 setNameValue(pipeline.name);
                 setEditingName(false);
               }
@@ -202,25 +222,27 @@ export const PipelineBuilder = memo(function PipelineBuilder({
           </Button>
         )}
 
-        <Button
-          variant="secondary"
-          size="xs"
-          onClick={() => setShowPalette(!showPalette)}
-          aria-label="Add step"
-          aria-expanded={showPalette}
-        >
-          Add step
-        </Button>
+        {!readOnly && (
+          <Button
+            variant="secondary"
+            size="xs"
+            onClick={() => setShowPalette(!showPalette)}
+            aria-label="Add step"
+            aria-expanded={showPalette}
+          >
+            Add step
+          </Button>
+        )}
 
         <div className="ml-auto flex items-center gap-1">
           <Button
             variant="ghost"
             size="xs"
-            onClick={() => duplicatePipeline(pipeline.id, `${pipeline.name} Copy`)}
+            onClick={handleDuplicate}
             aria-label="Duplicate pipeline"
             title="Duplicate pipeline"
           >
-            Copy
+            Duplicate
           </Button>
 
           {!pipeline.isBuiltIn && (
@@ -252,9 +274,14 @@ export const PipelineBuilder = memo(function PipelineBuilder({
           settings and the preview stack in a narrow dock instead of
           squeezing each other. */}
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {(pipeline.description || unsupported || runBlockedReason) && (
+        {(pipeline.description || readOnly || unsupported || runBlockedReason) && (
           <div className="flex flex-col gap-1 border-b border-border px-3 py-2">
             {pipeline.description && <p className="type-caption">{pipeline.description}</p>}
+            {readOnly && (
+              <p className="type-caption">
+                Built-in pipelines are read-only. Duplicate this one to change its steps.
+              </p>
+            )}
             {unsupported ? (
               <p className="type-caption">
                 <span className="text-status-warning">{unsupported}</span>
@@ -267,7 +294,7 @@ export const PipelineBuilder = memo(function PipelineBuilder({
 
         {/* Step palette */}
         <AnimatePresence>
-          {showPalette && (
+          {showPalette && !readOnly && (
             <motion.div
               initial={{ height: 0, opacity: 0 }}
               animate={{ height: 'auto', opacity: 1 }}
@@ -289,9 +316,11 @@ export const PipelineBuilder = memo(function PipelineBuilder({
             title="No steps"
             description="Each step runs on the output of the step before it."
           >
-            <Button variant="secondary" size="sm" onClick={() => setShowPalette(true)}>
-              Browse steps
-            </Button>
+            {!readOnly && (
+              <Button variant="secondary" size="sm" onClick={() => setShowPalette(true)}>
+                Browse steps
+              </Button>
+            )}
           </EmptyState>
         ) : (
           <div className="flex flex-col p-3">
@@ -303,35 +332,40 @@ export const PipelineBuilder = memo(function PipelineBuilder({
                 isSelected={selectedStepIndex === i}
                 isFirst={i === 0}
                 isLast={i === pipeline.steps.length - 1}
+                readOnly={readOnly}
                 onSelect={() => setSelectedStepIndex(selectedStepIndex === i ? null : i)}
                 onToggle={() => handleToggleStep(i)}
                 onRemove={() => handleRemoveStep(i)}
               />
             ))}
 
-            <button
-              type="button"
-              onClick={() => setShowPalette(true)}
-              aria-label="Add step"
-              className="mono-label mt-2 h-9 rounded-md border border-dashed border-border text-text-muted transition-colors hover:border-border-hover hover:bg-elevated hover:text-text-primary"
-            >
-              Add step
-            </button>
+            {!readOnly && (
+              <button
+                type="button"
+                onClick={() => setShowPalette(true)}
+                aria-label="Add step"
+                className="mono-label mt-2 h-9 rounded-md border border-dashed border-border text-text-muted transition-colors hover:border-border-hover hover:bg-elevated hover:text-text-primary"
+              >
+                Add step
+              </button>
+            )}
           </div>
         )}
 
         {/* Selected step: settings, then the run preview */}
         {selectedStep && (
           <div className="flex flex-col border-t border-border">
-            <PipelineNodeConfig
-              step={selectedStep}
-              onUpdate={(params) => {
-                if (selectedStepIndex !== null) {
-                  handleUpdateStepParams(selectedStepIndex, params);
-                }
-              }}
-            />
-            <div className="border-t border-border p-3">
+            {!readOnly && (
+              <PipelineNodeConfig
+                step={selectedStep}
+                onUpdate={(params) => {
+                  if (selectedStepIndex !== null) {
+                    handleUpdateStepParams(selectedStepIndex, params);
+                  }
+                }}
+              />
+            )}
+            <div className={cn('p-3', !readOnly && 'border-t border-border')}>
               <PipelinePreview
                 execution={execution}
                 stepIndex={selectedStepIndex}

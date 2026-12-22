@@ -107,7 +107,7 @@ describe('store persistence partialize', () => {
 describe('pipeline persistence', () => {
   beforeEach(resetStore);
 
-  it('restores custom pipelines and edits, and backfills built-ins a release added', () => {
+  it('restores custom pipelines, loads every built-in from the shipped code, and keeps an old edit as a copy', () => {
     const options = (useAppStore as any).persist?.getOptions?.();
     if (typeof options?.merge !== 'function') {
       throw new Error('zustand persist merge is unreachable - fix this accessor.');
@@ -116,16 +116,27 @@ describe('pipeline persistence', () => {
     const [firstBuiltIn, ...otherBuiltIns] = current.pipelines;
     expect(otherBuiltIns.length).toBeGreaterThan(0);
     const custom = { ...firstBuiltIn, id: 'custom-1', name: 'My chain', isBuiltIn: false };
-    const editedBuiltIn = { ...firstBuiltIn, name: 'Renamed built-in' };
+    // An older build saved edits to built-ins in place, moving `modified`.
+    const editedBuiltIn = {
+      ...firstBuiltIn,
+      name: 'Renamed built-in',
+      created: '2026-01-01T00:00:00.000Z',
+      modified: '2026-02-01T00:00:00.000Z',
+    };
 
     const merged = options.merge({ pipelines: [editedBuiltIn, custom] }, current) as typeof current;
 
     expect(merged.pipelines.map((p) => p.id)).toEqual([
       firstBuiltIn.id,
-      'custom-1',
       ...otherBuiltIns.map((p) => p.id),
+      `${firstBuiltIn.id}-edited`,
+      'custom-1',
     ]);
-    expect(merged.pipelines[0].name).toBe('Renamed built-in');
+    expect(merged.pipelines[0]).toMatchObject({ name: firstBuiltIn.name, isBuiltIn: true });
+    expect(merged.pipelines.find((p) => p.id === `${firstBuiltIn.id}-edited`)).toMatchObject({
+      name: 'Renamed built-in (edited)',
+      isBuiltIn: false,
+    });
   });
 });
 
