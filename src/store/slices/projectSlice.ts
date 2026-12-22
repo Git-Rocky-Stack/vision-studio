@@ -348,6 +348,17 @@ export function createProjectActions(set: AppSet, _get: AppGet) {
         const nextStoryboardImportDrafts = state.storyboardImportDrafts.filter(
           (draft) => draft.projectId !== id,
         );
+        // The project's timeline goes with it: nothing else can reach a
+        // sequence whose project is gone, and it would persist forever.
+        const removedSequenceIds = new Set(
+          state.timelineSequences.filter((sequence) => sequence.projectId === id).map((sequence) => sequence.id),
+        );
+        const removedTrackIds = new Set(
+          state.timelineTracks.filter((track) => removedSequenceIds.has(track.sequenceId)).map((track) => track.id),
+        );
+        const removedClipIds = new Set(
+          state.timelineClips.filter((clip) => removedTrackIds.has(clip.trackId)).map((clip) => clip.id),
+        );
         const activeStoryboardImportDraftId = nextStoryboardImportDrafts.some(
           (draft) => draft.id === state.activeStoryboardImportDraftId,
         )
@@ -356,13 +367,42 @@ export function createProjectActions(set: AppSet, _get: AppGet) {
 
         return {
           projects: state.projects.filter((p) => p.id !== id),
+          timelineSequences: state.timelineSequences.filter((sequence) => !removedSequenceIds.has(sequence.id)),
+          timelineTracks: state.timelineTracks.filter((track) => !removedTrackIds.has(track.id)),
+          timelineClips: state.timelineClips.filter((clip) => !removedClipIds.has(clip.id)),
+          clipRetakeTakes: state.clipRetakeTakes.filter((take) => !removedClipIds.has(take.clipId)),
+          clipGenerationBindings: state.clipGenerationBindings.filter(
+            (binding) => !removedClipIds.has(binding.clipId),
+          ),
           activeProjectId: state.activeProjectId === id ? null : state.activeProjectId,
           activeSceneId: state.activeProjectId === id ? null : state.activeSceneId,
           storyboardImportDrafts: nextStoryboardImportDrafts,
           activeStoryboardImportDraftId,
+          ...(state.activeProjectId === id || removedSequenceIds.has(state.activeTimelineSequenceId ?? '')
+            ? { activeTimelineSequenceId: null, activeTimelineClipId: null }
+            : {}),
         };
       }),
-    setActiveProject: (id: string | null) => set({ activeProjectId: id, activeSceneId: null }),
+    // Switching project also switches the timeline to that project's own
+    // sequence: the persisted selection otherwise kept showing, previewing
+    // and exporting the previous project's clips.
+    setActiveProject: (id: string | null) =>
+      set((state) => {
+        if (id === state.activeProjectId) {
+          return { activeSceneId: null };
+        }
+        const project = id ? state.projects.find((item) => item.id === id) : undefined;
+        const sequenceId =
+          project?.timelineSequenceId ??
+          (id ? state.timelineSequences.find((sequence) => sequence.projectId === id)?.id : undefined) ??
+          null;
+        return {
+          activeProjectId: id,
+          activeSceneId: null,
+          activeTimelineSequenceId: sequenceId,
+          activeTimelineClipId: null,
+        };
+      }),
     updateProject: (id: string, updates: Partial<Pick<Project, 'name' | 'dimensions' | 'fps' | 'metadata' | 'timelineSequenceId' | 'referenceSetIds'>>) => set((state) => ({
       projects: state.projects.map((p) =>
         p.id === id ? { ...p, ...updates, modified: new Date().toISOString() } : p

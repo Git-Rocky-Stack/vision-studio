@@ -1302,6 +1302,76 @@ We only get one pass at this.
     });
   });
 
+  describe('timeline follows the active project', () => {
+    function seedProjectWithClip(name: string) {
+      const state = useAppStore.getState();
+      const project = state.createProject(name);
+      const sequence = state.ensureTimelineSequenceForProject(project.id)!;
+      const track = useAppStore.getState().timelineTracks.find((item) => item.sequenceId === sequence.id)!;
+      state.upsertMediaAsset({
+        id: `media-${name}`,
+        name,
+        type: 'image',
+        source: 'generated',
+        path: `/outputs/${name}.png`,
+        previewUrl: `/outputs/${name}.png`,
+        thumbnailUrl: `/outputs/${name}.png`,
+        posterUrl: `/outputs/${name}.png`,
+        durationMs: 1000,
+        fps: 24,
+        metadata: {},
+        createdAt: '2026-04-22T00:00:00.000Z',
+      });
+      const clip = state.createTimelineClip({
+        trackId: track.id,
+        mediaAssetId: `media-${name}`,
+        startMs: 0,
+        durationMs: 1000,
+        label: name,
+      })!;
+      return { project, sequence, track, clip };
+    }
+
+    it('switches to the new project\'s own sequence and drops the clip selection', () => {
+      const a = seedProjectWithClip('A');
+      const b = seedProjectWithClip('B');
+      useAppStore.getState().setActiveProject(a.project.id);
+      useAppStore.getState().setActiveTimelineSequence(a.sequence.id);
+      useAppStore.setState({ activeTimelineClipId: a.clip.id });
+
+      useAppStore.getState().setActiveProject(b.project.id);
+
+      expect(useAppStore.getState().activeTimelineSequenceId).toBe(b.sequence.id);
+      expect(useAppStore.getState().activeTimelineClipId).toBeNull();
+    });
+
+    it('clears the sequence for a project that has none yet', () => {
+      const a = seedProjectWithClip('A');
+      useAppStore.getState().setActiveProject(a.project.id);
+      useAppStore.getState().setActiveTimelineSequence(a.sequence.id);
+      const fresh = useAppStore.getState().createProject('Fresh');
+
+      useAppStore.getState().setActiveProject(fresh.id);
+
+      expect(useAppStore.getState().activeTimelineSequenceId).toBeNull();
+    });
+
+    it('deletes the project\'s timeline with it and leaves other projects alone', () => {
+      const a = seedProjectWithClip('A');
+      const b = seedProjectWithClip('B');
+      useAppStore.getState().setActiveProject(a.project.id);
+      useAppStore.getState().setActiveTimelineSequence(a.sequence.id);
+
+      useAppStore.getState().deleteProject(a.project.id);
+
+      const state = useAppStore.getState();
+      expect(state.timelineSequences.map((sequence) => sequence.id)).toEqual([b.sequence.id]);
+      expect(state.timelineTracks.every((track) => track.sequenceId === b.sequence.id)).toBe(true);
+      expect(state.timelineClips.map((clip) => clip.id)).toEqual([b.clip.id]);
+      expect(state.activeTimelineSequenceId).toBeNull();
+    });
+  });
+
   describe('timeline clip editing', () => {
     function seedTimelineClips() {
       const state = useAppStore.getState();

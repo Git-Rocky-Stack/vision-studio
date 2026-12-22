@@ -910,7 +910,13 @@ export const Timeline = memo(function Timeline() {
     }
 
     const project = projects.find((item) => item.id === activeProjectId) ?? null;
-    const preferredSequenceId = activeTimelineSequenceId ?? project?.timelineSequenceId ?? null;
+    // A stored selection only counts when it belongs to this project; one
+    // saved by an older build can still point at another project's sequence.
+    const selectedSequence = activeTimelineSequenceId
+      ? timelineSequences.find((sequence) => sequence.id === activeTimelineSequenceId)
+      : undefined;
+    const ownSelection = selectedSequence?.projectId === activeProjectId ? selectedSequence.id : null;
+    const preferredSequenceId = ownSelection ?? project?.timelineSequenceId ?? null;
     if (preferredSequenceId) {
       setActiveTimelineSequence(preferredSequenceId);
       return;
@@ -926,6 +932,7 @@ export const Timeline = memo(function Timeline() {
     ensureTimelineSequenceForProject,
     projects,
     setActiveTimelineSequence,
+    timelineSequences,
   ]);
 
   const activeSequence =
