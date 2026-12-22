@@ -101,7 +101,12 @@ export const CollectionCard = memo(function CollectionCard({
 
   const queryTags = isSmart ? (collection.smartQuery?.tags ?? []) : [];
   const ruleSummary = isSmart ? describeSmartRules(collection.smartQuery) : [];
-  const assetCount = collection.assetIds.length;
+  // Only ids whose asset is still in the library count: collections saved by
+  // builds that did not prune deleted assets still hold their ids.
+  const assetCount = useMemo(
+    () => collection.assetIds.filter((id) => assetsById.has(id)).length,
+    [assetsById, collection.assetIds],
+  );
 
   const activate = () => {
     setActiveCollection(collection.id);

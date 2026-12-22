@@ -128,6 +128,48 @@ describe('CollectionsPage', () => {
     expect(screen.getByText('Untagged Set')).toBeInTheDocument();
   });
 
+  // Ids of deleted assets (kept by older builds) used to decide the filter:
+  // one with no metadata made a fully analysed collection "untagged", and
+  // one whose metadata was left behind made an empty collection "tagged".
+  function seedWithDeletedIds() {
+    seedAssets('a cinematic portrait', 'a serene landscape');
+    const store = useAppStore.getState();
+    const analysed = store.createCollection({ name: 'Analysed', type: 'manual' });
+    const leftovers = store.createCollection({ name: 'Leftovers', type: 'manual' });
+    store.analyzeAssets(['asset-0']);
+    useAppStore.setState((state) => ({
+      collections: state.collections.map((c) =>
+        c.id === analysed.id
+          ? { ...c, assetIds: ['asset-0', 'deleted-unanalysed'] }
+          : c.id === leftovers.id
+            ? { ...c, assetIds: ['deleted-analysed'] }
+            : c,
+      ),
+      assetMetadata: new Map([...state.assetMetadata, ['deleted-analysed', state.assetMetadata.get('asset-0')!]]),
+    }));
+  }
+
+  it('judges Tagged by the assets still in the library', async () => {
+    const user = userEvent.setup();
+    seedWithDeletedIds();
+    render(<CollectionsPage />);
+
+    await user.click(screen.getByRole('button', { name: 'Tagged' }));
+
+    await waitForElementToBeRemoved(() => screen.queryByText('Leftovers'));
+    expect(screen.getByText('Analysed')).toBeInTheDocument();
+  });
+
+  it('judges Untagged by the assets still in the library', async () => {
+    const user = userEvent.setup();
+    seedWithDeletedIds();
+    render(<CollectionsPage />);
+
+    await user.click(screen.getByRole('button', { name: 'Untagged' }));
+
+    expect(await screen.findByText('No matches')).toBeInTheDocument();
+  });
+
   it('shows the real asset thumbnails on a collection card', () => {
     seedAssets('a cinematic portrait');
     const store = useAppStore.getState();
@@ -248,5 +290,27 @@ describe('CollectionsPage', () => {
 
     await user.click(screen.getByRole('button', { name: 'Remove render-0.png from Picks' }));
     expect(useAppStore.getState().collections[0].assetIds).toEqual(['asset-1']);
+  });
+
+  // Builds before deletes pruned collections saved the ids of assets that are
+  // gone; the card counted them and the detail view had nothing to show.
+  it('counts and shows only the assets still in the library', async () => {
+    const user = userEvent.setup();
+    seedAssets('a cinematic portrait', 'a serene landscape');
+    const collection = useAppStore.getState().createCollection({ name: 'Picks', type: 'manual' });
+    useAppStore.setState((state) => ({
+      collections: state.collections.map((c) =>
+        c.id === collection.id ? { ...c, assetIds: ['asset-0', 'deleted-asset', 'asset-1', 'another-gone'] } : c,
+      ),
+    }));
+    render(<CollectionsPage />);
+
+    const card = screen.getByRole('button', { name: 'Picks collection, 2 assets' });
+    expect(screen.getByText('2 assets')).toBeInTheDocument();
+
+    await user.click(card);
+    const detail = screen.getByRole('region', { name: 'Picks assets' });
+    expect(within(detail).getAllByRole('figure')).toHaveLength(2);
+    expect(within(detail).getByText('2 assets')).toBeInTheDocument();
   });
 });

@@ -215,6 +215,111 @@ describe('collections: smart collection refresh', () => {
   });
 });
 
+// Deleting an asset used to leave its id in every collection, so collection
+// counts went wrong and the open collection pointed at assets that were gone.
+describe('collections: deleted assets leave their collections', () => {
+  beforeEach(resetStore);
+
+  function seedCollections() {
+    const { createCollection, addAssetToCollection } = useAppStore.getState();
+    const picks = createCollection({ name: 'Picks', type: 'manual' });
+    const other = createCollection({ name: 'Other', type: 'manual' });
+    addAssetToCollection(picks.id, 'asset-0');
+    addAssetToCollection(picks.id, 'asset-1');
+    addAssetToCollection(other.id, 'asset-1');
+    addAssetToCollection(other.id, 'asset-2');
+    useAppStore.setState((state) => ({
+      collections: state.collections.map((c) => (c.id === picks.id ? { ...c, coverAssetId: 'asset-1' } : c)),
+    }));
+    return { picksId: picks.id, otherId: other.id };
+  }
+
+  const idsOf = (collectionId: string) =>
+    useAppStore.getState().collections.find((c) => c.id === collectionId)?.assetIds;
+
+  it('removes a deleted asset from every collection that held it, and from the cover', () => {
+    seedAssets('a', 'b', 'c');
+    const { picksId, otherId } = seedCollections();
+
+    useAppStore.getState().deleteAssetRecord('asset-1');
+
+    expect(idsOf(picksId)).toEqual(['asset-0']);
+    expect(idsOf(otherId)).toEqual(['asset-2']);
+    expect(useAppStore.getState().collections.find((c) => c.id === picksId)?.coverAssetId).toBeUndefined();
+  });
+
+  it('removes assets deleted by path from their collections', () => {
+    seedAssets('a', 'b', 'c');
+    const { picksId, otherId } = seedCollections();
+
+    useAppStore.getState().removeAssetRecordsByPaths(['C:\\out\\render-0.png', 'C:/out/render-2.png']);
+
+    expect(idsOf(picksId)).toEqual(['asset-1']);
+    expect(idsOf(otherId)).toEqual(['asset-1']);
+  });
+
+  it('removes assets cleared with their output folder from their collections', () => {
+    seedAssets('a', 'b', 'c');
+    const { picksId, otherId } = seedCollections();
+
+    useAppStore.getState().removeAssetsByRoot('C:/out');
+
+    expect(idsOf(picksId)).toEqual([]);
+    expect(idsOf(otherId)).toEqual([]);
+  });
+
+  it('leaves collections untouched when the deleted asset was in none of them', () => {
+    seedAssets('a', 'b', 'c', 'd');
+    seedCollections();
+    const before = useAppStore.getState().collections;
+
+    useAppStore.getState().deleteAssetRecord('asset-3');
+
+    expect(useAppStore.getState().collections).toBe(before);
+  });
+});
+
+// Deleting an asset used to leave its analysis behind in assetMetadata.
+describe('collections: deleted assets leave no metadata behind', () => {
+  beforeEach(resetStore);
+
+  function seedAnalysed() {
+    seedAssets('a cinematic portrait', 'a serene landscape', 'a moody noir street');
+    useAppStore.getState().analyzeUntaggedAssets();
+    expect([...useAppStore.getState().assetMetadata.keys()]).toEqual(['asset-0', 'asset-1', 'asset-2']);
+  }
+
+  const metadataIds = () => [...useAppStore.getState().assetMetadata.keys()];
+
+  it('drops the metadata of a deleted asset', () => {
+    seedAnalysed();
+    useAppStore.getState().deleteAssetRecord('asset-1');
+    expect(metadataIds()).toEqual(['asset-0', 'asset-2']);
+  });
+
+  it('drops the metadata of assets deleted by path', () => {
+    seedAnalysed();
+    useAppStore.getState().removeAssetRecordsByPaths(['C:\\out\\render-0.png', 'C:/out/render-2.png']);
+    expect(metadataIds()).toEqual(['asset-1']);
+  });
+
+  it('drops the metadata of assets cleared with their output folder', () => {
+    seedAnalysed();
+    useAppStore.getState().removeAssetsByRoot('C:/out');
+    expect(metadataIds()).toEqual([]);
+  });
+
+  it('keeps the same metadata map when the deleted asset had none', () => {
+    seedAssets('a cinematic portrait', 'a serene landscape');
+    useAppStore.getState().analyzeAssets(['asset-0']);
+    const before = useAppStore.getState().assetMetadata;
+
+    useAppStore.getState().deleteAssetRecord('asset-1');
+
+    expect(useAppStore.getState().assetMetadata).toBe(before);
+  });
+});
+
 describe('collections: generation feeds the tagger', () => {
   beforeEach(resetStore);
 

@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { SEGMENT_GROUP_CLASS, segmentClass } from '@/components/ui/segment';
 import { useAppStore } from '@/store/appStore';
+import { useAssetsById } from '@/features/assets/assetIndex';
 import { CollectionCard } from '@/components/collections/CollectionCard';
 import { CollectionDetail } from '@/components/collections/CollectionDetail';
 import { AnalyzeButton } from '@/components/collections/AnalyzeButton';
@@ -23,6 +24,7 @@ export function nextCollectionName(existing: readonly string[]): string {
 export const CollectionsPage = memo(function CollectionsPage() {
   const collections = useAppStore((s) => s.collections);
   const assetMetadata = useAppStore((s) => s.assetMetadata);
+  const assetsById = useAssetsById();
   const createCollection = useAppStore((s) => s.createCollection);
   const activeCollectionId = useAppStore((s) => s.activeCollectionId);
   const [search, setSearch] = useState('');
@@ -38,12 +40,14 @@ export const CollectionsPage = memo(function CollectionsPage() {
     else if (category === 'smart') result = result.filter((c) => c.type === 'smart');
     else if (category === 'tagged') {
       // Fully analysed: holds assets, and every one of them has metadata.
-      result = result.filter(
-        (c) => c.assetIds.length > 0 && c.assetIds.every((id) => assetMetadata.has(id)),
-      );
+      // Ids whose asset left the library (kept by older builds) do not count.
+      result = result.filter((c) => {
+        const live = c.assetIds.filter((id) => assetsById.has(id));
+        return live.length > 0 && live.every((id) => assetMetadata.has(id));
+      });
     } else if (category === 'untagged') {
       // Still has analysis outstanding on at least one member asset.
-      result = result.filter((c) => c.assetIds.some((id) => !assetMetadata.has(id)));
+      result = result.filter((c) => c.assetIds.some((id) => assetsById.has(id) && !assetMetadata.has(id)));
     }
 
     if (search) {
@@ -52,7 +56,7 @@ export const CollectionsPage = memo(function CollectionsPage() {
     }
 
     return result;
-  }, [collections, category, search, assetMetadata]);
+  }, [collections, category, search, assetMetadata, assetsById]);
 
   const categories: { id: CategoryFilter; label: string }[] = [
     { id: 'all', label: 'All' },

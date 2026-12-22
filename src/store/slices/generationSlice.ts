@@ -12,6 +12,7 @@ import type { AssetJobStatus, AssetRecord, DerivedAssetResult } from '@/types/as
 import { createDerivedAssetRecord, upsertAssetsFromJobStatus } from '@/features/assets/assetRecords';
 import { isAssetSyncSuppressed, resolveJobImageThumbnail } from '@/features/jobs/jobOutput';
 import type { AppSet, AppGet, AppState, GenerationJob, BatchJob, RecentProject } from '../appStore.types';
+import { withoutAssetMetadata, withoutAssets } from './collectionsSlice';
 
 export const generationInitialState = {
   activeJobs: [] as GenerationJob[],
@@ -297,9 +298,16 @@ export function createGenerationActions(set: AppSet, _get: AppGet) {
         .map((asset) => asset.id);
       if (arrived.length > 0) _get().enqueueForTagging(arrived);
     },
-    deleteAssetRecord: (assetId: string) => set((state) => ({
-      assetLibrary: state.assetLibrary.filter((asset) => asset.id !== assetId),
-    })),
+    // Every library delete also takes the asset out of its collections and
+    // drops its analysis metadata.
+    deleteAssetRecord: (assetId: string) => set((state) => {
+      const removed = new Set([assetId]);
+      return {
+        assetLibrary: state.assetLibrary.filter((asset) => asset.id !== assetId),
+        collections: withoutAssets(state.collections, removed),
+        assetMetadata: withoutAssetMetadata(state.assetMetadata, removed),
+      };
+    }),
     toggleAssetFavorite: (assetId: string) => set((state) => ({
       assetLibrary: state.assetLibrary.map((asset) =>
         asset.id === assetId ? { ...asset, favorite: !asset.favorite } : asset
@@ -311,19 +319,31 @@ export function createGenerationActions(set: AppSet, _get: AppGet) {
     })),
     removeAssetsByRoot: (rootPath: string) => set((state) => {
       const normalizedRoot = rootPath.replace(/\\/g, '/').replace(/\/$/, '');
+      const removed = new Set<string>();
+      const assetLibrary = state.assetLibrary.filter((asset) => {
+        const normalizedPath = asset.path.replace(/\\/g, '/');
+        const inRoot = normalizedPath.startsWith(`${normalizedRoot}/`) || normalizedPath.startsWith('/outputs/');
+        if (inRoot) removed.add(asset.id);
+        return !inRoot;
+      });
       return {
-        assetLibrary: state.assetLibrary.filter((asset) => {
-          const normalizedPath = asset.path.replace(/\\/g, '/');
-          return !(normalizedPath.startsWith(`${normalizedRoot}/`) || normalizedPath.startsWith('/outputs/'));
-        }),
+        assetLibrary,
+        collections: withoutAssets(state.collections, removed),
+        assetMetadata: withoutAssetMetadata(state.assetMetadata, removed),
       };
     }),
     removeAssetRecordsByPaths: (paths: string[]) => set((state) => {
       const normalizedPaths = paths.map((value) => value.replace(/\\/g, '/'));
+      const removed = new Set<string>();
+      const assetLibrary = state.assetLibrary.filter((asset) => {
+        const deleted = normalizedPaths.includes(asset.path.replace(/\\/g, '/'));
+        if (deleted) removed.add(asset.id);
+        return !deleted;
+      });
       return {
-        assetLibrary: state.assetLibrary.filter(
-          (asset) => !normalizedPaths.includes(asset.path.replace(/\\/g, '/'))
-        ),
+        assetLibrary,
+        collections: withoutAssets(state.collections, removed),
+        assetMetadata: withoutAssetMetadata(state.assetMetadata, removed),
       };
     }),
     upsertDerivedAsset: (result: DerivedAssetResult, context: { prompt: string; negativePrompt?: string; model?: string; seed?: number; params?: Record<string, unknown> }) => set((state) => ({

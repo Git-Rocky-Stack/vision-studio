@@ -53,6 +53,45 @@ export function collectSmartQueryMatches(
     .map((asset) => asset.id);
 }
 
+/**
+ * The collections with the given (deleted) asset ids taken out of their
+ * members and cover. Smart collections lose them too: a deleted asset can no
+ * longer match. Returns the same array when no collection held any of them,
+ * so a delete that touches no collection does not rewrite collections.
+ */
+export function withoutAssets(collections: Collection[], removed: ReadonlySet<string>): Collection[] {
+  if (removed.size === 0) return collections;
+  let changed = false;
+  const next = collections.map((collection) => {
+    const holdsRemoved = collection.assetIds.some((id) => removed.has(id));
+    const coverRemoved = collection.coverAssetId !== undefined && removed.has(collection.coverAssetId);
+    if (!holdsRemoved && !coverRemoved) return collection;
+    changed = true;
+    const pruned: Collection = {
+      ...collection,
+      assetIds: collection.assetIds.filter((id) => !removed.has(id)),
+      updatedAt: Date.now(),
+    };
+    if (coverRemoved) delete pruned.coverAssetId;
+    return pruned;
+  });
+  return changed ? next : collections;
+}
+
+/**
+ * The metadata map without the entries of the given (deleted) asset ids.
+ * Returns the same map when none of them had metadata.
+ */
+export function withoutAssetMetadata(
+  metadata: Map<string, AssetMetadata>,
+  removed: ReadonlySet<string>,
+): Map<string, AssetMetadata> {
+  if (![...removed].some((id) => metadata.has(id))) return metadata;
+  const next = new Map(metadata);
+  for (const id of removed) next.delete(id);
+  return next;
+}
+
 /** Order-sensitive id comparison, used to skip no-op smart-collection writes. */
 function sameIds(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((id, i) => id === b[i]);
