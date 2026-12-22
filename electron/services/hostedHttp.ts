@@ -162,17 +162,32 @@ export function getRetryAfterMs(error: unknown): number | null {
   return parseRetryAfterMs(raw);
 }
 
+/**
+ * Longest Retry-After a call will wait out. A provider asking for more (a
+ * quota reset hours away, or a hostile header) gets its error reported at
+ * once instead of a job that sits silently for that long.
+ */
+export const MAX_RETRY_AFTER_MS = 60_000;
+
 export type HostedRetryOptions = {
   maxAttempts: number;
   baseDelayMs: number;
   signal?: AbortSignal;
   /** Which failures may be retried. Defaults to the unbilled policy. */
   isRetryable?: (error: unknown) => boolean;
+  /** Longest Retry-After to wait out; a longer one ends the call. */
+  maxRetryAfterMs?: number;
 };
 
 export async function retryHostedCall<T>(
   operation: () => Promise<T>,
-  { maxAttempts, baseDelayMs, signal, isRetryable = isRetryableError }: HostedRetryOptions,
+  {
+    maxAttempts,
+    baseDelayMs,
+    signal,
+    isRetryable = isRetryableError,
+    maxRetryAfterMs = MAX_RETRY_AFTER_MS,
+  }: HostedRetryOptions,
 ): Promise<T> {
   let lastError: unknown;
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
@@ -186,8 +201,11 @@ export async function retryHostedCall<T>(
       if (attempt === maxAttempts || !isRetryable(error)) {
         throw error;
       }
-      const backoff = getRetryAfterMs(error) ?? baseDelayMs * 2 ** (attempt - 1);
-      await delay(backoff, signal);
+      const retryAfter = getRetryAfterMs(error);
+      if (retryAfter !== null && retryAfter > maxRetryAfterMs) {
+        throw error;
+      }
+      await delay(retryAfter ?? baseDelayMs * 2 ** (attempt - 1), signal);
     }
   }
   throw lastError;

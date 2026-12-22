@@ -125,6 +125,23 @@ describe('retryHostedCall', () => {
     expect(op).toHaveBeenCalledTimes(3);
   });
 
+  it('reports a Retry-After longer than the cap at once instead of waiting it out', async () => {
+    const op = vi.fn().mockRejectedValue(httpError(429, { 'retry-after': '3600' }));
+    await expect(retryHostedCall(op, { maxAttempts: 3, baseDelayMs: 0 })).rejects.toThrow('HTTP 429');
+    expect(op).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits out a Retry-After within the cap', async () => {
+    const op = vi
+      .fn()
+      .mockRejectedValueOnce(httpError(429, { 'retry-after': '0' }))
+      .mockResolvedValueOnce('ok');
+    await expect(
+      retryHostedCall(op, { maxAttempts: 3, baseDelayMs: 0, maxRetryAfterMs: 10 }),
+    ).resolves.toBe('ok');
+    expect(op).toHaveBeenCalledTimes(2);
+  });
+
   it('throws immediately on a non-retryable error', async () => {
     const op = vi.fn().mockRejectedValue(httpError(400));
     await expect(retryHostedCall(op, { maxAttempts: 3, baseDelayMs: 0 })).rejects.toThrow('HTTP 400');

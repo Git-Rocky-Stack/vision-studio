@@ -190,6 +190,8 @@ type CreateHuggingFaceInferenceServiceOptions = {
   logger?: Logger;
   adapterTextToImage?: AdapterTextToImage;
   clientTextToVideo?: ClientTextToVideo;
+  /** Per-attempt deadline of an image generation (router and LoRA adapter). */
+  generationTimeoutMs?: number;
   videoGenerationTimeoutMs?: number;
 };
 
@@ -400,6 +402,7 @@ export function createHuggingFaceInferenceService({
   logger = console,
   adapterTextToImage = defaultAdapterTextToImage,
   clientTextToVideo = defaultClientTextToVideo,
+  generationTimeoutMs = GENERATION_TIMEOUT_MS,
   videoGenerationTimeoutMs = VIDEO_GENERATION_TIMEOUT_MS,
 }: CreateHuggingFaceInferenceServiceOptions = {}) {
   const limit = createKeyConcurrencyLimit(maxConcurrentPerKey);
@@ -631,7 +634,7 @@ export function createHuggingFaceInferenceService({
                   ...(typeof seed === 'number' ? { seed } : {}),
                 },
               },
-              { signal, retry_on_error: false },
+              { signal: withDeadline(signal, generationTimeoutMs), retry_on_error: false },
             ),
           signal,
         );
@@ -662,7 +665,7 @@ export function createHuggingFaceInferenceService({
             },
             {
               headers: buildHeaders(token),
-              timeout: GENERATION_TIMEOUT_MS,
+              timeout: generationTimeoutMs,
               responseType: 'arraybuffer',
               signal,
             },

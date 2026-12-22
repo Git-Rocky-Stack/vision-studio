@@ -314,6 +314,36 @@ describe('createHuggingFaceInferenceService.generateImage', () => {
 describe('createHuggingFaceInferenceService.generateImage adapter-by-model-id (#42)', () => {
   const PNG_BLOB = new Blob([PNG_MAGIC]);
 
+  it('gives a LoRA adapter call a deadline and reports expiry as a timeout', async () => {
+    const adapterTextToImage = vi.fn(
+      (_args: unknown, options: { signal?: AbortSignal }) =>
+        new Promise<Blob>((_resolve, reject) => {
+          options.signal?.addEventListener('abort', () => reject(options.signal?.reason));
+        }),
+    );
+    const service = createHuggingFaceInferenceService({
+      axiosInstance: { get: vi.fn(), post: vi.fn() },
+      adapterTextToImage,
+      generationTimeoutMs: 5,
+    });
+
+    const thrown = (await service
+      .generateImage({
+        token: 'hf_token',
+        model: 'black-forest-labs/FLUX.1-schnell',
+        adapterRepoId: 'XLabs-AI/flux-RealismLora',
+        prompt: 'a tree',
+        width: 512,
+        height: 512,
+      })
+      .catch((error: unknown) => error)) as Error;
+
+    expect(thrown.name).not.toBe('AbortError');
+    expect(thrown.message).toMatch(/timed out/);
+    // Billed: a timeout is never retried.
+    expect(adapterTextToImage).toHaveBeenCalledOnce();
+  });
+
   it('dispatches through the official-client seam with the LoRA repo id AS the model', async () => {
     const axiosInstance = { get: vi.fn(), post: vi.fn() };
     const adapterTextToImage = vi.fn().mockResolvedValue(PNG_BLOB);
