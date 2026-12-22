@@ -353,8 +353,7 @@ export async function runTimelineClipGeneration({
   // rejection never leaves the clip looking busy.
   const markStartFailed = (message: string) => {
     if (nextBindingBase) {
-      state.upsertClipGenerationBinding({
-        ...nextBindingBase,
+      patchBindingIfPresent(store, nextBindingBase.id, {
         lastRunSummary: {
           status: 'failed',
           outputMediaAssetId: null,
@@ -486,8 +485,7 @@ export async function runTimelineClipGeneration({
   });
 
   if (nextBindingBase) {
-    state.upsertClipGenerationBinding({
-      ...nextBindingBase,
+    patchBindingIfPresent(store, nextBindingBase.id, {
       lastRunSummary: {
         status: 'running',
         outputMediaAssetId: null,
@@ -743,35 +741,44 @@ export async function runTimelineClipGeneration({
     resultingClipId = targetClip.id;
     resultingBindingId = existingBinding?.id ?? null;
   } else if (operation === 'regenerate' && targetClip && outputMediaAsset) {
-    state.updateTimelineClip(targetClip.id, {
-      mediaAssetId: outputMediaAsset.id,
-      durationMs,
-      sourceInMs: 0,
-      sourceOutMs: durationMs,
-      posterUrl: outputMediaAsset.posterUrl,
-      referenceSetIds: providerResolved.referenceSetIds,
-      label: targetClip.label,
-    });
+    // The run can outlive its clip. A clip deleted mid-run stays deleted: the
+    // output waits in the media library, and no binding is written back for
+    // a clip that no longer exists. A live clip keeps any edit made mid-run
+    // (its label, for one); only the regenerated media changes.
+    const clipStillExists = store.getState().timelineClips.some((clip) => clip.id === targetClip.id);
+    if (clipStillExists) {
+      state.updateTimelineClip(targetClip.id, {
+        mediaAssetId: outputMediaAsset.id,
+        durationMs,
+        sourceInMs: 0,
+        sourceOutMs: durationMs,
+        posterUrl: outputMediaAsset.posterUrl,
+        referenceSetIds: providerResolved.referenceSetIds,
+      });
 
-    const binding: ClipGenerationBinding = {
-      ...(store.getState().clipGenerationBindings.find((binding) => binding.id === nextBindingBase!.id) ??
-        nextBindingBase!),
-      prompt: providerResolved.prompt,
-      negativePrompt: providerResolved.negativePrompt,
-      model: providerResolved.model,
-      generationType: providerResolved.generationType,
-      settings: buildBindingSettings(providerResolved, operation, targetClip.id),
-      referenceSetIds: providerResolved.referenceSetIds,
-      lastRunSummary: {
-        status: 'complete',
-        outputMediaAssetId,
-        completedAt: completedAt.toISOString(),
-        errorMessage: null,
-      },
-    };
-    state.upsertClipGenerationBinding(binding);
-    resultingBindingId = binding.id;
-    resultingClipId = targetClip.id;
+      const binding: ClipGenerationBinding = {
+        ...(store.getState().clipGenerationBindings.find((binding) => binding.id === nextBindingBase!.id) ??
+          nextBindingBase!),
+        prompt: providerResolved.prompt,
+        negativePrompt: providerResolved.negativePrompt,
+        model: providerResolved.model,
+        generationType: providerResolved.generationType,
+        settings: buildBindingSettings(providerResolved, operation, targetClip.id),
+        referenceSetIds: providerResolved.referenceSetIds,
+        lastRunSummary: {
+          status: 'complete',
+          outputMediaAssetId,
+          completedAt: completedAt.toISOString(),
+          errorMessage: null,
+        },
+      };
+      state.upsertClipGenerationBinding(binding);
+      resultingBindingId = binding.id;
+      resultingClipId = targetClip.id;
+    } else {
+      resultingBindingId = null;
+      resultingClipId = null;
+    }
   } else if (outputMediaAsset && targetTrackForOutput) {
     const clipStartMs = resolveGeneratedClipStartMs({
       sequence: store.getState().timelineSequences.find((item) => item.id === targetSequence.id) ?? targetSequence,
@@ -818,10 +825,16 @@ export async function runTimelineClipGeneration({
     resultingBindingId = binding.id;
     state.setActiveTimelineClip(createdClip.id);
 
-    if (existingBinding && targetClip) {
+    // Record the variant on the source binding as it is now, not as it was
+    // when the run started: a parallel run's variant, or any other edit made
+    // meanwhile, survives, and a binding removed mid-run stays removed.
+    const sourceBinding = existingBinding
+      ? store.getState().clipGenerationBindings.find((binding) => binding.id === existingBinding.id)
+      : undefined;
+    if (sourceBinding && targetClip) {
       state.upsertClipGenerationBinding({
-        ...existingBinding,
-        variantIds: Array.from(new Set([...(existingBinding.variantIds ?? []), createdClip.id])),
+        ...sourceBinding,
+        variantIds: Array.from(new Set([...(sourceBinding.variantIds ?? []), createdClip.id])),
       });
     }
   }

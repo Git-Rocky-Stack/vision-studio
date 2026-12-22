@@ -950,14 +950,78 @@ describe('runTimelineClipGeneration', () => {
       return baseGetStatus(jobId);
     });
 
-    await expect(
-      runTimelineClipGeneration({
-        operation: 'regenerate',
-        clipId: clip.id,
-        electron,
-        pollIntervalMs: 0,
-      }),
-    ).resolves.toBeDefined();
+    const result = await runTimelineClipGeneration({
+      operation: 'regenerate',
+      clipId: clip.id,
+      electron,
+      pollIntervalMs: 0,
+    });
+
+    // The deleted clip stays deleted: no binding is written back for it, and
+    // the output waits in the media library.
+    const state = useAppStore.getState();
+    expect(result).toMatchObject({ cancelled: false, clipId: null, bindingId: null });
+    expect(state.timelineClips.some((item) => item.id === clip.id)).toBe(false);
+    expect(state.clipGenerationBindings.some((binding) => binding.clipId === clip.id)).toBe(false);
+    expect(state.mediaAssets.some((asset) => asset.path.includes('timeline-binding-pruned/refreshed.mp4'))).toBe(true);
+  });
+
+  it('keeps a clip label renamed while its regenerate ran', async () => {
+    const { clip } = seedAiBoundVideoClip();
+    const electron = makeElectronGenerationMock({
+      submitVideo: { success: true, jobId: 'timeline-renamed' },
+      statuses: [
+        {
+          job_id: 'timeline-renamed',
+          status: 'completed',
+          type: 'video',
+          created_at: '2026-04-23T08:10:00.000Z',
+          completed_at: '2026-04-23T08:10:05.000Z',
+          progress: 100,
+          result: { video: '/outputs/timeline-renamed/refreshed.mp4', duration: 5 },
+        },
+      ],
+    });
+    const baseGetStatus = electron.generation.getStatus;
+    electron.generation.getStatus = vi.fn().mockImplementation(async (jobId: string) => {
+      useAppStore.getState().updateTimelineClip(clip.id, { label: 'Renamed mid-run' });
+      return baseGetStatus(jobId);
+    });
+
+    await runTimelineClipGeneration({ operation: 'regenerate', clipId: clip.id, electron, pollIntervalMs: 0 });
+
+    const refreshed = useAppStore.getState().timelineClips.find((item) => item.id === clip.id)!;
+    expect(refreshed.label).toBe('Renamed mid-run');
+  });
+
+  it('keeps a variant a parallel run recorded on the source binding while an extend ran', async () => {
+    const { clip, bindingId } = seedAiBoundVideoClip();
+    const electron = makeElectronGenerationMock({
+      submitVideo: { success: true, jobId: 'timeline-parallel' },
+      statuses: [
+        {
+          job_id: 'timeline-parallel',
+          status: 'completed',
+          type: 'video',
+          created_at: '2026-04-23T08:20:00.000Z',
+          completed_at: '2026-04-23T08:20:04.000Z',
+          progress: 100,
+          result: { video: '/outputs/timeline-parallel/extend.mp4', duration: 4 },
+        },
+      ],
+    });
+    const baseGetStatus = electron.generation.getStatus;
+    electron.generation.getStatus = vi.fn().mockImplementation(async (jobId: string) => {
+      const store = useAppStore.getState();
+      const source = store.clipGenerationBindings.find((binding) => binding.id === bindingId)!;
+      store.upsertClipGenerationBinding({ ...source, variantIds: [...source.variantIds, 'clip-parallel-variant'] });
+      return baseGetStatus(jobId);
+    });
+
+    const result = await runTimelineClipGeneration({ operation: 'extend', clipId: clip.id, electron, pollIntervalMs: 0 });
+
+    const source = useAppStore.getState().clipGenerationBindings.find((binding) => binding.id === bindingId)!;
+    expect(source.variantIds).toEqual(expect.arrayContaining(['clip-parallel-variant', result.clipId]));
   });
 
   it('preserves the last known progress when the signal aborts mid-poll', async () => {
