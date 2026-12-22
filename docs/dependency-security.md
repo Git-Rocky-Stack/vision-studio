@@ -29,23 +29,28 @@ vulnerability in code we bundle and ship.
    `npm run audit:full` (`npm audit --audit-level=moderate`); no CI job runs
    it, and it exits non-zero while the exceptions below stand.
 
-3. **The shipped Python runtime lock must be audit-clean.**
+3. **Every Python lock must be audit-clean.**
    The PR gate's **Backend Tests** job installs `pip-audit==2.10.1` and audits
-   the hash-locked Linux runtime lock, failing on any known vulnerability:
+   the hash-locked runtime and dev locks of all three platforms, plus the PyPI
+   torch lock, failing on any known vulnerability:
 
    ```bash
-   pip-audit -r backend/requirements/runtime-linux.txt --no-deps --disable-pip \
-     --ignore-vuln GHSA-rr9w-vmjp-9cg9
+   for lock in runtime-linux runtime-windows runtime-macos \
+               dev-linux dev-windows dev-macos torch-macos-pypi; do
+     pip-audit -r "backend/requirements/$lock.txt" --no-deps --disable-pip \
+       --ignore-vuln GHSA-rr9w-vmjp-9cg9
+   done
    ```
 
    Every `--ignore-vuln` is an exception and is listed below. The security
    floors live in `backend/requirements/runtime.in`, each naming the advisory
    it clears; they are raised, never lowered, and the locks are re-resolved
-   with `node build-backend.cjs --lock` (needs `uv`). The gate covers
-   `runtime-linux.txt` only: no CI job audits the Windows and macOS runtime
-   locks, the torch and TensorRT locks, or the dev locks. A manual pip-audit
-   of every lock on 2026-12-21 found them clean apart from the same Pillow
-   advisory.
+   with `node build-backend.cjs --lock` (needs `uv`). pip-audit looks each
+   pin up by name and version, so the Linux runner audits the Windows and
+   macOS locks too. The CUDA and CPU torch locks and the TensorRT locks pin
+   local versions (`2.14.1+cu132`) that PyPI cannot look up, so they are not
+   in the loop; `torch-macos-pypi.txt` pins the same torch and torchvision
+   releases and stands in for them.
 
 ## Tooling
 
@@ -75,7 +80,7 @@ and re-runs `node build-backend.cjs --lock`.
 | --- | --- |
 | `npm run audit:prod` — `npm audit --omit=dev --audit-level=high` (shipped) | **0 vulnerabilities** |
 | `npm run audit:full` — `npm audit --audit-level=moderate` (all, incl. dev) | **8 high**, all build-time: `tar`, `plist`, and the six packaging packages that report through `plist` (`app-builder-lib`, `dmg-builder`, `electron-builder`, `electron-builder-squirrel-windows`, `@electron/osx-sign`, `@electron/universal`) |
-| `pip-audit` on `backend/requirements/runtime-linux.txt` (PR gate) | **clean**, with one ignored advisory (Pillow, below) |
+| `pip-audit` on the runtime and dev locks of every platform, plus `torch-macos-pypi.txt` (PR gate) | **clean**, with one ignored advisory (Pillow, below) |
 
 ### Accepted exceptions
 
@@ -122,8 +127,9 @@ outside the selector and are already past the advisory.
 to 6.6.8, which depends on `builder-util-runtime` 9.4.0 and so brings back
 GHSA-p2f4-r6v6-j797 (a cross-origin redirect leaks `PRIVATE-TOKEN` and
 `Authorization` credentials; fixed in builder-util-runtime 9.7.0, which 6.8.11
-uses). No test pins this override yet: `tests/dependency-overrides.test.ts`
-covers js-yaml only.
+uses). `tests/dependency-overrides.test.ts` pins this override and the
+minimatch one: no semver or minimatch in `package-lock.json` falls inside its
+advisory range, and electron-updater loads a fixed semver.
 
 ### Shipped: the js-yaml override (GHSA-2883-xcg3-v3hh)
 
@@ -206,7 +212,7 @@ npm run audit:prod      # shipped tree; the CI gate
 npm run audit:full      # whole tree, dev tooling included (non-zero while the exceptions stand)
 npm ls js-yaml --all    # one copy: 4.3.3, shared by the shipped path and dev
 npm ls semver --all     # every semver 7.x is 7.8.6
-pip-audit -r backend/requirements/runtime-linux.txt --no-deps --disable-pip   # the Python gate, without the ignore
+pip-audit -r backend/requirements/runtime-linux.txt --no-deps --disable-pip   # one lock of the Python gate, without the ignore
 ```
 
 ## Review Cadence

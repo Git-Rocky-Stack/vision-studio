@@ -387,8 +387,8 @@ parallel jobs: **TypeScript** (`npm run typecheck`), **ESLint**
 lockfile must re-resolve unchanged under npm 10, and a fresh resolution must
 succeed), **Dependency Audit (shipped)** (`npm run audit:prod`), **Frontend
 Tests** (`npx vitest run` with a JUnit report) and **Backend Tests** (pip-audit
-of `backend/requirements/runtime-linux.txt`, then `python -m pytest` with a
-JUnit report). The audit policy is in
+of every platform's runtime and dev locks and the PyPI torch lock, then
+`python -m pytest` with a JUnit report). The audit policy is in
 [`dependency-security.md`](dependency-security.md).
 
 ### 5.2 Pre-Release (Deploy Gate)
@@ -645,7 +645,7 @@ the Playwright accessibility suite does instead.
 | Visual regression | Playwright screenshots | In use - `npm run test:visual`, with Windows and Linux baselines |
 | Backend unit + integration tests | pytest 9 + httpx, pytest-timeout | In use - `cd backend && python -m pytest`; the PR gate's **Backend Tests** job. Tiers (`-m unit`, `-m integration`) are applied by `backend/tests/conftest.py`. `unittest discover` is not used: it skips the pytest-style suites |
 | Backend benchmarks | pytest-benchmark | Opt-in; excluded from the default run by `backend/pytest.ini` |
-| Python dependency audit | pip-audit 2.10.1 | In use - the PR gate's **Backend Tests** job audits `backend/requirements/runtime-linux.txt` (see [`dependency-security.md`](dependency-security.md)) |
+| Python dependency audit | pip-audit 2.10.1 | In use - the PR gate's **Backend Tests** job audits the runtime and dev locks of every platform and `torch-macos-pypi.txt` (see [`dependency-security.md`](dependency-security.md)) |
 | Type checking | TypeScript 6.0 (`tsc`) | In use - `npm run typecheck`; the PR gate's **TypeScript** job |
 | Linting | ESLint 10 | In use - `npm run lint`; the PR gate's **ESLint** job |
 | Pre-commit hooks | Husky 9 + lint-staged 17 | In use - `.husky/pre-commit` runs `npx lint-staged`; `.lintstagedrc.cjs` runs `npm run typecheck`, `npm run lint` and `npm run test` for staged TypeScript, and the packaging config tests for staged packaging inputs |

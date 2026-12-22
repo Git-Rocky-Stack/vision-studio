@@ -30,6 +30,11 @@ concurrency:
   group: release-mac-linux-${{ github.ref }}
   cancel-in-progress: false
 
+# Least privilege: the jobs only check out, upload workflow artifacts and
+# publish to R2 with their own secrets. Nothing here writes to the repo.
+permissions:
+  contents: read
+
 jobs:
   build:
     strategy:

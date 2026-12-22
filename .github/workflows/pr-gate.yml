@@ -167,17 +167,27 @@ jobs:
         # lazily inside try-blocks and run in stub mode without it.
         run: pip install --require-hashes -r backend/requirements/dev-linux.txt
 
-      - name: Audit locked backend runtime dependencies
-        # Fails the gate on any known vulnerability in the shipped Python
-        # runtime lock (the same audit the lock was generated against).
+      - name: Audit locked backend dependencies
+        # Fails the gate on any known vulnerability in a Python lock: the
+        # shipped runtime lock and the dev lock of every platform, plus the
+        # PyPI torch lock. pip-audit looks each pin up by name and version, so
+        # one Linux runner can audit the Windows and macOS locks too. The CUDA
+        # and CPU torch locks pin local versions (2.14.1+cu132) that PyPI
+        # cannot look up; torch-macos-pypi.txt pins the same torch and
+        # torchvision releases and stands in for them.
         # Ignored, one advisory with no fixed release: GHSA-rr9w-vmjp-9cg9
         # (Pillow 13.0.0 ImageMath INT32_MIN / -1 overflow). The backend never
         # calls ImageMath. Remove the flag when Pillow ships a fix and the
         # locks take it.
         run: |
           python -m pip install "pip-audit==2.10.1"
-          pip-audit -r backend/requirements/runtime-linux.txt --no-deps --disable-pip \
-            --ignore-vuln GHSA-rr9w-vmjp-9cg9
+          for lock in runtime-linux runtime-windows runtime-macos \
+                      dev-linux dev-windows dev-macos torch-macos-pypi; do
+            echo "::group::pip-audit $lock"
+            pip-audit -r "backend/requirements/$lock.txt" --no-deps --disable-pip \
+              --ignore-vuln GHSA-rr9w-vmjp-9cg9
+            echo "::endgroup::"
+          done
 
       - name: Run backend tests (pytest)
         # pytest is a superset of the unittest suites and also collects the

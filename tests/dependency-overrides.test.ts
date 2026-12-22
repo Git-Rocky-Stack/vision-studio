@@ -144,3 +144,75 @@ describe('the js-yaml override on the shipped update path', () => {
     ).toBe(false);
   });
 });
+
+/**
+ * The two selector overrides (docs/dependency-security.md, "Shipped: the semver
+ * override"): each rewrites only the copies inside an advisory range. Asserted
+ * against package-lock.json, the tree CI and release builds install, and
+ * against the copy electron-updater actually loads.
+ */
+const lock = JSON.parse(readFileSync(resolve(ROOT, 'package-lock.json'), 'utf8')) as {
+  packages: Record<string, { version?: string }>;
+};
+
+/** Every version of `name` the lockfile installs, keyed by install path. */
+function lockedVersions(name: string): [string, string][] {
+  return Object.entries(lock.packages)
+    .filter(([path, entry]) => (path === `node_modules/${name}` || path.endsWith(`/node_modules/${name}`)) && entry.version)
+    .map(([path, entry]) => [path, entry.version as string]);
+}
+
+type Range = { from: number[]; below: number[] };
+const within = (v: string, { from, below }: Range) => {
+  const parsed = parseVersion(v);
+  return cmp(parsed, from) >= 0 && cmp(parsed, below) < 0;
+};
+
+/** GHSA-rfgr-cjwv-66j6, ReDoS in range parsing: 5.x < 5.7.3, 6.x < 6.3.2, 7.x < 7.8.6. */
+const SEMVER_VULNERABLE: Range[] = [
+  { from: [5, 0, 0], below: [5, 7, 3] },
+  { from: [6, 0, 0], below: [6, 3, 2] },
+  { from: [7, 0, 0], below: [7, 8, 6] },
+];
+/** GHSA-g3hv-75wg-m249, globparts amplification DoS: >= 7.0.0 < 11.0.1. */
+const MINIMATCH_VULNERABLE: Range[] = [{ from: [7, 0, 0], below: [11, 0, 1] }];
+
+const vulnerable = (v: string, ranges: Range[]) => ranges.some((range) => within(v, range));
+
+describe('the semver and minimatch overrides', () => {
+  it('flags versions inside each advisory range (the check itself can fail)', () => {
+    expect(vulnerable('7.7.3', SEMVER_VULNERABLE)).toBe(true);
+    expect(vulnerable('6.3.1', SEMVER_VULNERABLE)).toBe(true);
+    expect(vulnerable('7.8.6', SEMVER_VULNERABLE)).toBe(false);
+    expect(vulnerable('11.0.0', MINIMATCH_VULNERABLE)).toBe(true);
+    expect(vulnerable('3.1.5', MINIMATCH_VULNERABLE)).toBe(false);
+  });
+
+  it('are declared as selector overrides that floor at the fixed release', () => {
+    expect(pkg.overrides?.['semver@>=7.0.0 <7.8.6']).toBe('^7.8.6');
+    expect(pkg.overrides?.['minimatch@>=7.0.0 <11.0.1']).toBe('^11.0.8');
+  });
+
+  it('leave no semver in the lockfile inside GHSA-rfgr-cjwv-66j6', () => {
+    const versions = lockedVersions('semver');
+    expect(versions.length).toBeGreaterThan(0);
+    const bad = versions.filter(([, v]) => vulnerable(v, SEMVER_VULNERABLE));
+    expect(bad, `vulnerable semver copies: ${JSON.stringify(bad)}`).toEqual([]);
+  });
+
+  it('leave no minimatch in the lockfile inside GHSA-g3hv-75wg-m249', () => {
+    const versions = lockedVersions('minimatch');
+    expect(versions.length).toBeGreaterThan(0);
+    const bad = versions.filter(([, v]) => vulnerable(v, MINIMATCH_VULNERABLE));
+    expect(bad, `vulnerable minimatch copies: ${JSON.stringify(bad)}`).toEqual([]);
+  });
+
+  it('give electron-updater, the shipped consumer, a fixed semver', () => {
+    const updaterDir = dirname(
+      createRequire(resolve(ROOT, 'package.json')).resolve('electron-updater/package.json'),
+    );
+    const req = createRequire(resolve(updaterDir, 'package.json'));
+    const version = JSON.parse(readFileSync(req.resolve('semver/package.json'), 'utf8')).version as string;
+    expect(vulnerable(version, SEMVER_VULNERABLE), `electron-updater loads semver@${version}`).toBe(false);
+  });
+});
