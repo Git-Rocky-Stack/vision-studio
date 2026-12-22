@@ -3,7 +3,14 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 
 import { TimelineClipInspector } from './TimelineClipInspector';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { useAppStore } from '@/store/appStore';
+
+// The inspector always renders its delete confirm, so this counts its renders.
+vi.mock('@/components/ui/ConfirmDialog', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/components/ui/ConfirmDialog')>();
+  return { ConfirmDialog: vi.fn(actual.ConfirmDialog) };
+});
 
 function resetStore() {
   useAppStore.setState(useAppStore.getInitialState());
@@ -335,6 +342,20 @@ describe('TimelineClipInspector', () => {
     expect(
       useAppStore.getState().timelineClips.find((item) => item.id === clip.id)?.retakeRanges,
     ).toEqual([]);
+  });
+
+  it('follows the playhead in its readout without re-rendering the panel', () => {
+    const { clip } = seedTimelineFixture();
+    useAppStore.getState().createTimelineClipRetakeRange(clip.id, { startMs: 250, endMs: 1100 });
+    render(<TimelineClipInspector />);
+    const candidates = screen.getByTestId('timeline-retake-candidates');
+    const rendersBefore = vi.mocked(ConfirmDialog).mock.calls.length;
+
+    act(() => useAppStore.getState().seekTo(clip.startMs + 600));
+    act(() => useAppStore.getState().seekTo(clip.startMs + 1200));
+
+    expect(candidates).toHaveTextContent('1.20s');
+    expect(vi.mocked(ConfirmDialog).mock.calls.length).toBe(rendersBefore);
   });
 
   it('deletes a candidate take after confirming, but never the accepted or rendering take', async () => {

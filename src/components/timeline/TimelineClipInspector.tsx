@@ -74,6 +74,25 @@ interface TimelineClipInspectorProps {
   exportScopeLabel?: string;
 }
 
+// The playhead moves every frame during playback. The inspector reads it only
+// when a button is pressed, so playback does not re-render the whole panel;
+// the one live readout below subscribes to it on its own.
+function readPlayheadMs(): number {
+  return useAppStore.getState().currentTime;
+}
+
+function RetakePlayheadReadout({
+  clipStartMs,
+  clipDurationMs,
+}: {
+  clipStartMs: number;
+  clipDurationMs: number;
+}) {
+  const currentTime = useAppStore((state) => state.currentTime);
+  const playheadMs = Math.max(0, Math.min(clipDurationMs, currentTime - clipStartMs));
+  return <span className="data-mono text-text-muted">{formatSeconds(playheadMs)}s</span>;
+}
+
 export function TimelineClipInspector({
   className,
   onOpenExportDialog,
@@ -92,7 +111,6 @@ export function TimelineClipInspector({
     mediaAssets,
     clipRetakeTakes,
     clipGenerationBindings,
-    currentTime,
     seekTo,
     setActiveTimelineRetakeRange,
     setActiveTimelineRetakeTake,
@@ -122,7 +140,6 @@ export function TimelineClipInspector({
       mediaAssets: state.mediaAssets,
       clipRetakeTakes: state.clipRetakeTakes,
       clipGenerationBindings: state.clipGenerationBindings,
-      currentTime: state.currentTime,
       seekTo: state.seekTo,
       setActiveTimelineRetakeRange: state.setActiveTimelineRetakeRange,
       setActiveTimelineRetakeTake: state.setActiveTimelineRetakeTake,
@@ -238,7 +255,6 @@ export function TimelineClipInspector({
   const frameStepMs = Math.max(1, Math.round(1000 / Math.max(1, sequence.fps)));
   const isAudioClip = mediaAsset?.type === 'audio' || track.kind === 'audio';
   const isVideoClip = mediaAsset?.type === 'video';
-  const retakePlayheadMs = Math.max(0, Math.min(clip.durationMs, currentTime - clip.startMs));
   const isAiBusy =
     generationBinding?.lastRunSummary?.status === 'queued' ||
     generationBinding?.lastRunSummary?.status === 'running';
@@ -469,7 +485,7 @@ export function TimelineClipInspector({
             size="xs"
             aria-label="Trim start to playhead"
             title="Trim start to playhead"
-            onClick={() => trimTimelineClip(clip.id, { startMs: currentTime })}
+            onClick={() => trimTimelineClip(clip.id, { startMs: readPlayheadMs() })}
           >
             Trim start
           </Button>
@@ -479,7 +495,7 @@ export function TimelineClipInspector({
             size="xs"
             aria-label="Trim end to playhead"
             title="Trim end to playhead"
-            onClick={() => trimTimelineClip(clip.id, { endMs: currentTime })}
+            onClick={() => trimTimelineClip(clip.id, { endMs: readPlayheadMs() })}
           >
             Trim end
           </Button>
@@ -855,7 +871,7 @@ export function TimelineClipInspector({
                   </p>
                 </div>
                 {selectedRetakeRange ? (
-                  <span className="data-mono text-text-muted">{formatSeconds(retakePlayheadMs)}s</span>
+                  <RetakePlayheadReadout clipStartMs={clip.startMs} clipDurationMs={clip.durationMs} />
                 ) : null}
               </div>
               <Button
@@ -1103,7 +1119,7 @@ export function TimelineClipInspector({
           variant="secondary"
           size="xs"
           data-testid="timeline-inspector-split"
-          onClick={() => splitTimelineClip(clip.id, currentTime)}
+          onClick={() => splitTimelineClip(clip.id, readPlayheadMs())}
         >
           Split
         </Button>
@@ -1120,7 +1136,7 @@ export function TimelineClipInspector({
           type="button"
           variant="secondary"
           size="xs"
-          onClick={() => moveTimelineClip(clip.id, { startMs: currentTime })}
+          onClick={() => moveTimelineClip(clip.id, { startMs: readPlayheadMs() })}
         >
           Move To Playhead
         </Button>
