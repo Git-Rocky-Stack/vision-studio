@@ -63,6 +63,10 @@ class LibraryApiTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.json()["detail"]["error_code"], "library-root-not-found")
+        # Like every other refusal, the message is fixed text: it never echoes
+        # the caller's path (which carries the user's account name) into
+        # responses and logs.
+        self.assertNotIn("nope", response.json()["detail"]["message"])
 
     def test_import_network_share_is_400_with_its_own_code(self):
         response = self.client.post(

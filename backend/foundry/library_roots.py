@@ -124,7 +124,7 @@ class RootsStore:
             )
         if not os.path.isdir(path):
             raise LibraryRootError(
-                f"library root does not exist: {path!r}", error_code="library-root-not-found")
+                "Library root folder does not exist.", error_code="library-root-not-found")
         normalized = os.path.normcase(os.path.normpath(os.path.abspath(path)))
         with self._lock:
             # First-writer wins: re-adding an existing path returns the original root (original hint retained).
