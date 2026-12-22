@@ -210,6 +210,13 @@ describe('User Guide accuracy', () => {
   it('covers first-run setup, the Foundry, the ? overlay, and window close behaviour', () => {
     const text = textOf(<GettingStartedGuideSection />);
     expect(text).toMatch(/Install core, Install everything, or Custom/);
+    // provision-overrides.json non_commercial_auto: the full set includes the
+    // OpenPose annotator, labelled non-commercial (NonCommercialNotice.tsx).
+    expect(text).toMatch(/Install everything includes the OpenPose annotator, which is for non-commercial use only/);
+    // ProvisioningCard.tsx runs the shared diskCheck before Install remaining.
+    expect(text).toMatch(/Install remaining checks free disk space first/);
+    // SecurityBadges.tsx: license_category non-commercial.
+    expect(text).toMatch(/Non-commercial tag/);
     for (const section of ['Discover', 'Library', 'Hardware']) {
       expect(text).toContain(section);
     }
@@ -269,9 +276,31 @@ describe('User Guide accuracy', () => {
     expect(text).toMatch(/VAE Loader is not offered/);
     // checkWorkflowExecution.ts is shared by Validate and Run.
     expect(text).not.toMatch(/LoRA limits are checked\s+when you run, not when you validate/);
+    // WorkflowNodeInspector.tsx edits node values; workflowConnections.ts types links.
+    expect(text).toMatch(/edit its values in the panel under the graph: prompt text, checkpoint/);
+    expect(text).toMatch(/Links lists each input with the outputs that can feed it; Not connected removes a link/);
+    expect(text).toMatch(/Escape cancels a connection/);
+    // comfyRun.ts: prompt fallback, server checkpoint check, values as set.
+    expect(text).not.toMatch(/sends the graph with the values stored in its nodes/);
+    expect(text).toMatch(/fills an empty prompt from the active scene, then the draft/);
+    expect(text).toMatch(/refuses a checkpoint the server does not have/);
+    // workflowSamplers.ts maps the Sampler onto a local sampler; denoise must be 1.
+    expect(text).toMatch(/A local run maps the Sampler's sampler name and scheduler onto a local sampler/);
+    expect(text).toMatch(/denoise other than 1, blocks a local run/);
+    // nodeDefaults.ts: the Model Loader starts empty.
+    expect(text).toMatch(/The Model Loader starts empty/);
     // pixelSteps.ts runs the five pixel steps; Custom is not offered.
     expect(text).not.toMatch(/no backend operation yet/);
     expect(text).toMatch(/A Custom step saved by an earlier version cannot run/);
+    // stepParams.ts and PipelineNodeConfig.tsx offer only what runs.
+    expect(text).toMatch(/Upscale offers Real-ESRGAN, Real-ESRGAN Anime and Lanczos/);
+    expect(text).not.toMatch(/SwinIR|CodeFormer|RMBG/);
+    expect(text).toMatch(/Background Remove uses U2-Net with an Edge refinement setting/);
+    expect(text).toMatch(/Style Transfer offers the same six styles as the AI Tools/);
+    // pixelStepEngine.ts runs the pixel steps in a worker.
+    expect(text).toMatch(/run in the background, so the app stays responsive/);
+    // runPipelineExecution.ts keeps a step's notice.
+    expect(text).toMatch(/If Face Restore finds no faces, its step says so/);
     // pipelineSlice.ts refuses edits to built-ins; the button is Duplicate.
     expect(text).not.toMatch(/Choose Copy/);
     expect(text).toMatch(/Built-in pipelines are read-only/);
@@ -282,7 +311,11 @@ describe('User Guide accuracy', () => {
     expect(text).not.toMatch(/J\/K\/L/);
     expect(text).not.toMatch(/Shift\+I/);
     expect(text).not.toMatch(/typically I and O/);
-    expect(text).toMatch(/Space plays or pauses, unless a button or other control has focus/);
+    // Timeline.tsx: a control reached with the keyboard keeps Space; one a
+    // mouse click focused inside the timeline (trackFocusModality) gives it back.
+    expect(text).toMatch(/Space plays or pauses\. A button or other control you reached with Tab keeps Space/);
+    expect(text).toMatch(/after you click a clip, a track header or the time ruler, Space still plays/);
+    expect(text).not.toMatch(/Space plays or pauses, unless a button or other control has focus/);
     expect(text).toMatch(/Left and Right seek 250 ms; hold Shift to seek 1 second/);
     expect(text).toMatch(/Alt\+Left or Alt\+Right nudges it one frame/);
     expect(text).toMatch(/S splits it at the playhead, Ctrl\/Cmd\+D duplicates it/);

@@ -19,7 +19,7 @@ export function WorkflowsGuideSection() {
           </span>,
           <span>
             <strong>Validate</strong> previews the resolved request for the active workflow
-            (model, size, steps, CFG, and prompt) and lists any execution issues before you run
+            (model, size, steps, CFG, sampler, and prompt) and lists any execution issues before you run
             it.
           </span>,
           <span>
@@ -39,12 +39,12 @@ export function WorkflowsGuideSection() {
           {
             title: 'Edit the node graph',
             description:
-              'Pick a Node type above the graph and choose Add node. Select a node, choose Start connection in the panel under the graph, then click the target node to wire them. Drag nodes to move them, or focus a node and use the arrow keys (Shift for bigger steps). To remove a node or link, select it and choose Delete in the same panel. LoRA Loader nodes get a LoRA picker there too.',
+              'Pick a Node type above the graph and choose Add node. Select a node to edit its values in the panel under the graph: prompt text, checkpoint, seed, steps, CFG, sampler name, scheduler, denoise, width, height, batch size, filename prefix, or a LoRA and its strength. A value out of range is shown as an error and not applied. The Model Loader starts empty: choose an installed checkpoint, or one of the connected ComfyUI server\'s. Links lists each input with the outputs that can feed it; Not connected removes a link, and a link of the wrong type is refused. Or choose Start connection (with an Output choice when the node has several), then click the target node; Cancel connection or Escape cancels a connection. Drag nodes to move them, or focus a node and use the arrow keys (Shift for bigger steps). To remove a node or link, select it and choose Delete in the same panel.',
           },
           {
             title: 'Validate the resolved request',
             description:
-              'Click Validate to compute the request the workflow would actually send: model, size, steps, CFG, and prompt, plus any execution issues. This is your dry run before spending compute.',
+              'Click Validate to compute the request the workflow would actually send: model, size, steps, CFG, sampler, and prompt, plus any execution issues. This is your dry run before spending compute. A local run maps the Sampler\'s sampler name and scheduler onto a local sampler (Euler, Euler a, DPM++ 2M, DPM++ 2M Karras, DPM++ SDE, DPM++ SDE Karras, DDIM or UniPC); any other pair, or a denoise other than 1, blocks a local run, because a local run starts from an empty latent. FLUX and SD 3.5 keep their own sampler. The Generate scheduler setting does not apply to workflows.',
           },
           {
             title: 'Run the workflow',
@@ -54,7 +54,7 @@ export function WorkflowsGuideSection() {
           {
             title: 'Export, import, or run on ComfyUI',
             description:
-              'Export ComfyUI JSON shows the graph in ComfyUI API format. Paste an API-format prompt into the Import box and choose Import graph to bring one in; the import report lists unsupported nodes and unresolved models. Run on ComfyUI is enabled only for graphs that pass the safety check, and sends the graph with the values stored in its nodes. A ComfyUI run is recorded under Run Output and its result is added to Assets, like a local run.',
+              'Export ComfyUI JSON shows the graph in ComfyUI API format. Paste an API-format prompt into the Import box and choose Import graph to bring one in; the import report lists unsupported nodes and unresolved models. Run on ComfyUI is enabled only for graphs that pass the safety check. It fills an empty prompt from the active scene, then the draft, picks a random seed for -1, sends the sampler, scheduler, and denoise as set, and refuses a checkpoint the server does not have before anything is queued. A ComfyUI run is recorded under Run Output and its result is added to Assets, like a local run.',
           },
         ]}
       />
@@ -89,8 +89,8 @@ export function WorkflowsGuideSection() {
               LoRA limits Run would refuse, from the same check.
             </span>,
             <span>
-              <strong>Resolved preview</strong>: the model, size, steps, CFG, and prompt that will
-              be sent. Use it to confirm the prompt is what you expect before generating.
+              <strong>Resolved preview</strong>: the model, size, steps, CFG, sampler, and prompt
+              that will be sent. Use it to confirm the prompt is what you expect before generating.
             </span>,
           ]}
         />
@@ -130,6 +130,21 @@ export function WorkflowsGuideSection() {
               Transfer through the edit engine, and Denoise, Sharpen, Color Correct, Blur, and
               Crop / Resize on the image itself. A Custom step saved by an earlier version cannot
               run: remove it or turn it off.
+            </span>,
+            <span>
+              Every setting changes what runs. Upscale offers Real-ESRGAN, Real-ESRGAN Anime and
+              Lanczos (no AI model, it runs on your computer), and Face enhance adds a GFPGAN pass
+              after a Real-ESRGAN upscale. Face Restore uses GFPGAN. Background Remove uses U2-Net
+              with an Edge refinement setting. Style Transfer offers the same six styles as the AI
+              Tools, an optional description and a strength, and repaints with the image model
+              selected in Generate. If Face Restore finds no faces, its step says so and the image
+              is unchanged.
+            </span>,
+            <span>
+              Color Correct, Denoise, Sharpen, Blur, Crop / Resize and a Lanczos upscale run in the
+              background, so the app stays responsive on large images, and Cancel stops them. A
+              pipeline saved by an earlier version loads with choices that no longer exist
+              replaced by what runs.
             </span>,
             <span>
               The two compose: a workflow can produce an asset that a pipeline then refines once

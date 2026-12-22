@@ -280,7 +280,7 @@ There are no `models:get`, `models:get-status` or `models:downloads:subscribe` c
 
 `search(query, source, page, nsfw)` - `source` ∈ `'hf' | 'civitai'`. The handler attaches whichever hub tokens are held in the Main process (see `electron.auth` below) as `X-HF-Token` / `X-Civitai-Token` headers. `query` is at most 256 characters and `page` 1-50 over IPC, the backend's own bounds (`tests/ipc-backend-limits.test.ts` keeps them in step). The IPC layer extends the backend's offline-degrade contract: on ANY failed backend call (unreachable backend, a `422`, a rate-limit `429`), the handler resolves with `{ source, query, page, results: [], offline: true, warning }` instead of rejecting - the renderer never sees a thrown search error. Handler logging is message-only: the raw Axios error carries token-bearing request headers and must never reach the log.
 
-`consent(modelId, kind, granted)` - `kind` ∈ `'pickle' | 'trust_remote_code'`. Consent is **deny-by-default and per-model**; granting/revoking is a deliberate user action and every change is audited by the backend `ConsentStore`.
+`consent(modelId, kind, granted)` - `kind` ∈ `'pickle' | 'trust_remote_code'`. Consent is **deny-by-default and per-model**; granting/revoking is a deliberate user action and every change is audited by the backend `ConsentStore`. Granting `trust_remote_code` is refused (the backend answers `422` `remote-code-unsupported`), so the call resolves `{ success: false, error }` with the remote-code copy; revoking an older grant still succeeds.
 
 ### 1.10 `electron.hardware`
 
@@ -346,6 +346,7 @@ Runs a user-authored ComfyUI graph as-authored on a connected Comfy server. The 
 
 | Renderer call | IPC channel | Backend | Notes |
 |---|---|---|---|
+| `workflow.listComfyCheckpoints()` | `workflow:comfy-checkpoints` | `GET /api/v1/comfy/checkpoints` | One attempt, no retry. Resolves `{ success: true, connected, checkpoints }` (non-string names dropped) or `{ success: false, error }`; the handler logs the message only, never the token-bearing request. |
 | `workflow.runGraph({ graph, generationType })` | `workflow:run-graph` | `POST /api/v1/comfy/run-graph` | `generationType` must be `'image'` (the IPC schema refuses `'video'`, which the backend would answer with `422`). Returns `{ job_id, status, message }`. The Run-on-ComfyUI UI is gated on the renderer safety pre-check (first-class nodes + safe paths). |
 
 ComfyUI stays **out of the M6 routing fabric** - it is a backend-internal execution detail, not a routable provider.
@@ -694,6 +695,7 @@ Returns `ModelRecord[]` from the Foundry registry (M3+). The full `ModelRecord` 
   "vram": "16.0 GB",
   "description": "High-quality text-to-image model",
   "license": "flux-1-dev-non-commercial",
+  "license_category": "non-commercial",
   "gated": false,
   "locations": ["/path/to/weights.safetensors"],
   "identity": "sha256:abc123…",
@@ -710,7 +712,7 @@ Returns `ModelRecord[]` from the Foundry registry (M3+). The full `ModelRecord` 
 }
 ```
 
-Source and dependency fields: `repo_id` (Hugging Face repository; `string | null`), `revision` (the git revision downloads resolve - a branch such as `main` for catalog entries, while search results are pinned at the download boundary to the commit sha whose safety signals were verified, and first-run auto-provisioning uses the commit shas pinned in `provision-manifest.json`; `null` = unpinned; `string | null`), `aux_repo_id` (a second repository some models need, e.g. a shared encoder repo; `string | null`), `license` (license id from the catalog or hub; `string | null`), `companions` (ids of records that must install WITH this one - shared encoders, annotators. `POST /api/models/{id}/download` enqueues every companion that is not already `ready`, transitively, after running every consent gate for the whole group; `string[]`, default `[]`), and `measured_vram_bytes` (calibrated peak VRAM from `tools/calibrate_vram.py`, preferred over estimates by the fit planner; `int | null`).
+Source and dependency fields: `repo_id` (Hugging Face repository; `string | null`), `revision` (the git revision downloads resolve - a branch such as `main` for catalog entries, while search results are pinned at the download boundary to the commit sha whose safety signals were verified, and first-run auto-provisioning uses the commit shas pinned in `provision-manifest.json`; `null` = unpinned; `string | null`), `aux_repo_id` (a second repository some models need, e.g. a shared encoder repo; `string | null`), `license` (license id: a verified upstream license from `provision-overrides.json` `known_licenses` first, then the catalog's or hub's; `string | null`), `license_category` (derived from `license` by `foundry/licenses.py`: `permissive | openrail | stability-community | non-commercial | unknown`; the app tags `non-commercial` models; never read from a request), `companions` (ids of records that must install WITH this one - shared encoders, annotators. `POST /api/models/{id}/download` enqueues every companion that is not already `ready`, transitively, after running every consent gate for the whole group; `string[]`, default `[]`), and `measured_vram_bytes` (calibrated peak VRAM from `tools/calibrate_vram.py`, preferred over estimates by the fit planner; `int | null`).
 
 Four fields were added in M3: `locations` (absolute filesystem paths where the artifact is present; `string[]`), `identity` (content-derived identity hash for deduplication; `string | null`), `availability` (`"available" | "unavailable"`; `unavailable` = an indexed record whose files are not reachable now, e.g. a library root on an unmounted drive), and `library_root_id` (ID of the `LibraryRoot` this record was indexed from; `string | null`). All four have safe defaults and are absent from records created before M3.
 
@@ -793,7 +795,7 @@ Body - `ConsentRequest`:
 |-------|------|---------|-------------|
 | `model_id` | string | - (required) | Registry record id |
 | `kind` | string | - (required) | `pickle \| trust_remote_code` |
-| `granted` | bool | - (required) | `true` to grant, `false` to revoke |
+| `granted` | bool | - (required) | `true` to grant, `false` to revoke. Granting `trust_remote_code` is refused |
 
 Response - `ConsentState` (the full post-update state for the model):
 
@@ -801,7 +803,7 @@ Response - `ConsentState` (the full post-update state for the model):
 { "model_id": "civitai:12345", "pickle": true, "trust_remote_code": false }
 ```
 
-Errors: `400` if `kind` is not a recognised value.
+Errors: `400` if `kind` is not a recognised value; `422` `remote-code-unsupported` for `{ "kind": "trust_remote_code", "granted": true }`. Vision Studio never runs code from a model's repository, so that grant is refused and nothing is recorded or audited. Revoking (`granted: false`) an older `trust_remote_code` grant returns `200`.
 
 #### `GET /api/models/downloads` - `tags=[Models]`, limit `60/min`
 
@@ -826,13 +828,15 @@ Snapshot of every download job (queue + progress). Returns `DownloadJob[]`:
 
 #### `GET /api/models/provision/status` - `tags=[Models]`, limit `60/min`
 
-Snapshot of the first-run starter set (provisioned on the user's machine, never shipped in the installer). Returns `ProvisionStatus`: `{ schema_version, overall_progress, total_bytes, present_bytes, remaining_bytes, speed, eta, total_count, ready_count, active_count, error_count, complete, attribution, tiers: { core: <aggregate>, extended: <aggregate> }, reverify: { state, checked_bytes, total_bytes, corrupt, error }, models: [{ id, name, license, attribution, approx_bytes, size_bytes, tier, format, gated, status, progress, error, gate_url, manifest_only }] }`.
+Snapshot of the first-run starter set (provisioned on the user's machine, never shipped in the installer). Returns `ProvisionStatus`: `{ schema_version, overall_progress, total_bytes, present_bytes, remaining_bytes, speed, eta, total_count, ready_count, active_count, error_count, complete, attribution, tiers: { core: <aggregate>, extended: <aggregate> }, reverify: { state, checked_bytes, total_bytes, corrupt, error }, models: [{ id, name, license, license_url, attribution, approx_bytes, size_bytes, tier, format, gated, non_commercial, status, progress, error, gate_url, manifest_only }] }`.
 
 - `tier` - `core` or `extended`. The **core** tier (18.8 GB / 17.5 GiB, closed over companions) is the smallest set that makes every surface work: `sd-1-5` + `sd-vae-ft-mse` (fast image), `sdxl-base` + `sdxl-vae` (quality image), `animatediff` (text-to-video), `edit-u2net` (background), `edit-realesrgan-x4plus` (upscale), `edit-gfpgan-v14` + `edit-face-detection` + `edit-face-parsing` (face restore), and `embedder-all-minilm-l6-v2` (AI Director semantic retrieval). Everything else is `extended`.
 - `size_bytes` - the exact pinned footprint (sum of the manifest's per-file sizes); `approx_bytes` is the legacy catalog estimate.
 - `tiers` - the same byte-weighted aggregate per tier, so a first-run screen can show "core ready" independently of the extended set.
 - `reverify` - progress of the background integrity re-hash (`state` ∈ `idle | running | done | error`).
 - `manifest_only` - `true` for a runtime artifact that installs with the set but is never listed in the Model Library (the AI Director embedder); the app leaves it out of its model counts. `total_count` still counts it.
+- `non_commercial` - `true` (default `false`) for a model in the set whose license allows non-commercial use only (today the OpenPose annotator, allowlisted in `provision-overrides.json` `non_commercial_auto`). It downloads from its upstream on the user's behalf, is never bundled or mirrored, and is always `extended`; the app labels it and links `license_url`.
+- `license_url` - the canonical URL of the model's license text (`foundry/licenses.py`); `null` when the license is unknown.
 
 Every Hugging Face entry in the manifest is pinned to a 40-hex commit with its exact file list and per-file size + sha256 (Hub LFS metadata; a few non-LFS SD 3.5 config/tokenizer files that the Hub does not expose to anonymous metadata calls carry their git blob id instead). Downloads fetch at the pinned commit and hash every file; a mismatch deletes the file and fails the model as corrupt. Direct-URL entries are sha256-verified as before.
 
@@ -1158,6 +1162,7 @@ before it reaches `queue_prompt`.
 
 | Method | Path | Body → Response | Notes |
 |---|---|---|---|
+| GET | `/api/v1/comfy/checkpoints` | - → `{ connected, checkpoints }` | Limit `60/min` (the default). The connected ComfyUI server's checkpoint names, read from its `GET /object_info/CheckpointLoaderSimple` (`ckpt_name`, in either the classic `[[names], {...}]` or the newer `["COMBO", { options }]` shape; any other shape lists nothing). `connected: false` with no names when no server is reachable after one on-demand reconnect; `502` when the server answers but its list cannot be read (10 s bound). The workflow editor offers these names in the Model Loader node, and Run on ComfyUI refuses a checkpoint the server does not list before anything is queued. |
 | POST | `/api/v1/comfy/run-graph` | `{ graph, generation_type? }` → `{ job_id, status, message }` | Limit `10/min` (the generation limit). `generation_type` must be `image` (the default): `video` is refused with `422` because the safety gate's allow-list holds image nodes only, and any other value is `422` too. `200` schedules a background job (poll `GET /api/jobs/{job_id}`); `409` `comfy-not-connected` when ComfyUI is still unreachable after one on-demand reconnect attempt; `422` `comfy-graph-unsupported` when the graph fails the safety gate. The `generation_type` refusal is FastAPI's `422` `detail` array. |
 
 **Safety gate (Codex):** a **class-type allow-list** (the first-class core pipeline -

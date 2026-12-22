@@ -255,6 +255,7 @@
         "responses": {
           "200": { "description": "Full post-update consent state for the model", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ConsentState" } } } },
           "400": { "$ref": "#/components/responses/BadRequest" },
+          "422": { "description": "remote-code-unsupported: a trust_remote_code grant is refused (Vision Studio never runs code from a model's repository); nothing is recorded. Revoking is allowed." },
           "429": { "$ref": "#/components/responses/RateLimited" }
         }
       }
@@ -614,6 +615,18 @@
         "responses": { "200": { "description": "Stats", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RetrievalStatsResponse" } } } } }
       }
     },
+    "/api/v1/comfy/checkpoints": {
+      "get": {
+        "tags": ["ComfyUI Interop"],
+        "summary": "The connected ComfyUI server's checkpoint names (CheckpointLoaderSimple ckpt_name)",
+        "operationId": "comfyListCheckpoints",
+        "responses": {
+          "200": { "description": "connected is false, with no names, when no server is reachable after one on-demand reconnect", "content": { "application/json": { "schema": { "type": "object", "required": ["connected", "checkpoints"], "properties": { "connected": { "type": "boolean" }, "checkpoints": { "type": "array", "items": { "type": "string" } } } } } } },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "502": { "description": "The server answered but its checkpoint list could not be read" }
+        }
+      }
+    },
     "/api/v1/comfy/run-graph": {
       "post": {
         "tags": ["ComfyUI Interop"],
@@ -823,7 +836,8 @@
           "hardware_class": { "type": "string", "default": "unknown" },
           "vram": { "type": "string", "default": "Unknown" },
           "description": { "type": "string", "default": "" },
-          "license": { "type": "string", "nullable": true },
+          "license": { "type": "string", "nullable": true, "description": "Verified upstream license (provision-overrides.json known_licenses) first, then the catalog or hub license" },
+          "license_category": { "type": "string", "enum": ["permissive", "openrail", "stability-community", "non-commercial", "unknown"], "default": "unknown", "description": "Derived from license by foundry/licenses.py; never read from a request" },
           "gated": { "type": "boolean", "default": false },
           "locations": { "type": "array", "items": { "type": "string" }, "description": "Absolute filesystem paths where the artifact is present (M3+)", "default": [] },
           "identity": { "type": "string", "nullable": true, "description": "Content-derived identity hash (M3+)" },
@@ -933,7 +947,7 @@
         "required": ["model_id", "kind", "granted"],
         "properties": {
           "model_id": { "type": "string" },
-          "kind": { "type": "string", "enum": ["pickle", "trust_remote_code"] },
+          "kind": { "type": "string", "enum": ["pickle", "trust_remote_code"], "description": "Granting trust_remote_code is refused with 422 remote-code-unsupported; revoking it is allowed." },
           "granted": { "type": "boolean" }
         }
       },
@@ -1195,6 +1209,8 @@
           "tier": { "type": "string", "enum": ["core", "extended"], "default": "extended" },
           "format": { "type": "string", "nullable": true },
           "gated": { "type": "boolean", "default": false },
+          "non_commercial": { "type": "boolean", "default": false, "description": "License allows non-commercial use only (allowlisted in provision-overrides.json non_commercial_auto, e.g. the OpenPose annotator). Downloaded from upstream, never bundled or mirrored; always extended tier." },
+          "license_url": { "type": "string", "nullable": true, "description": "Canonical URL of the license text; null when the license is unknown" },
           "status": { "type": "string" },
           "progress": { "type": "number", "default": 0 },
           "error": { "type": "string", "nullable": true },

@@ -90,7 +90,7 @@ A professional AI-powered desktop application for image and video generation. No
 1. Download for your platform from **[vision-studio-x.com/download](https://vision-studio-x.com/download)** - Windows x64, macOS on Apple Silicon, or Linux x64
 2. Run the installer. The AI backend (PyTorch, diffusers, CUDA/MPS) is bundled - there is nothing extra to install. The backend can take a few minutes to start, longest on first launch
 3. Windows builds are code-signed from 3.5.0 on (publisher **Sharif Elsalaymeh**); if SmartScreen still shows "Windows protected your PC" with that publisher while the new signature builds reputation, or for an unsigned build before 3.5.0, click **More info -> Run anyway**. macOS builds are not yet notarized. On macOS 15 or later, try to open the app once, then choose **Open Anyway** under **System Settings > Privacy & Security**; on macOS 14, **right-click -> Open**. On Linux, `chmod +x` the AppImage
-4. On first launch, install starter models (the full set is 34 models, about 247 GB) or skip them and download only the models you want through the in-app **Foundry** (~2-24 GB per model, consent-gated) - then start creating
+4. On first launch, install starter models (the full set is 35 models, about 248 GB) or skip them and download only the models you want through the in-app **Foundry** (~2-24 GB per model, consent-gated) - then start creating
 5. **FLUX.1 [dev] and LTX Video are not in the starter set.** Their licences do not allow Vision Studio to install them for you, so FLUX.1 [dev] (with its Fill, ControlNet Union and IP-Adapter companions) and LTX Video are manual downloads: search for them in **Foundry > Discover**, accept each licence on Hugging Face when the Foundry shows **Accept license**, and add your Hugging Face token at the top of the Foundry. The two Stable Diffusion 3.5 models *are* in the set, but are gated too - they need the same token and licence acceptance
 
 New to the app? The [User Guide](docs/USER_GUIDE.md) walks through install, first run, your first image and everything after it.
@@ -296,7 +296,7 @@ vision-studio/
 - Windows 11 / macOS 14 / Ubuntu 24.04
 - NVIDIA GPU with 8GB+ VRAM, or Apple M-series (runs on Metal/MPS)
 - 16 GB RAM
-- 260 GB free disk space to install the full first-run model set (about 247 GB); a few models need far less
+- 275 GB free disk space to install the full first-run model set (about 248 GB) without a "Space is tight" warning; a few models need far less
 
 macOS builds are **Apple Silicon (arm64) only** - PyTorch dropped macOS x64
 wheels at 2.3 - and need **macOS 14 or later**: the release is built on

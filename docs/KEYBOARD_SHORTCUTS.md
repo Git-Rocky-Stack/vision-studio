@@ -175,14 +175,17 @@ timeline. The handler listens on the whole window. It skips text fields, selects
 editable text; ignores Ctrl/Cmd chords other than Ctrl/Cmd+D; and, outside the
 timeline itself, leaves Space, Home/End and the arrow keys to a focused button,
 link, slider, tab, menu or resize handle (so Space still presses a focused
-button there). Inside the timeline, Home/End and the arrows still seek, but
-Space stays with a focused control: it presses a focused timeline button or
-switch (a clip block, a track header, Mute, Loop) and plays or pauses only when
-the timeline itself, or nothing, has focus.
+button there). Inside the timeline, Home/End and the arrows still seek, and
+Space depends on how the focused control got focus: a timeline button or
+switch reached with the keyboard (a clip block, a track header, Mute, Loop)
+keeps Space, which presses it, while one a mouse click focused (a clip, a
+track header, the time ruler) gives Space back to play or pause
+(`src/utils/focusModality.ts`). With the timeline itself, or nothing, focused,
+Space plays or pauses.
 
 | Keys | Action | Where it is active | Source file |
 |------|--------|--------------------|-------------|
-| Space | Play or pause | Timeline shown, no button or other control focused | `src/components/layout/Timeline.tsx` |
+| Space | Play or pause | Timeline shown, and no control reached with the keyboard has focus (a clicked clip, track header or ruler does not count) | `src/components/layout/Timeline.tsx` |
 | Home | Jump to the start of the play range (or 0) | Timeline shown | `src/components/layout/Timeline.tsx` |
 | End | Jump to the end of the play range (or the sequence) | Timeline shown | `src/components/layout/Timeline.tsx` |
 | Arrow Left / Arrow Right | Seek 250 ms back or forward | Timeline shown | `src/components/layout/Timeline.tsx` |
@@ -216,6 +219,7 @@ are buttons with no keyboard shortcut.
 |------|--------|--------------------|-------------|
 | Arrow keys | Move the node 16 px | Focus on a workflow graph node | `src/components/workflow/WorkflowGraphEditor.tsx` |
 | Shift+Arrow keys | Move the node 64 px | Focus on a workflow graph node | `src/components/workflow/WorkflowGraphEditor.tsx` |
+| Esc | Cancel the connection you started | A workflow connection started (Start connection), focus anywhere | `src/components/workflow/WorkflowGraphEditor.tsx` |
 | Enter | Save the pipeline name | Pipeline name field | `src/components/pipeline/PipelineBuilder.tsx` |
 | Esc | Cancel the rename | Pipeline name field | `src/components/pipeline/PipelineBuilder.tsx` |
 | Enter or Space | Select the step | Focus on a pipeline step | `src/components/pipeline/PipelineNode.tsx` |

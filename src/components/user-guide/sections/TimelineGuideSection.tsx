@@ -41,7 +41,7 @@ export function TimelineGuideSection() {
           {
             title: 'Navigate with the keyboard and transport',
             description:
-              'Space plays or pauses, unless a button or other control has focus, which Space then presses. Home and End jump to the start and end of the play range (or the sequence). Left and Right seek 250 ms; hold Shift to seek 1 second. The transport buttons are Start, Back, Play, Stop, Next, and End; Back and Next step one frame. Loop and speed (0.5, 1, or 2 times) are set in the Storyboard mode bar and apply to all timeline playback.',
+              'Space plays or pauses. A button or other control you reached with Tab keeps Space, which then presses it; after you click a clip, a track header or the time ruler, Space still plays. Home and End jump to the start and end of the play range (or the sequence). Left and Right seek 250 ms; hold Shift to seek 1 second. The transport buttons are Start, Back, Play, Stop, Next, and End; Back and Next step one frame. Loop and speed (0.5, 1, or 2 times) are set in the Storyboard mode bar and apply to all timeline playback.',
           },
           {
             title: 'Set an in/out range',

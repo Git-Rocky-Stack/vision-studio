@@ -237,7 +237,7 @@ Top-level namespaces on `window.electron`:
 - `assets` - import/readDataUrl/saveDataUrl/export/exportMany/delete/reveal/clear-cache
 - `generation` - image/video/timeline/batch/enhance/negative-prompt/crop/extract-frame/`editImage` + status/cancel/onProgress/onStepImage
 - `director` - AI Director retrieval index: sync, clear, stats
-- `workflow` - `runGraph` for an imported ComfyUI graph
+- `workflow` - `runGraph` for an imported ComfyUI graph, and `listComfyCheckpoints` for the connected ComfyUI server's checkpoint names
 - `system` - GPU + backend info (one call combines both)
 - `hardware` - hardware profile used for model fit
 - `models` - Foundry catalog, downloads, library roots, Hub search, consent, conversion
@@ -318,7 +318,7 @@ This dependency-injected design is what keeps every `services/*.ts` testable in 
 Every channel, its request schema and its result type are declared once in `shared/ipcContract.ts`, and every handler is registered through `handleIpc` (`ipc-handlers/ipcHandle.ts`), which refuses a sender frame that is not the app's own top-level renderer page (`ipcSenderPolicy.ts`), validates the arguments against the channel's zod schema, and wraps the reply in an `IpcEnvelope`. Three registration sites:
 
 1. **`services/mainIpc.ts`** - the app, dialog, settings, accounts, openrouter, assets, notifications, system, backend and updater channels.
-2. **`ipc-handlers/generation.ts`** - the generation, models, director, provision, hardware and `workflow:run-graph`, plus the OpenRouter and Hugging Face routes and the backend WebSocket client. It forwards two push events, `generation:progress` and `generation:step-image` (`backendWsRouting.ts`).
+2. **`ipc-handlers/generation.ts`** - the generation, models, director, provision, hardware, `workflow:run-graph` and `workflow:comfy-checkpoints`, plus the OpenRouter and Hugging Face routes and the backend WebSocket client. It forwards two push events, `generation:progress` and `generation:step-image` (`backendWsRouting.ts`).
 3. **`services/downloadTokens.ts`** (`registerDownloadTokenIpc`, called by `main.ts`) - the two `auth:*` channels.
 
 The other two push events come from `backendProcess.ts` (`backend:status-changed`) and `updater.ts` (`updater:status`).

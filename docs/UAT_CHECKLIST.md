@@ -69,15 +69,17 @@ Run on a machine (or user account) that has never had Vision Studio installed.
 | FR-03 | On a drive with too little space (or simulate it), open the screen | "Not enough disk space" message; an install too large for the free space cannot start; **Re-check** visible and updates the message after freeing space | | | | | |
 | FR-04 | Click **Skip for now** | Screen closes; app usable; **Foundry** shows the **Model library** card with **Install remaining** and **Open setup screen** | | | | | |
 | FR-05 | **Foundry > Open setup screen**, then press Esc | Screen reopens; Esc closes it | | | | | |
-| FR-06 | Click **Install everything** | All 34 models queue; overall progress bar, per-model rows with status and percent, speed and ETA | | | | | |
+| FR-06 | Click **Install everything** | All 35 entries queue (34 counted models plus the hidden AI Director embedder), the OpenPose annotator among them with a **Non-commercial** tag; overall progress bar, per-model rows with status and percent, speed and ETA | | | | | |
 | FR-07 | Click **Continue in background** | Screen closes; header pill reads **Model provisioning in progress**; downloads continue | | | | | |
 | FR-08 | **Pause all**, wait, **Resume all** (or **Pause** / **Resume** on the Foundry card) | Downloads stop and resume from where they stopped, not from zero | | | | | |
 | FR-09 | Quit during a download and relaunch | Partially downloaded models resume; completed ones stay installed | | | | | |
 | FR-10 | Without a Hugging Face token, let SD 3.5 Large download | Row fails with a gated message and shows **Accept license** | | | | | |
 | FR-11 | Save a Hugging Face token in the Foundry header, accept the licence via **Accept license**, then **Retry failed** | SD 3.5 Large and Medium download and verify | | | | | |
 | FR-12 | **Cancel setup** > **Stop downloads** | Confirmation shown first; downloads stop; installed models remain | | | | | |
-| FR-13 | Complete the set | Card reads **All 33 models installed** (the AI Director embedder installs with the set but is not counted); **Verify and repair** completes without errors | | | | | |
-| FR-14 | Confirm FLUX.1 [dev], FLUX Fill, LTX Video and the OpenPose annotator are **not** in the set | They are absent from the setup list; features needing them say the model is missing | | | | | |
+| FR-13 | Complete the set | Card reads **All 34 models installed** (the AI Director embedder installs with the set but is not counted); **Verify and repair** completes without errors | | | | | |
+| FR-14 | Confirm FLUX.1 [dev], FLUX Fill, LTX Video, ControlNet Union FLUX and IP-Adapter FLUX are **not** in the set | They are absent from the setup list; features needing them say the model is missing | | | | | |
+| FR-14a | Read the setup screen's licence text, then **Settings > About** | The setup screen says the full set includes the OpenPose annotator, for non-commercial use only, and links the CMU licence; About lists it under **Non-commercial use only** | | | | | |
+| FR-14b | With less free space than remains, open **Foundry** | The **Model library** card disables **Install remaining** with "Not enough disk space" and a **Re-check** button | | | | | |
 | FR-15 | Fresh profile: **Install core** *(new in this release)* | Only the core subset downloads, with its size shown before you start; the Foundry **Model library** card then offers **Install remaining** for the rest | | | | | |
 | FR-16 | Fresh profile: **Custom**; pick two models *(new in this release)* | Only the chosen models download; the size shown matches the selection | | | | | |
 

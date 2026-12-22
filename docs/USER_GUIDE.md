@@ -40,7 +40,7 @@ runs as a single instance: opening it again brings the window that is already
 open to the front.
 
 Plan for the disk space the models need as well as the app: the full first-run
-model set is about 247 GB (see [section 2](#2-first-run-the-model-library)).
+model set is about 248 GB (see [section 2](#2-first-run-the-model-library)).
 8 GB of RAM is the minimum; 16 GB and an NVIDIA GPU with 8 GB or more of VRAM, or
 an Apple M-series chip, are recommended. NVIDIA cards must be Turing (RTX 20 /
 GTX 16 series) or newer, RTX 50-series included, with driver 580 or newer;
@@ -84,17 +84,21 @@ engine has reported what is installed. It offers three choices:
 
 - **Install core** - a smaller core subset of the set below. You can add the
   rest later from the Foundry (see [Coming back later](#coming-back-later)).
-- **Install everything** - the whole set below. The screen counts 33 models: the
+- **Install everything** - the whole set below. The screen counts 34 models: the
   AI Director's text embedder installs with the set but is not listed in the
-  Model Library, so it is left out of the counts.
-- **Custom** - pick the models yourself.
+  Model Library, so it is left out of every count, the header pill included.
+  The set includes the OpenPose annotator, which is for non-commercial use only
+  (see [Non-commercial: the OpenPose annotator](#non-commercial-the-openpose-annotator)).
+- **Custom** - pick the models yourself. The list leaves out the AI Director's
+  text embedder (about 90 MB), which installs with any Custom pick and is
+  included in the size shown.
 
 The screen also names the GPU the engine found. An NVIDIA card older than this
 build supports reads **Unsupported GPU, runs on CPU** with the card's name.
 
 ### What the first-run set contains
 
-The set is 34 entries (33 library models plus the AI Director's text embedder), about 247 GB in total, every one installed from its pinned
+The set is 35 entries (34 library models plus the AI Director's text embedder), about 248 GB in total, every one installed from its pinned
 upstream source and checked against its recorded hash before use:
 
 - **Image:** Stable Diffusion 1.5, Stable Diffusion XL (base and refiner),
@@ -103,7 +107,8 @@ upstream source and checked against its recorded hash before use:
 - **Video:** Stable Video Diffusion (image to video) and AnimateDiff.
 - **ControlNet:** canny, depth, normal, OpenPose and scribble for SD 1.5; canny,
   depth, OpenPose and Union for SDXL; canny and depth for SD 3.5 Large; plus the
-  MiDaS depth and NormalBAE annotators.
+  MiDaS depth, NormalBAE and OpenPose annotators (OpenPose is for non-commercial
+  use only, see below).
 - **IP-Adapter** for SD 1.5 and SDXL, with their image encoders.
 - **Edit tools:** U2-Net (background removal), Real-ESRGAN x4plus and its anime
   variant (upscale), GFPGAN v1.4 with RetinaFace and ParseNet (face
@@ -112,7 +117,31 @@ upstream source and checked against its recorded hash before use:
   (see [AI Director](#ai-director)).
 
 Download sizes on the setup screen are in binary units, so the whole set on a
-fresh install reads 230.0 GB - the same ~247 GB, counted in GiB.
+fresh install reads 230.5 GB - the same ~248 GB, counted in GiB.
+
+### Non-commercial: the OpenPose annotator
+
+The OpenPose annotator (about 510 MB) turns a photo into the pose skeleton the
+OpenPose ControlNets follow. Its weights are under the Carnegie Mellon University
+OpenPose license, which allows non-commercial use only; commercial use needs a
+license from CMU
+([license](https://github.com/CMU-Perceptual-Computing-Lab/openpose/blob/master/LICENSE)).
+
+- **Install everything** and **Install remaining** include it. Vision Studio
+  downloads it from its upstream (lllyasviel/Annotators on Hugging Face, pinned
+  and hash-checked) on your behalf; it is never bundled with the app or hosted
+  by Vision Studio.
+- **Install core** leaves it out. **Custom** lists it, unticked, under Extended
+  with a **Non-commercial** tag.
+- The setup screen, the Model Library card and the Custom list say it is for
+  non-commercial use only and link the license. Once installed, its Foundry card
+  carries a **Non-commercial** tag, and **Settings > About** lists it under
+  **Non-commercial use only**.
+- It is a pickle checkpoint, approved for you like the other curated pickle
+  weights in the set.
+
+Without it, a Pose guide layer says the annotator is missing and that it
+installs with the full set or on its own from the Foundry.
 
 ### What is not included
 
@@ -123,8 +152,7 @@ manual downloads through the Foundry (see
 - **FLUX.1 [dev]**, and the FLUX-only companions that depend on it: FLUX.1 Fill
   (inpainting), ControlNet Union for FLUX, and IP-Adapter for FLUX. These carry a
   non-commercial licence.
-- **LTX Video** (text to video) and the **OpenPose annotator**, also under
-  non-commercial licences.
+- **LTX Video** (text to video), also under a non-commercial licence.
 
 Until you download them, features that need them stay disabled and say which
 model is missing. The app's defaults can name FLUX.1 [dev]: when the Model
@@ -190,7 +218,11 @@ The **Model Library** card at the top of the Foundry is the way back to the set:
 it shows how many models are installed and how much is left, with **Install
 remaining**, **Open setup screen**, **Pause** / **Resume**, and **Verify and
 repair** (re-hashes the installed files against the manifest and re-downloads
-any that are corrupt).
+any that are corrupt). **Install remaining** runs the same disk check as the
+setup screen first: it is disabled with "Not enough disk space" and a
+**Re-check** button when the drive cannot hold what is left, and warns when
+space is tight. The card also states the OpenPose annotator's non-commercial
+terms, with a link to the license.
 
 ## 3. The Foundry: finding and managing models
 
@@ -215,7 +247,8 @@ security risk"). The download only starts if you choose **I understand,
 continue**; your choice is recorded in the consent log. Only continue for
 publishers you trust, and prefer a safetensors build when there is one. A
 **Remote code** model has no Acquire button: Vision Studio never runs code from a
-model's repository, so the card marks it **Unsupported** and says why.
+model's repository, so the card marks it **Unsupported** and says why. The
+consent dialog only ever asks about pickle files; remote code cannot be allowed.
 
 On CivitAI, **Show mature (NSFW) results** is off by default and resets every
 launch.
@@ -223,8 +256,10 @@ launch.
 ### Library
 
 - **Downloads** lists the jobs in progress, with pause, resume and cancel.
-- **Installed models** lists what you have. A pickle checkpoint offers a
-  convert-to-safetensors action; any model can be removed.
+- **Installed models** lists what you have, with the same security badges. A
+  model whose licence allows non-commercial use only (the OpenPose annotator,
+  FLUX.1 [dev], LTX Video) also carries **Non-commercial**. A pickle checkpoint
+  offers a convert-to-safetensors action; any model can be removed.
 - **Library roots** lets you use model folders you already have: pick a layout
   (**Generic**, **ComfyUI** or **Automatic1111**), click **Add folder**, then
   **Scan now**. Installs the app detects on your disk appear under **Detected
@@ -540,8 +575,9 @@ invert) work here too.
 The timeline under the viewer edits a sequence of clips on video and audio
 tracks.
 
-- Transport: Space plays and pauses; Home and End jump to the start and end of
-  the range; the arrow keys step 250 ms (Shift: 1 s); Alt+arrow nudges the
+- Transport: Space plays and pauses, also after you click a clip, a track
+  header or the time ruler (a button you reached with Tab keeps Space, which
+  presses it); Home and End jump to the start and end of the range; the arrow keys step 250 ms (Shift: 1 s); Alt+arrow nudges the
   selected clip by one frame.
 - Editing the selected clip: S splits it at the playhead, Ctrl+D / Cmd+D
   duplicates it, Delete or Backspace removes it (after a confirmation; the media
@@ -568,13 +604,79 @@ ComfyUI API-format graph; **Validate** shows the exact request a run would send
 (prompt, model, size) and any problems; **Run Workflow** runs it on the built-in
 engine; **Export ComfyUI JSON** hands it back to ComfyUI, and **Run on ComfyUI**
 sends it to a ComfyUI server you run yourself. A graph with a single KSampler
-runs as a normal generation, with its prompt, model, steps, CFG, seed and LoRAs.
+runs as a normal generation, with its prompt, model, steps, CFG, seed, sampler
+and LoRAs.
+
+Select a node to edit its values in the panel under the graph: prompt text,
+checkpoint, seed (-1 for random, up to 4294967295), steps (1 to 100), CFG (1 to
+30), sampler name, scheduler, denoise (0 to 1), width and height (multiples of 8
+from 256 to 2048), batch size (1 to 64; a local run needs 1), filename prefix,
+and a LoRA and its strength. A value out of range shows an error and is not
+applied. **Links** lists each input with the outputs that can feed it (MODEL,
+CLIP, VAE, CONDITIONING, LATENT, IMAGE); **Not connected** removes a link, and a
+link of the wrong type is refused with the reason. **Start connection** (with an
+**Output** choice on a node with several outputs) wires by clicking the target;
+**Cancel connection** or Esc cancels it.
+
+The Model Loader starts empty. **Run Workflow** uses the checkpoint you chose,
+else the model of the draft handed to Workflows, else asks you to choose one;
+hosted routes use their own model. A local run maps the Sampler's sampler name
+and scheduler onto a local sampler:
+
+| Local sampler | Sampler name / scheduler |
+| --- | --- |
+| Euler | euler / normal |
+| Euler a | euler_ancestral / normal |
+| DPM++ 2M | dpmpp_2m / normal |
+| DPM++ 2M Karras | dpmpp_2m / karras |
+| DPM++ SDE | dpmpp_sde / normal |
+| DPM++ SDE Karras | dpmpp_sde / karras |
+| DDIM | ddim / normal |
+| UniPC | uni_pc / normal |
+
+Any other pair, or a denoise other than 1, blocks **Validate** and **Run
+Workflow** on the local engine (a local run starts from an empty latent). FLUX
+and SD 3.5 keep their own sampler. The scheduler under Generate's **Advanced**
+does not apply to workflows; hosted runs ignore the sampler and denoise.
+
+**Run on ComfyUI** fills an empty prompt from the active scene, then the draft,
+picks a random seed for -1, and sends the sampler, scheduler and denoise as set.
+The checkpoint must be one of the server's: the Model Loader lists them under
+**ComfyUI server** (names with spaces or backslashes are listed but cannot be
+chosen), and a checkpoint the server does not have is refused before anything is
+queued. Workflows saved by an earlier version that assumed a FLUX checkpoint
+load with the Model Loader empty.
 
 **Workflows > Pipelines** builds reusable chains of post-processing steps for an
 existing image - the built-ins are Upscale 4x, Face Restore, Denoise Clean,
 Background Remove, Style Transfer and HDR Enhance. Built-ins are read-only:
 **Duplicate** one to get an editable copy, then **Add Step** and change its
 steps there. Run one from the Canvas right-click menu, under **Refine**.
+
+Every step setting changes what runs:
+
+- **Upscale**: 2x or 4x with **Real-ESRGAN** (`edit-realesrgan-x4plus`, in the
+  core set), **Real-ESRGAN Anime** (`edit-realesrgan-x4plus-anime`, about
+  18 MB, extended set) or **Lanczos** (no AI model; it runs on your computer, up
+  to 8192 px on the long edge). **Face enhance** adds a GFPGAN pass after a
+  Real-ESRGAN upscale and needs the GFPGAN, RetinaFace and ParseNet weights.
+- **Face Restore**: GFPGAN v1.4 with a 0 to 1 **Strength**. If it finds no
+  faces, the step says so and the image is unchanged.
+- **Background Remove**: U2-Net with **Edge refinement** from 0 to 100 (default
+  50).
+- **Style Transfer**: the same six styles as the AI Tools (Van Gogh, Monet,
+  Ukiyo-e, Comic, Watercolor, Pencil Sketch), an optional **Description** that
+  leads the prompt, and a 0 to 1 **Strength** (0.8 by default). It repaints with
+  the image model selected in Generate, using its Advanced steps, CFG and
+  scheduler, so that model must be installed. It takes no reference image.
+
+When weights a step needs are missing, the step fails with the Foundry message
+naming the model to install. Color Correct, Denoise, Sharpen, Blur, Crop /
+Resize and a Lanczos upscale run in the background, so the app stays responsive
+on large images, and **Cancel** stops them. A pipeline saved by an earlier
+version loads with choices that no longer exist replaced by what runs: SwinIR
+becomes Real-ESRGAN, an unknown style becomes Van Gogh, and the old CodeFormer,
+RMBG, SAM and reference-image settings are dropped.
 
 Workflows, including imported graphs, graph edits and run history, are saved as
 you work and come back after a restart.

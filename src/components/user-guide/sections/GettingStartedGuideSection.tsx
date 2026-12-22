@@ -15,7 +15,7 @@ export function GettingStartedGuideSection() {
           {
             title: 'Install models on first launch',
             description:
-              'The first-run setup screen offers Install core, Install everything, or Custom to pick the models yourself. Choose Continue in background to keep using the app while models install, or Skip for now to come back later. The Model Library card at the top of the Foundry offers Install remaining and Open setup screen, Pause and Resume while models download, and Verify and repair to re-check installed models.',
+              'The first-run setup screen offers Install core, Install everything, or Custom to pick the models yourself. Install everything includes the OpenPose annotator, which is for non-commercial use only; the screen links its license. Choose Continue in background to keep using the app while models install, or Skip for now to come back later. The Model Library card at the top of the Foundry offers Install remaining and Open setup screen, Pause and Resume while models download, and Verify and repair to re-check installed models. Install remaining checks free disk space first, the same way the setup screen does.',
           },
           {
             title: 'Create or select a local account',
@@ -87,7 +87,8 @@ export function GettingStartedGuideSection() {
             </span>,
             <span>
               <strong>Library</strong> shows active downloads (pause, resume, or cancel), your
-              installed models (Check fit, Convert a pickle checkpoint to safetensors, or Remove),
+              installed models (Check fit, Convert a pickle checkpoint to safetensors, or Remove;
+              a model whose license allows non-commercial use only carries a Non-commercial tag),
               and library roots: folders of existing models indexed in place. Add folder links any
               folder, and Detect installs looks for ComfyUI or A1111 in their default locations
               and offers each one it finds to add. A model linked from a library root has no
