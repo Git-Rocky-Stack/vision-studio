@@ -15,6 +15,11 @@ one of the allowed roots:
 Anything else - another absolute path on disk, ``/outputs/../secrets`` - is a
 ``MediaPathError``, which routes map to HTTP 400. Messages never echo the
 rejected path.
+
+Network (UNC, ``\\server\share``) and device (``\\?\``, ``\\.\``) paths are
+refused before anything touches them: ``Path.resolve()`` on a UNC path opens
+an SMB connection, which on Windows hands the user's NTLM credentials to
+whatever server the path names.
 """
 
 from __future__ import annotations
@@ -85,6 +90,10 @@ class MediaPathPolicy:
             normalized = unquote(normalized[len(_FILE_URL_PREFIX) - 1:])
             if _DRIVE_AFTER_SLASH.match(normalized):
                 normalized = normalized[1:]
+        if normalized.startswith("//"):
+            raise MediaPathError(
+                "Network (UNC) and device paths cannot be used. Copy the file to a local folder first."
+            )
         candidate = Path(normalized).expanduser()
         if not candidate.is_absolute():
             # A bare relative path is relative to the outputs folder, never to

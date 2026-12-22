@@ -65,6 +65,32 @@ def test_paths_outside_every_root_are_rejected(layout, make_path):
     assert "secret" not in str(excinfo.value)  # never echoes the path
 
 
+@pytest.mark.parametrize("unc", [
+    r"\\attacker\share\a.png",
+    "//attacker/share/a.png",
+    r"\\?\UNC\attacker\share\a.png",
+    r"\\.\pipe\x",
+    "file:////attacker/share/a.png",
+])
+def test_network_and_device_paths_are_refused_before_resolving(layout, unc, monkeypatch):
+    _root, outputs, library, _elsewhere = layout
+    policy = MediaPathPolicy(str(outputs), lambda: [str(library)])
+    resolved = []
+    original_resolve = pathlib.Path.resolve
+
+    def spy_resolve(self, *args, **kwargs):
+        resolved.append(str(self))
+        return original_resolve(self, *args, **kwargs)
+
+    # allowed_roots() resolves the roots; only a resolve of the UNC path itself
+    # would open an SMB connection.
+    monkeypatch.setattr(pathlib.Path, "resolve", spy_resolve)
+    with pytest.raises(MediaPathError) as excinfo:
+        policy.resolve(unc)
+    assert "attacker" not in str(excinfo.value)
+    assert not any("attacker" in path or "pipe" in path for path in resolved)
+
+
 def test_sibling_prefix_is_not_inside(layout):
     root, outputs, _library, _elsewhere = layout
     sibling = root / "outputs-evil"
