@@ -102,7 +102,12 @@ from utils.prompt_service import enhance_prompt
 from db.migrate import MigrationError, run_migrations
 from utils.job_store import JobStore
 from middleware.rate_limit import RATE_LIMIT_HANDSHAKE, limiter, rate_limit_exceeded_handler
-from utils.media_paths import MediaPathError, configure_media_paths, env_media_roots
+from utils.media_paths import (
+    MediaPathError,
+    configure_media_paths,
+    env_media_roots,
+    is_network_or_device_path,
+)
 from utils.timeutil import utc_now
 from utils.log_redaction import install_query_redaction
 from foundry import civitai_search, hub_search
@@ -1207,6 +1212,9 @@ def resolve_timeline_export_path(output_path: str) -> str:
     raw = (output_path or "").strip()
     if not raw or "\x00" in raw:
         raise ValueError("Choose where to save the export.")
+    if is_network_or_device_path(raw):
+        # Refused before any is_dir: touching a UNC path authenticates to its host.
+        raise ValueError("Save the export to a local folder. Network (UNC) paths cannot be used.")
     normalized = normalize_local_path(raw)
     if Path(normalized).suffix.lower() != ".mp4":
         raise ValueError("Timeline exports are saved as .mp4 - choose a file name ending in .mp4.")

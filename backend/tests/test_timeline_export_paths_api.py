@@ -43,6 +43,26 @@ def test_absolute_mp4_in_existing_folder_is_allowed(outputs, tmp_path):
     assert main.resolve_timeline_export_path(str(target)) == _norm(target)
 
 
+@pytest.mark.parametrize("unc", [
+    r"\\attacker\share\cut.mp4",
+    "//attacker/share/cut.mp4",
+    r"\\?\UNC\attacker\share\cut.mp4",
+])
+def test_network_destinations_are_refused_before_touching_them(outputs, unc, monkeypatch):
+    touched = []
+    original_is_dir = pathlib.Path.is_dir
+
+    def spy_is_dir(self, *args, **kwargs):
+        touched.append(str(self))
+        return original_is_dir(self, *args, **kwargs)
+
+    monkeypatch.setattr(pathlib.Path, "is_dir", spy_is_dir)
+    with pytest.raises(ValueError) as excinfo:
+        main.resolve_timeline_export_path(unc)
+    assert "attacker" not in str(excinfo.value)
+    assert touched == []
+
+
 def test_suffix_is_case_insensitive(outputs, tmp_path):
     target = tmp_path / "cut.MP4"
     assert main.resolve_timeline_export_path(str(target)) == _norm(target)

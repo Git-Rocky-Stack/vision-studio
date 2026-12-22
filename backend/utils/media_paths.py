@@ -38,6 +38,17 @@ _FILE_URL_PREFIX = "file:///"
 _DRIVE_AFTER_SLASH = re.compile(r"^/[A-Za-z]:/")
 
 
+def is_network_or_device_path(path: str) -> bool:
+    """True for a UNC share, a device or extended-length path, or their
+    forward-slash spellings (two leading slashes either way).
+
+    Touching one (exists, is_dir, resolve) makes Windows open an SMB session
+    and authenticate to the named host, leaking the user's NTLM hash to it,
+    so every caller refuses such a path before any filesystem call.
+    """
+    return path.replace("\\", "/").startswith("//")
+
+
 class MediaPathError(ValueError):
     """A media path outside every allowed root (or otherwise unusable)."""
 
@@ -90,7 +101,7 @@ class MediaPathPolicy:
             normalized = unquote(normalized[len(_FILE_URL_PREFIX) - 1:])
             if _DRIVE_AFTER_SLASH.match(normalized):
                 normalized = normalized[1:]
-        if normalized.startswith("//"):
+        if is_network_or_device_path(normalized):
             raise MediaPathError(
                 "Network (UNC) and device paths cannot be used. Copy the file to a local folder first."
             )

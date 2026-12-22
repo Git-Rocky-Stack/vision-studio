@@ -10,6 +10,8 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from typing import Dict, List, Optional
 
+from utils.media_paths import is_network_or_device_path
+
 _log = logging.getLogger(__name__)
 
 VALID_HINTS = {"comfyui", "a1111", "generic"}
@@ -105,6 +107,12 @@ class RootsStore:
     def add(self, path: str, layout_hint: str) -> LibraryRoot:
         if layout_hint not in VALID_HINTS:
             raise ValueError(f"unknown layout hint: {layout_hint!r}")
+        if is_network_or_device_path(path):
+            # Refused before isdir: touching a UNC path authenticates to its host.
+            raise ValueError(
+                "Network (UNC) and device paths cannot be library roots. "
+                "Map the share to a drive letter instead."
+            )
         if not os.path.isdir(path):
             raise ValueError(f"library root does not exist: {path!r}")
         normalized = os.path.normcase(os.path.normpath(os.path.abspath(path)))

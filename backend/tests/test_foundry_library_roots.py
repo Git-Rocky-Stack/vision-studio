@@ -42,6 +42,17 @@ class RootsStoreTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.store.add(os.path.join(self.tmp, "nope"), "generic")
 
+    def test_add_refuses_network_and_device_paths_before_touching_them(self):
+        from unittest import mock
+
+        for path in (r"\\attacker\share\models", "//attacker/share/models", r"\\?\UNC\attacker\s"):
+            with mock.patch("foundry.library_roots.os.path.isdir") as isdir:
+                with self.assertRaises(ValueError) as ctx:
+                    self.store.add(path, "comfyui")
+            isdir.assert_not_called()
+            self.assertIn("drive letter", str(ctx.exception))
+        self.assertEqual(self.store.list(), [])
+
     def test_add_bad_hint_raises_value_error(self):
         with self.assertRaises(ValueError):
             self.store.add(self.root_dir, "sketchy")
