@@ -9,48 +9,29 @@ import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { useDialogFocus } from '@/hooks/useDialogFocus';
 import type { ProvisionModel } from '@/types/model';
-import { DiskCheckLine, ProvisionCustomPicker } from './ProvisionCustomPicker';
+import { diskCheck } from './diskCheck';
+import { DiskCheckLine } from './DiskCheckLine';
+import { LicenseLink, NonCommercialNotice } from './NonCommercialNotice';
+import { ProvisionCustomPicker } from './ProvisionCustomPicker';
 import {
+  customInstallModels,
   defaultCustomSelection,
   installChoices,
-  isInstallable,
+  isListed,
   modelSize,
+  modelTier,
+  nonCommercialModels,
   summarizeSelection,
   type ProvisionStartOptions,
 } from './provisionSelection';
 
 export const STABILITY_LICENSE_URL = 'https://stability.ai/community-license-agreement';
 
-/** Free-space headroom below which the pre-flight warns instead of passing. */
-const TIGHT_HEADROOM = 1.1;
-
-export interface DiskCheck {
-  level: 'unknown' | 'ok' | 'tight' | 'insufficient';
-  message: string;
+/** Tooltip for an install choice: listed models only, never the hidden embedder. */
+function modelCountTitle(count: number, kind = ''): string | undefined {
+  if (count === 0) return undefined;
+  return `${count} ${kind}${count === 1 ? 'model' : 'models'}`;
 }
-
-/** Pure pre-flight verdict for the models volume (spec 6: warn with exact GB). */
-export function diskCheck(freeBytes: number | null, remainingBytes: number): DiskCheck {
-  if (freeBytes === null || !Number.isFinite(freeBytes) || freeBytes <= 0) {
-    return {
-      level: 'unknown',
-      message: 'Disk check unavailable. Free space is still verified per download.',
-    };
-  }
-  const free = formatBytes(freeBytes);
-  const needed = formatBytes(remainingBytes);
-  if (freeBytes < remainingBytes) {
-    return {
-      level: 'insufficient',
-      message: `Not enough disk space: ${needed} needed, only ${free} free. Free up space, then re-check.`,
-    };
-  }
-  if (freeBytes < remainingBytes * TIGHT_HEADROOM) {
-    return { level: 'tight', message: `Space is tight: ${needed} needed, ${free} free.` };
-  }
-  return { level: 'ok', message: `Disk check: ${free} free, enough for the remaining ${needed}.` };
-}
-
 
 const ROW_STATUS_LABEL: Record<ProvisionModel['status'], string> = {
   ready: 'Ready',
@@ -80,6 +61,9 @@ function ModelRow({ row }: { row: ProvisionModel }) {
           <span className="truncate text-text-primary" title={row.name}>
             {row.name}
           </span>
+          {row.non_commercial ? (
+            <span className="flex-shrink-0 mono-label text-status-warning">Non-commercial</span>
+          ) : null}
         </div>
         <div className="flex flex-shrink-0 items-center gap-2">
           {row.gate_url && (
@@ -210,13 +194,15 @@ export function FirstRunProvisioning() {
     const failedIds = rows.filter((m) => m.status === 'error').map((m) => m.id);
     return {
       pickle, gated, started, paused, live, tracked, failedIds,
-      untracked: rows.length - tracked.length,
+      nonCommercial: nonCommercialModels(rows),
+      // The note names models the Library lists, never the hidden embedder.
+      untracked: rows.filter((m) => m.status === 'missing' && isListed(m)).length,
     };
   }, [rows]);
   const choices = useMemo(() => installChoices(rows), [rows]);
 
   const customModels = useMemo(
-    () => rows.filter((m) => isInstallable(m) && customSelection.has(m.id)),
+    () => customInstallModels(rows, customSelection),
     [rows, customSelection],
   );
   const customSummary = useMemo(() => summarizeSelection(customModels), [customModels]);
@@ -231,7 +217,7 @@ export function FirstRunProvisioning() {
   const eta = formatEta(provisionStatus.eta);
   const installBlocked = disk.level === 'insufficient';
   const coreBlocked = choices.core !== null && diskCheck(freeBytes, choices.core.bytes).level === 'insufficient';
-  const canChoose = !derived.live && !derived.paused && choices.everything.count > 0;
+  const canChoose = !derived.live && !derived.paused && choices.everything.ids.length > 0;
 
   // K3: provision:start takes { modelIds }. "Everything" sends no ids so the
   // backend installs its whole auto-set (and older backends keep working).
@@ -255,7 +241,7 @@ export function FirstRunProvisioning() {
           data-testid="provision-install-core"
           onClick={() => startWith({ modelIds: choices.core!.ids })}
           disabled={coreBlocked || provisionBusy}
-          title={`${choices.core.count} core ${choices.core.count === 1 ? 'model' : 'models'}`}
+          title={modelCountTitle(choices.core.count, 'core ')}
         >
           Install core ({formatBytes(choices.core.bytes)})
         </Button>
@@ -267,7 +253,7 @@ export function FirstRunProvisioning() {
         data-testid="provision-install"
         onClick={() => startWith()}
         disabled={installBlocked || provisionBusy}
-        title={`${choices.everything.count} ${choices.everything.count === 1 ? 'model' : 'models'}`}
+        title={modelCountTitle(choices.everything.count)}
       >
         Install everything ({formatBytes(provisionStatus.remaining_bytes)})
       </Button>
@@ -384,15 +370,21 @@ export function FirstRunProvisioning() {
                   install under the Stability AI Community License, free for individuals and
                   organizations under $1M annual revenue. None of them is in the core set.
                   While any of them is installed, the app shows "{provisionStatus.attribution}".{' '}
-                  <button
-                    type="button"
-                    onClick={() => openExternal(STABILITY_LICENSE_URL)}
-                    className="text-accent-primary underline decoration-border underline-offset-2 hover:text-accent-primary-hover"
-                  >
-                    Read the license
-                  </button>
+                  <LicenseLink url={STABILITY_LICENSE_URL}>Read the license</LicenseLink>
                 </li>
               )}
+              {derived.nonCommercial.map((model) => (
+                <li key={model.id} data-testid={`provision-non-commercial-${model.id}`}>
+                  <NonCommercialNotice
+                    model={model}
+                    extra={
+                      choices.core !== null && modelTier(model) !== 'core'
+                        ? 'Install core leaves it out.'
+                        : undefined
+                    }
+                  />
+                </li>
+              ))}
               {derived.gated.length > 0 && (
                 <li>
                   Gated upstream, so they need a free Hugging Face account:{' '}

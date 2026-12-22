@@ -1,5 +1,5 @@
 {
-  "_comment": "#34 installer: human-readable names + canonical URLs for every license id that can appear in the auto-set. Only redistribution-compatible licenses need entries (non-redistributable models never reach THIRD-PARTY-LICENSES).",
+  "_comment": "#34 installer: human-readable names + canonical URLs for every license id that can appear in the auto-set: the redistribution-compatible licenses, plus the non-commercial license of each provision-overrides.json non_commercial_auto member (downloaded from upstream, never bundled or mirrored). 'licensor' names who grants commercial rights for a non-commercial license (THIRD-PARTY-LICENSES 'Non-commercial use only'). Non-redistributable models outside that allowlist never reach THIRD-PARTY-LICENSES.",
   "licenses": {
     "mit": {
       "name": "MIT License",
@@ -28,6 +28,11 @@
     "stabilityai-community": {
       "name": "Stability AI Community License",
       "url": "https://stability.ai/community-license-agreement"
+    },
+    "openpose-cmu-noncommercial": {
+      "name": "CMU OpenPose Non-Commercial License",
+      "url": "https://github.com/CMU-Perceptual-Computing-Lab/openpose/blob/master/LICENSE",
+      "licensor": "Carnegie Mellon University"
     }
   }
 }

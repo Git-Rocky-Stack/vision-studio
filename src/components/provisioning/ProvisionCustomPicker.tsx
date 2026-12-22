@@ -2,39 +2,17 @@ import { useEffect, useId, useRef } from 'react';
 import type { ProvisionModel } from '@/types/model';
 import { cn } from '@/utils/cn';
 import { formatBytes } from '@/utils/formatUtils';
-import { Led } from '@/components/hardware';
 import { Button } from '@/components/ui/Button';
-import type { DiskCheck } from './FirstRunProvisioning';
+import type { DiskCheck } from './diskCheck';
+import { DiskCheckLine } from './DiskCheckLine';
+import { NonCommercialNotice } from './NonCommercialNotice';
 import {
   groupByTier,
   isInstallable,
   modelRemainingBytes,
+  nonCommercialModels,
   type SelectionSummary,
 } from './provisionSelection';
-
-const DISK_LED: Record<DiskCheck['level'], 'play' | 'cue' | 'rec' | 'jog'> = {
-  ok: 'play',
-  tight: 'cue',
-  insufficient: 'rec',
-  unknown: 'jog',
-};
-
-const DISK_TONE: Record<DiskCheck['level'], string> = {
-  ok: 'text-text-body',
-  tight: 'text-status-warning',
-  insufficient: 'text-status-error',
-  unknown: 'text-text-muted',
-};
-
-/** The disk pre-flight verdict: an LED for the level, then the sentence. */
-export function DiskCheckLine({ disk, className }: { disk: DiskCheck; className?: string }) {
-  return (
-    <p className={cn('flex items-center gap-2 type-caption', DISK_TONE[disk.level], className)}>
-      <Led color={DISK_LED[disk.level]} />
-      {disk.message}
-    </p>
-  );
-}
 
 const LOCKED_STATUS_LABEL: Partial<Record<ProvisionModel['status'], string>> = {
   ready: 'Installed',
@@ -89,7 +67,11 @@ interface ProvisionCustomPickerProps {
 /**
  * K3 "Custom" checklist: the auto-set grouped by tier with per-model sizes,
  * a select-all per group and a live running total. Installed or in-flight
- * models are shown for context but cannot be toggled.
+ * models are shown for context but cannot be toggled. Hidden runtime
+ * artifacts (the AI Director embedder) are not listed (groupByTier); they
+ * install with any pick and their bytes are already in `summary`. A model
+ * whose license allows non-commercial use only is tagged and explained, with
+ * a link to its license.
  */
 export function ProvisionCustomPicker({
   id,
@@ -151,6 +133,15 @@ export function ProvisionCustomPicker({
                     {group.label}
                   </p>
                   <p className="type-caption">{group.description}</p>
+                  {nonCommercialModels(group.models).map((model) => (
+                    <p
+                      key={model.id}
+                      data-testid={`provision-custom-non-commercial-${model.id}`}
+                      className="mt-1 type-caption"
+                    >
+                      <NonCommercialNotice model={model} />
+                    </p>
+                  ))}
                 </div>
                 <span
                   data-testid={`provision-group-status-${group.tier}`}
@@ -186,6 +177,9 @@ export function ProvisionCustomPicker({
                       >
                         {model.name}
                         {model.gated ? <span className="ml-2 mono-label text-status-warning">Gated</span> : null}
+                        {model.non_commercial ? (
+                          <span className="ml-2 mono-label text-status-warning">Non-commercial</span>
+                        ) : null}
                       </label>
                       <span
                         className={cn(

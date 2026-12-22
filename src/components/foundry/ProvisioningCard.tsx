@@ -9,6 +9,10 @@ import {
 } from '@/store/slices/provisioningSlice';
 import { cn } from '@/utils/cn';
 import { formatBytes } from '@/utils/formatUtils';
+import { diskCheck } from '@/components/provisioning/diskCheck';
+import { DiskCheckLine } from '@/components/provisioning/DiskCheckLine';
+import { NonCommercialNotice } from '@/components/provisioning/NonCommercialNotice';
+import { nonCommercialModels } from '@/components/provisioning/provisionSelection';
 import type { ProvisionStatus } from '@/types/model';
 
 /** The Verify and repair sentence for a finished or failed pass, else null. */
@@ -33,12 +37,16 @@ function reverifyResult(status: ProvisionStatus): string | null {
  * durable re-entry point after the first-run screen is dismissed, and the
  * home of the verify-and-repair path (spec 6 idempotence and recovery).
  * Renders nothing until a valid backend snapshot exists (cold backend safe).
+ * Install remaining runs the same disk pre-flight as the first-run screen
+ * (diskCheck): blocked with the reason when the rest does not fit, warned when
+ * tight. A model whose license allows non-commercial use only is named, with
+ * a link to its license.
  */
 export function ProvisioningCard() {
   const {
     provisionStatus, provisionBusy, provisionActionError, startProvisioning,
     pauseProvisioning, resumeProvisioning, reverifyProvisioning,
-    openFirstRunProvisioning, refreshProvisionStatus,
+    openFirstRunProvisioning, refreshProvisionStatus, hardwareProfile, loadHardwareProfile,
   } = useAppStore(
     useShallow((s) => ({
       provisionStatus: s.provisionStatus,
@@ -50,6 +58,10 @@ export function ProvisioningCard() {
       reverifyProvisioning: s.reverifyProvisioning,
       openFirstRunProvisioning: s.openFirstRunProvisioning,
       refreshProvisionStatus: s.refreshProvisionStatus,
+      // The Foundry page loads the profile; it owns disk_free_bytes for the
+      // models volume.
+      hardwareProfile: s.hardwareProfile,
+      loadHardwareProfile: s.loadHardwareProfile,
     })),
   );
 
@@ -75,6 +87,10 @@ export function ProvisioningCard() {
   const attributionShown = provisionStatus.models.some(
     (m) => m.attribution && m.status === 'ready',
   );
+  const installOffered = !provisionStatus.complete && !live && !paused;
+  const disk = diskCheck(hardwareProfile?.disk_free_bytes ?? null, provisionStatus.remaining_bytes);
+  const diskBlocked = disk.level === 'insufficient';
+  const nonCommercial = nonCommercialModels(provisionStatus.models);
 
   return (
     <section data-testid="provisioning-card" className="raised-panel mt-6 p-4">
@@ -89,9 +105,18 @@ export function ProvisioningCard() {
           {attributionShown && (
             <p className="mt-1 type-caption">{provisionStatus.attribution}</p>
           )}
+          {nonCommercial.map((model) => (
+            <p
+              key={model.id}
+              data-testid={`provision-non-commercial-${model.id}`}
+              className="mt-1 type-caption"
+            >
+              <NonCommercialNotice model={model} />
+            </p>
+          ))}
         </div>
         <div className="flex flex-shrink-0 flex-wrap items-center gap-2">
-          {!provisionStatus.complete && !live && !paused && (
+          {installOffered && (
             <>
               <Button
                 type="button"
@@ -99,7 +124,7 @@ export function ProvisioningCard() {
                 size="sm"
                 data-testid="provisioning-card-install"
                 onClick={() => void startProvisioning()}
-                disabled={provisionBusy}
+                disabled={provisionBusy || diskBlocked}
               >
                 Install remaining
               </Button>
@@ -151,6 +176,25 @@ export function ProvisioningCard() {
           </Button>
         </div>
       </div>
+      {installOffered && (disk.level === 'insufficient' || disk.level === 'tight') && (
+        <div className="mt-2 flex flex-wrap items-center gap-3">
+          <DiskCheckLine disk={disk} testId="provisioning-card-disk" />
+          {diskBlocked && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="xs"
+              data-testid="provisioning-card-disk-recheck"
+              onClick={() => {
+                void loadHardwareProfile();
+                void refreshProvisionStatus();
+              }}
+            >
+              Re-check
+            </Button>
+          )}
+        </div>
+      )}
       {reverifying && (
         <div
           className="recessed-well mt-3 h-1.5 w-full overflow-hidden rounded-full"

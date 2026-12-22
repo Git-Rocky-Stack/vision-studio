@@ -141,3 +141,37 @@ class M5CatalogFieldTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CatalogLicenseOverlayTests(unittest.TestCase):
+    """The registry reports the same effective license the installer uses.
+
+    verified-catalog.json leaves a few licenses empty; provision-overrides.json
+    ``known_licenses`` fills them from the upstream review. The model list must
+    carry those, so an installed card can say what the install screens say.
+    """
+
+    def test_catalog_gaps_take_the_verified_upstream_license(self):
+        records = load_catalog(str(CATALOG_PATH))
+        assert records["annotator-openpose"].license == "openpose-cmu-noncommercial"
+        assert records["annotator-midas"].license == "mit"
+
+    def test_a_catalog_license_stays_when_no_override_names_it(self):
+        records = load_catalog(str(CATALOG_PATH))
+        assert records["flux-dev"].license == "flux-1-dev-non-commercial"
+
+    def test_schema_reports_the_license_category(self):
+        records = load_catalog(str(CATALOG_PATH))
+        openpose = ModelRecordSchema(**records["annotator-openpose"].to_dict())
+        flux = ModelRecordSchema(**records["flux-dev"].to_dict())
+        midas = ModelRecordSchema(**records["annotator-midas"].to_dict())
+        assert openpose.license_category == "non-commercial"
+        assert flux.license_category == "non-commercial"
+        assert midas.license_category == "permissive"
+
+    def test_an_unknown_license_reports_unknown(self):
+        record = ModelRecord(
+            id="x", name="X", artifact_type="checkpoint", capability="image",
+            base_architecture="sdxl", source="huggingface",
+        )
+        assert ModelRecordSchema(**record.to_dict()).license_category == "unknown"

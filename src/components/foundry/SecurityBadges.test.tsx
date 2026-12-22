@@ -31,6 +31,22 @@ describe('SecurityBadges', () => {
     expect(screen.getByTestId('badge-gated')).not.toHaveClass('text-status-warning');
   });
 
+  // License terms, not a security risk: informational, like Gated. The
+  // backend derives license_category from the effective license
+  // (foundry/schemas.py), so the OpenPose annotator and FLUX.1 [dev] carry it.
+  it('marks a model whose license allows non-commercial use only', () => {
+    render(<SecurityBadges record={{ format: 'pickle', license_category: 'non-commercial' }} />);
+    const badge = screen.getByTestId('badge-non-commercial');
+    expect(badge).toHaveTextContent('Non-commercial');
+    expect(badge).toHaveAttribute('title', "Non-commercial use only under this model's license");
+    expect(badge).toHaveClass('text-text-body');
+  });
+
+  it('does not mark a model under any other license', () => {
+    render(<SecurityBadges record={{ format: 'safetensors', license_category: 'openrail' }} />);
+    expect(screen.queryByTestId('badge-non-commercial')).not.toBeInTheDocument();
+  });
+
   it('shows only the safetensors badge for a clean model', () => {
     render(
       <SecurityBadges record={{ format: 'safetensors', trust_remote_code: false, gated: false, nsfw: false }} />,

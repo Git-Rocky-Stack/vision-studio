@@ -37,6 +37,16 @@ Fail-closed throughout: a model whose license is unknown or non-redistributable
 never enters the auto-set - it drops to ``manual_only`` with a recorded reason;
 a malformed pin, an unknown tier id, or an extra entry that collides with a
 catalog id refuses the build.
+
+The one, explicit exception is ``non_commercial_auto`` in the overrides: a
+reasoned allowlist of non-commercial models (today the OpenPose annotator) that
+the full install downloads from their upstream on the user's behalf. Their
+license is unchanged - non-commercial, NOT redistributable - so they are never
+bundled and never mirrored. They join the auto-set flagged
+``"non_commercial": true``, extended tier only. The build refuses a mirror
+stanza for one, a core-tier placement, an allowlisted id whose license is
+unknown or not non-commercial, the FLUX.1 [dev] family, an id outside the
+catalog, and an entry without a reason.
 """
 from __future__ import annotations
 
@@ -47,7 +57,7 @@ import re
 import sys
 from typing import Any, Dict, List, Optional
 
-from foundry.licenses import classify_license
+from foundry.licenses import NON_COMMERCIAL, classify_license
 
 logger = logging.getLogger(__name__)
 
@@ -236,11 +246,53 @@ def exact_size_bytes(source: Dict[str, Any]) -> Optional[int]:
     return sum(f["size"] for snap in snapshots for f in snap["files"])
 
 
+def _non_commercial_allowlist(
+    catalog: Dict[str, Any], overrides: Dict[str, Any], core_ids: set
+) -> Dict[str, str]:
+    """Validated ``non_commercial_auto``: model id -> the recorded reason.
+
+    Each entry is a deliberate exception to the redistributable-only rule, so
+    each is checked against everything that would make it wrong. Fail closed.
+    """
+    allowlist = overrides.get("non_commercial_auto") or {}
+    if not isinstance(allowlist, dict):
+        raise ValueError("non_commercial_auto must map model ids to reasons")
+    validated: Dict[str, str] = {}
+    for model_id, reason in allowlist.items():
+        if not isinstance(reason, str) or not reason.strip():
+            raise ValueError(f"non_commercial_auto {model_id!r} needs a reason")
+        record = catalog.get(model_id)
+        if not isinstance(record, dict) or record.get("id") != model_id:
+            raise ValueError(
+                f"non_commercial_auto names {model_id!r}, which is not a catalog model")
+        if model_id in EXCLUDED_NON_COMMERCIAL:
+            raise ValueError(
+                f"non_commercial_auto may not name {model_id!r}: the FLUX.1 [dev] "
+                "family stays a Foundry-manual install")
+        license_id = _effective_license(model_id, record, overrides)
+        info = classify_license(license_id)
+        if info.category != NON_COMMERCIAL:
+            raise ValueError(
+                f"non_commercial_auto {model_id!r} has license {license_id!r} "
+                f"({info.category}); only a known non-commercial license qualifies")
+        if model_id in core_ids:
+            raise ValueError(
+                f"non_commercial_auto {model_id!r} may not be in the core tier: "
+                "non-commercial models install only with the full set")
+        if model_id in (overrides.get("mirrors") or {}):
+            raise ValueError(
+                f"non_commercial_auto {model_id!r} may not carry a mirror stanza: "
+                "it is not redistributable, so it downloads from upstream only")
+        validated[model_id] = reason.strip()
+    return validated
+
+
 def _entry(
     record: Dict[str, Any],
     overrides: Dict[str, Any],
     core_ids: set,
     manifest_only: bool = False,
+    non_commercial: bool = False,
 ) -> Dict[str, Any]:
     model_id = record["id"]
     license_id = _effective_license(model_id, record, overrides)
@@ -268,6 +320,10 @@ def _entry(
         entry["manifest_only"] = True
         if record.get("format"):
             entry["format"] = record["format"]
+    if non_commercial:
+        # Allowlisted (non_commercial_auto): downloaded from upstream on the
+        # user's behalf, never bundled or mirrored; the app labels it.
+        entry["non_commercial"] = True
     if repin.get("reason"):
         entry["repin_reason"] = repin["reason"]
     mirror = (overrides.get("mirrors") or {}).get(model_id)
@@ -303,18 +359,23 @@ def build_provision_manifest(
     (license unknown / not redistributable). Nothing is silently dropped.
     Manifest-only ``extra_entries`` join the auto-set under the same license
     rule (a non-redistributable extra refuses the build - it has no Foundry
-    fallback to drop to).
+    fallback to drop to). The validated ``non_commercial_auto`` allowlist is
+    the only way a non-redistributable model enters the auto-set.
     """
     auto_set: List[Dict[str, Any]] = []
     excluded: List[str] = []
     manual_only: List[Dict[str, Any]] = []
     core_ids = set((overrides.get("tiers") or {}).get(TIER_CORE) or [])
+    non_commercial_auto = _non_commercial_allowlist(catalog, overrides, core_ids)
 
     for model_id, record in catalog.items():
         if not isinstance(record, dict) or "id" not in record:
             continue  # skip any catalog metadata / non-record keys
         if model_id in EXCLUDED_NON_COMMERCIAL:
             excluded.append(model_id)
+            continue
+        if model_id in non_commercial_auto:
+            auto_set.append(_entry(record, overrides, core_ids, non_commercial=True))
             continue
         license_id = _effective_license(model_id, record, overrides)
         info = classify_license(license_id)
@@ -344,6 +405,7 @@ def build_provision_manifest(
     # A mirror stanza for anything outside the redistributable auto-set is a
     # licensing error, not a no-op: hosting those weights on the VS mirror
     # would be unlicensed redistribution (FLUX-nc, CMU OpenPose, typos alike).
+    # Allowlisted non-commercial members are refused earlier, by name.
     unknown_mirrors = set(overrides.get("mirrors") or {}) - auto_ids
     if unknown_mirrors:
         raise ValueError(

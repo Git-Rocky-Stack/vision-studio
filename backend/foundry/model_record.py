@@ -5,8 +5,12 @@ Live download/location/hardware-fit fields are added in later milestones.
 """
 
 import json
+import os
 from dataclasses import asdict, dataclass, field
 from typing import Any, Dict, List, Optional
+
+_OVERRIDES_PATH = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "provision-overrides.json")
 
 
 @dataclass
@@ -78,12 +82,33 @@ LEGACY_ID_ALIASES: Dict[str, str] = {
 }
 
 
+def known_licenses() -> Dict[str, str]:
+    """Verified upstream licenses that fill catalog gaps, keyed by model id.
+
+    The installer's own source (provision-overrides.json ``known_licenses``,
+    read by foundry.provisioning), so the model list and the install screens
+    name the same license. Missing or unreadable: no overlay.
+    """
+    try:
+        with open(_OVERRIDES_PATH, "r", encoding="utf-8") as handle:
+            return dict(json.load(handle).get("known_licenses") or {})
+    except (OSError, ValueError):
+        return {}
+
+
 def load_catalog(path: str) -> Dict[str, "ModelRecord"]:
-    """Load verified-catalog.json into ModelRecord objects keyed by id."""
+    """Load verified-catalog.json into ModelRecord objects keyed by id.
+
+    Licenses take the same precedence as the installer's manifest build: a
+    verified upstream license (``known_licenses``) first, then the catalog's.
+    """
     with open(path, "r", encoding="utf-8") as handle:
         raw = json.load(handle)
 
+    known = known_licenses()
     records: Dict[str, ModelRecord] = {}
     for model_id, entry in raw.items():
+        if isinstance(entry, dict) and known.get(model_id):
+            entry = {**entry, "license": known[model_id]}
         records[model_id] = ModelRecord(**entry)
     return records

@@ -116,6 +116,21 @@ class ProvisionApiTests(unittest.TestCase):
         self.assertIs(flags["embedder-all-minilm-l6-v2"], True)
         self.assertIs(flags["sd-1-5"], False)
 
+    def test_status_marks_the_non_commercial_openpose_annotator_with_its_license(self):
+        # The full install includes the OpenPose annotator; the install screens
+        # must say it is non-commercial and link the CMU license.
+        response = client.get("/api/models/provision/status")
+        self.assertEqual(response.status_code, 200)
+        rows = {row["id"]: row for row in response.json()["models"]}
+        openpose = rows["annotator-openpose"]
+        self.assertIs(openpose["non_commercial"], True)
+        self.assertEqual(openpose["tier"], "extended")
+        self.assertEqual(
+            openpose["license_url"],
+            "https://github.com/CMU-Perceptual-Computing-Lab/openpose/blob/master/LICENSE",
+        )
+        self.assertIs(rows["sd-1-5"]["non_commercial"], False)
+
     def test_pause_dispatches_to_orchestrator(self):
         with mock.patch.object(main.provision_orchestrator, "pause", return_value=_SNAPSHOT) as pause:
             response = client.post("/api/models/provision/pause")

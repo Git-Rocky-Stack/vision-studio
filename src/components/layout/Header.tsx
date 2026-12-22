@@ -1,7 +1,7 @@
 import { memo } from 'react';
 import { useBackendStatusError } from '@/hooks/useBackendStatusError';
 import { useAppStore } from '@/store/appStore';
-import { hasLiveProvisionJob } from '@/store/slices/provisioningSlice';
+import { hasLiveProvisionJob, libraryModelCounts } from '@/store/slices/provisioningSlice';
 import { NavBar } from './NavBar';
 import { ProjectDropdown } from './ProjectDropdown';
 import { Led } from '@/components/hardware';
@@ -73,8 +73,10 @@ function getBackendStatusPresentation(params: {
   // #34 installer PR3: background auto-provisioning outranks the generic
   // download counter (its jobs would otherwise read as plain model downloads).
   if (provisionStatus && !provisionStatus.complete && hasLiveProvisionJob(provisionStatus)) {
+    // Counted as the Library lists models: never the hidden AI Director embedder.
+    const counts = libraryModelCounts(provisionStatus);
     return {
-      label: `Provisioning models: ${Math.round(provisionStatus.overall_progress * 100)}% (${provisionStatus.ready_count}/${provisionStatus.total_count})`,
+      label: `Provisioning models: ${Math.round(provisionStatus.overall_progress * 100)}% (${counts.ready}/${counts.total})`,
       tone: 'accent',
       pulse: true,
       ariaLabel: 'Model provisioning in progress',

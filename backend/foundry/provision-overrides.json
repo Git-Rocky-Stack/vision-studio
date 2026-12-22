@@ -30,7 +30,7 @@
     "annotator-midas": "MiDaS depth (Intel ISL, isl-org/MiDaS) is MIT.",
     "annotator-normalbae": "Distributed via lllyasviel/Annotators under CreativeML-OpenRAIL-M; upstream Bae normal estimator is permissive.",
     "ip-adapter-encoder-clip-vit-l": "OpenAI CLIP ViT-L/14 weights are MIT.",
-    "annotator-openpose": "OpenPose body/hand/face weights are CMU academic/non-profit only (commercial requires a paid CMU license); OpenRAIL-M repackaging cannot relicense them - kept Foundry-manual."
+    "annotator-openpose": "OpenPose body/hand/face weights are CMU academic/non-profit only (commercial requires a paid CMU license); OpenRAIL-M repackaging cannot relicense them - not redistributable, so never bundled or mirrored. Auto-provisioned from upstream only through non_commercial_auto."
   },
   "tiers": {
     "core": [
@@ -61,6 +61,10 @@
     }
   ],
   "_extra_entries_comment": "D5b: manifest-only runtime artifacts that are not generation models (never shown in the model library). The retrieval embedder is provisioned here and loaded only from <models>/text-embedder/<id>/ - it is never downloaded at runtime.",
+  "non_commercial_auto": {
+    "annotator-openpose": "Product decision 2026-12-21: 'Install everything' (the extended tier) includes the OpenPose annotator so the OpenPose ControlNets in the same set work. It is downloaded from its upstream (lllyasviel/Annotators on Hugging Face, pinned) on the user's behalf - never bundled, never mirrored. The CMU OpenPose license allows non-commercial use only (commercial use needs a license from CMU: https://github.com/CMU-Perceptual-Computing-Lab/openpose/blob/master/LICENSE), so the app and THIRD-PARTY-LICENSES.md mark it non-commercial."
+  },
+  "_non_commercial_auto_comment": "The only way a non-redistributable model enters the auto-set: model id -> the recorded reason. Such entries keep license_category 'non-commercial', carry \"non_commercial\": true, and install with the full set only. The build refuses a mirror stanza for one, a core-tier placement, an id whose license is unknown or not non-commercial, the FLUX.1 [dev] family, an id outside the catalog, and an entry without a reason (foundry/provisioning.py, tests/test_provisioning.py). FLUX.1 [dev] and LTX-Video stay Foundry-manual.",
   "pin_layouts": {
     "animatediff": [
       {
@@ -233,6 +237,32 @@
               "path": "scannet.pt",
               "size": 290767728,
               "sha256": "03dbf1600c51ee3d45c29f77b77bf1a3b7a24c3452dba62a4ae658f37330c209"
+            }
+          ]
+        }
+      ]
+    },
+    "annotator-openpose": {
+      "snapshots": [
+        {
+          "repo_id": "lllyasviel/Annotators",
+          "revision": "982e7edaec38759d914a963c48c4726685de7d96",
+          "subdir": "",
+          "files": [
+            {
+              "path": "body_pose_model.pth",
+              "size": 209267595,
+              "sha256": "25a948c16078b0f08e236bda51a385d855ef4c153598947c28c0d47ed94bb746"
+            },
+            {
+              "path": "hand_pose_model.pth",
+              "size": 147341049,
+              "sha256": "b76b00d1750901abd07b9f9d8c98cc3385b8fe834a26d4b4f0aad439e75fc600"
+            },
+            {
+              "path": "facenet.pth",
+              "size": 153718792,
+              "sha256": "8beb52e548624ffcc4aed12af7aee7dcbfaeea420c75609fee999fe7add79d43"
             }
           ]
         }

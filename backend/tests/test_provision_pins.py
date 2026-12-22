@@ -111,6 +111,31 @@ def test_pinned_sd15_weights_agree_with_the_vs_mirror_hash():
     assert pinned[name]["size"] == mirror[name]["bytes"]
 
 
+def test_openpose_annotator_is_pinned_at_the_annotators_commit_normalbae_uses():
+    # Sizes and sha256 are the Hub's LFS metadata for lllyasviel/Annotators at
+    # this commit (api/models/.../revision/<sha>?blobs=true), never invented.
+    from utils.model_manager import single_file_names
+
+    entry = _entry("annotator-openpose")
+    normalbae = _entry("annotator-normalbae")
+    (snapshot,) = entry["source"]["snapshots"]
+    assert snapshot["repo_id"] == "lllyasviel/Annotators"
+    assert snapshot["revision"] == "982e7edaec38759d914a963c48c4726685de7d96"
+    assert snapshot["revision"] == normalbae["source"]["revision"]
+    assert snapshot["subdir"] == ""
+    assert snapshot["files"] == [
+        {"path": "body_pose_model.pth", "size": 209267595,
+         "sha256": "25a948c16078b0f08e236bda51a385d855ef4c153598947c28c0d47ed94bb746"},
+        {"path": "hand_pose_model.pth", "size": 147341049,
+         "sha256": "b76b00d1750901abd07b9f9d8c98cc3385b8fe834a26d4b4f0aad439e75fc600"},
+        {"path": "facenet.pth", "size": 153718792,
+         "sha256": "8beb52e548624ffcc4aed12af7aee7dcbfaeea420c75609fee999fe7add79d43"},
+    ]
+    # Exactly the files the loader reads, and the exact footprint.
+    assert [f["path"] for f in snapshot["files"]] == single_file_names("annotator-openpose")
+    assert entry["size_bytes"] == 209267595 + 147341049 + 153718792
+
+
 def test_animatediff_pins_the_base_and_adapter_layout_the_loader_reads():
     # utils/direct_video_generator.resolve_animatediff_sources reads
     # <models>/diffusers/animatediff/{base,adapter}/.

@@ -26,11 +26,24 @@ _PREAMBLE = (
     "bundles the runtime "
     "dependencies and provisions the AI models listed below; each retains its "
     "own license, linked here in accordance with its terms.\n\n"
-    "Models under the FLUX.1 [dev] non-commercial license, and other "
-    "redistribution-restricted weights (e.g. OpenPose, LTX-Video), are NOT "
-    "bundled - they remain optional, user-initiated installs through the "
+    "The FLUX.1 [dev] models (non-commercial license) and LTX-Video are NOT "
+    "provisioned - they remain optional, user-initiated installs through the "
     "in-app Foundry."
 )
+
+_NON_COMMERCIAL_INTRO = (
+    "The full install downloads the models below from their upstream source on "
+    "your behalf. Vision Studio does not bundle or mirror them, and their "
+    "licenses restrict how they may be used."
+)
+
+
+def _license_label(entry: Dict[str, Any], license_texts: Dict[str, Any]) -> str:
+    """``[name](url)`` for the entry's license, or the bare name/id."""
+    lic = license_texts.get(entry.get("license") or "", {})
+    name = lic.get("name", entry.get("license") or "unspecified")
+    url = lic.get("url")
+    return f"[{name}]({url})" if url else name
 
 
 def render_notices(
@@ -44,14 +57,34 @@ def render_notices(
     lines.append("## Provisioned AI Models")
     lines.append("")
     for entry in manifest["auto_set"]:
-        lic = license_texts.get(entry.get("license") or "", {})
-        name = lic.get("name", entry.get("license") or "unspecified")
-        url = lic.get("url")
-        label = f"[{name}]({url})" if url else name
+        label = _license_label(entry, license_texts)
         attribution = f" - {entry['attribution']}" if entry.get("attribution") else ""
+        restriction = " - non-commercial use only" if entry.get("non_commercial") else ""
         lines.append(
-            f"- **{entry['name']}** (`{entry['id']}`) - {label}{attribution}")
+            f"- **{entry['name']}** (`{entry['id']}`) - {label}{attribution}{restriction}")
     lines.append("")
+
+    # Allowlisted non-commercial members (provision-overrides.json
+    # non_commercial_auto), said in plain words. Grammar stays inside what
+    # src/features/licenses/parseLicensesMarkdown.ts renders.
+    non_commercial = [e for e in manifest["auto_set"] if e.get("non_commercial")]
+    if non_commercial:
+        lines.append("## Non-commercial use only")
+        lines.append("")
+        lines.append(_NON_COMMERCIAL_INTRO)
+        lines.append("")
+        for entry in non_commercial:
+            lic = license_texts.get(entry.get("license") or "", {})
+            licensor = lic.get("licensor")
+            needs = (
+                f"a license from {licensor}" if licensor
+                else "a separate license from its owner"
+            )
+            lines.append(
+                f"- **{entry['name']}** (`{entry['id']}`) - "
+                f"{_license_label(entry, license_texts)}. It may be used for "
+                f"non-commercial purposes only; commercial use requires {needs}.")
+        lines.append("")
 
     attributions = sorted({
         e["attribution"] for e in manifest["auto_set"] if e.get("attribution")

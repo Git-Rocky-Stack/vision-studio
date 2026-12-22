@@ -11,6 +11,12 @@ import type { ProvisionModel, ProvisionTier } from '@/types/model';
  * missing while others carry one is treated as core - installing a model the
  * user may not need is recoverable, silently skipping one a feature needs is
  * not.
+ *
+ * Hidden runtime artifacts (`manifest_only`, the AI Director embedder) install
+ * with the set but the Library never lists them, so no count, tooltip or
+ * checklist row includes them (the same rule as libraryModelCounts). They
+ * still download, and their bytes still count: they ride along with the core,
+ * everything and any non-empty custom choice.
  */
 
 /** Options the `provision:start` bridge accepts (K3). */
@@ -24,6 +30,16 @@ const INSTALLABLE_STATUSES = new Set<ProvisionModel['status']>(['missing', 'canc
 
 export function isInstallable(model: ProvisionModel): boolean {
   return INSTALLABLE_STATUSES.has(model.status);
+}
+
+/** A model the Library lists; false for a hidden runtime artifact (the AI Director embedder). */
+export function isListed(model: ProvisionModel): boolean {
+  return model.manifest_only !== true;
+}
+
+/** Models whose license allows non-commercial use only (today the OpenPose annotator). */
+export function nonCommercialModels(models: ProvisionModel[]): ProvisionModel[] {
+  return models.filter((model) => model.non_commercial === true);
 }
 
 export function hasTierData(models: ProvisionModel[]): boolean {
@@ -48,15 +64,18 @@ export function modelRemainingBytes(model: ProvisionModel): number {
 }
 
 export interface SelectionSummary {
+  /** Every id to install, hidden runtime artifacts included. */
   ids: string[];
+  /** Models the user would recognize: listed models only. */
   count: number;
+  /** Bytes still to fetch for every id, hidden artifacts included. */
   bytes: number;
 }
 
 export function summarizeSelection(models: ProvisionModel[]): SelectionSummary {
   return {
     ids: models.map((model) => model.id),
-    count: models.length,
+    count: models.filter(isListed).length,
     bytes: models.reduce((total, model) => total + modelRemainingBytes(model), 0),
   };
 }
@@ -80,13 +99,14 @@ const TIER_COPY: Record<ProvisionTier, { label: string; description: string }> =
   },
 };
 
-/** Checklist groups in display order; tierless backends get one flat group. */
+/** Checklist groups in display order (listed models only); tierless backends get one flat group. */
 export function groupByTier(models: ProvisionModel[]): TierGroup[] {
+  const listed = models.filter(isListed);
   if (!hasTierData(models)) {
-    return [{ tier: 'all', label: 'Models', description: 'The verified model set.', models }];
+    return [{ tier: 'all', label: 'Models', description: 'The verified model set.', models: listed }];
   }
   return (['core', 'extended'] as const)
-    .map((tier) => ({ tier, ...TIER_COPY[tier], models: models.filter((m) => modelTier(m) === tier) }))
+    .map((tier) => ({ tier, ...TIER_COPY[tier], models: listed.filter((m) => modelTier(m) === tier) }))
     .filter((group) => group.models.length > 0);
 }
 
@@ -108,7 +128,23 @@ export function installChoices(models: ProvisionModel[]): InstallChoices {
   };
 }
 
-/** Default custom selection: the installable core models (all of them when tierless). */
+/** Default custom selection: the installable listed core models (all of them when tierless). */
 export function defaultCustomSelection(models: ProvisionModel[]): Set<string> {
-  return new Set(models.filter((m) => isInstallable(m) && modelTier(m) === 'core').map((m) => m.id));
+  return new Set(
+    models.filter((m) => isListed(m) && isInstallable(m) && modelTier(m) === 'core').map((m) => m.id),
+  );
+}
+
+/**
+ * What a custom pick installs: the chosen listed models, plus the installable
+ * hidden runtime artifacts, which download with any install. Nothing when
+ * nothing is picked.
+ */
+export function customInstallModels(
+  models: ProvisionModel[],
+  selected: ReadonlySet<string>,
+): ProvisionModel[] {
+  const chosen = models.filter((m) => isListed(m) && isInstallable(m) && selected.has(m.id));
+  if (chosen.length === 0) return [];
+  return [...chosen, ...models.filter((m) => !isListed(m) && isInstallable(m))];
 }

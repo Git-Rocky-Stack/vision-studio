@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { ProvisionModel } from '@/types/model';
 import {
+  customInstallModels,
   defaultCustomSelection,
   groupByTier,
   installChoices,
   modelRemainingBytes,
   modelSize,
+  nonCommercialModels,
+  summarizeSelection,
 } from './provisionSelection';
 
 const GB = 1024 ** 3;
@@ -52,5 +55,54 @@ describe('provisionSelection', () => {
     ];
     expect(installChoices(models).everything.ids).toEqual(['fresh']);
     expect([...defaultCustomSelection(models)]).toEqual(['fresh']);
+  });
+
+  // The AI Director embedder installs with the set but the Library never
+  // lists it, so no count or tooltip may include it (libraryModelCounts).
+  describe('hidden runtime artifacts', () => {
+    const embedder = model({
+      id: 'embedder-all-minilm-l6-v2', name: 'all-MiniLM-L6-v2', tier: 'core',
+      manifest_only: true, size_bytes: 1 * GB,
+    });
+    const models = [
+      model({ id: 'core-a', tier: 'core', size_bytes: 3 * GB }),
+      embedder,
+      model({ id: 'ext-a', tier: 'extended', size_bytes: 9 * GB }),
+    ];
+
+    it('counts only listed models while still installing and sizing the hidden ones', () => {
+      const choices = installChoices(models);
+      expect(choices.core?.count).toBe(1);
+      expect(choices.core?.ids).toEqual(['core-a', 'embedder-all-minilm-l6-v2']);
+      expect(choices.core?.bytes).toBe(4 * GB);
+      expect(choices.everything.count).toBe(2);
+      expect(choices.everything.ids).toHaveLength(3);
+      expect(summarizeSelection([embedder]).count).toBe(0);
+    });
+
+    it('leaves them out of the custom checklist and its default selection', () => {
+      const listed = groupByTier(models).flatMap((group) => group.models.map((m) => m.id));
+      expect(listed).toEqual(['core-a', 'ext-a']);
+      expect([...defaultCustomSelection(models)]).toEqual(['core-a']);
+    });
+
+    it('rides them along with any custom pick, and with nothing when nothing is picked', () => {
+      expect(customInstallModels(models, new Set(['ext-a'])).map((m) => m.id)).toEqual([
+        'ext-a', 'embedder-all-minilm-l6-v2',
+      ]);
+      expect(customInstallModels(models, new Set())).toEqual([]);
+      // Already installed: nothing to ride along.
+      const installed = [models[0], { ...embedder, status: 'ready' as const }];
+      expect(customInstallModels(installed, new Set(['core-a'])).map((m) => m.id)).toEqual(['core-a']);
+    });
+  });
+
+  it('finds the models whose license allows non-commercial use only', () => {
+    const models = [
+      model({ id: 'annotator-openpose', non_commercial: true }),
+      model({ id: 'sd-1-5' }),
+      model({ id: 'x', non_commercial: false }),
+    ];
+    expect(nonCommercialModels(models).map((m) => m.id)).toEqual(['annotator-openpose']);
   });
 });

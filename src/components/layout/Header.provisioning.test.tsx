@@ -64,4 +64,23 @@ describe('Header provisioning pill', () => {
     render(<Header />);
     expect(screen.queryByText(/Provisioning models/)).toBeNull();
   });
+
+  it('counts models as the Library lists them, leaving out the AI Director embedder', () => {
+    const row = snapshot().models[0];
+    useAppStore.setState({
+      provisionStatus: snapshot({
+        ready_count: 2, total_count: 3,
+        models: [
+          row,
+          { ...row, id: 'sdxl-base', name: 'SDXL', status: 'ready', progress: 1 },
+          {
+            ...row, id: 'embedder-all-minilm-l6-v2', name: 'all-MiniLM-L6-v2',
+            status: 'ready', progress: 1, manifest_only: true,
+          },
+        ],
+      }),
+    });
+    render(<Header />);
+    expect(screen.getByText(/Provisioning models/)).toHaveTextContent('Provisioning models: 42% (1/2)');
+  });
 });

@@ -3,7 +3,9 @@
 import re
 from typing import Dict, List, Literal, Optional
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+from foundry.licenses import classify_license
 
 
 class ModelRecordSchema(BaseModel):
@@ -26,6 +28,10 @@ class ModelRecordSchema(BaseModel):
     vram: str = "Unknown"
     description: str = ""
     license: Optional[str] = None
+    # foundry/licenses.py category of `license` (permissive | openrail |
+    # stability-community | non-commercial | unknown), so a card can mark a
+    # non-commercial model. Derived, never read from the payload.
+    license_category: str = "unknown"
     gated: bool = False
     locations: List[str] = []
     identity: Optional[str] = None
@@ -47,6 +53,11 @@ class ModelRecordSchema(BaseModel):
         if v is not None and not re.fullmatch(r"[0-9a-f]{64}", v):
             raise ValueError("sha256 must be a 64-character lowercase hex string")
         return v
+
+    @model_validator(mode="after")
+    def _derive_license_category(self) -> "ModelRecordSchema":
+        self.license_category = classify_license(self.license).category
+        return self
 
 
 class DownloadJobSchema(BaseModel):
@@ -84,6 +95,13 @@ class ProvisionModelSchema(BaseModel):
     # A runtime artifact (the AI Director embedder) that downloads with the
     # set but is never listed in the model library; model counts leave it out.
     manifest_only: bool = False
+    # Downloads with the full install from its upstream but its license allows
+    # non-commercial use only (provision-overrides.json non_commercial_auto,
+    # today the OpenPose annotator). The install screens label it.
+    non_commercial: bool = False
+    # Canonical URL of the license's full text (foundry/licenses.py); None
+    # when the license is unknown.
+    license_url: Optional[str] = None
     # ready | missing | queued | downloading | paused | verifying | error | cancelled
     status: str
     progress: float = 0.0
@@ -164,7 +182,9 @@ class ConsentRequestSchema(BaseModel):
     model_config = {"protected_namespaces": ()}
 
     model_id: str
-    kind: str  # pickle | trust_remote_code
+    # pickle | trust_remote_code. Granting trust_remote_code is refused (422
+    # remote-code-unsupported); revoking an older grant is allowed.
+    kind: str
     granted: bool
 
 

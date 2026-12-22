@@ -128,6 +128,28 @@ describe('resolveControlNetPreflight', () => {
     expect(result.errors[0]).toMatch(/Foundry/);
   });
 
+  it('says the OpenPose annotator comes with the full install and is non-commercial', () => {
+    // Since 2026-12-21 "Install everything" / "Install remaining" includes the
+    // OpenPose annotator; after a core or custom install without it, it is a
+    // Foundry install on its own.
+    const result = resolveControlNetPreflight([buildLayer()], 'sd15', [
+      buildRecord({ id: 'controlnet-openpose-sd15' }),
+    ]);
+    expect(result.missingRecordIds).toEqual(['annotator-openpose']);
+    expect(result.errors).toEqual([
+      "Pose Guide needs 'annotator-openpose' - it installs with the full model set " +
+        '(Install remaining in the Foundry), or on its own from the Foundry. ' +
+        'It is for non-commercial use only.',
+    ]);
+  });
+
+  it('keeps the plain Foundry hint for every other missing record', () => {
+    const result = resolveControlNetPreflight([buildLayer({ preprocessor: 'depth' })], 'sd15', [
+      buildRecord({ id: 'controlnet-depth-sd15' }),
+    ]);
+    expect(result.errors).toEqual(["Pose Guide needs 'annotator-midas' - install it from the Foundry first."]);
+  });
+
   it('passes when every required record is ready', () => {
     const result = resolveControlNetPreflight([buildLayer()], 'sd15', [
       buildRecord({ id: 'controlnet-openpose-sd15' }),

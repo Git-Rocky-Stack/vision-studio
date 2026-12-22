@@ -199,6 +199,29 @@ class ModelRowsTests(unittest.TestCase):
         self.assertFalse(rows[0]["gated"])
 
 
+    def test_rows_carry_the_non_commercial_flag_and_the_license_link(self):
+        # The install screens name non-commercial members and link their
+        # license; everything else reads False with its own license's link.
+        entries = [
+            dict(_entry("annotator-openpose", license="openpose-cmu-noncommercial"),
+                 non_commercial=True),
+            _entry("sd-1-5", license="creativeml-openrail-m"),
+            _entry("unlicensed"),
+        ]
+        rows = {r["id"]: r for r in po.model_rows(entries, {}, set())}
+        self.assertIs(rows["annotator-openpose"]["non_commercial"], True)
+        self.assertEqual(
+            rows["annotator-openpose"]["license_url"],
+            "https://github.com/CMU-Perceptual-Computing-Lab/openpose/blob/master/LICENSE",
+        )
+        self.assertIs(rows["sd-1-5"]["non_commercial"], False)
+        self.assertEqual(
+            rows["sd-1-5"]["license_url"],
+            "https://huggingface.co/spaces/CompVis/stable-diffusion-license",
+        )
+        self.assertIsNone(rows["unlicensed"]["license_url"])
+
+
 # -- orchestration ----------------------------------------------------------
 
 class OrchestratorTests(unittest.TestCase):
@@ -383,6 +406,33 @@ class CorruptRefetchTests(unittest.TestCase):
         _run(_reverify_and_wait(orch))
         enqueued = [mid for (verb, mid, _t) in manager.calls if verb == "enqueue"]
         self.assertEqual(enqueued, ["civitai-42"])
+
+
+class ShippingManifestConsentTests(unittest.TestCase):
+    """The real manifest + catalog: the full install's pickle annotators."""
+
+    def test_full_install_grants_openpose_pickle_consent_like_normalbae(self):
+        import json
+
+        from foundry.provisioning import CATALOG_PATH, load_provision_manifest
+
+        with open(CATALOG_PATH, "r", encoding="utf-8") as handle:
+            catalog = json.load(handle)
+        ids = ["annotator-normalbae", "annotator-openpose"]
+        records = {mid: dict(catalog[mid], status="not_found") for mid in ids}
+        for mid in ids:
+            self.assertEqual(records[mid]["format"], "pickle", mid)
+        events = []
+        manager, consent = FakeManager(events=events), FakeConsent(events=events)
+        orch = po.ProvisionOrchestrator(
+            manifest=load_provision_manifest(), registry=FakeRegistry(records),
+            download_manager=manager, consent_store=consent, models_dir="/nonexistent",
+        )
+        _run(orch.start(model_ids=ids))
+        for mid in ids:
+            self.assertIn((mid, "pickle", "auto-provision"), consent.grants)
+            # Recorded before that model's download is queued.
+            self.assertLess(events.index(("consent", mid)), events.index(("enqueue", mid)))
 
 
 if __name__ == "__main__":

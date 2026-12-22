@@ -41,6 +41,7 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Set
 
 from foundry.download_manager import file_digest, pinned_file_matches
 from foundry.layout import direct_path
+from foundry.licenses import classify_license
 from foundry.provisioning import (
     TIER_CORE,
     TIER_EXTENDED,
@@ -208,6 +209,10 @@ def model_rows(
             # A runtime artifact (the AI Director embedder) that downloads
             # with the set but is never listed in the model library.
             "manifest_only": bool(entry.get("manifest_only", False)),
+            # Allowlisted non-commercial member (the OpenPose annotator): the
+            # install screens say so and link the license's full text.
+            "non_commercial": bool(entry.get("non_commercial", False)),
+            "license_url": classify_license(entry.get("license")).url,
             "status": _status_for(entry, job, present_ids),
             "progress": round(_fraction_done(entry, job, present_ids), 6),
             "error": getattr(job, "error", None) if job is not None else None,
@@ -432,7 +437,9 @@ class ProvisionOrchestrator:
     def _grant_curated_consent(self, model_id: str) -> None:
         """Informed auto-consent for curated first-party pickle members.
 
-        The auto-set is redistribution-audited and sha256-pinned; the
+        The auto-set is license-audited (redistributable, or on the reasoned
+        non_commercial_auto allowlist, e.g. the OpenPose annotator) and
+        sha256-pinned; the
         deny-by-default consent gate exists for *arbitrary* user-added repos.
         Grants are recorded in the audit trail with ``action="auto-provision"``
         so the provenance is durable, never a silent bypass. (No grant is ever

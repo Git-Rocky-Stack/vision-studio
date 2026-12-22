@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useAppStore } from '@/store/appStore';
 import { provisioningInitialState } from '@/store/slices/provisioningSlice';
-import { FirstRunProvisioning, diskCheck } from './FirstRunProvisioning';
+import { FirstRunProvisioning } from './FirstRunProvisioning';
 import type { HardwareProfile, ProvisionModel, ProvisionStatus } from '@/types/model';
 
 const GB = 1024 ** 3;
@@ -476,20 +476,140 @@ describe('K3 install choices', () => {
   });
 });
 
-describe('diskCheck', () => {
-  it('unknown without a profile', () => {
-    expect(diskCheck(null, 10 * GB).level).toBe('unknown');
+const EMBEDDER = {
+  id: 'embedder-all-minilm-l6-v2', name: 'all-MiniLM-L6-v2 (AI Director retrieval embedder)',
+  tier: 'core' as const, size_bytes: 1 * GB, manifest_only: true,
+};
+
+describe('counts leave out the hidden AI Director embedder', () => {
+  function withEmbedder(over: Partial<ProvisionStatus> = {}) {
+    return snapshot({
+      total_count: 4,
+      remaining_bytes: 15 * GB,
+      models: [
+        model({ id: 'core-a', name: 'Core A', tier: 'core', size_bytes: 3 * GB }),
+        model({ id: 'core-b', name: 'Core B', tier: 'core', size_bytes: 2 * GB }),
+        model(EMBEDDER),
+        model({ id: 'ext-a', name: 'Extended A', tier: 'extended', size_bytes: 9 * GB }),
+      ],
+      ...over,
+    });
+  }
+
+  beforeEach(() => {
+    window.electron = { app: { openExternal: vi.fn() } } as unknown as Window['electron'];
   });
-  it('ok with ample headroom', () => {
-    expect(diskCheck(100 * GB, 10 * GB).level).toBe('ok');
+
+  it('install tooltips count only the models the Library lists', () => {
+    seed(withEmbedder(), { hardwareProfile: hardware(500 * GB) });
+    render(<FirstRunProvisioning />);
+    expect(screen.getByTestId('provision-install-core')).toHaveAttribute('title', '2 core models');
+    expect(screen.getByTestId('provision-install')).toHaveAttribute('title', '3 models');
+    // Sizes stay honest: the embedder still downloads with core.
+    expect(screen.getByTestId('provision-install-core')).toHaveTextContent('Install core (6.0 GB)');
   });
-  it('tight under 10 percent headroom', () => {
-    expect(diskCheck(10.5 * GB, 10 * GB).level).toBe('tight');
+
+  it('the custom checklist neither lists nor counts it, and installs it with the pick', () => {
+    const startProvisioning = vi.fn();
+    seed(withEmbedder(), { hardwareProfile: hardware(500 * GB) });
+    useAppStore.setState({ startProvisioning });
+    render(<FirstRunProvisioning />);
+    fireEvent.click(screen.getByTestId('provision-custom-toggle'));
+
+    const picker = screen.getByTestId('provision-custom');
+    expect(within(picker).queryByText(/AI Director/)).toBeNull();
+    // Two select-all boxes plus Core A, Core B and Extended A: no embedder row.
+    expect(within(picker).getAllByRole('checkbox')).toHaveLength(5);
+    expect(screen.getByTestId('provision-custom-total')).toHaveTextContent('2 models selected, 6.0 GB');
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select all core models' }));
+    expect(screen.getByTestId('provision-custom-total')).toHaveTextContent('No models selected');
+    expect(screen.getByTestId('provision-install-custom')).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('checkbox', { name: /Extended A/ }));
+    expect(screen.getByTestId('provision-custom-total')).toHaveTextContent('1 model selected, 10.0 GB');
+    fireEvent.click(screen.getByTestId('provision-install-custom'));
+    expect(startProvisioning).toHaveBeenCalledWith({
+      modelIds: ['ext-a', 'embedder-all-minilm-l6-v2'],
+    });
   });
-  it('insufficient below the requirement, message carries exact sizes', () => {
-    const check = diskCheck(1 * GB, 10 * GB);
-    expect(check.level).toBe('insufficient');
-    expect(check.message).toContain('10.0 GB');
-    expect(check.message).toContain('1.0 GB');
+
+  it('an installed core group reads Installed without counting it', () => {
+    seed(withEmbedder({
+      ready_count: 2,
+      models: [
+        model({ id: 'core-a', name: 'Core A', tier: 'core', status: 'ready', progress: 1 }),
+        model({ ...EMBEDDER, status: 'missing' }),
+        model({ id: 'ext-a', name: 'Extended A', tier: 'extended', size_bytes: 9 * GB }),
+      ],
+    }), { hardwareProfile: hardware(500 * GB) });
+    render(<FirstRunProvisioning />);
+    fireEvent.click(screen.getByTestId('provision-custom-toggle'));
+    expect(screen.getByTestId('provision-group-status-core')).toHaveTextContent('Installed');
+  });
+
+  it('the not-selected note counts only listed models', () => {
+    seed(withEmbedder({
+      ready_count: 2,
+      models: [
+        model({ id: 'core-a', name: 'Core A', tier: 'core', status: 'ready', progress: 1 }),
+        model({ id: 'core-b', name: 'Core B', tier: 'core', status: 'ready', progress: 1 }),
+        model({ ...EMBEDDER, status: 'missing' }),
+        model({ id: 'ext-a', name: 'Extended A', tier: 'extended', size_bytes: 9 * GB }),
+      ],
+    }), { hardwareProfile: hardware(500 * GB) });
+    render(<FirstRunProvisioning />);
+    expect(screen.getByText(/^1 model not selected/)).toBeInTheDocument();
+  });
+});
+
+const CMU_LICENSE = 'https://github.com/CMU-Perceptual-Computing-Lab/openpose/blob/master/LICENSE';
+
+describe('the non-commercial OpenPose annotator', () => {
+  const openpose = () => model({
+    id: 'annotator-openpose', name: 'OpenPose Annotator', tier: 'extended', format: 'pickle',
+    size_bytes: 1 * GB, license: 'openpose-cmu-noncommercial', non_commercial: true,
+    license_url: CMU_LICENSE,
+  });
+
+  function withOpenpose() {
+    return snapshot({
+      total_count: 2,
+      models: [model({ id: 'core-a', name: 'Core A', tier: 'core', size_bytes: 3 * GB }), openpose()],
+    });
+  }
+
+  it('the disclosure says the full install includes it, for non-commercial use only, and links the license', () => {
+    const openExternal = vi.fn();
+    window.electron = { app: { openExternal } } as unknown as Window['electron'];
+    seed(withOpenpose(), { hardwareProfile: hardware(500 * GB) });
+    render(<FirstRunProvisioning />);
+    const notice = screen.getByTestId('provision-non-commercial-annotator-openpose');
+    expect(notice).toHaveTextContent(
+      'The full install includes OpenPose Annotator, which is for non-commercial use only.',
+    );
+    expect(notice).toHaveTextContent('Install core leaves it out.');
+    fireEvent.click(within(notice).getByRole('button', { name: 'Read the OpenPose Annotator license' }));
+    expect(openExternal).toHaveBeenCalledWith(CMU_LICENSE);
+  });
+
+  it('the custom checklist labels it Non-commercial and links the license', () => {
+    const openExternal = vi.fn();
+    window.electron = { app: { openExternal } } as unknown as Window['electron'];
+    seed(withOpenpose(), { hardwareProfile: hardware(500 * GB) });
+    render(<FirstRunProvisioning />);
+    fireEvent.click(screen.getByTestId('provision-custom-toggle'));
+    const extended = screen.getByRole('group', { name: 'Extended' });
+    expect(within(extended).getByRole('checkbox', { name: /OpenPose Annotator/ })).toBeInTheDocument();
+    expect(within(extended).getByText('Non-commercial')).toBeInTheDocument();
+    fireEvent.click(within(extended).getByRole('button', { name: 'Read the OpenPose Annotator license' }));
+    expect(openExternal).toHaveBeenCalledWith(CMU_LICENSE);
+  });
+
+  it('says nothing about non-commercial use when no such model is in the set', () => {
+    window.electron = { app: { openExternal: vi.fn() } } as unknown as Window['electron'];
+    seed(snapshot(), { hardwareProfile: hardware(500 * GB) });
+    render(<FirstRunProvisioning />);
+    expect(screen.queryByText(/non-commercial/i)).toBeNull();
   });
 });

@@ -50,6 +50,21 @@ export const CONTROLNET_UNIONS: Record<string, { recordId: string; modes: Record
   },
 };
 
+/**
+ * Where a missing record comes from, when "install it from the Foundry" is not
+ * the whole story. The OpenPose annotator installs with the full model set
+ * (first-run Install everything, the Model Library's Install remaining) since
+ * 2026-12-21; after a core or custom install that left it out, it is a Foundry
+ * install on its own. Its CMU license allows non-commercial use only.
+ */
+export const MISSING_RECORD_HINTS: Record<string, string> = {
+  'annotator-openpose':
+    'it installs with the full model set (Install remaining in the Foundry), or on its own ' +
+    'from the Foundry. It is for non-commercial use only.',
+};
+
+const DEFAULT_MISSING_RECORD_HINT = 'install it from the Foundry first.';
+
 const FAMILY_LABELS: Record<string, string> = {
   sd15: 'SD 1.5',
   sdxl: 'SDXL',
@@ -162,7 +177,8 @@ export function resolveControlNetPreflight(
   const requireReady = (recordId: string, layerName: string) => {
     const record = availableModels.find((model) => model.id === recordId);
     if (record?.status !== 'ready') {
-      errors.add(`${layerName} needs '${recordId}' - install it from the Foundry first.`);
+      const hint = MISSING_RECORD_HINTS[recordId] ?? DEFAULT_MISSING_RECORD_HINT;
+      errors.add(`${layerName} needs '${recordId}' - ${hint}`);
       missing.add(recordId);
     }
   };

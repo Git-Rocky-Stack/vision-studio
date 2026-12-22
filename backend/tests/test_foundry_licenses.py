@@ -47,6 +47,17 @@ def test_explicitly_non_commercial_licenses_are_not_redistributable():
         assert info.redistributable is False, lic
 
 
+def test_openpose_stays_non_redistributable_and_links_the_cmu_license():
+    # Auto-provisioning it from upstream (provision-overrides.json
+    # non_commercial_auto) does not change its license: never bundled, never
+    # mirrored, non-commercial use only.
+    info = classify_license("openpose-cmu-noncommercial")
+    assert info.category == "non-commercial"
+    assert info.redistributable is False
+    assert info.url == (
+        "https://github.com/CMU-Perceptual-Computing-Lab/openpose/blob/master/LICENSE")
+
+
 def test_case_and_whitespace_are_normalized():
     assert classify_license("  APACHE-2.0 ").redistributable is True
 

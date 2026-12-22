@@ -2,13 +2,14 @@
 
 Vision Studio's own source code is released under the MIT License (see `LICENSE`, shipped with the application). The application additionally bundles the runtime dependencies and provisions the AI models listed below; each retains its own license, linked here in accordance with its terms.
 
-Models under the FLUX.1 [dev] non-commercial license, and other redistribution-restricted weights (e.g. OpenPose, LTX-Video), are NOT bundled - they remain optional, user-initiated installs through the in-app Foundry.
+The FLUX.1 [dev] models (non-commercial license) and LTX-Video are NOT provisioned - they remain optional, user-initiated installs through the in-app Foundry.
 
 ## Provisioned AI Models
 
 - **AnimateDiff** (`animatediff`) - [CreativeML Open RAIL-M License](https://huggingface.co/spaces/CompVis/stable-diffusion-license)
 - **MiDaS Depth Annotator** (`annotator-midas`) - [MIT License](https://opensource.org/license/mit)
 - **NormalBAE Annotator** (`annotator-normalbae`) - [CreativeML Open RAIL-M License](https://huggingface.co/spaces/CompVis/stable-diffusion-license)
+- **OpenPose Annotator** (`annotator-openpose`) - [CMU OpenPose Non-Commercial License](https://github.com/CMU-Perceptual-Computing-Lab/openpose/blob/master/LICENSE) - non-commercial use only
 - **ControlNet Canny (SD 1.5)** (`controlnet-canny-sd15`) - [Open RAIL-M License](https://www.licenses.ai/)
 - **ControlNet Canny (SD 3.5 Large)** (`controlnet-canny-sd35`) - [Stability AI Community License](https://stability.ai/community-license-agreement) - Powered by Stability AI
 - **ControlNet Canny (SDXL)** (`controlnet-canny-sdxl`) - [CreativeML Open RAIL++-M License](https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/blob/main/LICENSE.md)
@@ -40,6 +41,12 @@ Models under the FLUX.1 [dev] non-commercial license, and other redistribution-r
 - **Stable Diffusion XL Refiner** (`sdxl-refiner`) - [CreativeML Open RAIL++-M License](https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/blob/main/LICENSE.md)
 - **SDXL VAE** (`sdxl-vae`) - [MIT License](https://opensource.org/license/mit)
 - **Stable Video Diffusion** (`svd`) - [Stability AI Community License](https://stability.ai/community-license-agreement) - Powered by Stability AI
+
+## Non-commercial use only
+
+The full install downloads the models below from their upstream source on your behalf. Vision Studio does not bundle or mirror them, and their licenses restrict how they may be used.
+
+- **OpenPose Annotator** (`annotator-openpose`) - [CMU OpenPose Non-Commercial License](https://github.com/CMU-Perceptual-Computing-Lab/openpose/blob/master/LICENSE). It may be used for non-commercial purposes only; commercial use requires a license from Carnegie Mellon University.
 
 ## Required Attributions
 

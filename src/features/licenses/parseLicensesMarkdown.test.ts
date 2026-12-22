@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseLicensesMarkdown } from './parseLicensesMarkdown';
 
@@ -67,5 +69,27 @@ describe('parseLicensesMarkdown', () => {
       b.kind === 'heading' ? [b.text] : b.spans.map((s) => s.text),
     );
     expect(everyText.join('')).not.toContain('`');
+  });
+
+  it('renders the shipped Non-commercial use only section as a heading, a sentence and a linked item', () => {
+    // The real file the About > Licenses screen shows (backend/foundry/notices.py).
+    const shipped = readFileSync(resolve(__dirname, '../../../THIRD-PARTY-LICENSES.md'), 'utf8');
+    const blocks = parseLicensesMarkdown(shipped);
+    const start = blocks.findIndex((b) => b.kind === 'heading' && b.text === 'Non-commercial use only');
+    expect(start).toBeGreaterThan(0);
+    const [heading, intro, item] = blocks.slice(start, start + 3);
+    expect(heading).toEqual({ kind: 'heading', level: 2, text: 'Non-commercial use only' });
+    expect(intro.kind).toBe('paragraph');
+    if (item.kind !== 'listItem') throw new Error('expected the OpenPose list item');
+    expect(item.spans).toContainEqual({ kind: 'bold', text: 'OpenPose Annotator' });
+    expect(item.spans).toContainEqual({ kind: 'code', text: 'annotator-openpose' });
+    expect(item.spans).toContainEqual({
+      kind: 'link',
+      text: 'CMU OpenPose Non-Commercial License',
+      url: 'https://github.com/CMU-Perceptual-Computing-Lab/openpose/blob/master/LICENSE',
+    });
+    expect(item.spans.map((span) => span.text).join('')).toContain(
+      'It may be used for non-commercial purposes only; commercial use requires a license from Carnegie Mellon University.',
+    );
   });
 });

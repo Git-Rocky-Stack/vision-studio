@@ -49,6 +49,8 @@ export interface ModelRecord {
   vram: string;
   description: string;
   license: string | null;
+  /** foundry/licenses.py category of the effective license; absent on older backends. */
+  license_category?: string;
   gated: boolean;
   // M3 location/index fields (absent on older payloads):
   locations?: string[];
@@ -267,6 +269,14 @@ export interface ProvisionModel {
    * but is never listed in the model library, so model counts leave it out.
    */
   manifest_only?: boolean;
+  /**
+   * Installs with the full set from its upstream, but its license allows
+   * non-commercial use only (today the OpenPose annotator). The install
+   * screens say so and link the license. Absent on older backends.
+   */
+  non_commercial?: boolean;
+  /** Canonical URL of the license's full text; null when the license is unknown. */
+  license_url?: string | null;
 }
 
 export type ProvisionTier = 'core' | 'extended';

@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useAppStore } from '@/store/appStore';
 import { provisioningInitialState } from '@/store/slices/provisioningSlice';
 import { ProvisioningCard } from './ProvisioningCard';
-import type { ProvisionModel, ProvisionStatus } from '@/types/model';
+import type { HardwareProfile, ProvisionModel, ProvisionStatus } from '@/types/model';
 
 function model(over: Partial<ProvisionModel> = {}): ProvisionModel {
   return {
@@ -26,7 +26,7 @@ afterEach(cleanup);
 
 describe('ProvisioningCard', () => {
   beforeEach(() => {
-    useAppStore.setState({ ...provisioningInitialState });
+    useAppStore.setState({ ...provisioningInitialState, hardwareProfile: null });
   });
 
   it('renders nothing without a snapshot', () => {
@@ -168,5 +168,92 @@ describe('ProvisioningCard', () => {
     rerender(<ProvisioningCard />);
     fireEvent.click(screen.getByTestId('provisioning-card-resume'));
     expect(resumeProvisioning).toHaveBeenCalledOnce();
+  });
+
+  describe('Install remaining checks free disk space first', () => {
+    const GB = 1024 ** 3;
+    const incomplete = () => snapshot({
+      complete: false, ready_count: 10, remaining_bytes: 50 * GB,
+      models: [model({ status: 'missing', progress: 0 })],
+    });
+    const disk = (freeBytes: number) => ({ disk_free_bytes: freeBytes } as HardwareProfile);
+
+    it('blocks the button and says why when the remaining set does not fit', () => {
+      const loadHardwareProfile = vi.fn();
+      const refreshProvisionStatus = vi.fn();
+      useAppStore.setState({
+        provisionStatus: incomplete(), hardwareProfile: disk(10 * GB),
+        loadHardwareProfile, refreshProvisionStatus,
+      });
+      render(<ProvisioningCard />);
+      expect(screen.getByTestId('provisioning-card-install')).toBeDisabled();
+      expect(screen.getByTestId('provisioning-card-disk')).toHaveTextContent(
+        'Not enough disk space: 50.0 GB needed, only 10.0 GB free. Free up space, then re-check.',
+      );
+      refreshProvisionStatus.mockClear();
+      fireEvent.click(screen.getByTestId('provisioning-card-disk-recheck'));
+      expect(loadHardwareProfile).toHaveBeenCalledOnce();
+      expect(refreshProvisionStatus).toHaveBeenCalledOnce();
+    });
+
+    it('warns but still installs when space is tight', () => {
+      useAppStore.setState({ provisionStatus: incomplete(), hardwareProfile: disk(52 * GB) });
+      render(<ProvisioningCard />);
+      expect(screen.getByTestId('provisioning-card-install')).toBeEnabled();
+      expect(screen.getByTestId('provisioning-card-disk')).toHaveTextContent(/Space is tight/);
+      expect(screen.queryByTestId('provisioning-card-disk-recheck')).toBeNull();
+    });
+
+    it('stays quiet when there is room, or when free space is unknown', () => {
+      useAppStore.setState({ provisionStatus: incomplete(), hardwareProfile: disk(500 * GB) });
+      const { rerender } = render(<ProvisioningCard />);
+      expect(screen.getByTestId('provisioning-card-install')).toBeEnabled();
+      expect(screen.queryByTestId('provisioning-card-disk')).toBeNull();
+
+      useAppStore.setState({ hardwareProfile: null });
+      rerender(<ProvisioningCard />);
+      expect(screen.getByTestId('provisioning-card-install')).toBeEnabled();
+      expect(screen.queryByTestId('provisioning-card-disk')).toBeNull();
+    });
+  });
+
+  describe('the non-commercial OpenPose annotator', () => {
+    const CMU_LICENSE = 'https://github.com/CMU-Perceptual-Computing-Lab/openpose/blob/master/LICENSE';
+    const openpose = (over: Partial<ProvisionModel> = {}) => model({
+      id: 'annotator-openpose', name: 'OpenPose Annotator', non_commercial: true,
+      license: 'openpose-cmu-noncommercial', license_url: CMU_LICENSE, ...over,
+    });
+
+    it('says the full install includes it, for non-commercial use only, and links the license', () => {
+      const openExternal = vi.fn();
+      window.electron = { app: { openExternal } } as unknown as Window['electron'];
+      useAppStore.setState({
+        provisionStatus: snapshot({
+          complete: false, remaining_bytes: 50,
+          models: [model(), openpose({ status: 'missing', progress: 0 })],
+        }),
+      });
+      render(<ProvisioningCard />);
+      const notice = screen.getByTestId('provision-non-commercial-annotator-openpose');
+      expect(notice).toHaveTextContent(
+        'The full install includes OpenPose Annotator, which is for non-commercial use only.',
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Read the OpenPose Annotator license' }));
+      expect(openExternal).toHaveBeenCalledWith(CMU_LICENSE);
+    });
+
+    it('once installed, still says it is for non-commercial use only', () => {
+      useAppStore.setState({ provisionStatus: snapshot({ models: [model(), openpose()] }) });
+      render(<ProvisioningCard />);
+      expect(screen.getByTestId('provision-non-commercial-annotator-openpose')).toHaveTextContent(
+        'OpenPose Annotator is installed and is for non-commercial use only.',
+      );
+    });
+
+    it('says nothing about it when the set has no such model', () => {
+      useAppStore.setState({ provisionStatus: snapshot() });
+      render(<ProvisioningCard />);
+      expect(screen.queryByText(/non-commercial/i)).toBeNull();
+    });
   });
 });

@@ -172,6 +172,48 @@
       "size_bytes": 290767728
     },
     {
+      "id": "annotator-openpose",
+      "name": "OpenPose Annotator",
+      "artifact_type": "annotator",
+      "license": "openpose-cmu-noncommercial",
+      "license_category": "non-commercial",
+      "attribution": null,
+      "gated": false,
+      "tier": "extended",
+      "source": {
+        "kind": "hf",
+        "repo_id": "lllyasviel/Annotators",
+        "revision": "982e7edaec38759d914a963c48c4726685de7d96",
+        "snapshots": [
+          {
+            "repo_id": "lllyasviel/Annotators",
+            "revision": "982e7edaec38759d914a963c48c4726685de7d96",
+            "subdir": "",
+            "files": [
+              {
+                "path": "body_pose_model.pth",
+                "size": 209267595,
+                "sha256": "25a948c16078b0f08e236bda51a385d855ef4c153598947c28c0d47ed94bb746"
+              },
+              {
+                "path": "hand_pose_model.pth",
+                "size": 147341049,
+                "sha256": "b76b00d1750901abd07b9f9d8c98cc3385b8fe834a26d4b4f0aad439e75fc600"
+              },
+              {
+                "path": "facenet.pth",
+                "size": 153718792,
+                "sha256": "8beb52e548624ffcc4aed12af7aee7dcbfaeea420c75609fee999fe7add79d43"
+              }
+            ]
+          }
+        ]
+      },
+      "approx_bytes": 536870912,
+      "size_bytes": 510327436,
+      "non_commercial": true
+    },
+    {
       "id": "controlnet-canny-sd15",
       "name": "ControlNet Canny (SD 1.5)",
       "artifact_type": "controlnet",
@@ -1721,18 +1763,12 @@
   ],
   "manual_only": [
     {
-      "id": "annotator-openpose",
-      "artifact_type": "annotator",
-      "license": "openpose-cmu-noncommercial",
-      "reason": "license-not-redistributable:non-commercial"
-    },
-    {
       "id": "ltx-video",
       "artifact_type": "diffusers-pipeline",
       "license": "ltx-video-license",
       "reason": "license-not-redistributable:non-commercial"
     }
   ],
-  "total_approx_bytes": 137584076381,
-  "total_size_bytes": 247007246030
+  "total_approx_bytes": 138120947293,
+  "total_size_bytes": 247517573466
 }
