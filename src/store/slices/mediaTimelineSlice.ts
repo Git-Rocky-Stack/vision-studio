@@ -1388,7 +1388,7 @@ export function createMediaTimelineActions(set: AppSet, get: AppGet) {
         const targetTrack = state.timelineTracks.find(
           (item) => item.id === (updates.trackId ?? currentClip.trackId),
         );
-        if (!sourceTrack || !targetTrack || targetTrack.locked) {
+        if (!sourceTrack || !targetTrack || sourceTrack.locked || targetTrack.locked) {
           return {};
         }
 
@@ -1721,7 +1721,8 @@ export function createMediaTimelineActions(set: AppSet, get: AppGet) {
     deleteTimelineClip: (clipId: string) =>
       set((state) => {
         const clip = state.timelineClips.find((item) => item.id === clipId);
-        if (!clip) {
+        // A locked track's clips are frozen: no move, trim, split or delete.
+        if (!clip || state.timelineTracks.find((item) => item.id === clip.trackId)?.locked) {
           return {};
         }
 

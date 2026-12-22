@@ -983,6 +983,11 @@ export const Timeline = memo(function Timeline() {
   );
   const activeClip = activeTimelineClipId ? clipLookup.get(activeTimelineClipId) ?? null : null;
   const activeClipMediaAsset = activeClip ? mediaLookup.get(activeClip.mediaAssetId) ?? null : null;
+  // A clip on a locked track cannot be split, duplicated or deleted; the
+  // store refuses those edits, so the controls say so instead of doing nothing.
+  const activeClipLocked = activeClip
+    ? Boolean(timelineTracks.find((track) => track.id === activeClip.trackId)?.locked)
+    : false;
   const activeClipDraftRange =
     activeClip && retakeDraftRange?.clipId === activeClip.id ? retakeDraftRange : null;
   const canAuthorRetake = activeClipMediaAsset?.type === 'video';
@@ -1343,7 +1348,7 @@ export const Timeline = memo(function Timeline() {
         return;
       }
 
-      if ((event.key === 'Delete' || event.key === 'Backspace') && activeClip) {
+      if ((event.key === 'Delete' || event.key === 'Backspace') && activeClip && !activeClipLocked) {
         event.preventDefault();
         setDeleteTargetId(activeClip.id);
       }
@@ -1353,6 +1358,7 @@ export const Timeline = memo(function Timeline() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [
     activeClip,
+    activeClipLocked,
     activeSequence,
     duplicateTimelineClip,
     moveTimelineClip,
@@ -1550,27 +1556,30 @@ export const Timeline = memo(function Timeline() {
             <button
               type="button"
               onClick={() => splitTimelineClip(activeClip.id, useAppStore.getState().currentTime)}
+              disabled={activeClipLocked}
               className={TOOL_BUTTON_CLASS}
               aria-label="Split clip"
-              title="Split clip at the playhead (S)"
+              title={activeClipLocked ? 'Unlock the track to split the clip' : 'Split clip at the playhead (S)'}
             >
               Split
             </button>
             <button
               type="button"
               onClick={() => duplicateTimelineClip(activeClip.id)}
+              disabled={activeClipLocked}
               className={TOOL_BUTTON_CLASS}
               aria-label="Duplicate clip"
-              title="Duplicate clip (Ctrl+D)"
+              title={activeClipLocked ? 'Unlock the track to duplicate the clip' : 'Duplicate clip (Ctrl+D)'}
             >
               Duplicate
             </button>
             <button
               type="button"
               onClick={() => setDeleteTargetId(activeClip.id)}
+              disabled={activeClipLocked}
               className={TOOL_BUTTON_DANGER_CLASS}
               aria-label="Delete clip"
-              title="Delete clip (Delete)"
+              title={activeClipLocked ? 'Unlock the track to delete the clip' : 'Delete clip (Delete)'}
             >
               Delete
             </button>

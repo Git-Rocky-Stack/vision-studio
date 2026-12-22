@@ -1550,6 +1550,20 @@ We only get one pass at this.
       expect(useAppStore.getState().activeTimelineClipId).not.toBe(duplicate!.id);
     });
 
+    it('refuses to delete or move a clip off a locked track', () => {
+      const { primaryTrack, altTrack, clipA } = seedTimelineClips();
+      useAppStore.getState().updateTimelineTrack(primaryTrack.id, { locked: true });
+
+      useAppStore.getState().deleteTimelineClip(clipA.id);
+      useAppStore.getState().moveTimelineClip(clipA.id, { trackId: altTrack.id, startMs: 0 });
+
+      const clip = useAppStore.getState().timelineClips.find((item) => item.id === clipA.id);
+      expect(clip?.trackId).toBe(primaryTrack.id);
+      expect(
+        useAppStore.getState().timelineTracks.find((track) => track.id === primaryTrack.id)?.clipIds,
+      ).toContain(clipA.id);
+    });
+
     it('manages clip-local retake ranges and take approval state', () => {
       const { clipA } = seedTimelineClips();
       const state = useAppStore.getState();

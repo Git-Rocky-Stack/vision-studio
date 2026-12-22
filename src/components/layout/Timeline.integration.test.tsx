@@ -241,6 +241,27 @@ describe('Timeline integration', () => {
     expect(useAppStore.getState().timelineClips).toHaveLength(2);
   });
 
+  it('disables the clip tools and the Delete key on a locked track', async () => {
+    const user = userEvent.setup();
+    seedProjectAndMedia();
+    render(<Timeline />);
+
+    await user.selectOptions(screen.getByLabelText('Media asset for timeline'), 'media-video');
+    await user.click(screen.getByLabelText('Add clip to timeline'));
+    const clip = useAppStore.getState().timelineClips[0];
+    await user.click(screen.getByTestId(`timeline-clip-${clip.id}`));
+    act(() => {
+      useAppStore.getState().updateTimelineTrack(clip.trackId, { locked: true });
+    });
+
+    for (const name of ['Split clip', 'Duplicate clip', 'Delete clip']) {
+      expect(screen.getByLabelText(name)).toBeDisabled();
+    }
+    await user.keyboard('{Delete}');
+    expect(screen.queryByRole('button', { name: 'Delete Clip' })).not.toBeInTheDocument();
+    expect(useAppStore.getState().timelineClips).toHaveLength(1);
+  });
+
   it('marks and clears a play range on the active sequence', async () => {
     const user = userEvent.setup();
     seedProjectAndMedia();

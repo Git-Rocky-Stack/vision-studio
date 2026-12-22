@@ -1129,6 +1129,8 @@ export function TimelineClipInspector({
           variant="danger"
           size="xs"
           onClick={() => setClipDeleteTargetId(clip.id)}
+          disabled={Boolean(track.locked)}
+          title={track.locked ? 'Unlock the track to delete the clip' : undefined}
           aria-haspopup="dialog"
         >
           Delete
