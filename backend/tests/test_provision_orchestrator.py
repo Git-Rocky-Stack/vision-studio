@@ -25,9 +25,9 @@ from foundry import provision_orchestrator as po  # type: ignore[import-not-foun
 _run = asyncio.run
 
 
-async def _start_and_wait(orch, **kwargs):
-    """start() + await the background reverify pass it launched."""
-    status = await orch.start(**kwargs)
+async def _reverify_and_wait(orch, **kwargs):
+    """reverify() + await the background pass it launched."""
+    status = await orch.reverify(**kwargs)
     await orch.wait_for_reverify()
     return status
 
@@ -276,6 +276,23 @@ class OrchestratorTests(unittest.TestCase):
         _run(orch.start(hf_token="hf_SECRET"))
         self.assertEqual(manager.calls, [("enqueue", "a", "hf_SECRET")])
 
+    def test_resume_restarts_only_the_paused_and_failed_jobs(self):
+        # Resume / Retry act on what the user chose: the interrupted jobs.
+        # A model the user left out (no job), a cancelled one and an
+        # installed one are never queued.
+        entries = [_entry(mid) for mid in ("paused", "failed", "cancelled", "left-out", "installed")]
+        records = {mid: {"id": mid, "status": "not_found"} for mid in ("paused", "failed", "cancelled", "left-out")}
+        records["installed"] = {"id": "installed", "status": "ready"}
+        jobs = [_job("paused", "paused"), _job("failed", "error", error="x"),
+                _job("cancelled", "cancelled"), _job("installed", "ready")]
+        orch, manager, *_ = self._orch(entries, records, jobs=jobs)
+        status = _run(orch.resume(hf_token="hf_T"))
+        self.assertEqual(
+            sorted(manager.calls),
+            [("resume", "failed", "hf_T"), ("resume", "paused", "hf_T")],
+        )
+        self.assertEqual(status["schema_version"], 1)
+
     def test_pause_and_cancel_fan_out(self):
         entries = [_entry("a"), _entry("b"), _entry("c")]
         records = {mid: {"id": mid, "status": "not_found"} for mid in ("a", "b", "c")}
@@ -337,7 +354,7 @@ class CorruptRefetchTests(unittest.TestCase):
                   "format": "pickle", "artifact_type": "edit-model"}
         self._seed("edit-gfpgan-v14", b"WRONG-bytes")  # present but corrupt
         orch, manager = self._orch(entry, record)
-        _run(_start_and_wait(orch, reverify=True))
+        _run(_reverify_and_wait(orch))
         enqueued = [mid for (verb, mid, _t) in manager.calls if verb == "enqueue"]
         self.assertEqual(enqueued, ["edit-gfpgan-v14"])
 
@@ -349,7 +366,7 @@ class CorruptRefetchTests(unittest.TestCase):
                   "format": "pickle", "artifact_type": "edit-model"}
         self._seed("edit-gfpgan-v14", b"correct-bytes")  # present and valid
         orch, manager = self._orch(entry, record)
-        _run(_start_and_wait(orch, reverify=True))
+        _run(_reverify_and_wait(orch))
         self.assertEqual(manager.calls, [])  # nothing re-enqueued
 
     def test_reverify_reads_a_flat_direct_url_checkpoint_where_it_was_written(self):
@@ -363,7 +380,7 @@ class CorruptRefetchTests(unittest.TestCase):
         with open(os.path.join(self.dir, "checkpoints", "civitai-42.safetensors"), "wb") as fh:
             fh.write(b"WRONG-bytes")
         orch, manager = self._orch(entry, record)
-        _run(_start_and_wait(orch, reverify=True))
+        _run(_reverify_and_wait(orch))
         enqueued = [mid for (verb, mid, _t) in manager.calls if verb == "enqueue"]
         self.assertEqual(enqueued, ["civitai-42"])
 

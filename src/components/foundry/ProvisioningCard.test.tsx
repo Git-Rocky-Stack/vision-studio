@@ -72,6 +72,77 @@ describe('ProvisioningCard', () => {
     expect(useAppStore.getState().firstRunProvisionDismissed).toBe(false);
   });
 
+  it('counts models as the Library lists them, leaving out the AI Director embedder', () => {
+    const embedder = model({
+      id: 'embedder-all-minilm-l6-v2', name: 'all-MiniLM-L6-v2', manifest_only: true,
+    });
+    useAppStore.setState({
+      provisionStatus: snapshot({
+        total_count: 3, ready_count: 3,
+        models: [model(), embedder, model({ id: 'sdxl-base', name: 'SDXL' })],
+      }),
+    });
+    const { rerender } = render(<ProvisioningCard />);
+    expect(screen.getByText('All 2 models installed')).toBeInTheDocument();
+
+    useAppStore.setState({
+      provisionStatus: snapshot({
+        total_count: 3, ready_count: 2, complete: false, remaining_bytes: 50,
+        models: [model(), embedder, model({ id: 'sdxl-base', name: 'SDXL', status: 'missing', progress: 0 })],
+      }),
+    });
+    rerender(<ProvisioningCard />);
+    expect(screen.getByText(/^1 of 2 models installed/)).toBeInTheDocument();
+  });
+
+  it('Verify and repair shows its progress, then its result', () => {
+    useAppStore.setState({
+      provisionStatus: snapshot({
+        reverify: { state: 'running', checked_bytes: 25, total_bytes: 100, corrupt: [], error: null },
+      }),
+    });
+    const { rerender } = render(<ProvisioningCard />);
+    expect(screen.getByRole('progressbar', { name: /verify and repair/i })).toHaveAttribute('aria-valuenow', '25');
+    expect(screen.getByTestId('provisioning-card-reverify')).toHaveTextContent(/Checking installed models/);
+    expect(screen.getByTestId('provisioning-card-verify')).toBeDisabled();
+
+    useAppStore.setState({
+      provisionStatus: snapshot({
+        reverify: { state: 'done', checked_bytes: 100, total_bytes: 100, corrupt: [], error: null },
+      }),
+    });
+    rerender(<ProvisioningCard />);
+    expect(screen.getByTestId('provisioning-card-reverify')).toHaveTextContent(/found no damaged files/);
+    expect(screen.getByTestId('provisioning-card-verify')).toBeEnabled();
+
+    useAppStore.setState({
+      provisionStatus: snapshot({
+        reverify: { state: 'done', checked_bytes: 100, total_bytes: 100, corrupt: ['sd-1-5'], error: null },
+      }),
+    });
+    rerender(<ProvisioningCard />);
+    expect(screen.getByTestId('provisioning-card-reverify')).toHaveTextContent(
+      'Verify and repair found damaged files in SD 1.5 and queued it to download again.',
+    );
+
+    useAppStore.setState({
+      provisionStatus: snapshot({
+        reverify: { state: 'error', checked_bytes: 0, total_bytes: 100, corrupt: [], error: 'disk unplugged' },
+      }),
+    });
+    rerender(<ProvisioningCard />);
+    expect(screen.getByTestId('provisioning-card-reverify')).toHaveTextContent(
+      'Verify and repair could not finish: disk unplugged',
+    );
+  });
+
+  it('Verify and repair says it only re-checks installed models', () => {
+    useAppStore.setState({ provisionStatus: snapshot() });
+    render(<ProvisioningCard />);
+    const verify = screen.getByTestId('provisioning-card-verify');
+    expect(verify.getAttribute('title')).not.toMatch(/not yet installed/);
+  });
+
   it('live set: shows progress and pause; paused set: shows resume', () => {
     const pauseProvisioning = vi.fn();
     const resumeProvisioning = vi.fn();

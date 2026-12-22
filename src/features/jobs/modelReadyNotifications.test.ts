@@ -1,8 +1,23 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useAppStore } from '@/store/appStore';
-import type { DownloadJob, ModelRecord } from '@/types/model';
+import type { DownloadJob, ModelRecord, ProvisionModel, ProvisionStatus } from '@/types/model';
 import { startModelReadyNotifications } from './modelReadyNotifications';
+
+function provisionRow(id: string, status: ProvisionModel['status']): ProvisionModel {
+  return {
+    id, name: id, license: null, attribution: null, approx_bytes: 100, format: null,
+    gated: false, status, progress: status === 'ready' ? 1 : 0.5, error: null, gate_url: null,
+  };
+}
+
+function provisioning(models: ProvisionModel[]): ProvisionStatus {
+  return {
+    schema_version: 1, overall_progress: 0.5, total_bytes: 100, present_bytes: 0,
+    remaining_bytes: 50, speed: 0, eta: null, total_count: models.length, ready_count: 0,
+    active_count: 0, error_count: 0, complete: false, attribution: null, models,
+  };
+}
 
 function job(modelId: string, status: DownloadJob['status']): DownloadJob {
   return {
@@ -82,6 +97,36 @@ describe('startModelReadyNotifications (#J11)', () => {
     const calls = refreshDownloads.mock.calls.length;
     await vi.advanceTimersByTimeAsync(5000);
     expect(refreshDownloads.mock.calls.length).toBeLessThanOrEqual(calls + 1);
+    stop();
+  });
+
+  it('refreshes the catalog when a provisioned model finishes, with no download list loaded', async () => {
+    // First-run provisioning fills provisionStatus app-wide; store.downloads
+    // stays empty unless Foundry or Settings opened. The newly installed
+    // model must still unlock wherever the user is.
+    useAppStore.setState({
+      downloads: {},
+      provisionStatus: provisioning([provisionRow('sdxl-base', 'downloading')]),
+    });
+    const { stop, loadModels } = start();
+
+    useAppStore.setState({ provisionStatus: provisioning([provisionRow('sdxl-base', 'ready')]) });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(loadModels).toHaveBeenCalledTimes(1);
+
+    // A later snapshot with nothing new does not refresh again.
+    useAppStore.setState({ provisionStatus: provisioning([provisionRow('sdxl-base', 'ready')]) });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(loadModels).toHaveBeenCalledTimes(1);
+    stop();
+  });
+
+  it('does not refresh for a provisioned model already ready when first seen', async () => {
+    useAppStore.setState({ provisionStatus: provisioning([provisionRow('sdxl-base', 'ready')]) });
+    const { stop, loadModels } = start();
+    useAppStore.setState({ provisionStatus: provisioning([provisionRow('sdxl-base', 'ready')]) });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(loadModels).not.toHaveBeenCalled();
     stop();
   });
 

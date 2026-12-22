@@ -40,6 +40,24 @@ export function hasLiveProvisionJob(status: ProvisionStatus | null): boolean {
   return status !== null && status.models.some((m) => LIVE_STATUSES.has(m.status));
 }
 
+/**
+ * Model counts as the Library lists them. The backend aggregate counts every
+ * auto-set entry, including manifest-only runtime artifacts (the AI Director
+ * embedder) that download with the set but never appear in the Library.
+ */
+export function libraryModelCounts(status: ProvisionStatus): { total: number; ready: number } {
+  const unlisted = status.models.filter((m) => m.manifest_only === true);
+  return {
+    total: status.total_count - unlisted.length,
+    ready: status.ready_count - unlisted.filter((m) => m.status === 'ready').length,
+  };
+}
+
+/** Verify and repair is still hashing the installed copies. */
+export function isProvisionReverifying(status: ProvisionStatus | null): boolean {
+  return status?.reverify?.state === 'running';
+}
+
 type ProvisioningBridge = NonNullable<Window['electron']>['provisioning'];
 
 export function createProvisioningActions(set: AppSet, get: AppGet) {

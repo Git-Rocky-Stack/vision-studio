@@ -127,6 +127,13 @@ export function ProvisionCustomPicker({
           const installable = group.models.filter(isInstallable);
           const chosen = installable.filter((m) => selected.has(m.id));
           const groupBytes = installable.reduce((total, m) => total + modelRemainingBytes(m), 0);
+          // Nothing left to pick is not the same as installed: a failed model
+          // cannot be picked here either (Retry failed handles it).
+          const readyCount = group.models.filter((m) => m.status === 'ready').length;
+          const lockedLabel =
+            readyCount === group.models.length
+              ? 'Installed'
+              : `${readyCount} of ${group.models.length} installed`;
           const groupLabelId = `${baseId}-${group.tier}-label`;
           return (
             <fieldset key={group.tier} aria-labelledby={groupLabelId} className="flex flex-col gap-2">
@@ -146,12 +153,13 @@ export function ProvisionCustomPicker({
                   <p className="type-caption">{group.description}</p>
                 </div>
                 <span
+                  data-testid={`provision-group-status-${group.tier}`}
                   className={cn(
                     'flex-shrink-0 text-text-muted',
                     installable.length > 0 ? 'data-mono' : 'mono-label',
                   )}
                 >
-                  {installable.length > 0 ? formatBytes(groupBytes) : 'Installed'}
+                  {installable.length > 0 ? formatBytes(groupBytes) : lockedLabel}
                 </span>
               </div>
               <ul className="flex flex-col gap-1 pl-7">

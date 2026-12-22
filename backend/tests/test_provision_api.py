@@ -106,6 +106,16 @@ class ProvisionApiTests(unittest.TestCase):
             self.assertIn(row["tier"], {"core", "extended"})
             self.assertIsInstance(row["size_bytes"], int)
 
+    def test_status_marks_the_entries_the_model_library_never_lists(self):
+        # The AI Director embedder downloads with the set but is not a library
+        # model; the renderer needs the flag to count models as the Library
+        # shows them.
+        response = client.get("/api/models/provision/status")
+        self.assertEqual(response.status_code, 200)
+        flags = {row["id"]: row.get("manifest_only") for row in response.json()["models"]}
+        self.assertIs(flags["embedder-all-minilm-l6-v2"], True)
+        self.assertIs(flags["sd-1-5"], False)
+
     def test_pause_dispatches_to_orchestrator(self):
         with mock.patch.object(main.provision_orchestrator, "pause", return_value=_SNAPSHOT) as pause:
             response = client.post("/api/models/provision/pause")
@@ -118,32 +128,105 @@ class ProvisionApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         cancel.assert_called_once()
 
-    def test_resume_calls_start_with_hf_token(self):
-        with mock.patch.object(main.provision_orchestrator, "start", return_value=_SNAPSHOT) as start:
+    def test_resume_calls_resume_with_hf_token(self):
+        with mock.patch.object(main.provision_orchestrator, "resume", return_value=_SNAPSHOT) as resume:
             response = client.post(
                 "/api/models/provision/resume", headers={"X-HF-Token": "hf_TT"})
         self.assertEqual(response.status_code, 200)
-        _args, kwargs = start.call_args
+        _args, kwargs = resume.call_args
         self.assertEqual(kwargs.get("hf_token"), "hf_TT")
 
-    def test_reverify_calls_start_with_reverify_true(self):
-        with mock.patch.object(main.provision_orchestrator, "start", return_value=_SNAPSHOT) as start:
+    def test_reverify_calls_reverify_with_hf_token(self):
+        with mock.patch.object(main.provision_orchestrator, "reverify", return_value=_SNAPSHOT) as reverify:
             response = client.post(
                 "/api/models/provision/reverify", headers={"X-HF-Token": "hf_TT"})
         self.assertEqual(response.status_code, 200)
-        _args, kwargs = start.call_args
-        self.assertTrue(kwargs.get("reverify"))
+        _args, kwargs = reverify.call_args
         self.assertEqual(kwargs.get("hf_token"), "hf_TT")
 
-    def test_resume_does_not_reverify(self):
-        with mock.patch.object(main.provision_orchestrator, "start", return_value=_SNAPSHOT) as start:
+    def test_resume_and_reverify_never_start_the_whole_set(self):
+        with mock.patch.object(main.provision_orchestrator, "start") as start, \
+                mock.patch.object(main.provision_orchestrator, "resume", return_value=_SNAPSHOT), \
+                mock.patch.object(main.provision_orchestrator, "reverify", return_value=_SNAPSHOT):
             client.post("/api/models/provision/resume")
-        _args, kwargs = start.call_args
-        self.assertFalse(kwargs.get("reverify", False))
+            client.post("/api/models/provision/reverify")
+        start.assert_not_called()
 
     def test_unknown_action_returns_404(self):
         response = client.post("/api/models/provision/frobnicate")
         self.assertEqual(response.status_code, 404)
+
+
+class _ScopeJob:
+    def __init__(self, model_id, status):
+        self.model_id, self.status = model_id, status
+        self.progress, self.speed, self.error, self.gate_url = 0.0, 0.0, None, None
+
+
+class _ScopeRegistry:
+    def __init__(self, records):
+        self._records = records
+
+    def get_record(self, model_id):
+        return self._records.get(model_id)
+
+
+class _ScopeManager:
+    def __init__(self, jobs):
+        self._jobs = list(jobs)
+        self.calls = []
+
+    def list_jobs(self):
+        return list(self._jobs)
+
+    def enqueue(self, model_id, token=None):
+        self.calls.append(("enqueue", model_id))
+
+    def resume(self, model_id, token=None):
+        self.calls.append(("resume", model_id))
+
+
+class _ScopeConsent:
+    def grant(self, model_id, kind, action="grant"):
+        pass
+
+
+class ProvisionControlScopeTests(unittest.TestCase):
+    """Resume, Retry and Verify and repair act only on what the user chose.
+
+    The user installed 'chosen' (now paused) and 'failed' (now errored) and
+    left 'left-out' out; 'installed' is on disk. Neither control may start a
+    download of 'left-out' (review: a Verify and repair after Skip for now
+    queued the whole ~230 GB set)."""
+
+    def _orchestrator(self):
+        from foundry.provision_orchestrator import ProvisionOrchestrator
+
+        ids = ("chosen", "failed", "left-out", "installed")
+        entries = [{"id": mid, "name": mid, "approx_bytes": 1} for mid in ids]
+        records = {mid: {"id": mid, "status": "not_found"} for mid in ids}
+        records["installed"]["status"] = "ready"
+        manager = _ScopeManager([_ScopeJob("chosen", "paused"), _ScopeJob("failed", "error")])
+        orchestrator = ProvisionOrchestrator(
+            manifest={"schema": 1, "auto_set": entries}, registry=_ScopeRegistry(records),
+            download_manager=manager, consent_store=_ScopeConsent(), models_dir="/nonexistent",
+        )
+        return orchestrator, manager
+
+    def test_resume_never_downloads_a_model_the_user_left_out(self):
+        orchestrator, manager = self._orchestrator()
+        with mock.patch.object(main, "provision_orchestrator", orchestrator):
+            response = client.post("/api/models/provision/resume")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(sorted(manager.calls), [("resume", "chosen"), ("resume", "failed")])
+
+    def test_reverify_never_downloads_a_model_that_is_not_installed(self):
+        orchestrator, manager = self._orchestrator()
+        with mock.patch.object(main, "provision_orchestrator", orchestrator):
+            response = client.post("/api/models/provision/reverify")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["reverify"]["state"], "running")
+        self.assertEqual(manager.calls, [])
 
 
 if __name__ == "__main__":

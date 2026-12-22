@@ -262,9 +262,27 @@ export interface ProvisionModel {
   tier?: ProvisionTier;
   /** K3 exact download size in bytes. Absent on older backends: use approx_bytes. */
   size_bytes?: number;
+  /**
+   * A runtime artifact (the AI Director embedder) that downloads with the set
+   * but is never listed in the model library, so model counts leave it out.
+   */
+  manifest_only?: boolean;
 }
 
 export type ProvisionTier = 'core' | 'extended';
+
+/**
+ * The Verify and repair pass: a background re-hash of the installed copies.
+ * Mirrors backend ProvisionReverifySchema. `corrupt` lists the ids that failed
+ * their pins and were queued to download again.
+ */
+export interface ProvisionReverify {
+  state: 'idle' | 'running' | 'done' | 'error';
+  checked_bytes: number;
+  total_bytes: number;
+  corrupt: string[];
+  error: string | null;
+}
 
 /**
  * Aggregate + per-model snapshot of comprehensive first-run auto-provisioning.
@@ -284,5 +302,7 @@ export interface ProvisionStatus {
   error_count: number;
   complete: boolean;
   attribution: string | null;
+  /** Verify and repair state. Absent only on a backend that predates it. */
+  reverify?: ProvisionReverify;
   models: ProvisionModel[];
 }

@@ -3,7 +3,7 @@ import type { StoreApi, UseBoundStore } from 'zustand';
 
 import { useAppStore } from '@/store/appStore';
 import type { AppState } from '@/store/appStore.types';
-import type { DownloadJob, DownloadStatus } from '@/types/model';
+import type { DownloadJob, DownloadStatus, ProvisionModelStatus, ProvisionStatus } from '@/types/model';
 
 /**
  * App-level "Model Ready" notifications (#J11).
@@ -17,6 +17,11 @@ import type { DownloadJob, DownloadStatus } from '@/types/model';
  * - when a download turns 'ready' it reloads the model catalog once, then
  *   sends one desktop notification per finished model.
  * A download already 'ready' when first observed is not announced.
+ *
+ * First-run provisioning downloads fill `provisionStatus` (polled app-wide by
+ * useProvisioningStatus), not `downloads`, which only Foundry and Settings
+ * load. So a provisioning row turning 'ready' also reloads the model catalog,
+ * wherever the user is, so the feature it unlocks enables at once.
  */
 
 const ACTIVE_DOWNLOAD_STATUSES = new Set<DownloadStatus>(['queued', 'downloading', 'verifying']);
@@ -101,9 +106,30 @@ export function startModelReadyNotifications({
     schedulePoll(downloads);
   };
 
+  let previousProvision: Record<string, ProvisionModelStatus> | null = null;
+  const observeProvision = (status: ProvisionStatus | null) => {
+    if (status === null) return;
+    const before = previousProvision;
+    const snapshot: Record<string, ProvisionModelStatus> = {};
+    let becameReady = false;
+    for (const row of status.models) {
+      snapshot[row.id] = row.status;
+      const was = before?.[row.id];
+      if (row.status === 'ready' && was !== undefined && was !== 'ready') becameReady = true;
+    }
+    previousProvision = snapshot;
+    if (!becameReady) return;
+    void store
+      .getState()
+      .loadModels()
+      .catch((error: unknown) => console.error('[models] catalog refresh after provisioning failed', error));
+  };
+
   observe(store.getState().downloads);
+  observeProvision(store.getState().provisionStatus);
   const unsubscribe = store.subscribe((state, prevState) => {
     if (state.downloads !== prevState.downloads) observe(state.downloads);
+    if (state.provisionStatus !== prevState.provisionStatus) observeProvision(state.provisionStatus);
   });
 
   return () => {

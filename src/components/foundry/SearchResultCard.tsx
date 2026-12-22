@@ -28,10 +28,13 @@ const TIER_CLASS: Record<SearchResult['tier'], string> = {
 
 /**
  * One hub search hit with the acquire flow. A clean result downloads directly;
- * a pickle or trust_remote_code result is gated behind the security ConsentDialog
- * and only downloads once consent is granted. A started job with a gate_url
- * (license acceptance required) surfaces an "Accept license" action that opens
- * the gate page externally; otherwise the live job status is reflected inline.
+ * a pickle result is gated behind the security ConsentDialog and only downloads
+ * once consent is granted. A trust_remote_code result is refused outright, as
+ * the backend refuses it (remote-code-unsupported): no loader runs repo code
+ * and no consent changes that, so none is asked for. A started job with a
+ * gate_url (license acceptance required) surfaces an "Accept license" action
+ * that opens the gate page externally; otherwise the live job status is
+ * reflected inline.
  */
 export function SearchResultCard({ result }: SearchResultCardProps) {
   const { enqueueDownload, grantConsent } = useAppStore(
@@ -44,8 +47,8 @@ export function SearchResultCard({ result }: SearchResultCardProps) {
 
   const [consentOpen, setConsentOpen] = useState(false);
 
-  const consentKind: ConsentKind | null =
-    result.format === 'pickle' ? 'pickle' : result.trust_remote_code ? 'trust_remote_code' : null;
+  const refused = result.trust_remote_code === true;
+  const consentKind: ConsentKind | null = !refused && result.format === 'pickle' ? 'pickle' : null;
 
   const startAcquire = () => {
     if (consentKind) {
@@ -112,6 +115,9 @@ export function SearchResultCard({ result }: SearchResultCardProps) {
           : job.status.charAt(0).toUpperCase() + job.status.slice(1);
       return <BusyIndicator label={label} />;
     }
+    if (refused) {
+      return <span className="mono-label text-text-muted">Unsupported</span>;
+    }
     return (
       <Button type="button" variant="primary" size="sm" onClick={startAcquire}>
         Acquire
@@ -151,6 +157,13 @@ export function SearchResultCard({ result }: SearchResultCardProps) {
       </div>
 
       <SecurityBadges record={result} />
+
+      {refused && (
+        <p data-testid="search-result-refusal" className="type-caption">
+          This model needs code from its repository to load. Vision Studio never runs repository
+          code, so it can't be downloaded or run.
+        </p>
+      )}
 
       <div className="mt-auto flex items-center justify-between gap-2 pt-1">
         {result.license ? (

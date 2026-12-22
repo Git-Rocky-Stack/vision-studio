@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/appStore';
+import { libraryModelCounts } from '@/store/slices/provisioningSlice';
 import { cn } from '@/utils/cn';
 import { formatBytes, formatEta, formatSpeed } from '@/utils/formatUtils';
 import { Led } from '@/components/hardware';
@@ -205,7 +206,12 @@ export function FirstRunProvisioning() {
     // Models the user left out stay 'missing'; listing them as "Waiting" in
     // the progress view would promise downloads that will never start.
     const tracked = rows.filter((m) => m.status !== 'missing');
-    return { pickle, gated, started, paused, live, tracked, untracked: rows.length - tracked.length };
+    // Retry acts on exactly these: never a paused or left-out model.
+    const failedIds = rows.filter((m) => m.status === 'error').map((m) => m.id);
+    return {
+      pickle, gated, started, paused, live, tracked, failedIds,
+      untracked: rows.length - tracked.length,
+    };
   }, [rows]);
   const choices = useMemo(() => installChoices(rows), [rows]);
 
@@ -219,6 +225,7 @@ export function FirstRunProvisioning() {
 
   const freeBytes = hardwareProfile?.disk_free_bytes ?? null;
   const disk = diskCheck(freeBytes, provisionStatus.remaining_bytes);
+  const counts = libraryModelCounts(provisionStatus);
   const overallPct = Math.max(0, Math.min(100, Math.round(provisionStatus.overall_progress * 100)));
   const speed = formatSpeed(provisionStatus.speed);
   const eta = formatEta(provisionStatus.eta);
@@ -312,7 +319,7 @@ export function FirstRunProvisioning() {
 
         <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-2">
           <span className="mono-label text-text-body">
-            {provisionStatus.total_count} models
+            {counts.total} models
           </span>
           {hardwareProfile !== null && (
             <span
@@ -418,7 +425,7 @@ export function FirstRunProvisioning() {
             </div>
             <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
               <span className="mono-label text-text-body">
-                {provisionStatus.ready_count}/{provisionStatus.total_count} models ready
+                {counts.ready}/{counts.total} models ready
               </span>
               <span className="data-mono flex items-center gap-3 text-text-muted">
                 {speed && <span>{speed}</span>}
@@ -512,13 +519,13 @@ export function FirstRunProvisioning() {
                   Resume all
                 </Button>
               )}
-              {provisionStatus.error_count > 0 && (
+              {provisionStatus.error_count > 0 && derived.failedIds.length > 0 && (
                 <Button
                   type="button"
                   variant="secondary"
                   size="lg"
                   data-testid="provision-retry"
-                  onClick={() => void resumeProvisioning()}
+                  onClick={() => startWith({ modelIds: derived.failedIds })}
                   disabled={provisionBusy}
                 >
                   Retry failed ({provisionStatus.error_count})

@@ -203,7 +203,7 @@ class ReverifyTests(unittest.IsolatedAsyncioTestCase):
         po.pinned_file_matches = recording
         self.addCleanup(setattr, po, "pinned_file_matches", real)
 
-        status = await orch.start(reverify=True)
+        status = await orch.reverify()
         # start() returns at once; the hashing is a background job.
         self.assertEqual(status["reverify"]["state"], "running")
         await orch.wait_for_reverify()
@@ -220,6 +220,24 @@ class ReverifyTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(os.path.exists(bad_path))
         self.assertNotIn("bad", orch.present_ids())
 
+    async def test_reverify_checks_installed_copies_and_never_queues_a_missing_model(self):
+        # Verify and repair after Skip for now must not start the whole set:
+        # only installed copies are re-hashed; a missing model stays missing.
+        entries = [_pinned_entry("ok", "core"), _pinned_entry("missing", "extended")]
+        records = {"ok": {"status": "ready"}, "missing": {"status": "not_found"}}
+        manager = _Manager(self.dir)
+        orch = po.ProvisionOrchestrator(
+            manifest={"schema": 1, "auto_set": entries}, registry=_Registry(records),
+            download_manager=manager, consent_store=_Consent(), models_dir=self.dir,
+        )
+        self._write("ok", GOOD)
+        status = await orch.reverify()
+        self.assertEqual(status["reverify"]["state"], "running")
+        self.assertEqual(status["reverify"]["total_bytes"], len(GOOD))
+        await orch.wait_for_reverify()
+        self.assertEqual(manager.calls, [])
+        self.assertEqual(orch.status()["reverify"]["state"], "done")
+
     async def test_a_second_reverify_while_running_does_not_start_another(self):
         entries = [_pinned_entry("ok", "core")]
         manager = _Manager(self.dir)
@@ -229,9 +247,9 @@ class ReverifyTests(unittest.IsolatedAsyncioTestCase):
             download_manager=manager, consent_store=_Consent(), models_dir=self.dir,
         )
         self._write("ok", GOOD)
-        await orch.start(reverify=True)
+        await orch.reverify()
         first = orch._reverify_task
-        await orch.start(reverify=True)
+        await orch.reverify()
         self.assertIs(orch._reverify_task, first)
         await orch.wait_for_reverify()
 
@@ -248,7 +266,7 @@ class ReverifyTests(unittest.IsolatedAsyncioTestCase):
 
         orch._find_and_purge_corrupt = boom
         with self.assertLogs("foundry.provision_orchestrator", level="ERROR"):
-            await orch.start(reverify=True)
+            await orch.reverify()
             await orch.wait_for_reverify()
         state = orch.status()["reverify"]
         self.assertEqual(state["state"], "error")

@@ -63,6 +63,24 @@ describe('useProvisioningStatus', () => {
     expect(statusMock).toHaveBeenCalled();
   });
 
+  it('keeps polling while Verify and repair checks installed models', async () => {
+    // Hashing moves no download, but its result (and the re-downloads it
+    // queues) only arrives on a later snapshot.
+    renderHook(() => useProvisioningStatus());
+    await act(async () => {
+      useAppStore.setState({
+        provisionStatus: snapshot({
+          models: [model({ status: 'ready', progress: 1 })],
+          reverify: { state: 'running', checked_bytes: 10, total_bytes: 100, corrupt: [], error: null },
+        }),
+      });
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(PROVISION_POLL_INTERVAL_MS);
+    });
+    expect(statusMock).toHaveBeenCalled();
+  });
+
   it('does not poll a paused set', async () => {
     renderHook(() => useProvisioningStatus());
     await act(async () => {

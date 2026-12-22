@@ -81,6 +81,9 @@ class ProvisionModelSchema(BaseModel):
     format: Optional[str] = None
     # Upstream repo is license-gated (needs an HF account/token).
     gated: bool = False
+    # A runtime artifact (the AI Director embedder) that downloads with the
+    # set but is never listed in the model library; model counts leave it out.
+    manifest_only: bool = False
     # ready | missing | queued | downloading | paused | verifying | error | cancelled
     status: str
     progress: float = 0.0

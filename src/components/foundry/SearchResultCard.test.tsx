@@ -82,15 +82,25 @@ describe('SearchResultCard', () => {
     expect(grantConsent).toHaveBeenCalledWith(result.id, 'pickle', true);
   });
 
-  it('gates a trust_remote_code result behind consent', async () => {
-    const grantConsent = vi.fn().mockResolvedValue({ success: true });
-    useAppStore.setState({ enqueueDownload: vi.fn(), grantConsent, downloads: {} } as never);
-    const result = makeResult({ trust_remote_code: true });
-    render(<SearchResultCard result={result} />);
+  it.each([
+    ['a trust_remote_code result', { trust_remote_code: true }],
+    ['a pickle result that also needs repo code', { trust_remote_code: true, format: 'pickle' as const }],
+  ])('refuses %s plainly: no consent dialog, no grant, no download', (_label, overrides) => {
+    // The backend refuses every remote-code download (remote-code-unsupported)
+    // and no consent unlocks it, so asking for consent would be a false promise.
+    const enqueueDownload = vi.fn();
+    const grantConsent = vi.fn();
+    useAppStore.setState({ enqueueDownload, grantConsent, downloads: {} } as never);
+    render(<SearchResultCard result={makeResult(overrides)} />);
 
-    fireEvent.click(screen.getByRole('button', { name: /acquire/i }));
-    fireEvent.click(await screen.findByRole('button', { name: /i understand|continue/i }));
-    expect(grantConsent).toHaveBeenCalledWith(result.id, 'trust_remote_code', true);
+    expect(screen.queryByRole('button', { name: /acquire/i })).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByText('Unsupported')).toBeInTheDocument();
+    expect(screen.getByTestId('search-result-refusal')).toHaveTextContent(
+      "This model needs code from its repository to load. Vision Studio never runs repository code, so it can't be downloaded or run.",
+    );
+    expect(grantConsent).not.toHaveBeenCalled();
+    expect(enqueueDownload).not.toHaveBeenCalled();
   });
 
   it('cancelling the consent dialog does not download', async () => {

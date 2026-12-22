@@ -11,9 +11,12 @@ uses. This module owns only the orchestration policy:
   whole set and per tier (``core`` / ``extended``);
 * an idempotent, resumable ``start`` over the queue (present skipped, paused /
   errored resumed, missing enqueued), optionally scoped to a subset of ids;
+* ``resume``, which restarts only the paused / errored jobs (the models the
+  user chose), never queueing one they left out;
 * the ``reverify`` repair pass, which re-hashes present files against the
   manifest pins in a worker thread (never on the event loop) with progress, and
-  re-fetches anything that no longer matches.
+  re-fetches anything that no longer matches. It never queues a model that is
+  not installed.
 
 Fetch, filename resolution, and per-download integrity stay in the
 ``DownloadManager``; the orchestrator binds the manifest's per-file pins onto
@@ -54,6 +57,9 @@ SCHEMA = 1
 # enqueued. (enqueue is idempotent for the active states; these are the ones
 # where a fresh task must be started from the retained partials / cleared job.)
 _RESUMABLE_STATES = {"paused", "error", "cancelled"}
+# The interrupted jobs Resume / Retry restart: the user chose these and has not
+# cancelled them.
+_RETRYABLE_STATES = {"paused", "error"}
 _ACTIVE_STATES = {"queued", "downloading", "paused", "verifying"}
 _PAUSABLE_STATES = {"queued", "downloading"}
 _CANCELABLE_STATES = {"queued", "downloading", "paused"}
@@ -199,6 +205,9 @@ def model_rows(
             # data, and manifest 'gated' so HF-account needs surface pre-start.
             "format": formats.get(entry["id"]),
             "gated": bool(entry.get("gated", False)),
+            # A runtime artifact (the AI Director embedder) that downloads
+            # with the set but is never listed in the model library.
+            "manifest_only": bool(entry.get("manifest_only", False)),
             "status": _status_for(entry, job, present_ids),
             "progress": round(_fraction_done(entry, job, present_ids), 6),
             "error": getattr(job, "error", None) if job is not None else None,
@@ -350,7 +359,6 @@ class ProvisionOrchestrator:
     async def start(
         self,
         hf_token: Optional[str] = None,
-        reverify: bool = False,
         model_ids: Optional[List[str]] = None,
     ) -> Dict[str, Any]:
         """Enqueue / resume every not-present model of the selection. Idempotent.
@@ -358,12 +366,6 @@ class ProvisionOrchestrator:
         ``model_ids`` scopes the run to a subset of the auto-set (omitted or
         empty = every model); an id outside the set raises
         UnknownProvisionModelsError before anything is queued.
-
-        ``reverify`` additionally re-hashes the selection's present copies
-        against the manifest pins (HF per-file sha256 / git blob id, direct-URL
-        sha256) in a background worker thread and re-fetches any that no
-        longer match - corrupt or partial on-disk copies are never silently
-        trusted. It returns at once; progress is ``status()["reverify"]``.
         """
         selection = self.validate_model_ids(model_ids)
         present = self.present_ids()
@@ -372,8 +374,33 @@ class ProvisionOrchestrator:
             if entry["id"] in present:
                 continue
             self._acquire(entry["id"], jobs.get(entry["id"]), hf_token)
-        if reverify:
-            self._launch_reverify([e for e in selection if e["id"] in present], hf_token)
+        return self.status()
+
+    async def resume(self, hf_token: Optional[str] = None) -> Dict[str, Any]:
+        """Restart the interrupted (paused or failed) auto-set jobs.
+
+        Only ids the user already chose have a job, so a model left out of
+        "Install core" or the custom picker is never queued here; a cancelled
+        job stays cancelled. Installing more is an explicit ``start``.
+        """
+        present = self.present_ids()
+        for model_id, job in self._jobs_by_id().items():
+            if model_id in present or getattr(job, "status", None) not in _RETRYABLE_STATES:
+                continue
+            self._acquire(model_id, job, hf_token)
+        return self.status()
+
+    async def reverify(self, hf_token: Optional[str] = None) -> Dict[str, Any]:
+        """Verify and repair: re-check the installed copies only.
+
+        Re-hashes every present model against the manifest pins (HF per-file
+        sha256 / git blob id, direct-URL sha256) in a background worker thread
+        and re-fetches any that no longer match - corrupt or partial on-disk
+        copies are never silently trusted. A model that is not installed is
+        never queued. Returns at once; progress is ``status()["reverify"]``.
+        """
+        present = self.present_ids()
+        self._launch_reverify([e for e in self._entries if e["id"] in present], hf_token)
         return self.status()
 
     def pause(self) -> Dict[str, Any]:

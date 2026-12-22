@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useAppStore } from '@/store/appStore';
 import { provisioningInitialState } from '@/store/slices/provisioningSlice';
 import { FirstRunProvisioning, diskCheck } from './FirstRunProvisioning';
@@ -134,6 +134,19 @@ describe('pre-start view', () => {
     expect(screen.getAllByText(/8\.0 GB/).length).toBeGreaterThan(0);
   });
 
+  it('counts models as the Library lists them, leaving out the AI Director embedder', () => {
+    seed(snapshot({
+      total_count: 3,
+      models: [
+        model(),
+        model({ id: 'edit-gfpgan-v14', name: 'GFPGAN v1.4', format: 'pickle' }),
+        model({ id: 'embedder-all-minilm-l6-v2', name: 'all-MiniLM-L6-v2', manifest_only: true }),
+      ],
+    }), { hardwareProfile: hardware(500 * GB) });
+    render(<FirstRunProvisioning />);
+    expect(screen.getByText('2 models')).toBeInTheDocument();
+  });
+
   it('names gated models needing a Hugging Face account', () => {
     seed(snapshot({
       models: [model(), model({ id: 'sd3.5-large', name: 'SD 3.5 Large', gated: true })],
@@ -206,6 +219,19 @@ describe('active view', () => {
     vi.useRealTimers();
   });
 
+  it('the ready count leaves out the AI Director embedder too', () => {
+    seed(snapshot({
+      total_count: 3, ready_count: 2, active_count: 1,
+      models: [
+        model({ status: 'ready', progress: 1 }),
+        model({ id: 'edit-gfpgan-v14', name: 'GFPGAN v1.4', status: 'downloading', progress: 0.5 }),
+        model({ id: 'embedder-all-minilm-l6-v2', name: 'all-MiniLM-L6-v2', manifest_only: true, status: 'ready', progress: 1 }),
+      ],
+    }));
+    render(<FirstRunProvisioning />);
+    expect(screen.getByText('1/2 models ready')).toBeInTheDocument();
+  });
+
   it('renders per-model rows with honest statuses', () => {
     render(<FirstRunProvisioning />);
     expect(screen.getByTestId('provision-row-sd-1-5')).toHaveTextContent(/ready/i);
@@ -247,16 +273,24 @@ describe('active view', () => {
   });
 
   it('errors offer Retry failed and Cancel asks for confirmation', () => {
+    const startProvisioning = vi.fn();
     const resumeProvisioning = vi.fn();
     const cancelProvisioning = vi.fn();
     seed(snapshot({
       active_count: 1, error_count: 1,
-      models: [model({ status: 'error', error: 'network' })],
+      models: [
+        model({ status: 'error', error: 'network' }),
+        model({ id: 'paused-one', name: 'Paused One', status: 'paused', progress: 0.3 }),
+        model({ id: 'left-out', name: 'Left Out', status: 'missing' }),
+      ],
     }));
-    useAppStore.setState({ resumeProvisioning, cancelProvisioning });
+    useAppStore.setState({ startProvisioning, resumeProvisioning, cancelProvisioning });
     render(<FirstRunProvisioning />);
     fireEvent.click(screen.getByTestId('provision-retry'));
-    expect(resumeProvisioning).toHaveBeenCalledOnce();
+    // Retry acts on exactly the failed models: never a paused one the user
+    // parked, never one they left out.
+    expect(startProvisioning).toHaveBeenCalledWith({ modelIds: ['sd-1-5'] });
+    expect(resumeProvisioning).not.toHaveBeenCalled();
     fireEvent.click(screen.getByTestId('provision-cancel'));
     expect(cancelProvisioning).not.toHaveBeenCalled(); // confirm gate first
     fireEvent.click(screen.getByRole('button', { name: /stop downloads/i }));
@@ -400,6 +434,34 @@ describe('K3 install choices', () => {
     // Core is done, so only everything (the remainder) and custom remain.
     expect(screen.queryByTestId('provision-install-core')).toBeNull();
     expect(screen.getByTestId('provision-install')).toBeInTheDocument();
+  });
+
+  it('a group with a failed model is not headed Installed', () => {
+    seed(snapshot({
+      total_count: 3, ready_count: 1, error_count: 1,
+      models: [
+        model({ id: 'core-a', name: 'Core A', tier: 'core', status: 'ready', progress: 1 }),
+        model({ id: 'core-b', name: 'Core B', tier: 'core', status: 'error', error: 'network' }),
+        model({ id: 'ext-a', name: 'Extended A', tier: 'extended', size_bytes: 9 * GB }),
+      ],
+    }), { hardwareProfile: hardware(500 * GB) });
+    render(<FirstRunProvisioning />);
+    fireEvent.click(screen.getByTestId('provision-custom-toggle'));
+    const core = screen.getByRole('group', { name: 'Core' });
+    expect(within(core).getByTestId('provision-group-status-core')).toHaveTextContent('1 of 2 installed');
+  });
+
+  it('a fully installed group is headed Installed', () => {
+    seed(snapshot({
+      total_count: 2, ready_count: 1,
+      models: [
+        model({ id: 'core-a', name: 'Core A', tier: 'core', status: 'ready', progress: 1 }),
+        model({ id: 'ext-a', name: 'Extended A', tier: 'extended', size_bytes: 9 * GB }),
+      ],
+    }), { hardwareProfile: hardware(500 * GB) });
+    render(<FirstRunProvisioning />);
+    fireEvent.click(screen.getByTestId('provision-custom-toggle'));
+    expect(screen.getByTestId('provision-group-status-core')).toHaveTextContent('Installed');
   });
 
   it('keeps Tab inside the takeover', () => {

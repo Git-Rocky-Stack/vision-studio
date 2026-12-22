@@ -2812,20 +2812,20 @@ async def provision_start_endpoint(request: Request, body: Optional[ProvisionSta
 async def provision_control_endpoint(request: Request, action: str):
     """Set-wide pause / resume / cancel / reverify over the auto-set's jobs.
 
-    'resume' re-runs start (resuming paused/errored jobs + enqueuing any still
-    missing), so it also forwards the HF token. 'reverify' is the PR3 repair
-    path: re-hash present direct-URL entries against the manifest sha256 and
-    re-fetch any corrupt copy (spec 6, PR2-deferred capability).
+    'resume' restarts only the paused/errored jobs - the models the user
+    chose - and never queues one they left out, so it forwards the HF token.
+    'reverify' is the PR3 repair path: re-hash the installed copies against
+    the manifest pins and re-fetch any corrupt one; it never queues a model
+    that is not installed (spec 6, PR2-deferred capability).
     """
     if action not in {"pause", "resume", "cancel", "reverify"}:
         raise HTTPException(status_code=404, detail=f"Unknown action '{action}'")
     if action == "resume":
-        return await provision_orchestrator.start(hf_token=request.headers.get("X-HF-Token"))
+        return await provision_orchestrator.resume(hf_token=request.headers.get("X-HF-Token"))
     if action == "reverify":
         # B1: hashing many GB runs as a background task off the event loop;
         # this returns at once and status().reverify reports its progress.
-        return await provision_orchestrator.start(
-            hf_token=request.headers.get("X-HF-Token"), reverify=True)
+        return await provision_orchestrator.reverify(hf_token=request.headers.get("X-HF-Token"))
     return getattr(provision_orchestrator, action)()
 
 

@@ -1213,8 +1213,8 @@ on('provision:reverify', async () => {
   try {
     const response = await requestBackend(() =>
       backendHttp.post(`${BACKEND_URL}/api/models/provision/reverify`, undefined, {
-        // Reverify re-runs start(): the HF token is forwarded for any gated
-        // auto-set model a repair re-fetch may need.
+        // Reverify re-fetches any installed copy that fails its pin: the HF
+        // token is forwarded for a gated model such a repair may need.
         headers: { ...verifiedAuthHeaders(), ...hfTokenHeaders() },
       }),
     );
