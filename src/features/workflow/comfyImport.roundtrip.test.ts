@@ -3,6 +3,7 @@ import type { WorkflowGraph } from '@/types/workflow';
 import type { ComfyPrompt } from './comfyExport';
 import { exportWorkflowGraphToComfyPrompt } from './comfyExport';
 import { importComfyPromptToWorkflowGraph } from './comfyImport';
+import { DEFAULT_WORKFLOWS } from '@/store/slices/workflowSlice';
 
 // Structural equality that ignores positions (export drops them; import re-lays-out).
 function structural(graph: WorkflowGraph) {
@@ -40,6 +41,44 @@ describe('round-trip fidelity (S6)', () => {
       importComfyPromptToWorkflowGraph(prompt, { knownModelFilenames: ['flux1-dev.safetensors'] }).graph
     );
     expect(reexported).toEqual(prompt);
+  });
+
+  it('round-trips CLIP, VAE, negative and LoRA passthrough links on their ComfyUI slots', () => {
+    const graph = structuredClone(DEFAULT_WORKFLOWS[0].graph);
+    graph.nodes.lora = {
+      id: 'lora',
+      classType: 'LoraLoader',
+      label: 'LoRA Loader',
+      position: { x: 0, y: 0 },
+      inputs: {
+        lora_name: { kind: 'literal', value: 'flux-ink.safetensors' },
+        strength_model: { kind: 'literal', value: 1 },
+        strength_clip: { kind: 'literal', value: 1 },
+        model: { kind: 'link', nodeId: 'model', output: 'MODEL' },
+        clip: { kind: 'link', nodeId: 'model', output: 'CLIP' },
+      },
+    };
+    graph.nodes.sampler.inputs.model = { kind: 'link', nodeId: 'lora', output: 'MODEL' };
+    graph.nodes.prompt.inputs.clip = { kind: 'link', nodeId: 'lora', output: 'CLIP' };
+    graph.nodes.negative.inputs.clip = { kind: 'link', nodeId: 'lora', output: 'CLIP' };
+
+    const exported = exportWorkflowGraphToComfyPrompt(graph);
+    // ComfyUI's slot order: CheckpointLoaderSimple MODEL 0, CLIP 1, VAE 2; LoraLoader MODEL 0, CLIP 1.
+    expect(exported.lora.inputs).toMatchObject({ model: ['model', 0], clip: ['model', 1] });
+    expect(exported.prompt.inputs.clip).toEqual(['lora', 1]);
+    expect(exported.decode.inputs.vae).toEqual(['model', 2]);
+    expect(exported.sampler.inputs).toMatchObject({ model: ['lora', 0], negative: ['negative', 0] });
+
+    const reimported = importComfyPromptToWorkflowGraph(exported, { knownModelFilenames: [] }).graph;
+    expect(structural(reimported)).toEqual(structural(graph));
+    const links = (g: WorkflowGraph) =>
+      g.edges.map((edge) => `${edge.sourceNodeId}.${edge.sourceOutput}>${edge.targetNodeId}.${edge.targetInput}`).sort();
+    const drawn = Object.values(graph.nodes).flatMap((node) =>
+      Object.entries(node.inputs).flatMap(([name, input]) =>
+        input.kind === 'link' ? [`${input.nodeId}.${input.output}>${node.id}.${name}`] : [],
+      ),
+    );
+    expect(links(reimported)).toEqual(drawn.sort());
   });
 
   it('passes opaque-node slots through unchanged on export(import(p))', () => {

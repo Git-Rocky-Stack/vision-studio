@@ -39,6 +39,71 @@ describe('validateWorkflowExecution', () => {
     );
   });
 
+  it('reports a link whose output type does not match the input it feeds', () => {
+    const graph = makeBaseGraph();
+    const workflow = makeWorkflow({
+      nodes: {
+        ...graph.nodes,
+        sampler: {
+          ...graph.nodes.sampler,
+          inputs: { ...graph.nodes.sampler.inputs, negative: { kind: 'link', nodeId: 'model', output: 'CLIP' } },
+        },
+      },
+    });
+
+    const result = validateWorkflowExecution(workflow, makeWorkflowExecutionContext({ activeScenePrompt: 'a fox' }));
+
+    expect(result.issues).toContainEqual({
+      severity: 'error',
+      code: 'invalid-link',
+      message: 'Sampler negative takes CONDITIONING, but it is linked to Model Loader CLIP.',
+      nodeId: 'sampler',
+    });
+  });
+
+  it('reports a sampler or size value outside the backend bounds', () => {
+    const graph = makeBaseGraph();
+    const workflow = makeWorkflow({
+      nodes: {
+        ...graph.nodes,
+        sampler: {
+          ...graph.nodes.sampler,
+          inputs: { ...graph.nodes.sampler.inputs, steps: { kind: 'literal', value: 150 } },
+        },
+        latent: {
+          id: 'latent',
+          classType: 'EmptyLatentImage',
+          label: 'Empty Latent',
+          position: { x: 0, y: 0 },
+          inputs: {
+            width: { kind: 'literal', value: 1020 },
+            height: { kind: 'literal', value: 1024 },
+            batch_size: { kind: 'literal', value: 1 },
+          },
+        },
+      },
+    });
+    workflow.graph.nodes.sampler.inputs.latent_image = { kind: 'link', nodeId: 'latent', output: 'LATENT' };
+
+    const result = validateWorkflowExecution(workflow, makeWorkflowExecutionContext({ activeScenePrompt: 'a fox' }));
+
+    expect(result.summary).toBeNull();
+    expect(result.issues).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          code: 'invalid-sampler-value',
+          message: 'Sampler: Steps must be a whole number from 1 to 100.',
+          nodeId: 'sampler',
+        }),
+        expect.objectContaining({
+          code: 'invalid-sampler-value',
+          message: 'Empty Latent: Width must be a multiple of 8 from 256 to 2048.',
+          nodeId: 'latent',
+        }),
+      ]),
+    );
+  });
+
   it('accepts LoRA Loader nodes as executable (#43)', () => {
     const workflow = makeWorkflow({
       nodes: {

@@ -26,6 +26,7 @@ import type {
   BackendStatus,
   BackendStatusChangedEvent,
   BridgeFailure,
+  ComfyCheckpointsResult,
   DerivedImageResult,
   DirectorIndexStats,
   DirectorIngestResult,
@@ -511,6 +512,8 @@ export const IPC_CONTRACT = {
   'workflow:run-graph': channel<RunGraphResult>()(
     z.tuple([z.strictObject({ graph: comfyPromptSchema, generationType: z.literal('image') })]),
   ),
+  /** The connected ComfyUI server's checkpoint names, for Run on ComfyUI and the Model Loader picker. */
+  'workflow:comfy-checkpoints': channel<ComfyCheckpointsResult>()(none),
 
   // System / backend
   'system:get-info': channel<SystemInfo>()(none),
@@ -704,6 +707,7 @@ export const IPC_BRIDGE = {
   },
   workflow: {
     runGraph: 'workflow:run-graph',
+    listComfyCheckpoints: 'workflow:comfy-checkpoints',
   },
   system: {
     getInfo: 'system:get-info',

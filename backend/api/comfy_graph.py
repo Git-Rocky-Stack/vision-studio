@@ -21,7 +21,7 @@ import uuid
 from pathlib import Path
 from typing import Callable, Dict, List, Optional
 
-from fastapi import APIRouter, BackgroundTasks, Request
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
 
 from middleware.rate_limit import LIMITS, limiter
@@ -75,6 +75,11 @@ class RunGraphResponse(BaseModel):
     job_id: str
     status: str
     message: str
+
+
+class ComfyCheckpointsResponse(BaseModel):
+    connected: bool
+    checkpoints: List[str]
 
 
 def _update(job_id: str, **kwargs) -> bool:
@@ -192,3 +197,25 @@ async def run_graph(request: Request, body: RunGraphRequest, background_tasks: B
 
     background_tasks.add_task(execute_comfy_graph, job_id, body.graph, body.generation_type)
     return RunGraphResponse(job_id=job_id, status="pending", message="ComfyUI graph job started")
+
+
+@router.get("/checkpoints", response_model=ComfyCheckpointsResponse)
+@limiter.limit(LIMITS["default"])
+async def list_checkpoints(request: Request) -> ComfyCheckpointsResponse:
+    """The connected ComfyUI server's checkpoint names (CheckpointLoaderSimple ckpt_name).
+
+    The workflow editor offers these in the Model Loader node, and Run on
+    ComfyUI refuses a checkpoint the server does not list before anything is
+    queued. ``connected`` is false (with no names) when no server is reachable
+    after one on-demand reconnect; a server that answers but cannot list its
+    checkpoints is a 502.
+    """
+    client = _comfy_client_getter() if _comfy_client_getter else None
+    if not await _client_ready(client):
+        return ComfyCheckpointsResponse(connected=False, checkpoints=[])
+    try:
+        names = await client.get_checkpoint_names()
+    except Exception as exc:
+        logger.warning("Could not read the ComfyUI checkpoint list: %s", exc)
+        raise HTTPException(status_code=502, detail="Could not read the ComfyUI checkpoint list.")
+    return ComfyCheckpointsResponse(connected=True, checkpoints=list(names))

@@ -7,11 +7,16 @@ import type {
 } from '@/types/workflow';
 import { validateWorkflowGraphForComfyExport } from './comfyExport';
 import { LOCAL_EXECUTABLE_NODES } from './nodeDefaults';
-import { resolveWorkflowGenerationRequest } from './resolveWorkflowGenerationRequest';
+import {
+  resolveWorkflowGenerationRequest,
+  type WorkflowResolveOptions,
+} from './resolveWorkflowGenerationRequest';
+import { findLinkTypeIssues } from './workflowConnections';
 
 export function validateWorkflowExecution(
   workflow: WorkflowRecord,
-  context: WorkflowExecutionContext
+  context: WorkflowExecutionContext,
+  options: WorkflowResolveOptions = {}
 ): WorkflowExecutionValidationResult {
   const issues: WorkflowExecutionIssue[] = [];
 
@@ -35,6 +40,10 @@ export function validateWorkflowExecution(
       });
     }
   }
+
+  // Typed wiring: a CLIP into a VAE input (or a link to an output the source
+  // node lacks) cannot run anywhere, so it is an error for every route.
+  issues.push(...findLinkTypeIssues(workflow.graph));
 
   const samplerNodes = Object.values(workflow.graph.nodes).filter(
     (node) => node.classType === 'KSampler'
@@ -77,7 +86,7 @@ export function validateWorkflowExecution(
     }
   }
 
-  const resolution = resolveWorkflowGenerationRequest(workflow, context);
+  const resolution = resolveWorkflowGenerationRequest(workflow, context, options);
   issues.push(...resolution.issues);
 
   return {

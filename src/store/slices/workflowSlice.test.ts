@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import { exportWorkflowGraphToComfyPrompt, type ComfyPrompt } from '@/features/workflow/comfyExport';
 import { validateWorkflowExecution } from '@/features/workflow/validateWorkflowExecution';
+import { useAppStore } from '@/store/appStore';
 import { DEFAULT_WORKFLOWS } from './workflowSlice';
 
 /**
@@ -133,11 +134,23 @@ describe('built-in workflow graphs', () => {
       const result = validateWorkflowExecution(workflow, {
         activeScenePrompt: 'a lighthouse at dusk',
         activeSceneNegativePrompt: null,
-        generationDraft: null,
+        generationDraft: {
+          prompt: '',
+          negativePrompt: '',
+          model: 'sdxl-base',
+          width: 512,
+          height: 512,
+          steps: 10,
+          cfgScale: 3,
+          scheduler: 'Euler',
+          seed: -1,
+          generationType: 'image',
+        },
         availableModels: [],
       });
       expect(result.issues).toEqual([]);
       expect(result.summary).toMatchObject({
+        model: 'sdxl-base',
         width: workflow.settings.width,
         height: workflow.settings.height,
         steps: workflow.settings.steps,
@@ -145,6 +158,39 @@ describe('built-in workflow graphs', () => {
       });
     },
   );
+
+  // A checkpoint the user may not have is never assumed: the Model Loader
+  // starts empty, a local run takes the draft's model, and otherwise Validate
+  // asks for one.
+  it.each(DEFAULT_WORKFLOWS.map((workflow) => [workflow.name, workflow] as const))(
+    '%s names no checkpoint of its own',
+    (_name, workflow) => {
+      const loaders = Object.values(workflow.graph.nodes).filter((node) => node.classType === 'CheckpointLoaderSimple');
+      expect(loaders.map((node) => node.inputs.ckpt_name)).toEqual([{ kind: 'literal', value: '' }]);
+
+      const result = validateWorkflowExecution(workflow, {
+        activeScenePrompt: 'a lighthouse at dusk',
+        activeSceneNegativePrompt: null,
+        generationDraft: null,
+        availableModels: [],
+      });
+      expect(result.summary).toBeNull();
+      expect(result.issues).toContainEqual({
+        severity: 'error',
+        code: 'missing-model',
+        message: 'Choose a checkpoint in the Model Loader node.',
+        nodeId: 'model',
+      });
+    },
+  );
+
+  it('wires CLIP and VAE from the Model Loader, as ComfyUI needs', () => {
+    for (const workflow of DEFAULT_WORKFLOWS) {
+      expect(workflow.graph.nodes.prompt.inputs.clip).toEqual({ kind: 'link', nodeId: 'model', output: 'CLIP' });
+      expect(workflow.graph.nodes.negative.inputs.clip).toEqual({ kind: 'link', nodeId: 'model', output: 'CLIP' });
+      expect(workflow.graph.nodes.decode.inputs.vae).toEqual({ kind: 'link', nodeId: 'model', output: 'VAE' });
+    }
+  });
 
   it('keeps every edge in step with the input link it draws', () => {
     for (const workflow of DEFAULT_WORKFLOWS) {
@@ -161,5 +207,59 @@ describe('built-in workflow graphs', () => {
       );
       expect(edges.sort()).toEqual(links.sort());
     }
+  });
+});
+
+describe('workflow graph links in the store', () => {
+  const workflowId = 'image-generation-baseline';
+  const baseline = () => useAppStore.getState().workflowRecords.find((workflow) => workflow.id === workflowId)!;
+
+  beforeEach(() => {
+    useAppStore.setState(useAppStore.getInitialState(), true);
+  });
+
+  it('refuses a link whose output type the input does not take', () => {
+    const before = baseline().graph;
+    const result = useAppStore.getState().connectWorkflowNodes(workflowId, {
+      sourceNodeId: 'model',
+      sourceOutput: 'CLIP',
+      targetNodeId: 'decode',
+      targetInput: 'vae',
+    });
+    expect(result).toBeNull();
+    expect(baseline().graph).toEqual(before);
+  });
+
+  it('replaces the link on an input with a new typed link', () => {
+    const lora = useAppStore.getState().addWorkflowNode(workflowId, {
+      classType: 'LoraLoader',
+      label: 'LoRA Loader',
+      position: { x: 0, y: 0 },
+      inputs: {},
+    })!;
+    const state = useAppStore.getState();
+    expect(state.connectWorkflowNodes(workflowId, { sourceNodeId: 'model', sourceOutput: 'CLIP', targetNodeId: lora.id, targetInput: 'clip' })).not.toBeNull();
+    expect(state.connectWorkflowNodes(workflowId, { sourceNodeId: lora.id, sourceOutput: 'CLIP', targetNodeId: 'negative', targetInput: 'clip' })).not.toBeNull();
+
+    const graph = baseline().graph;
+    expect(graph.nodes.negative.inputs.clip).toEqual({ kind: 'link', nodeId: lora.id, output: 'CLIP' });
+    expect(graph.edges.filter((edge) => edge.targetNodeId === 'negative' && edge.targetInput === 'clip')).toEqual([
+      expect.objectContaining({ sourceNodeId: lora.id, sourceOutput: 'CLIP' }),
+    ]);
+  });
+
+  it('disconnects one input, dropping its link and its edge', () => {
+    useAppStore.getState().disconnectWorkflowInput(workflowId, 'sampler', 'negative');
+
+    const graph = baseline().graph;
+    expect(graph.nodes.sampler.inputs.negative).toBeUndefined();
+    expect(graph.edges.some((edge) => edge.targetNodeId === 'sampler' && edge.targetInput === 'negative')).toBe(false);
+    // Everything else stays wired.
+    expect(graph.nodes.sampler.inputs.positive).toEqual({ kind: 'link', nodeId: 'prompt', output: 'CONDITIONING' });
+  });
+
+  it('leaves a literal input alone when asked to disconnect it', () => {
+    useAppStore.getState().disconnectWorkflowInput(workflowId, 'sampler', 'steps');
+    expect(baseline().graph.nodes.sampler.inputs.steps).toEqual({ kind: 'literal', value: 25 });
   });
 });

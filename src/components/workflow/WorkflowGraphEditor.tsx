@@ -7,12 +7,18 @@ import {
   NODE_REGISTRY,
   addNodeActions,
   getDefaultOutputForClassType,
-  getDefaultInputForConnection,
 } from '@/features/workflow/nodeDefaults';
+import type { CheckpointChoices } from '@/features/workflow/workflowCheckpoints';
+import {
+  nodeOutputs,
+  planWorkflowConnection,
+  workflowNodeNames,
+} from '@/features/workflow/workflowConnections';
 import type { WorkflowLoraOption } from '@/features/workflow/workflowLoras';
 import { cn } from '@/utils/cn';
 import { formatCount } from '@/utils/formatUtils';
 import { fieldClass } from '@/components/ui/field';
+import { NodeLinkFields, NodeValueFields } from './WorkflowNodeInspector';
 
 /**
  * The node types the toolbar can add, named the way the graph names them.
@@ -50,6 +56,17 @@ function sameViewport(a: GraphViewport | null | undefined, b: GraphViewport): bo
 
 type GraphSelection = { type: 'node' | 'edge'; id: string };
 
+/** Start connection: the node and the output being wired. */
+type PendingConnection = { nodeId: string; output: string };
+
+/** The result of the last wiring attempt, kept until the user moves on. */
+type ConnectionNotice = { tone: 'status' | 'alert'; text: string; nodeId: string };
+
+const NO_CHECKPOINT_CHOICES: CheckpointChoices = { installed: [], server: [] };
+
+/** Vertical gap between handles of links that join the same two nodes. */
+const PARALLEL_HANDLE_GAP = 28;
+
 interface WorkflowGraphEditorProps {
   graph: WorkflowGraph;
   onMoveNode: (nodeId: string, position: { x: number; y: number }) => void;
@@ -58,8 +75,16 @@ interface WorkflowGraphEditorProps {
   onDeleteSelection: (selection: GraphSelection) => void;
   /** #43: installed-LoRA options for the LoRA Loader node inspector. */
   loraOptions?: WorkflowLoraOption[];
-  /** #43: writes a literal node input (LoRA selection, strengths). */
+  /** Writes a literal node input (prompt text, checkpoint, sampler values, size, LoRA...). */
   onUpdateNodeInput?: (nodeId: string, inputName: string, value: string | number) => void;
+  /** Removes the link into one node input (the Links section's Not connected). */
+  onDisconnectInput?: (nodeId: string, inputName: string) => void;
+  /** The Model Loader's checkpoint choices: installed records and the ComfyUI server's names. */
+  checkpointChoices?: CheckpointChoices;
+  /** One sentence on what the ComfyUI server list holds. */
+  serverCheckpointNote?: string;
+  /** Reads the ComfyUI server's checkpoint list again. */
+  onRefreshServerCheckpoints?: () => void;
   /**
    * Called with the graph pan (scroll offset, in screen pixels) and zoom once
    * a pan or zoom gesture settles, and on unmount if one is still settling.
@@ -103,15 +128,23 @@ export function WorkflowGraphEditor({
   onDeleteSelection,
   loraOptions = [],
   onUpdateNodeInput,
+  onDisconnectInput,
+  checkpointChoices = NO_CHECKPOINT_CHOICES,
+  serverCheckpointNote,
+  onRefreshServerCheckpoints,
   onViewportChange,
 }: WorkflowGraphEditorProps) {
   const [selection, setSelection] = useState<GraphSelection | null>(null);
-  const [connectionSourceId, setConnectionSourceId] = useState<string | null>(null);
+  const [connection, setConnection] = useState<PendingConnection | null>(null);
+  const [outputChoice, setOutputChoice] = useState<PendingConnection | null>(null);
+  const [notice, setNotice] = useState<ConnectionNotice | null>(null);
+  const outputSelectId = useId();
   const [nodeTypeToAdd, setNodeTypeToAdd] = useState(NODE_TYPE_OPTIONS[0]?.classType ?? '');
   const nodeTypeSelectId = useId();
   const [previewPositions, setPreviewPositions] = useState<Record<string, WorkflowGraphNode['position']>>({});
   const dragRef = useRef<DragState | null>(null);
   const nodes = useMemo(() => Object.values(graph.nodes), [graph.nodes]);
+  const names = useMemo(() => workflowNodeNames(graph), [graph]);
 
   // ---- Viewport (pan = scroll offset, zoom = canvas scale) ----------------
   const [initialViewport] = useState<GraphViewport | null>(() => graph.viewport ?? null);
@@ -247,32 +280,84 @@ export function WorkflowGraphEditor({
   const selectedEdge =
     selection?.type === 'edge' ? graph.edges.find((edge) => edge.id === selection.id) : null;
   const connectionDescription = graph.edges
-    .map((edge) => {
-      const source = graph.nodes[edge.sourceNodeId];
-      const target = graph.nodes[edge.targetNodeId];
-      return source && target ? `${source.label} connects to ${target.label}` : null;
-    })
+    .map((edge) =>
+      graph.nodes[edge.sourceNodeId] && graph.nodes[edge.targetNodeId]
+        ? `${describeEdge(edge, names)} connects`
+        : null,
+    )
     .filter(Boolean)
     .join('. ');
 
-  function selectNode(node: WorkflowGraphNode) {
-    if (connectionSourceId && connectionSourceId !== node.id) {
-      const source = graph.nodes[connectionSourceId];
-      if (source) {
-        const sourceOutput = getDefaultOutputForClassType(source.classType);
+  /** Links that join the same two nodes get their handles drawn apart. */
+  const handleOffsets = useMemo(() => {
+    const groups = new Map<string, string[]>();
+    for (const edge of graph.edges) {
+      const key = `${edge.sourceNodeId}\u0000${edge.targetNodeId}`;
+      groups.set(key, [...(groups.get(key) ?? []), edge.id]);
+    }
+    const offsets: Record<string, number> = {};
+    for (const ids of groups.values()) {
+      ids.forEach((id, index) => {
+        offsets[id] = (index - (ids.length - 1) / 2) * PARALLEL_HANDLE_GAP;
+      });
+    }
+    return offsets;
+  }, [graph.edges]);
 
-        onConnectNodes({
-          sourceNodeId: source.id,
-          sourceOutput,
-          targetNodeId: node.id,
-          targetInput: getDefaultInputForConnection(sourceOutput, node.classType),
+  /** The output Start connection wires from: the chosen one, else the node's usual one. */
+  function connectionOutputFor(node: WorkflowGraphNode): string | null {
+    const outputs = nodeOutputs(graph, node.id);
+    if (outputs.length === 0) return null;
+    if (outputChoice?.nodeId === node.id && outputs.includes(outputChoice.output)) return outputChoice.output;
+    const usual = getDefaultOutputForClassType(node.classType);
+    return outputs.includes(usual) ? usual : outputs[0];
+  }
+
+  function selectNode(node: WorkflowGraphNode) {
+    if (connection && connection.nodeId !== node.id) {
+      const plan = planWorkflowConnection(graph, connection.nodeId, connection.output, node.id);
+      const source = `${names[connection.nodeId] ?? connection.nodeId} ${connection.output}`;
+      if (plan.ok) {
+        onConnectNodes(plan.edge);
+        setNotice({
+          tone: 'status',
+          text: `Connected ${source} to ${names[node.id]} ${plan.edge.targetInput}.`,
+          nodeId: node.id,
         });
+      } else {
+        setNotice({ tone: 'alert', text: plan.message, nodeId: node.id });
       }
-      setConnectionSourceId(null);
+      setConnection(null);
+    } else if (!connection && notice && notice.nodeId !== node.id) {
+      setNotice(null);
     }
 
     setSelection({ type: 'node', id: node.id });
   }
+
+  function startConnection(node: WorkflowGraphNode) {
+    const output = connectionOutputFor(node);
+    if (!output) return;
+    setNotice(null);
+    setConnection({ nodeId: node.id, output });
+  }
+
+  function cancelConnection() {
+    setConnection(null);
+  }
+
+  // While a connection is started, Escape drops it wherever focus is.
+  const connecting = connection !== null;
+  useEffect(() => {
+    if (!connecting) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      setConnection(null);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [connecting]);
 
   function startDrag(event: ReactPointerEvent<HTMLButtonElement>, node: WorkflowGraphNode) {
     if (event.button !== 0) return;
@@ -355,13 +440,14 @@ export function WorkflowGraphEditor({
     if (!selection) return;
 
     onDeleteSelection(selection);
-    if (selection.type === 'node' && connectionSourceId === selection.id) {
-      setConnectionSourceId(null);
+    if (selection.type === 'node' && connection?.nodeId === selection.id) {
+      setConnection(null);
     }
     setSelection(null);
   }
 
-  const connectionSource = connectionSourceId ? graph.nodes[connectionSourceId] : null;
+  const selectedOutputs = selectedNode ? nodeOutputs(graph, selectedNode.id) : [];
+  const selectedOutput = selectedNode ? connectionOutputFor(selectedNode) : null;
 
   return (
     // A labelled <section> is a region landmark by itself.
@@ -496,7 +582,7 @@ export function WorkflowGraphEditor({
               <button
                 key={edge.id}
                 type="button"
-                aria-label={`${source.label} to ${target.label} edge`}
+                aria-label={`${describeEdge(edge, names)} link`}
                 onClick={() => setSelection({ type: 'edge', id: edge.id })}
                 className={cn(
                   'mono-label absolute flex h-6 -translate-x-1/2 -translate-y-1/2 items-center rounded-md border bg-surface px-2 transition',
@@ -506,24 +592,24 @@ export function WorkflowGraphEditor({
                 )}
                 style={{
                   left: `${(sourcePosition.x + targetPosition.x + NODE_WIDTH) / 2}px`,
-                  top: `${(sourcePosition.y + targetPosition.y + NODE_HEIGHT) / 2}px`,
+                  top: `${(sourcePosition.y + targetPosition.y + NODE_HEIGHT) / 2 + (handleOffsets[edge.id] ?? 0)}px`,
                 }}
               >
-                Link
+                {edge.sourceOutput}
               </button>
             );
           })}
 
           {nodes.map((node) => {
             const isSelected = selection?.type === 'node' && selection.id === node.id;
-            const isConnectionSource = connectionSourceId === node.id;
+            const isConnectionSource = connection?.nodeId === node.id;
             const position = previewPositions[node.id] ?? node.position;
 
             return (
               <button
                 key={node.id}
                 type="button"
-                aria-label={`${node.label} node`}
+                aria-label={`${names[node.id]} node`}
                 onClick={() => selectNode(node)}
                 onKeyDown={(event) => handleNodeKeyDown(event, node)}
                 onPointerDown={(event) => startDrag(event, node)}
@@ -541,8 +627,8 @@ export function WorkflowGraphEditor({
                   minHeight: `${node.size?.height ?? NODE_HEIGHT}px`,
                 }}
               >
-                <span className="w-full truncate type-section" title={node.label}>
-                  {node.label}
+                <span className="w-full truncate type-section" title={names[node.id]}>
+                  {names[node.id]}
                 </span>
                 <span className="mt-2 mono-label text-text-muted">
                   {formatCount(Object.keys(node.inputs).length, 'input')}
@@ -554,13 +640,20 @@ export function WorkflowGraphEditor({
         </div>
       </div>
 
-      <aside className="border-t border-border bg-surface px-4 py-3">
+      {/* The inspector scrolls on its own so a node with many fields never
+          pushes the graph out of view. */}
+      <aside className="max-h-80 overflow-y-auto border-t border-border bg-surface px-4 py-3">
+        {notice ? (
+          <p role={notice.tone} className="mb-2 type-caption">
+            <span className={notice.tone === 'alert' ? 'text-status-error' : 'text-text-primary'}>{notice.text}</span>
+          </p>
+        ) : null}
         {selectedNode ? (
           <div>
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
-                <h3 className="truncate type-section" title={selectedNode.label}>
-                  {selectedNode.label}
+                <h3 className="truncate type-section" title={names[selectedNode.id]}>
+                  {names[selectedNode.id]}
                 </h3>
                 <p className="mt-1 data-mono text-text-muted">{selectedNode.classType}</p>
                 <p className="mt-1 flex items-baseline gap-2">
@@ -570,42 +663,73 @@ export function WorkflowGraphEditor({
                   </span>
                 </p>
               </div>
-              <div className="flex items-center gap-1">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="xs"
-                  aria-label="Start connection from selected node"
-                  onClick={() => setConnectionSourceId(selectedNode.id)}
-                >
-                  Start connection
-                </Button>
+              <div className="flex flex-wrap items-center gap-1">
+                {selectedOutputs.length > 1 && selectedOutput ? (
+                  <>
+                    <label htmlFor={outputSelectId} className="mono-label text-text-muted">
+                      Output
+                    </label>
+                    <select
+                      id={outputSelectId}
+                      aria-label="Output to connect"
+                      value={selectedOutput}
+                      onChange={(event) => setOutputChoice({ nodeId: selectedNode.id, output: event.target.value })}
+                      className={fieldClass('compact', 'data-mono')}
+                    >
+                      {selectedOutputs.map((output) => (
+                        <option key={output} value={output}>
+                          {output}
+                        </option>
+                      ))}
+                    </select>
+                  </>
+                ) : null}
+                {selectedOutput ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    aria-label="Start connection from selected node"
+                    onClick={() => startConnection(selectedNode)}
+                  >
+                    Start connection
+                  </Button>
+                ) : null}
                 <Button type="button" variant="ghost" size="xs" aria-label="Delete selection" onClick={deleteSelection}>
                   Delete
                 </Button>
               </div>
             </div>
-            {connectionSource ? (
-              <p className="mt-2 type-caption">
-                Select the node to connect {connectionSource.label} to.
-              </p>
+            {connection ? (
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                <p className="type-caption">
+                  Select the node to connect {names[connection.nodeId] ?? connection.nodeId} {connection.output} to.
+                </p>
+                <Button type="button" variant="ghost" size="xs" onClick={cancelConnection}>
+                  Cancel connection
+                </Button>
+              </div>
             ) : null}
-            {selectedNode.classType === 'LoraLoader' && (
-              <LoraLoaderInspector
-                node={selectedNode}
-                loraOptions={loraOptions}
-                onUpdateNodeInput={onUpdateNodeInput}
-              />
-            )}
+            <NodeValueFields
+              node={selectedNode}
+              onUpdateNodeInput={onUpdateNodeInput}
+              loraOptions={loraOptions}
+              checkpointChoices={checkpointChoices}
+              serverCheckpointNote={serverCheckpointNote}
+              onRefreshServerCheckpoints={onRefreshServerCheckpoints}
+            />
+            <NodeLinkFields
+              graph={graph}
+              node={selectedNode}
+              onConnectNodes={onConnectNodes}
+              onDisconnectInput={onDisconnectInput}
+            />
           </div>
         ) : selectedEdge ? (
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
               <h3 className="type-section">Selected Link</h3>
-              <p className="mt-1 data-mono text-text-muted">
-                {selectedEdge.sourceNodeId}.{selectedEdge.sourceOutput} to {selectedEdge.targetNodeId}.
-                {selectedEdge.targetInput}
-              </p>
+              <p className="mt-1 data-mono text-text-muted">{describeEdge(selectedEdge, names)}</p>
             </div>
             <Button type="button" variant="ghost" size="xs" aria-label="Delete selection" onClick={deleteSelection}>
               Delete
@@ -619,73 +743,9 @@ export function WorkflowGraphEditor({
   );
 }
 
-/**
- * LoRA Loader node inspector (#43): selection from the installed-LoRA library
- * (base-arch-incompatible entries stay visible but disabled) plus the model
- * strength that maps onto the stack weight at execution.
- */
-function LoraLoaderInspector({
-  node,
-  loraOptions,
-  onUpdateNodeInput,
-}: {
-  node: WorkflowGraphNode;
-  loraOptions: WorkflowLoraOption[];
-  onUpdateNodeInput?: (nodeId: string, inputName: string, value: string | number) => void;
-}) {
-  const nameInput = node.inputs.lora_name;
-  const currentLoraName =
-    nameInput?.kind === 'literal' && typeof nameInput.value === 'string' ? nameInput.value : '';
-  const strengthInput = node.inputs.strength_model;
-  const currentStrength =
-    strengthInput?.kind === 'literal' && typeof strengthInput.value === 'number'
-      ? strengthInput.value
-      : 1;
-
-  if (loraOptions.length === 0) {
-    return (
-      <p className="mt-3 type-caption">
-        No LoRAs installed. Pull one from the Foundry library to use this node.
-      </p>
-    );
-  }
-
-  return (
-    <div className="mt-3 grid gap-3 md:grid-cols-2">
-      <label className="flex flex-col gap-1">
-        <span className="mono-label text-text-muted">LoRA</span>
-        <select
-          aria-label="LoRA selection"
-          value={currentLoraName}
-          onChange={(event) => onUpdateNodeInput?.(node.id, 'lora_name', event.target.value)}
-          className={fieldClass('md', 'w-full')}
-        >
-          <option value="">Select a LoRA</option>
-          {loraOptions.map((option) => (
-            <option key={option.value} value={option.value} disabled={!option.compatible}>
-              {option.compatible ? option.label : `${option.label} (incompatible base)`}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="flex flex-col gap-1">
-        <span className="mono-label text-text-muted">Model strength</span>
-        <input
-          aria-label="LoRA model strength"
-          type="number"
-          min={0}
-          max={2}
-          step={0.05}
-          value={currentStrength}
-          onChange={(event) => {
-            const value = Number(event.target.value);
-            if (Number.isFinite(value)) {
-              onUpdateNodeInput?.(node.id, 'strength_model', value);
-            }
-          }}
-          className="w-full rounded-md border border-border bg-elevated px-2 py-1.5 data-mono text-text-primary focus:border-accent-primary transition"
-        />
-      </label>
-    </div>
-  );
+/** "Model Loader CLIP to Prompt Encode clip": both ends by name, output and input. */
+function describeEdge(edge: WorkflowGraphEdge, names: Record<string, string>): string {
+  const source = names[edge.sourceNodeId] ?? edge.sourceNodeId;
+  const target = names[edge.targetNodeId] ?? edge.targetNodeId;
+  return `${source} ${edge.sourceOutput} to ${target} ${edge.targetInput}`;
 }

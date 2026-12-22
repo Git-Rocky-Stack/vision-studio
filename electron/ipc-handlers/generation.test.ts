@@ -358,6 +358,39 @@ describe('contract enforcement on generation channels', () => {
     }
   });
 
+  it('reads the ComfyUI checkpoint list into a success envelope and never throws raw axios errors', async () => {
+    harness.get.mockResolvedValueOnce({
+      data: { connected: true, checkpoints: ['flux1-dev.safetensors', 'sd_xl_base_1.0.safetensors'] },
+    });
+    expect(await invoke('workflow:comfy-checkpoints')).toEqual({
+      success: true,
+      connected: true,
+      checkpoints: ['flux1-dev.safetensors', 'sd_xl_base_1.0.safetensors'],
+    });
+    expect(harness.get.mock.calls.at(-1)?.[0]).toMatch(/\/api\/v1\/comfy\/checkpoints$/);
+
+    harness.get.mockResolvedValueOnce({ data: { connected: false, checkpoints: [] } });
+    expect(await invoke('workflow:comfy-checkpoints')).toEqual({ success: true, connected: false, checkpoints: [] });
+
+    harness.get.mockResolvedValueOnce({ data: { detail: 'unexpected' } });
+    expect(await invoke('workflow:comfy-checkpoints')).toEqual({ success: false, error: expect.any(String) });
+
+    const secret = 'token-never-logged';
+    harness.get.mockRejectedValueOnce(
+      Object.assign(new Error('Request failed with status code 502'), {
+        config: { headers: { 'x-vision-studio-token': secret } },
+        response: { status: 502 },
+      }),
+    );
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      expect(await invoke('workflow:comfy-checkpoints')).toEqual({ success: false, error: expect.any(String) });
+      expect(consoleError.mock.calls.flat().join(' ')).not.toContain(secret);
+    } finally {
+      consoleError.mockRestore();
+    }
+  });
+
   it('never sends the token to an unverified backend', async () => {
     harness.verified = false;
     try {

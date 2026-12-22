@@ -925,9 +925,47 @@ export const PERSISTED_SOURCE_KEYS = [
  * the dead darkMode / recentProjects / generationMode / migrationStatus keys);
  * 1 drops those keys and stores video/audio assets without placeholder SVGs;
  * 2 drops the composition layers the preview never drew (controlNet,
- * regionMasks - #J17).
+ * regionMasks - #J17); 3 clears the workflow checkpoint names older builds
+ * chose for the user (see clearAssumedWorkflowCheckpoints).
  */
-export const PERSIST_VERSION = 2;
+export const PERSIST_VERSION = 3;
+
+/**
+ * Checkpoint names older builds wrote into workflow graphs without the user
+ * choosing them: the built-ins' shipped Model Loader, and every Model Loader
+ * the node picker added (ids `node-<uuid>`). Those builds had no checkpoint
+ * picker, so these values were never a user's choice.
+ */
+const ASSUMED_BUILT_IN_CHECKPOINT = 'flux-dev.safetensors';
+const ASSUMED_PICKER_CHECKPOINT = 'flux1-dev.safetensors';
+const BUILT_IN_WORKFLOW_IDS = new Set(['image-generation-baseline', 'storyboard-frame']);
+
+function clearAssumedWorkflowCheckpoints(workflows: unknown[]): unknown[] {
+  return workflows.map((entry) => {
+    const workflow = entry as { id?: unknown; graph?: { nodes?: Record<string, unknown> } | null } | null;
+    const nodes = workflow?.graph?.nodes;
+    if (!workflow || !nodes || typeof nodes !== 'object') return entry;
+    let changed = false;
+    const nextNodes = Object.fromEntries(
+      Object.entries(nodes).map(([nodeId, value]) => {
+        const node = value as { classType?: unknown; inputs?: Record<string, { kind?: unknown; value?: unknown }> } | null;
+        const ckpt = node?.inputs?.ckpt_name;
+        const assumed =
+          node?.classType === 'CheckpointLoaderSimple' &&
+          ckpt?.kind === 'literal' &&
+          ((nodeId === 'model' &&
+            typeof workflow.id === 'string' &&
+            BUILT_IN_WORKFLOW_IDS.has(workflow.id) &&
+            ckpt.value === ASSUMED_BUILT_IN_CHECKPOINT) ||
+            (nodeId.startsWith('node-') && ckpt.value === ASSUMED_PICKER_CHECKPOINT));
+        if (!assumed || !node?.inputs) return [nodeId, value];
+        changed = true;
+        return [nodeId, { ...node, inputs: { ...node.inputs, ckpt_name: { kind: 'literal', value: '' } } }];
+      }),
+    );
+    return changed ? { ...workflow, graph: { ...workflow.graph, nodes: nextNodes } } : entry;
+  });
+}
 
 const DEAD_COMPOSITION_LAYERS = ['controlNet', 'regionMasks'] as const;
 
@@ -954,6 +992,9 @@ export function migratePersistedAppState(persistedState: unknown, fromVersion: n
     const layers: Record<string, unknown> = { ...(next.compositionLayers as Record<string, unknown>) };
     for (const key of DEAD_COMPOSITION_LAYERS) delete layers[key];
     next.compositionLayers = layers;
+  }
+  if (fromVersion < 3 && Array.isArray(next.workflowRecords)) {
+    next.workflowRecords = clearAssumedWorkflowCheckpoints(next.workflowRecords as unknown[]);
   }
   return next;
 }

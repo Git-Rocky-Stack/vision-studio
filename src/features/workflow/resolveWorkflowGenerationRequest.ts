@@ -8,6 +8,15 @@ import type {
   WorkflowRecord,
 } from '@/types/workflow';
 import { resolveCheckpointRecord, resolveLoraByComfyName } from './workflowLoras';
+import { PROMPT_TEXT_MAX_LENGTH, validateNodeLiteral } from './workflowNodeFields';
+
+export interface WorkflowResolveOptions {
+  /**
+   * The model used when neither the graph nor the draft names a checkpoint:
+   * a hosted route's own model (the route replaces the request model anyway).
+   */
+  fallbackModel?: string;
+}
 
 interface WorkflowGenerationResolution {
   request: WorkflowGenerationRequest | null;
@@ -17,7 +26,8 @@ interface WorkflowGenerationResolution {
 
 export function resolveWorkflowGenerationRequest(
   workflow: WorkflowRecord,
-  context: WorkflowExecutionContext
+  context: WorkflowExecutionContext,
+  options: WorkflowResolveOptions = {}
 ): WorkflowGenerationResolution {
   const issues: WorkflowExecutionIssue[] = [];
   const samplerNodes = Object.values(workflow.graph.nodes).filter(
@@ -39,42 +49,51 @@ export function resolveWorkflowGenerationRequest(
   // reaching the checkpoint, mirroring how ComfyUI stacks adapters.
   const { modelNode, loraNodes } = walkModelChain(workflow, samplerNode);
 
-  const prompt = getPrompt(promptNode, context);
+  const prompt = resolveWorkflowPrompt(promptNode, context);
   if (!prompt) {
     issues.push({
       severity: 'error',
       code: 'missing-prompt',
-      message: 'Workflow execution requires a prompt from the graph, active scene, or draft.',
+      message: MISSING_PROMPT_MESSAGE,
       nodeId: samplerNode.id,
+    });
+  } else if (prompt.length > PROMPT_TEXT_MAX_LENGTH) {
+    issues.push({
+      severity: 'error',
+      code: 'invalid-prompt',
+      message: `Prompt text must be at most ${PROMPT_TEXT_MAX_LENGTH} characters.`,
+      nodeId: promptNode?.id ?? samplerNode.id,
+    });
+  }
+  const negativePrompt = resolveWorkflowNegativePrompt(negativeNode, context);
+  if (negativePrompt.length > PROMPT_TEXT_MAX_LENGTH) {
+    issues.push({
+      severity: 'error',
+      code: 'invalid-prompt',
+      message: `Negative prompt text must be at most ${PROMPT_TEXT_MAX_LENGTH} characters.`,
+      nodeId: negativeNode?.id ?? samplerNode.id,
     });
   }
 
-  const model = getModel(modelNode, context);
+  // The graph's checkpoint, else the hand-off draft's model, else a hosted
+  // route's own model. Built-ins and added Model Loader nodes start with no
+  // checkpoint, so with none of those the user is asked to choose one rather
+  // than given an assumed default.
+  const namedModel = getModel(modelNode, context) ?? (options.fallbackModel?.trim() || null);
+  const model = namedModel ? mapCheckpointToRecord(namedModel, context) : null;
   if (!model) {
     issues.push({
       severity: 'error',
       code: 'missing-model',
-      message: 'Workflow execution requires a checkpoint from the graph or draft context.',
-      nodeId: samplerNode.id,
+      message: 'Choose a checkpoint in the Model Loader node.',
+      nodeId: modelNode?.id ?? firstCheckpointLoaderId(workflow) ?? samplerNode.id,
     });
   }
 
   const loras = resolveLoraSelections(loraNodes, model, context, issues);
 
-  const steps = readPositiveNumberInput(
-    samplerNode,
-    'steps',
-    workflow.settings.steps,
-    samplerNode.id,
-    issues
-  );
-  const cfgScale = readPositiveNumberInput(
-    samplerNode,
-    'cfg',
-    workflow.settings.cfgScale,
-    samplerNode.id,
-    issues
-  );
+  const steps = readRangedNumberInput(samplerNode, 'steps', workflow.settings.steps, issues);
+  const cfgScale = readRangedNumberInput(samplerNode, 'cfg', workflow.settings.cfgScale, issues);
   const seed = readSeedInput(samplerNode, context, samplerNode.id, issues);
   const { width, height } = readLatentSize(workflow, samplerNode, issues);
 
@@ -88,7 +107,7 @@ export function resolveWorkflowGenerationRequest(
 
   const summary: WorkflowExecutionSummary = {
     prompt: prompt!,
-    negativePrompt: getNegativePrompt(negativeNode, context),
+    negativePrompt,
     model: model!,
     width: width!,
     height: height!,
@@ -247,7 +266,14 @@ function getLinkedNode(
   return node;
 }
 
-function getPrompt(node: WorkflowGraphNode | null, context: WorkflowExecutionContext) {
+export const MISSING_PROMPT_MESSAGE = 'Workflow execution requires a prompt from the graph, active scene, or draft.';
+
+/**
+ * The positive prompt a run uses: the graph's prompt encoder text, then the
+ * active scene's prompt, then the hand-off draft's. Shared by local, hosted
+ * and ComfyUI runs.
+ */
+export function resolveWorkflowPrompt(node: WorkflowGraphNode | null, context: WorkflowExecutionContext) {
   const graphPrompt =
     node?.inputs.text?.kind === 'literal' && typeof node.inputs.text.value === 'string'
       ? node.inputs.text.value.trim()
@@ -266,12 +292,15 @@ function getPrompt(node: WorkflowGraphNode | null, context: WorkflowExecutionCon
 }
 
 /**
- * Same precedence as getPrompt: the graph's negative encoder, then the active
+ * Same precedence as resolveWorkflowPrompt: the graph's negative encoder, then the active
  * scene, then the draft. An empty value means "not set" and falls through;
  * every scene is created with negativePrompt '', so a `??` chain let any
  * active scene hide the draft's negative prompt.
  */
-function getNegativePrompt(node: WorkflowGraphNode | null, context: WorkflowExecutionContext) {
+export function resolveWorkflowNegativePrompt(
+  node: WorkflowGraphNode | null,
+  context: WorkflowExecutionContext
+) {
   const graphNegative =
     node?.inputs.text?.kind === 'literal' && typeof node.inputs.text.value === 'string'
       ? node.inputs.text.value.trim()
@@ -297,30 +326,46 @@ function getModel(node: WorkflowGraphNode | null, context: WorkflowExecutionCont
   return draftModel || null;
 }
 
-function readPositiveNumberInput(
+/**
+ * A sampler or size literal, held to the backend request bounds
+ * (workflowNodeFields). An absent input falls back to the workflow settings.
+ */
+function readRangedNumberInput(
   node: WorkflowGraphNode,
   inputName: string,
   fallback: number,
-  nodeId: string,
-  issues: WorkflowExecutionIssue[],
-  nodeLabel = 'Sampler'
+  issues: WorkflowExecutionIssue[]
 ) {
   const input = node.inputs[inputName];
   if (!input || input.kind !== 'literal' || input.value === null) {
     return fallback;
   }
 
-  if (typeof input.value !== 'number' || !Number.isFinite(input.value) || input.value <= 0) {
+  const problem = validateNodeLiteral(node.classType, inputName, input.value);
+  if (problem || typeof input.value !== 'number') {
     issues.push({
       severity: 'error',
       code: 'invalid-sampler-value',
-      message: `${nodeLabel} ${inputName} must be a positive number.`,
-      nodeId,
+      message: `${node.label}: ${problem ?? `${inputName} must be a number.`}`,
+      nodeId: node.id,
     });
     return null;
   }
 
   return input.value;
+}
+
+/**
+ * A graph checkpoint named by its file (as ComfyUI names it) resolves to the
+ * installed record id the local engine loads; a name the library does not
+ * know passes through unchanged and the backend reports it.
+ */
+function mapCheckpointToRecord(model: string, context: WorkflowExecutionContext) {
+  return resolveCheckpointRecord(model, context.availableModels)?.id ?? model;
+}
+
+function firstCheckpointLoaderId(workflow: WorkflowRecord) {
+  return Object.values(workflow.graph.nodes).find((node) => node.classType === 'CheckpointLoaderSimple')?.id;
 }
 
 /**
@@ -349,8 +394,8 @@ function readLatentSize(
   }
 
   return {
-    width: readPositiveNumberInput(latentNode, 'width', workflow.settings.width, latentNode.id, issues, 'Empty Latent'),
-    height: readPositiveNumberInput(latentNode, 'height', workflow.settings.height, latentNode.id, issues, 'Empty Latent'),
+    width: readRangedNumberInput(latentNode, 'width', workflow.settings.width, issues),
+    height: readRangedNumberInput(latentNode, 'height', workflow.settings.height, issues),
   };
 }
 
@@ -375,11 +420,12 @@ function readSeedInput(
     return null;
   }
 
-  if (typeof input.value !== 'number' || !Number.isFinite(input.value)) {
+  const problem = validateNodeLiteral(node.classType, 'seed', input.value);
+  if (problem || typeof input.value !== 'number') {
     issues.push({
       severity: 'error',
       code: 'invalid-sampler-value',
-      message: 'Sampler seed must be a finite number.',
+      message: `${node.label}: ${problem ?? 'Seed must be a number.'}`,
       nodeId,
     });
     return null;

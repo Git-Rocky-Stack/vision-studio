@@ -56,6 +56,9 @@ class FakeClient:
     async def get_image(self, filename, subfolder="", folder_type="output"):
         return b"PNGDATA"
 
+    async def get_checkpoint_names(self):
+        return ["flux1-dev.safetensors", "sd_xl_base_1.0.safetensors"]
+
 
 def build_app(client):
     app = FastAPI()
@@ -141,6 +144,35 @@ class ComfyGraphApiTests(unittest.TestCase):
         completed_at = manager.jobs["job-2"]["completed_at"]
         self.assertIsNotNone(completed_at.tzinfo)
         self.assertEqual(completed_at.utcoffset().total_seconds(), 0)
+
+    def test_lists_the_connected_servers_checkpoints(self):
+        resp = TestClient(build_app(FakeClient())).get("/api/v1/comfy/checkpoints")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(
+            resp.json(),
+            {"connected": True, "checkpoints": ["flux1-dev.safetensors", "sd_xl_base_1.0.safetensors"]},
+        )
+
+    def test_checkpoint_list_says_when_comfyui_is_not_connected(self):
+        class Unreachable(FakeClient):
+            async def ensure_connected(self):
+                return False
+
+            async def get_checkpoint_names(self):  # never asked while disconnected
+                raise AssertionError("asked a disconnected server")
+
+        resp = TestClient(build_app(Unreachable(connected=False))).get("/api/v1/comfy/checkpoints")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json(), {"connected": False, "checkpoints": []})
+
+    def test_checkpoint_list_failure_is_a_502_without_server_detail(self):
+        class Broken(FakeClient):
+            async def get_checkpoint_names(self):
+                raise RuntimeError("object_info exploded at http://secret-host:8188")
+
+        resp = TestClient(build_app(Broken())).get("/api/v1/comfy/checkpoints")
+        self.assertEqual(resp.status_code, 502)
+        self.assertNotIn("secret-host", resp.text)
 
     def test_execute_submits_the_user_graph(self):
         fake = FakeClient()

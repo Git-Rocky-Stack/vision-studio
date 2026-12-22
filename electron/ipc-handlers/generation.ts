@@ -356,6 +356,33 @@ on('workflow:run-graph', async (_event, params) => {
   }
 });
 
+on('workflow:comfy-checkpoints', async () => {
+  try {
+    // One attempt: the editor asks again when it next needs the list, and Run
+    // on ComfyUI shows the failure rather than waiting out retries.
+    const response = await requestBackend(
+      () => backendHttp.get(`${BACKEND_URL}/api/v1/comfy/checkpoints`, { headers: verifiedAuthHeaders() }),
+      1,
+    );
+    const data = response.data as { connected?: unknown; checkpoints?: unknown };
+    if (typeof data?.connected !== 'boolean' || !Array.isArray(data.checkpoints)) {
+      return { success: false as const, error: 'The backend did not return the ComfyUI checkpoint list.' };
+    }
+    return {
+      success: true as const,
+      connected: data.connected,
+      checkpoints: data.checkpoints.filter((name): name is string => typeof name === 'string'),
+    };
+  } catch (error) {
+    // Message only: the raw AxiosError carries the token-bearing request headers.
+    console.error('ComfyUI checkpoint list error:', describeBackendError(error));
+    return {
+      success: false as const,
+      error: toSafeRendererError(error, 'Could not read the ComfyUI checkpoint list.'),
+    };
+  }
+});
+
 on('generation:generate-image', async (_event, params) => {
   const activeAccount = userAccountsService?.getActiveAccount();
   const providerOverride = params.__providerOverride ?? null;

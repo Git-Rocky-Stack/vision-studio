@@ -23,9 +23,9 @@ describe('node registry (M8 first-class set)', () => {
     expect(NODE_REGISTRY.VAELoader.defaultOutput).toBe('VAE');
   });
 
-  it('defaults a checkpoint node to the backend-aligned filename', () => {
+  it('adds a checkpoint node with no checkpoint chosen, never one the user may not have', () => {
     const node = createWorkflowNodeFromClassType('CheckpointLoaderSimple', 0);
-    expect(node.inputs.ckpt_name).toEqual({ kind: 'literal', value: 'flux1-dev.safetensors' });
+    expect(node.inputs.ckpt_name).toEqual({ kind: 'literal', value: '' });
   });
 
   it('defaults a LoRA Loader node to an unselected adapter at full strength (#43)', () => {

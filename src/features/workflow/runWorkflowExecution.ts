@@ -4,10 +4,11 @@ import type { AppState } from '@/store/appStore.types';
 import { useAppStore } from '@/store/appStore';
 import type { JobStatus, GenerationParams, UserAccountsSnapshot } from '@/types/electron';
 import type { WorkflowExecutionSummary } from '@/types/workflow';
-import type { RunGraphResult } from '../../../shared/ipcTypes';
+import type { ComfyCheckpointsResult, RunGraphResult } from '../../../shared/ipcTypes';
 import { getActiveUserAccount, resolveStillImageRoute } from '@/features/accounts/providerRouting';
 import { buildWorkflowExecutionContext, checkWorkflowExecution } from './checkWorkflowExecution';
-import { exportWorkflowGraphToComfyPrompt, type ComfyPrompt } from './comfyExport';
+import type { ComfyPrompt } from './comfyExport';
+import { COMFY_NOT_CONNECTED_MESSAGE, prepareComfyRunPrompt } from './comfyRun';
 import { delay as delayWithAbort, watchJob } from '@/features/jobs/watchJob';
 
 type WorkflowStore = UseBoundStore<StoreApi<AppState>>;
@@ -103,8 +104,9 @@ export async function runWorkflowExecution({
     state.setWorkflowStatus(workflowId, 'ready');
     return;
   }
-  const scheduler = context.generationDraft?.scheduler ?? state.advancedGeneration.scheduler;
-  const request = { ...check.request, ...(scheduler ? { scheduler } : {}) };
+  // The scheduler (local routes) is the graph's sampler pair, mapped in the
+  // shared check; hosted routes are prompt-only and carry none.
+  const request = check.request;
   const summary = check.summary;
 
   await followWorkflowRun({
@@ -130,12 +132,17 @@ interface RunWorkflowOnComfyOptions extends Omit<RunWorkflowExecutionOptions, 'e
   electron?: WorkflowExecutionElectronApi & {
     workflow: {
       runGraph: (params: { graph: ComfyPrompt; generationType: 'image' }) => Promise<RunGraphResult>;
+      listComfyCheckpoints: () => Promise<ComfyCheckpointsResult>;
     };
   };
 }
 
 /**
- * Run the workflow's graph as-is on the connected ComfyUI server. The backend
+ * Run the workflow's graph on the connected ComfyUI server. Before anything is
+ * queued, the server's checkpoint list is read and the prompt is prepared
+ * (prepareComfyRunPrompt): every Model Loader must name one of the server's
+ * checkpoints, and empty prompt texts take the scene, then the draft, as a
+ * local run does. A refusal is shown without recording a run. The backend
  * answers with a job id on the same job manager as a local run, so the run is
  * followed, recorded in the run history and opened in Viewer exactly like a
  * local run (runWorkflowExecution).
@@ -160,15 +167,34 @@ export async function runWorkflowOnComfy({
     return;
   }
 
-  let graph: ComfyPrompt;
+  const refuse = (message: string) => state.setWorkflowRuntimeState(workflowId, { lastFailureMessage: message });
+
+  let checkpoints: ComfyCheckpointsResult;
   try {
-    graph = exportWorkflowGraphToComfyPrompt(workflow.graph);
+    checkpoints = await electron.workflow.listComfyCheckpoints();
   } catch (error) {
-    state.setWorkflowRuntimeState(workflowId, {
-      lastFailureMessage: error instanceof Error ? error.message : 'The graph could not be exported for ComfyUI.',
-    });
+    refuse(error instanceof Error ? error.message : 'Could not read the ComfyUI checkpoint list.');
     return;
   }
+  if (!checkpoints.success) {
+    refuse(checkpoints.error || 'Could not read the ComfyUI checkpoint list.');
+    return;
+  }
+  if (!checkpoints.connected) {
+    refuse(COMFY_NOT_CONNECTED_MESSAGE);
+    return;
+  }
+
+  const prepared = prepareComfyRunPrompt(
+    workflow,
+    buildWorkflowExecutionContext(store.getState()),
+    checkpoints.checkpoints,
+  );
+  if (!prepared.ok) {
+    refuse(prepared.message);
+    return;
+  }
+  const graph = prepared.prompt;
 
   await followWorkflowRun({
     workflowId,

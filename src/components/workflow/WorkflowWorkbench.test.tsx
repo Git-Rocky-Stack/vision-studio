@@ -146,6 +146,54 @@ describe('WorkflowWorkbench', () => {
     expect(screen.getByRole('button', { name: 'Sampler node' })).toBeInTheDocument();
   });
 
+  it("offers the ComfyUI server's checkpoints in the Model Loader and writes the pick to the graph", async () => {
+    const listComfyCheckpoints = vi
+      .fn()
+      .mockResolvedValue({ success: true, connected: true, checkpoints: ['flux1-dev.safetensors'] });
+    (window.electron as unknown as { workflow: unknown }).workflow = { listComfyCheckpoints };
+
+    render(<WorkflowWorkbench />);
+    fireEvent.click(screen.getByRole('button', { name: 'Model Loader node' }));
+
+    expect(await screen.findByRole('option', { name: 'flux1-dev.safetensors' })).toBeInTheDocument();
+    expect(screen.getByText('The connected ComfyUI server lists 1 checkpoint.')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Checkpoint'), { target: { value: 'flux1-dev.safetensors' } });
+    expect(useAppStore.getState().workflowRecords[0].graph.nodes.model.inputs.ckpt_name).toEqual({
+      kind: 'literal',
+      value: 'flux1-dev.safetensors',
+    });
+
+    // Refresh asks the server again.
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh server checkpoints' }));
+    await waitFor(() => expect(listComfyCheckpoints).toHaveBeenCalledTimes(2));
+  });
+
+  it('writes edited node values and removed links to the active workflow', () => {
+    render(<WorkflowWorkbench />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sampler node' }));
+    fireEvent.change(screen.getByLabelText('Steps'), { target: { value: '40' } });
+    expect(useAppStore.getState().workflowRecords[0].graph.nodes.sampler.inputs.steps).toEqual({
+      kind: 'literal',
+      value: 40,
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'VAE Decode node' }));
+    fireEvent.change(screen.getByLabelText('vae input'), { target: { value: '' } });
+    const graph = useAppStore.getState().workflowRecords[0].graph;
+    expect(graph.nodes.decode.inputs.vae).toBeUndefined();
+    expect(graph.edges.some((edge) => edge.targetNodeId === 'decode' && edge.targetInput === 'vae')).toBe(false);
+  });
+
+  it('gives an added node a label no other node has', () => {
+    render(<WorkflowWorkbench />);
+
+    fireEvent.change(screen.getByLabelText('Node type'), { target: { value: 'CLIPTextEncode' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add node' }));
+
+    expect(screen.getByRole('button', { name: 'Prompt Encode 2 node' })).toBeInTheDocument();
+  });
+
   it('renders workflow library records and run output context', () => {
     render(<WorkflowWorkbench />);
 

@@ -36,7 +36,14 @@ export interface WorkflowExecutionIssue {
     | 'missing-lora'
     | 'unknown-lora'
     | 'incompatible-lora'
-    | 'invalid-lora-strength';
+    | 'invalid-lora-strength'
+    // Typed wiring: a link whose output type the input does not take.
+    | 'invalid-link'
+    // A prompt longer than the backend accepts.
+    | 'invalid-prompt'
+    // Local runs: a ComfyUI sampler pair or denoise the local engine cannot honour.
+    | 'unsupported-sampler'
+    | 'unsupported-denoise';
   message: string;
   nodeId?: string;
 }
@@ -50,6 +57,8 @@ export interface WorkflowExecutionSummary {
   steps: number;
   cfgScale: number;
   seed?: number;
+  /** Local runs: the local engine sampler the graph's sampler pair maps to. */
+  scheduler?: string;
 }
 
 export interface WorkflowGenerationRequest {
@@ -61,6 +70,11 @@ export interface WorkflowGenerationRequest {
   steps: number;
   cfg_scale: number;
   seed?: number;
+  /**
+   * Local runs only: the local engine sampler mapped from the graph's KSampler
+   * sampler_name and scheduler pair. Hosted routes never carry it.
+   */
+  scheduler?: string;
   /** #43: LoRA Loader chain selections mapped to installed records, checkpoint-first. */
   loras?: Array<{ id: string; weight: number }>;
   /**

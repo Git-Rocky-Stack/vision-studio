@@ -297,6 +297,15 @@ export type RunGraphResult =
   | { success: true; job_id: string; status: string; message: string }
   | BridgeFailure;
 
+/**
+ * workflow:comfy-checkpoints reply: whether a ComfyUI server is connected and
+ * the checkpoint names it lists (CheckpointLoaderSimple ckpt_name), or a
+ * failure envelope when the list could not be read.
+ */
+export type ComfyCheckpointsResult =
+  | { success: true; connected: boolean; checkpoints: string[] }
+  | BridgeFailure;
+
 export interface DirectorIngestResult {
   ingested: number;
   skipped: number;

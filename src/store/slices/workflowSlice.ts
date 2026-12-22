@@ -10,6 +10,7 @@ import type {
   WorkflowRunRecord,
   WorkflowRunInput,
 } from '@/types/workflow';
+import { checkWorkflowConnection } from '@/features/workflow/workflowConnections';
 
 const baselineWorkflowSteps: WorkflowStepRecord[] = [
   { id: 'prompt', label: 'Prompt', detail: 'Collect prompt, negative prompt, and references.', state: 'ready' },
@@ -35,13 +36,15 @@ function literal(value: string | number): WorkflowGraphInput {
  * every link names a real output slot (the image comes from VAE Decode, not
  * from the sampler, whose only output is a latent). The local engine reads the
  * same graph: prompt texts (empty falls back to the scene, then the draft),
- * the checkpoint, the Empty Latent size, and the sampler's seed, steps and CFG.
- * Its sampler comes from the Generate settings; sampler_name, scheduler and
- * denoise are for ComfyUI.
+ * the checkpoint, the Empty Latent size, and the sampler's seed, steps, CFG
+ * and sampler_name/scheduler pair (mapped to the local engine's sampler).
+ * The Model Loader names no checkpoint: no file is assumed to exist, so the
+ * user picks an installed one or one of the ComfyUI server's (a local run
+ * otherwise uses the hand-off draft's model, if there is one).
  */
 function buildBuiltInGraph(settings: WorkflowSettings): WorkflowGraph {
   const nodes: Record<string, WorkflowGraphNode> = {
-    model: { id: 'model', classType: 'CheckpointLoaderSimple', label: 'Model Loader', position: { x: 40, y: 200 }, inputs: { ckpt_name: literal('flux-dev.safetensors') }, metadata: { state: 'ready', description: 'Load a model checkpoint.' } },
+    model: { id: 'model', classType: 'CheckpointLoaderSimple', label: 'Model Loader', position: { x: 40, y: 200 }, inputs: { ckpt_name: literal('') }, metadata: { state: 'ready', description: 'Load a model checkpoint.' } },
     prompt: { id: 'prompt', classType: 'CLIPTextEncode', label: 'Prompt Encode', position: { x: 300, y: 40 }, inputs: { text: literal(''), clip: link('model', 'CLIP') }, metadata: { state: 'ready', description: 'Encode prompt text for generation.' } },
     negative: { id: 'negative', classType: 'CLIPTextEncode', label: 'Negative Encode', position: { x: 300, y: 180 }, inputs: { text: literal(''), clip: link('model', 'CLIP') }, metadata: { state: 'ready', description: 'Encode the negative prompt.' } },
     latent: { id: 'latent', classType: 'EmptyLatentImage', label: 'Empty Latent', position: { x: 300, y: 320 }, inputs: { width: literal(settings.width), height: literal(settings.height), batch_size: literal(1) }, metadata: { state: 'ready', description: 'Set the size of the generated image.' } },
@@ -362,9 +365,9 @@ export function createWorkflowActions(set: AppSet, get: AppGet) {
     ): WorkflowGraphEdge | null => {
       const workflow = get().workflowRecords.find((record) => record.id === workflowId);
       if (!workflow) return null;
-      if (edge.sourceNodeId === edge.targetNodeId) return null;
-      if (!workflow.graph.nodes[edge.sourceNodeId]) return null;
-      if (!workflow.graph.nodes[edge.targetNodeId]) return null;
+      // Typed wiring: the output's type must be the type the input takes, and
+      // the link must not be a self link or a loop (the editor shows why).
+      if (!checkWorkflowConnection(workflow.graph, edge).ok) return null;
 
       const storedEdge: WorkflowGraphEdge = {
         ...edge,
@@ -409,6 +412,27 @@ export function createWorkflowActions(set: AppSet, get: AppGet) {
 
       return storedEdge;
     },
+
+    disconnectWorkflowInput: (workflowId: string, nodeId: string, inputName: string): void =>
+      set((state) => ({
+        workflowRecords: state.workflowRecords.map((workflow) => {
+          if (workflow.id !== workflowId) return workflow;
+          const node = workflow.graph.nodes[nodeId];
+          if (node?.inputs[inputName]?.kind !== 'link') return workflow;
+          const inputs = { ...node.inputs };
+          delete inputs[inputName];
+          return {
+            ...workflow,
+            graph: {
+              ...workflow.graph,
+              nodes: { ...workflow.graph.nodes, [nodeId]: { ...node, inputs } },
+              edges: workflow.graph.edges.filter(
+                (edge) => edge.targetNodeId !== nodeId || edge.targetInput !== inputName,
+              ),
+            },
+          };
+        }),
+      })),
 
     deleteWorkflowEdge: (workflowId: string, edgeId: string): void =>
       set((state) => ({

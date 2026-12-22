@@ -16,6 +16,7 @@ import {
 } from '../../../shared/hostedLoraRouting';
 import { resolveWorkflowGenerationRequest } from './resolveWorkflowGenerationRequest';
 import { validateWorkflowExecution } from './validateWorkflowExecution';
+import { resolveLocalSamplerSettings } from './workflowSamplers';
 
 export interface WorkflowExecutionRoute {
   stillImageRoute: ProviderRouteState;
@@ -45,20 +46,32 @@ export function buildWorkflowExecutionContext(state: AppState): WorkflowExecutio
 /**
  * The one pre-run check. Validate shows its issues and Run refuses on them, so
  * Validate reports every problem Run would refuse: graph structure, request
- * resolution, the backend for local routes, the hosted route's configuration
- * and the hosted LoRA contract (#42).
+ * resolution, the local sampler mapping and denoise for local routes, the
+ * backend for local routes, the hosted route's configuration and the hosted
+ * LoRA contract (#42).
  */
 export function checkWorkflowExecution(
   workflow: WorkflowRecord,
   context: WorkflowExecutionContext,
   route: WorkflowExecutionRoute,
 ): WorkflowExecutionCheck {
-  const validation = validateWorkflowExecution(workflow, context);
-  const resolution = resolveWorkflowGenerationRequest(workflow, context);
+  const hostedRoute = isHostedStillImageRoute(route.stillImageRoute);
+  // A configured hosted route supplies its own model, so a graph with no
+  // checkpoint still runs there.
+  const hostedModel =
+    hostedRoute && !route.stillImageRoute.error && route.stillImageRoute.model
+      ? route.stillImageRoute.model
+      : undefined;
+  const options = { fallbackModel: hostedModel };
+  const validation = validateWorkflowExecution(workflow, context, options);
+  const resolution = resolveWorkflowGenerationRequest(workflow, context, options);
+  const sampled = hostedRoute
+    ? { issues: validation.issues, request: resolution.request, summary: validation.summary }
+    : applyLocalSampler(workflow, context, validation.issues, resolution.request, validation.summary);
   const routed = applyWorkflowExecutionRoute({
-    issues: validation.issues,
-    request: resolution.request,
-    summary: validation.summary,
+    issues: sampled.issues,
+    request: sampled.request,
+    summary: sampled.summary,
     stillImageRoute: route.stillImageRoute,
     backendConnected: route.backendConnected,
     availableModels: context.availableModels,
@@ -70,6 +83,31 @@ export function checkWorkflowExecution(
     issues: routed.issues,
     summary: routed.summary,
     request: blocked ? null : routed.request,
+  };
+}
+
+/**
+ * Local runs: the graph's KSampler sampler pair becomes the request scheduler
+ * (the local engine's name for it), and a pair with no local equivalent or a
+ * denoise other than 1 is an error. Hosted routes are prompt-only and skip this.
+ */
+function applyLocalSampler(
+  workflow: WorkflowRecord,
+  context: WorkflowExecutionContext,
+  issues: WorkflowExecutionIssue[],
+  request: WorkflowGenerationRequest | null,
+  summary: WorkflowExecutionSummary | null,
+) {
+  const sampler = resolveLocalSamplerSettings(workflow, context);
+  let nextIssues = issues;
+  for (const issue of sampler.issues) nextIssues = appendWorkflowIssue(nextIssues, issue);
+  if (!sampler.scheduler) {
+    return { issues: nextIssues, request, summary };
+  }
+  return {
+    issues: nextIssues,
+    request: request ? { ...request, scheduler: sampler.scheduler } : null,
+    summary: summary ? { ...summary, scheduler: sampler.scheduler } : null,
   };
 }
 

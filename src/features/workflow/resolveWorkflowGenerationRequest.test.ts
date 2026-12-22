@@ -146,6 +146,36 @@ describe('resolveWorkflowGenerationRequest', () => {
     );
   });
 
+  it('asks for a checkpoint when the graph and the draft name none', () => {
+    const result = resolveWorkflowGenerationRequest(
+      makeWorkflowWithEmptyPromptAndModel(),
+      makeWorkflowExecutionContext({ activeScenePrompt: 'scene prompt' }),
+    );
+
+    expect(result.request).toBeNull();
+    expect(result.issues).toContainEqual({
+      severity: 'error',
+      code: 'missing-model',
+      message: 'Choose a checkpoint in the Model Loader node.',
+      nodeId: 'model',
+    });
+  });
+
+  it('refuses a prompt longer than the backend accepts', () => {
+    const graph = makeBaseGraph();
+    const result = resolveWorkflowGenerationRequest(
+      makeWorkflow({
+        nodes: { ...graph.nodes, prompt: { ...graph.nodes.prompt, inputs: { text: { kind: 'literal', value: 'a'.repeat(4001) } } } },
+      }),
+      makeWorkflowExecutionContext(),
+    );
+
+    expect(result.request).toBeNull();
+    expect(result.issues).toContainEqual(
+      expect.objectContaining({ code: 'invalid-prompt', message: 'Prompt text must be at most 4000 characters.' }),
+    );
+  });
+
   it('returns validation errors for invalid sampler values', () => {
     const workflow = makeWorkflowWithSamplerValues({ steps: 'abc', cfg: -1 });
 
@@ -198,7 +228,8 @@ describe('resolveWorkflowGenerationRequest LoRA chains (#43)', () => {
     );
 
     expect(result.issues.filter((issue) => issue.severity === 'error')).toEqual([]);
-    expect(result.request?.model).toBe('flux-dev.safetensors');
+    // The checkpoint file resolves to its installed record, the id the backend loads.
+    expect(result.request?.model).toBe('flux-dev');
     expect(result.request?.loras).toEqual([{ id: 'flux-ink', weight: 0.8 }]);
   });
 

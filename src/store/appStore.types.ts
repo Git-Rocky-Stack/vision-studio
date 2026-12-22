@@ -621,6 +621,8 @@ export interface AppState {
     workflowId: string,
     edge: Omit<WorkflowGraphEdge, 'id'>,
   ) => WorkflowGraphEdge | null;
+  /** Remove the link into one node input (and its edge); a literal input is left alone. */
+  disconnectWorkflowInput: (workflowId: string, nodeId: string, inputName: string) => void;
   deleteWorkflowEdge: (workflowId: string, edgeId: string) => void;
   setWorkflowGraphViewport: (
     workflowId: string,

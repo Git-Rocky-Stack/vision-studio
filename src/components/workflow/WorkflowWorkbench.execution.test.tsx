@@ -59,13 +59,17 @@ describe('WorkflowWorkbench execution', () => {
     await user.click(screen.getByRole('button', { name: 'Validate' }));
 
     expect(await screen.findByText('workflow prompt from draft')).toBeInTheDocument();
-    expect(screen.getByText('flux-dev.safetensors')).toBeInTheDocument();
+    // The built-in Model Loader names no checkpoint, so a local run takes the
+    // hand-off draft's model; the sampler is the graph's own pair, mapped.
+    expect(screen.getByText('flux-dev')).toBeInTheDocument();
+    expect(screen.getByText('Sampler Euler a')).toBeInTheDocument();
     expect(
       useAppStore.getState().workflowRuntimeById['image-generation-baseline']?.lastResolvedRequest
     ).toMatchObject({
       prompt: 'workflow prompt from draft',
       negativePrompt: 'workflow negative',
-      model: 'flux-dev.safetensors',
+      model: 'flux-dev',
+      scheduler: 'Euler a',
       width: 1024,
       height: 1024,
       steps: 25,
@@ -79,7 +83,7 @@ describe('WorkflowWorkbench execution', () => {
       expect(generateImageMock).toHaveBeenCalledWith({
         prompt: 'workflow prompt from draft',
         negative_prompt: 'workflow negative',
-        model: 'flux-dev.safetensors',
+        model: 'flux-dev',
         width: 1024,
         height: 1024,
         steps: 25,
@@ -116,6 +120,7 @@ describe('WorkflowWorkbench execution', () => {
       result: { images: ['/outputs/comfy-job-1/output_001.png'] },
     };
     const { runGraphMock, getStatusMock, notifyMock } = installElectronMock([completedStatus]);
+    setBaselineCheckpoint('flux1-dev.safetensors');
 
     render(<WorkflowWorkbench />);
     await user.click(screen.getByRole('button', { name: 'Run on ComfyUI' }));
@@ -128,7 +133,14 @@ describe('WorkflowWorkbench execution', () => {
       });
     });
     expect(runGraphMock).toHaveBeenCalledWith({
-      graph: expect.objectContaining({ sampler: expect.objectContaining({ class_type: 'KSampler' }) }),
+      graph: expect.objectContaining({
+        sampler: expect.objectContaining({ class_type: 'KSampler' }),
+        // The empty built-in prompt takes the draft's, as a local run does.
+        prompt: expect.objectContaining({
+          inputs: expect.objectContaining({ text: 'workflow prompt from draft' }),
+        }),
+        model: expect.objectContaining({ inputs: { ckpt_name: 'flux1-dev.safetensors' } }),
+      }),
       generationType: 'image',
     });
     expect(getStatusMock).toHaveBeenCalledWith('comfy-job-1');
@@ -144,6 +156,7 @@ describe('WorkflowWorkbench execution', () => {
   it('shows and records a ComfyUI run the backend refused', async () => {
     const user = userEvent.setup();
     const { runGraphMock } = installElectronMock([]);
+    setBaselineCheckpoint('flux1-dev.safetensors');
     runGraphMock.mockResolvedValue({
       success: false,
       error: 'Running a workflow graph requires a connected ComfyUI server.',
@@ -163,6 +176,22 @@ describe('WorkflowWorkbench execution', () => {
       summary: 'Running a workflow graph requires a connected ComfyUI server.',
     });
     expect(state.workflowRecords[0].status).toBe('ready');
+  });
+
+  it('refuses Run on ComfyUI, without recording a run, until the Model Loader names a server checkpoint', async () => {
+    const user = userEvent.setup();
+    const { runGraphMock } = installElectronMock([]);
+
+    render(<WorkflowWorkbench />);
+    await user.click(screen.getByRole('button', { name: 'Run on ComfyUI' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        "Choose a checkpoint in the Model Loader node: a ComfyUI run loads one of the server's checkpoints.",
+      );
+    });
+    expect(runGraphMock).not.toHaveBeenCalled();
+    expect(useAppStore.getState().workflowRecords[0].runHistory).toEqual([]);
   });
 
   it('Validate reports the hosted LoRA refusal that Run refuses, from the same check', async () => {
@@ -241,6 +270,14 @@ function seedLoraChainOnBaseline() {
   });
 }
 
+function setBaselineCheckpoint(value: string) {
+  const state = useAppStore.getState();
+  const node = state.workflowRecords[0].graph.nodes.model;
+  state.updateWorkflowNode('image-generation-baseline', 'model', {
+    inputs: { ...node.inputs, ckpt_name: { kind: 'literal', value } },
+  });
+}
+
 function installElectronMock(
   statuses: JobStatus[],
   { imageGenerationProvider = 'local' }: { imageGenerationProvider?: 'local' | 'openrouter' } = {},
@@ -259,6 +296,9 @@ function installElectronMock(
   const runGraphMock = vi
     .fn()
     .mockResolvedValue({ success: true, job_id: 'comfy-job-1', status: 'pending', message: '' });
+  const listComfyCheckpointsMock = vi
+    .fn()
+    .mockResolvedValue({ success: true, connected: true, checkpoints: ['flux1-dev.safetensors'] });
 
   window.electron = {
     app: {
@@ -307,6 +347,7 @@ function installElectronMock(
     },
     workflow: {
       runGraph: runGraphMock,
+      listComfyCheckpoints: listComfyCheckpointsMock,
     },
     notifications: {
       notify: notifyMock,

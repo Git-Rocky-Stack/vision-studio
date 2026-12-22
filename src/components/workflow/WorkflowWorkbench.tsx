@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { Led } from '@/components/hardware';
@@ -24,6 +24,12 @@ import {
   graphCheckpointName,
   resolveCheckpointRecord,
 } from '@/features/workflow/workflowLoras';
+import {
+  buildCheckpointChoices,
+  describeServerCheckpoints,
+  type ComfyCheckpointList,
+} from '@/features/workflow/workflowCheckpoints';
+import { uniqueNodeLabel } from '@/features/workflow/workflowConnections';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/appStore';
 import { getElectronBridge } from '@/utils/electronBridge';
@@ -57,6 +63,7 @@ export function WorkflowWorkbench({ library = 'inline' }: WorkflowWorkbenchProps
     addWorkflowNode,
     moveWorkflowNode,
     connectWorkflowNodes,
+    disconnectWorkflowInput,
     deleteWorkflowNode,
     deleteWorkflowEdge,
     updateWorkflowNode,
@@ -73,6 +80,7 @@ export function WorkflowWorkbench({ library = 'inline' }: WorkflowWorkbenchProps
       addWorkflowNode: s.addWorkflowNode,
       moveWorkflowNode: s.moveWorkflowNode,
       connectWorkflowNodes: s.connectWorkflowNodes,
+      disconnectWorkflowInput: s.disconnectWorkflowInput,
       deleteWorkflowNode: s.deleteWorkflowNode,
       deleteWorkflowEdge: s.deleteWorkflowEdge,
       updateWorkflowNode: s.updateWorkflowNode,
@@ -112,6 +120,40 @@ export function WorkflowWorkbench({ library = 'inline' }: WorkflowWorkbenchProps
       : null;
     return buildLoraNodeOptions(availableModels, checkpointFamily);
   }, [activeWorkflow.graph, availableModels]);
+
+  // The Model Loader offers the installed image checkpoints and, when a
+  // ComfyUI server is connected, the checkpoints that server lists.
+  const [serverCheckpoints, setServerCheckpoints] = useState<ComfyCheckpointList>({ status: 'not-connected' });
+  const checkpointRequestRef = useRef(0);
+  const refreshServerCheckpoints = useCallback(async () => {
+    const request = ++checkpointRequestRef.current;
+    const listCheckpoints = getElectronBridge()?.workflow?.listComfyCheckpoints;
+    if (!listCheckpoints || !systemInfo.backendConnected) {
+      setServerCheckpoints({ status: 'not-connected' });
+      return;
+    }
+    setServerCheckpoints({ status: 'loading' });
+    let next: ComfyCheckpointList;
+    try {
+      const reply = await listCheckpoints();
+      next = !reply.success
+        ? { status: 'error', message: reply.error || 'The backend did not answer.' }
+        : reply.connected
+          ? { status: 'connected', names: reply.checkpoints }
+          : { status: 'not-connected' };
+    } catch (error) {
+      next = { status: 'error', message: error instanceof Error ? error.message : 'The backend did not answer.' };
+    }
+    // A slower earlier answer never replaces a newer one.
+    if (request === checkpointRequestRef.current) setServerCheckpoints(next);
+  }, [systemInfo.backendConnected]);
+  useEffect(() => {
+    void refreshServerCheckpoints();
+  }, [refreshServerCheckpoints, systemInfo.comfyuiConnected]);
+  const checkpointChoices = useMemo(
+    () => buildCheckpointChoices(availableModels, serverCheckpoints),
+    [availableModels, serverCheckpoints],
+  );
 
   useEffect(() => {
     setExportedJson(null);
@@ -327,6 +369,9 @@ export function WorkflowWorkbench({ library = 'inline' }: WorkflowWorkbenchProps
                   <p className="mt-1 data-mono text-text-muted">
                     {runtime.lastResolvedRequest.width} x {runtime.lastResolvedRequest.height}, {runtime.lastResolvedRequest.steps} steps, CFG {runtime.lastResolvedRequest.cfgScale}
                   </p>
+                  {runtime.lastResolvedRequest.scheduler ? (
+                    <p className="mt-1 data-mono text-text-muted">Sampler {runtime.lastResolvedRequest.scheduler}</p>
+                  ) : null}
                   <p className="mt-2 line-clamp-2 type-caption">
                     {runtime.lastResolvedRequest.prompt}
                   </p>
@@ -398,12 +443,15 @@ export function WorkflowWorkbench({ library = 'inline' }: WorkflowWorkbenchProps
           onViewportChange={(viewport) => setWorkflowGraphViewport(activeWorkflow.id, viewport)}
           onMoveNode={(nodeId, position) => moveWorkflowNode(activeWorkflow.id, nodeId, position)}
           onAddNode={(classType) => {
-            addWorkflowNode(
-              activeWorkflow.id,
-              createWorkflowNodeFromClassType(classType, Object.keys(activeWorkflow.graph.nodes).length)
-            );
+            const node = createWorkflowNodeFromClassType(classType, Object.keys(activeWorkflow.graph.nodes).length);
+            // Every node gets its own name, so link options and messages name one node.
+            addWorkflowNode(activeWorkflow.id, { ...node, label: uniqueNodeLabel(activeWorkflow.graph, node.label) });
           }}
           onConnectNodes={(edge) => connectWorkflowNodes(activeWorkflow.id, edge)}
+          onDisconnectInput={(nodeId, inputName) => disconnectWorkflowInput(activeWorkflow.id, nodeId, inputName)}
+          checkpointChoices={checkpointChoices}
+          serverCheckpointNote={describeServerCheckpoints(serverCheckpoints)}
+          onRefreshServerCheckpoints={() => void refreshServerCheckpoints()}
           onDeleteSelection={(selection) => {
             if (selection.type === 'node') deleteWorkflowNode(activeWorkflow.id, selection.id);
             if (selection.type === 'edge') deleteWorkflowEdge(activeWorkflow.id, selection.id);

@@ -143,7 +143,10 @@ export function createWorkflowNodeFromClassType(
       label,
       position: { x: 80 + offset, y: 280 + offset },
       inputs: {
-        ckpt_name: { kind: 'literal', value: 'flux1-dev.safetensors' },
+        // No checkpoint is assumed: the user picks an installed one (Run
+        // workflow) or one of the connected ComfyUI server's (Run on ComfyUI)
+        // in the node inspector.
+        ckpt_name: { kind: 'literal', value: '' },
       },
       metadata: {
         state: 'pending',
@@ -158,8 +161,8 @@ export function createWorkflowNodeFromClassType(
         seed: { kind: 'literal', value: 1 },
         steps: { kind: 'literal', value: 25 },
         cfg: { kind: 'literal', value: 7.5 },
-        // Required by ComfyUI's KSampler. The local engine takes its sampler
-        // from the Generate settings, so these apply to ComfyUI runs.
+        // ComfyUI's KSampler names. A local run maps the sampler_name and
+        // scheduler pair onto the local engine's sampler (workflowSamplers).
         sampler_name: { kind: 'literal', value: 'euler_ancestral' },
         scheduler: { kind: 'literal', value: 'normal' },
         denoise: { kind: 'literal', value: 1 },

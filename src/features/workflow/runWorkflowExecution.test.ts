@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useAppStore } from '@/store/appStore';
-import { runWorkflowExecution } from './runWorkflowExecution';
+import { runWorkflowExecution, runWorkflowOnComfy } from './runWorkflowExecution';
 
 /** Seed the installed library with the baseline checkpoint + one flux LoRA. */
 function seedInstalledLoraModels({ loraRepoId = null as string | null } = {}) {
@@ -140,6 +140,26 @@ describe('runWorkflowExecution', () => {
     expect(state.workflowRecords[0].runHistory[0]).toMatchObject({ status: 'complete' });
     expect(state.activeViewerItemId).toBe('job-1::/outputs/job-1/image-1.png');
     expect(state.centerView).toBe('viewer');
+  });
+
+  it("sends the graph's sampler as the local scheduler, not the Generate settings'", async () => {
+    useAppStore.setState((state) => ({
+      generationDraft: { ...state.generationDraft!, scheduler: 'DPM++ 2M Karras' },
+      advancedGeneration: { ...state.advancedGeneration, scheduler: 'DDIM' },
+    }));
+    const electron = makeElectronGenerationMock({ submit: { success: false, error: 'stop here' } });
+
+    await runWorkflowExecution({
+      workflowId: 'image-generation-baseline',
+      electron,
+      store: useAppStore,
+      pollIntervalMs: 0,
+    });
+
+    // The built-in Sampler is euler_ancestral with the normal scheduler.
+    expect(electron.generation.generateImage).toHaveBeenCalledWith(
+      expect.objectContaining({ scheduler: 'Euler a', model: 'flux-dev' }),
+    );
   });
 
   it('records a failed run when submit throws', async () => {
@@ -656,6 +676,93 @@ describe('runWorkflowExecution', () => {
     expect(seenStatuses.has('paused')).toBe(false);
     const job = useAppStore.getState().completedJobs.find((entry) => entry.id === 'job-unknown-status');
     expect(job?.status).toBe('completed');
+  });
+
+  describe('runWorkflowOnComfy', () => {
+    function setBaselineCheckpoint(value: string) {
+      const state = useAppStore.getState();
+      const node = state.workflowRecords[0].graph.nodes.model;
+      state.updateWorkflowNode('image-generation-baseline', 'model', {
+        inputs: { ...node.inputs, ckpt_name: { kind: 'literal', value } },
+      });
+    }
+
+    type ComfyCheckpointsReply =
+      | { success: true; connected: boolean; checkpoints: string[] }
+      | { success: false; error: string };
+
+    function makeComfyElectron(checkpoints: ComfyCheckpointsReply) {
+      const base = makeElectronGenerationMock({
+        statuses: [
+          {
+            job_id: 'comfy-job-1',
+            status: 'completed',
+            type: 'image',
+            created_at: '2026-04-22T20:00:00.000Z',
+            completed_at: '2026-04-22T20:00:05.000Z',
+            progress: 100,
+            result: { images: ['/outputs/comfy-job-1/output_001.png'] },
+          },
+        ],
+      });
+      return {
+        ...base,
+        workflow: {
+          runGraph: vi.fn().mockResolvedValue({ success: true, job_id: 'comfy-job-1', status: 'pending', message: '' }),
+          listComfyCheckpoints: vi.fn().mockResolvedValue(checkpoints),
+        },
+      };
+    }
+    it("asks the server for its checkpoints and queues the graph with the run's prompt", async () => {
+      setBaselineCheckpoint('flux1-dev.safetensors');
+      const electron = makeComfyElectron({ success: true, connected: true, checkpoints: ['flux1-dev.safetensors'] });
+
+      await runWorkflowOnComfy({ workflowId: 'image-generation-baseline', electron, store: useAppStore, pollIntervalMs: 0 });
+
+      expect(electron.workflow.listComfyCheckpoints).toHaveBeenCalledTimes(1);
+      const [{ graph }] = electron.workflow.runGraph.mock.calls[0];
+      expect(graph.prompt.inputs.text).toBe('workflow prompt from draft');
+      expect(graph.negative.inputs.text).toBe('workflow negative');
+      expect(graph.model.inputs.ckpt_name).toBe('flux1-dev.safetensors');
+      expect(useAppStore.getState().workflowRecords[0].runHistory[0]).toMatchObject({ status: 'complete' });
+    });
+
+    it('refuses, without queueing, a checkpoint the server does not have', async () => {
+      setBaselineCheckpoint('flux-dev');
+      const electron = makeComfyElectron({ success: true, connected: true, checkpoints: ['flux1-dev.safetensors'] });
+
+      await runWorkflowOnComfy({ workflowId: 'image-generation-baseline', electron, store: useAppStore, pollIntervalMs: 0 });
+
+      expect(electron.workflow.runGraph).not.toHaveBeenCalled();
+      expect(useAppStore.getState().workflowRuntimeById['image-generation-baseline']?.lastFailureMessage).toBe(
+        "Model Loader uses flux-dev, which is not on the connected ComfyUI server. Choose one of the server's checkpoints.",
+      );
+      expect(useAppStore.getState().workflowRecords[0].runHistory).toEqual([]);
+    });
+
+    it('refuses, without queueing, when ComfyUI is not connected', async () => {
+      setBaselineCheckpoint('flux1-dev.safetensors');
+      const electron = makeComfyElectron({ success: true, connected: false, checkpoints: [] });
+
+      await runWorkflowOnComfy({ workflowId: 'image-generation-baseline', electron, store: useAppStore, pollIntervalMs: 0 });
+
+      expect(electron.workflow.runGraph).not.toHaveBeenCalled();
+      expect(useAppStore.getState().workflowRuntimeById['image-generation-baseline']?.lastFailureMessage).toBe(
+        'ComfyUI is not connected. Start ComfyUI and try again.',
+      );
+    });
+
+    it('shows why the checkpoint list could not be read', async () => {
+      setBaselineCheckpoint('flux1-dev.safetensors');
+      const electron = makeComfyElectron({ success: false, error: 'The AI backend is not running.' });
+
+      await runWorkflowOnComfy({ workflowId: 'image-generation-baseline', electron, store: useAppStore, pollIntervalMs: 0 });
+
+      expect(electron.workflow.runGraph).not.toHaveBeenCalled();
+      expect(useAppStore.getState().workflowRuntimeById['image-generation-baseline']?.lastFailureMessage).toBe(
+        'The AI backend is not running.',
+      );
+    });
   });
 
   it('does NOT call cancel when signal is pre-aborted (no jobId yet)', async () => {

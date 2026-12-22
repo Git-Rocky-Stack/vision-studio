@@ -7,7 +7,68 @@ BACKEND_ROOT = pathlib.Path(__file__).resolve().parents[1]
 if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
-from utils.comfy_client import ComfyPromptFailed, ComfyUIClient  # type: ignore[import-not-found]
+from utils.comfy_client import (  # type: ignore[import-not-found]
+    ComfyPromptFailed,
+    ComfyUIClient,
+    checkpoint_names_from_object_info,
+)
+
+
+class CheckpointNamesTests(unittest.TestCase):
+    """GET /object_info/CheckpointLoaderSimple: input.required.ckpt_name[0]."""
+
+    def test_reads_the_classic_combo_list(self):
+        info = {
+            "CheckpointLoaderSimple": {
+                "input": {"required": {"ckpt_name": [["flux1-dev.safetensors", "sdxl/base.safetensors"]]}},
+            }
+        }
+        self.assertEqual(
+            checkpoint_names_from_object_info(info),
+            ["flux1-dev.safetensors", "sdxl/base.safetensors"],
+        )
+
+    def test_reads_the_newer_combo_options_shape(self):
+        info = {
+            "CheckpointLoaderSimple": {
+                "input": {"required": {"ckpt_name": ["COMBO", {"options": ["a.safetensors", "b.ckpt"]}]}},
+            }
+        }
+        self.assertEqual(checkpoint_names_from_object_info(info), ["a.safetensors", "b.ckpt"])
+
+    def test_an_unexpected_shape_lists_nothing(self):
+        for info in ({}, {"CheckpointLoaderSimple": {}}, {"CheckpointLoaderSimple": {"input": {"required": {}}}},
+                     {"CheckpointLoaderSimple": {"input": {"required": {"ckpt_name": "x"}}}}):
+            self.assertEqual(checkpoint_names_from_object_info(info), [])
+
+    def test_keeps_only_text_names(self):
+        info = {"CheckpointLoaderSimple": {"input": {"required": {"ckpt_name": [["ok.safetensors", 3, None]]}}}}
+        self.assertEqual(checkpoint_names_from_object_info(info), ["ok.safetensors"])
+
+    def test_asks_object_info_for_the_checkpoint_loader(self):
+        client = ComfyUIClient("127.0.0.1:8188")
+        requested = []
+
+        class FakeResponse:
+            status = 200
+
+            async def json(self):
+                return {"CheckpointLoaderSimple": {"input": {"required": {"ckpt_name": [["m.safetensors"]]}}}}
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *exc):
+                return False
+
+        class FakeSession:
+            def get(self, url, **kwargs):
+                requested.append(url)
+                return FakeResponse()
+
+        client._session = FakeSession()  # type: ignore[assignment]
+        self.assertEqual(asyncio.run(client.get_checkpoint_names()), ["m.safetensors"])
+        self.assertEqual(requested, ["http://127.0.0.1:8188/object_info/CheckpointLoaderSimple"])
 
 
 class ComfyClientPollTests(unittest.TestCase):

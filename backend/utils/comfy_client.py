@@ -98,6 +98,32 @@ PROGRESS_FLOOR = 15.0
 PROGRESS_CEILING = 90.0
 
 
+# Bound on a GET /object_info read (the checkpoint list for the editor and
+# for Run on ComfyUI's pre-check).
+OBJECT_INFO_TIMEOUT_SECONDS = 10
+
+
+def checkpoint_names_from_object_info(info: object) -> List[str]:
+    """The checkpoint names in a GET /object_info/CheckpointLoaderSimple reply.
+
+    ``input.required.ckpt_name`` is a COMBO: classic servers send
+    ``[[name, ...], {...}]``, newer ones ``["COMBO", {"options": [name, ...]}]``.
+    Any other shape lists nothing rather than guessing.
+    """
+    try:
+        spec = info["CheckpointLoaderSimple"]["input"]["required"]["ckpt_name"]  # type: ignore[index]
+    except (KeyError, TypeError):
+        return []
+    if not isinstance(spec, (list, tuple)) or not spec:
+        return []
+    names: object = spec[0]
+    if names == "COMBO" and len(spec) > 1 and isinstance(spec[1], dict):
+        names = spec[1].get("options")
+    if not isinstance(names, (list, tuple)):
+        return []
+    return [name for name in names if isinstance(name, str)]
+
+
 class ComfyUIClient:
     """Client for communicating with ComfyUI server"""
 
@@ -419,6 +445,18 @@ class ComfyUIClient:
                     self._prompt_progress.setdefault(prompt_id, 0.0)
                 return prompt_id
             raise RuntimeError(f"Failed to queue prompt: {resp.status}")
+
+    async def get_checkpoint_names(self) -> List[str]:
+        """The checkpoint names the server's CheckpointLoaderSimple accepts."""
+        if self._session is None:
+            raise ConnectionError("ComfyUI is not connected.")
+        async with self._session.get(
+            f"{self.http_url}/object_info/CheckpointLoaderSimple",
+            timeout=aiohttp.ClientTimeout(total=OBJECT_INFO_TIMEOUT_SECONDS) if aiohttp else None,
+        ) as resp:
+            if resp.status == 200:
+                return checkpoint_names_from_object_info(await resp.json())
+            raise RuntimeError(f"Failed to read the checkpoint list: {resp.status}")
 
     async def get_history(self, prompt_id: Optional[str] = None) -> Dict:
         """Get execution history"""

@@ -137,9 +137,58 @@ describe('persist version + migrate (#J3/#J12/#J17)', () => {
     expect(legacy).toHaveProperty('darkMode'); // the input is not mutated
   });
 
+  it('clears the workflow checkpoint names older builds chose for the user (v3)', () => {
+    const loader = (id: string, value: string) => ({
+      id,
+      classType: 'CheckpointLoaderSimple',
+      label: 'Model Loader',
+      position: { x: 7, y: 9 },
+      inputs: { ckpt_name: { kind: 'literal', value } },
+    });
+    const stored = {
+      workflowRecords: [
+        // An edited built-in: its shipped Model Loader and a picker-added one.
+        {
+          id: 'image-generation-baseline',
+          graph: {
+            nodes: { model: loader('model', 'flux-dev.safetensors'), 'node-1': loader('node-1', 'flux1-dev.safetensors') },
+            edges: [],
+          },
+        },
+        { id: 'storyboard-frame', graph: null, viewport: { x: 0, y: 0, zoom: 1 } },
+        // An imported graph keeps the names it came with; only picker nodes are cleared.
+        {
+          id: 'workflow-imported',
+          graph: {
+            nodes: { '4': loader('4', 'flux1-dev.safetensors'), 'node-2': loader('node-2', 'flux1-dev.safetensors') },
+            edges: [],
+          },
+        },
+      ],
+    };
+
+    type Stored = { graph: { nodes: Record<string, { inputs: { ckpt_name: unknown }; position: unknown }> } | null };
+    const migrated = migratePersistedAppState(stored, 2) as { workflowRecords: Stored[] };
+    const [baseline, storyboard, imported] = migrated.workflowRecords;
+    const empty = { kind: 'literal', value: '' };
+    expect(baseline.graph?.nodes.model.inputs.ckpt_name).toEqual(empty);
+    expect(baseline.graph?.nodes['node-1'].inputs.ckpt_name).toEqual(empty);
+    expect(baseline.graph?.nodes.model.position).toEqual({ x: 7, y: 9 });
+    expect(storyboard.graph).toBeNull();
+    expect(imported.graph?.nodes['4'].inputs.ckpt_name).toEqual({ kind: 'literal', value: 'flux1-dev.safetensors' });
+    expect(imported.graph?.nodes['node-2'].inputs.ckpt_name).toEqual(empty);
+    // The input is not mutated, and a v3 payload (names the user chose) is left alone.
+    expect(stored.workflowRecords[0].graph?.nodes.model?.inputs.ckpt_name.value).toBe('flux-dev.safetensors');
+    const current = migratePersistedAppState(stored, 3) as { workflowRecords: Stored[] };
+    expect(current.workflowRecords[0].graph?.nodes['node-1'].inputs.ckpt_name).toEqual({
+      kind: 'literal',
+      value: 'flux1-dev.safetensors',
+    });
+  });
+
   it('is at the current version', () => {
     expect(persistOptions().version).toBe(PERSIST_VERSION);
-    expect(PERSIST_VERSION).toBe(2);
+    expect(PERSIST_VERSION).toBe(3);
   });
 });
 
