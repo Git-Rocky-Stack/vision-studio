@@ -133,6 +133,12 @@ export function buildTimelineExportRequest({
         media_type: layer.mediaType,
         source_time_ms: Math.max(0, Math.round(layer.sourceTimeMs)),
         opacity: layer.opacity,
+        // A wipe's reveal and a zoom's scale travel only on the layers that
+        // carry them; the backend reads their absence as none.
+        ...(layer.insetLeft !== undefined || layer.insetRight !== undefined
+          ? { inset_left: layer.insetLeft ?? 0, inset_right: layer.insetRight ?? 0 }
+          : {}),
+        ...(layer.scale !== undefined && layer.scale !== 1 ? { scale: layer.scale } : {}),
       })),
     };
   });

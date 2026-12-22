@@ -177,6 +177,139 @@ describe('TimelinePlaybackPreview', () => {
     expect(screen.queryByText('Playback warning')).not.toBeInTheDocument();
   });
 
+  describe('wipe and zoom transitions', () => {
+    /** Clip A (0-2s) leaves into clip B (2-4s) over A's last 500 ms; playhead mid-way. */
+    function seedTransition(type: 'wipe-left' | 'wipe-right' | 'zoom') {
+      const { state, sequence, track } = seedSequence();
+      for (const id of ['image-a', 'image-b']) {
+        state.upsertMediaAsset({
+          id,
+          name: id,
+          type: 'image',
+          source: 'generated',
+          path: `C:/vision-studio/outputs/${id}.png`,
+          previewUrl: `C:/vision-studio/outputs/${id}.png`,
+          thumbnailUrl: `C:/vision-studio/outputs/${id}.png`,
+          posterUrl: null,
+          metadata: {},
+          createdAt: '2026-04-23T00:00:00.000Z',
+        });
+      }
+      state.createTimelineClip({
+        trackId: track.id,
+        mediaAssetId: 'image-a',
+        startMs: 0,
+        durationMs: 2000,
+        label: 'A',
+        transitionOut: { type, durationMs: 500 },
+      });
+      state.createTimelineClip({ trackId: track.id, mediaAssetId: 'image-b', startMs: 2000, durationMs: 2000, label: 'B' });
+      state.setActiveTimelineSequence(sequence.id);
+      state.seekTo(1750);
+    }
+
+    it('reveals the incoming clip from the right edge on a Wipe Left', () => {
+      seedTransition('wipe-left');
+      render(<TimelinePlaybackPreview />);
+
+      expect(screen.queryByText('Playback warning')).not.toBeInTheDocument();
+      expect(screen.getByTestId('timeline-playback-layer-1').style.clipPath).toBe('');
+      expect(screen.getByTestId('timeline-playback-layer-2').style.clipPath).toBe('inset(0px 0% 0px 50%)');
+    });
+
+    it('reveals the incoming clip from the left edge on a Wipe Right', () => {
+      seedTransition('wipe-right');
+      render(<TimelinePlaybackPreview />);
+
+      expect(screen.getByTestId('timeline-playback-layer-2').style.clipPath).toBe('inset(0px 50% 0px 0%)');
+    });
+
+    it('grows the outgoing clip over the incoming one on a Zoom', () => {
+      seedTransition('zoom');
+      render(<TimelinePlaybackPreview />);
+
+      expect(screen.queryByText('Playback warning')).not.toBeInTheDocument();
+      const outgoing = screen.getByTestId('timeline-playback-layer-2');
+      expect(outgoing.style.transform).toBe('scale(1.5)');
+      expect(outgoing.style.opacity).toBe('0.5');
+      expect(screen.getByTestId('timeline-playback-layer-1').style.transform).toBe('');
+    });
+  });
+
+  describe('in Story mode', () => {
+    /** Two 1s scenes: the storyboard runs 2s whatever the sequence holds. */
+    function seedStoryboard() {
+      const state = useAppStore.getState();
+      const project = state.createProject('Story Playback');
+      state.setActiveProject(project.id);
+      for (let i = 0; i < 2; i++) useAppStore.getState().addScene(project.id);
+      // Written directly: updateScene does not take metadata changes.
+      useAppStore.setState((current) => ({
+        projects: current.projects.map((item) =>
+          item.id === project.id
+            ? { ...item, scenes: item.scenes.map((scene) => ({ ...scene, metadata: { ...scene.metadata, duration: 1000 } })) }
+            : item,
+        ),
+      }));
+      useAppStore.getState().setTimelineMode('storyboard');
+      return project;
+    }
+
+    it('plays a storyboard with no sequence to the end of its last scene, then stops', () => {
+      seedStoryboard();
+      render(<TimelinePlaybackPreview />);
+
+      act(() => {
+        useAppStore.getState().timelinePlay();
+      });
+      act(() => {
+        vi.advanceTimersByTime(3000);
+      });
+
+      expect(useAppStore.getState().playState).toBe('paused');
+      expect(useAppStore.getState().currentTime).toBe(2000);
+    });
+
+    it('stops at the end of the last scene even when the active sequence runs longer', () => {
+      const project = seedStoryboard();
+      const sequence = useAppStore.getState().ensureTimelineSequenceForProject(project.id, { fps: 10 })!;
+      useAppStore.setState((state) => ({
+        activeTimelineSequenceId: sequence.id,
+        timelineSequences: state.timelineSequences.map((item) =>
+          item.id === sequence.id ? { ...item, durationMs: 10_000 } : item,
+        ),
+      }));
+      render(<TimelinePlaybackPreview />);
+
+      act(() => {
+        useAppStore.getState().timelinePlay();
+      });
+      act(() => {
+        vi.advanceTimersByTime(3000);
+      });
+
+      expect(useAppStore.getState().playState).toBe('paused');
+      expect(useAppStore.getState().currentTime).toBe(2000);
+    });
+
+    it('loops back to the first scene at the end of the last when loop is on', () => {
+      seedStoryboard();
+      useAppStore.getState().toggleTimelineLoop();
+      render(<TimelinePlaybackPreview />);
+
+      act(() => {
+        useAppStore.getState().timelinePlay();
+      });
+      act(() => {
+        vi.advanceTimersByTime(2500);
+      });
+
+      expect(useAppStore.getState().playState).toBe('playing');
+      expect(useAppStore.getState().currentTime).toBeGreaterThan(0);
+      expect(useAppStore.getState().currentTime).toBeLessThan(2000);
+    });
+  });
+
   it('still warns when the timeline has clips but none sits under the playhead', () => {
     const { state, sequence, track } = seedSequence();
 

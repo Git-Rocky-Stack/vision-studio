@@ -1263,11 +1263,14 @@ export const Timeline = memo(function Timeline() {
       // The handler listens on the whole window. A focused control elsewhere
       // that gives Space, Home/End or the arrows a meaning of its own (a
       // button Space presses, a slider, a tab list, the nav rail) keeps them;
-      // inside the timeline itself the transport keys still win.
+      // inside the timeline itself Home/End and the arrows still seek. Space
+      // is the exception: a focused control anywhere, the timeline's own
+      // buttons and switches included, keeps it so Space can press it, and
+      // it plays or pauses only from the timeline itself.
       const insideTimeline =
         event.target instanceof Node && Boolean(timelineRootRef.current?.contains(event.target));
       const isNavigationKey = [' ', 'Home', 'End', 'ArrowLeft', 'ArrowRight'].includes(event.key);
-      if (isNavigationKey && !insideTimeline && ownsNavigationKeys(event.target)) {
+      if (isNavigationKey && (!insideTimeline || event.key === ' ') && ownsNavigationKeys(event.target)) {
         return;
       }
       const hasCommandModifier = event.ctrlKey || event.metaKey;

@@ -221,6 +221,10 @@ const timelineLayerSchema = z.looseObject({
   media_type: z.enum(['image', 'video']),
   source_time_ms: nonNegative,
   opacity: finite,
+  // Wipe and zoom transitions (TimelineExportLayerRequest in backend/main.py).
+  inset_left: finite.min(0).max(1).optional(),
+  inset_right: finite.min(0).max(1).optional(),
+  scale: finite.min(1).max(4).optional(),
 });
 
 const timelineAudioLayerSchema = z.looseObject({

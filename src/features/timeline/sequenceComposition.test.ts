@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { MediaAsset } from '@/types/media';
-import type { TimelineClip, TimelineSequence, TimelineTrack } from '@/types/timeline';
+import type { TimelineClip, TimelineSequence, TimelineTrack, TimelineTransitionType } from '@/types/timeline';
 
 import { resolveSequenceComposition, resolveTimelinePlayRange } from './sequenceComposition';
 
@@ -613,11 +613,13 @@ describe('resolveSequenceComposition', () => {
   });
 
   it('flags unsupported transition types explicitly', () => {
+    // A type this build does not know (saved by another version, say).
+    const unknownType = 'spin' as TimelineTransitionType;
     const sequence = createSequence();
     const track = createTrack();
     const clip = createClip({
       transitionIn: {
-        type: 'wipe-left',
+        type: unknownType,
         durationMs: 400,
       },
     });
@@ -634,14 +636,96 @@ describe('resolveSequenceComposition', () => {
     expect(result.transition).toMatchObject({
       kind: 'unsupported',
       edge: 'in',
-      type: 'wipe-left',
+      type: unknownType,
     });
     expect(result.issues).toEqual([
       expect.objectContaining({
         code: 'unsupported-transition',
-        transitionType: 'wipe-left',
+        transitionType: unknownType,
       }),
     ]);
+  });
+
+  describe('wipe and zoom transitions', () => {
+    /** Clip A (0-2s) leaves into clip B (2-4s) over A's last 500 ms. */
+    function resolveOutgoing(type: TimelineTransitionType, timeMs: number) {
+      const sequence = createSequence({ durationMs: 4000 });
+      const track = createTrack({ clipIds: ['clip-a', 'clip-b'] });
+      const first = createClip({
+        id: 'clip-a',
+        mediaAssetId: 'media-a',
+        startMs: 0,
+        durationMs: 2000,
+        transitionOut: { type, durationMs: 500 },
+      });
+      const second = createClip({ id: 'clip-b', mediaAssetId: 'media-b', startMs: 2000, durationMs: 2000 });
+      return resolveSequenceComposition({
+        sequence,
+        tracks: [track],
+        clips: [first, second],
+        mediaAssets: [
+          createMediaAsset({ id: 'media-a', path: 'C:/vision-studio/outputs/a.png' }),
+          createMediaAsset({ id: 'media-b', path: 'C:/vision-studio/outputs/b.png' }),
+        ],
+        timeMs,
+      });
+    }
+
+    it('wipes the next clip in from the right edge on a Wipe Left', () => {
+      const result = resolveOutgoing('wipe-left', 1750);
+
+      expect(result.issues).toEqual([]);
+      expect(result.transition).toMatchObject({
+        kind: 'wipe',
+        edge: 'out',
+        type: 'wipe-left',
+        progress: 0.5,
+        fromClipId: 'clip-a',
+        toClipId: 'clip-b',
+      });
+      expect(result.layers).toHaveLength(2);
+      // The outgoing picture stays whole underneath; the incoming one is
+      // revealed over the right half.
+      expect(result.layers[0]).toMatchObject({ clipId: 'clip-a', opacity: 1 });
+      expect(result.layers[0].insetLeft ?? 0).toBe(0);
+      expect(result.layers[0].insetRight ?? 0).toBe(0);
+      expect(result.layers[1]).toMatchObject({ clipId: 'clip-b', opacity: 1, insetLeft: 0.5, insetRight: 0 });
+    });
+
+    it('wipes the next clip in from the left edge on a Wipe Right', () => {
+      const result = resolveOutgoing('wipe-right', 1625);
+
+      expect(result.issues).toEqual([]);
+      expect(result.transition).toMatchObject({ kind: 'wipe', type: 'wipe-right', progress: 0.25 });
+      expect(result.layers[1]).toMatchObject({ clipId: 'clip-b', opacity: 1, insetLeft: 0, insetRight: 0.75 });
+    });
+
+    it('zooms the outgoing clip in as it dissolves into the next on a Zoom', () => {
+      const result = resolveOutgoing('zoom', 1750);
+
+      expect(result.issues).toEqual([]);
+      expect(result.transition).toMatchObject({
+        kind: 'zoom',
+        type: 'zoom',
+        progress: 0.5,
+        fromClipId: 'clip-a',
+        toClipId: 'clip-b',
+      });
+      // The incoming picture sits whole underneath the outgoing one, which
+      // grows and fades away.
+      expect(result.layers).toHaveLength(2);
+      expect(result.layers[0]).toMatchObject({ clipId: 'clip-b', opacity: 1 });
+      expect(result.layers[0].scale ?? 1).toBe(1);
+      expect(result.layers[1]).toMatchObject({ clipId: 'clip-a', opacity: 0.5, scale: 1.5 });
+    });
+
+    it('plays the outgoing clip untouched before the transition starts', () => {
+      const result = resolveOutgoing('wipe-left', 1000);
+
+      expect(result.transition.kind).toBe('cut');
+      expect(result.layers).toHaveLength(1);
+      expect(result.layers[0]).toMatchObject({ clipId: 'clip-a', opacity: 1 });
+    });
   });
 
   it('resolves audible audio layers with trim, gain, and fades applied', () => {

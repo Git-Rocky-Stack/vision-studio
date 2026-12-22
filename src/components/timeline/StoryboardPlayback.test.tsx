@@ -174,3 +174,29 @@ describe('StoryboardPlayback transport', () => {
     expect(screen.getByRole('button', { name: 'Pause' })).toHaveTextContent('Pause');
   });
 });
+
+describe('StoryboardPlayback scene order', () => {
+  beforeEach(resetStore);
+  afterEach(cleanup);
+
+  it('shows the scenes in story order without reordering the stored array', () => {
+    const project = seedScenes(3);
+    const [first, second, third] = project.scenes;
+    // Stored out of story order: the strip sorts by orderIndex for display.
+    const storedScenes = [third, first, second];
+    useAppStore.setState((state) => ({
+      projects: state.projects.map((item) =>
+        item.id === project.id ? { ...item, scenes: storedScenes } : item,
+      ),
+    }));
+
+    render(<StoryboardPlayback />);
+
+    expect(
+      screen.getAllByRole('button', { name: /^Scene \d: / }).map((button) => button.getAttribute('aria-label')),
+    ).toEqual(['Scene 1: Scene 1', 'Scene 2: Scene 2', 'Scene 3: Scene 3']);
+    const stored = useAppStore.getState().projects.find((item) => item.id === project.id)!.scenes;
+    expect(stored).toBe(storedScenes);
+    expect(stored.map((scene) => scene.id)).toEqual([third.id, first.id, second.id]);
+  });
+});

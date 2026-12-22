@@ -6,6 +6,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { SEGMENT_GROUP_CLASS, segmentClass } from '@/components/ui/segment';
 import { OnionSkinOverlay } from '@/components/timeline/OnionSkinOverlay';
 import { fieldClass } from '@/components/ui/field';
+import { orderStoryboardScenes, storyboardSceneDurationMs } from '@/features/timeline/storyboardPlayback';
 
 /** A transport word button: Back, Next, Stop. Words only, no glyphs. */
 const TRANSPORT_BUTTON_CLASS =
@@ -47,8 +48,9 @@ export const StoryboardPlayback = memo(function StoryboardPlayback({
 
   // -- Derived data -------------------------------------------------------
   const activeProject = projects.find((p) => p.id === activeProjectId);
+  // A sorted copy: sorting the store's array in place would mutate state.
   const scenes = useMemo(
-    () => (activeProject?.scenes ?? []).sort((a, b) => a.orderIndex - b.orderIndex),
+    () => orderStoryboardScenes(activeProject?.scenes ?? []),
     [activeProject?.scenes]
   );
 
@@ -56,7 +58,7 @@ export const StoryboardPlayback = memo(function StoryboardPlayback({
   const currentSceneIndex = useMemo(() => {
     let accumulated = 0;
     for (let i = 0; i < scenes.length; i++) {
-      const sceneDuration = scenes[i].metadata?.duration || 2000;
+      const sceneDuration = storyboardSceneDurationMs(scenes[i]);
       if (currentTime < accumulated + sceneDuration) return i;
       accumulated += sceneDuration;
     }
@@ -80,7 +82,7 @@ export const StoryboardPlayback = memo(function StoryboardPlayback({
       setActiveScene(sceneId);
       let seekTime = 0;
       for (let i = 0; i < index; i++) {
-        seekTime += scenes[i].metadata?.duration || 2000;
+        seekTime += storyboardSceneDurationMs(scenes[i]);
       }
       seekTo(seekTime);
     },
@@ -271,7 +273,7 @@ export const StoryboardPlayback = memo(function StoryboardPlayback({
         <div className="flex gap-2 h-full items-stretch">
           {scenes.map((scene, index) => {
             const isActive = index === currentSceneIndex;
-            const sceneDuration = scene.metadata?.duration || 2000;
+            const sceneDuration = storyboardSceneDurationMs(scene);
 
             return (
               <div key={scene.id} className="flex items-center gap-1 flex-shrink-0">

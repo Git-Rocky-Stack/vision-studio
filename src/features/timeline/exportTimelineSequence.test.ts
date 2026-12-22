@@ -226,7 +226,8 @@ describe('exportTimelineSequence', () => {
 
   it('rejects unsupported resolver states before submitting export', async () => {
     const { sequence } = seedTimelineForExport({
-      transitionIn: { type: 'wipe-left', durationMs: 400 },
+      // A transition type this build does not know (saved by another version).
+      transitionIn: { type: 'spin' as never, durationMs: 400 },
     });
     const electron = makeElectronExportMock();
 
@@ -241,6 +242,44 @@ describe('exportTimelineSequence', () => {
     ).rejects.toThrow('not supported');
 
     expect(electron.generation.exportTimelineSequence).not.toHaveBeenCalled();
+  });
+
+  it('exports wipe and zoom transitions as revealed and scaled layers', () => {
+    const exportAt = (type: 'wipe-left' | 'wipe-right' | 'zoom') => {
+      useAppStore.setState(useAppStore.getInitialState(), true);
+      // 10 fps, clip A 0-1s leaving into clip B 1-2s over A's last 400 ms.
+      const { sequence, track, clip } = seedTimelineForExport({ fps: 10, clipDurationMs: 1000 });
+      useAppStore.getState().setTimelineClipTransition(clip.id, 'out', { type, durationMs: 400 });
+      useAppStore.getState().createTimelineClip({
+        trackId: track.id,
+        mediaAssetId: 'media-export-image',
+        startMs: 1000,
+        durationMs: 1000,
+        label: 'Closing Frame',
+      });
+      const request = buildTimelineExportRequest({
+        state: useAppStore.getState(),
+        sequenceId: sequence.id,
+        outputPath: 'D:/Exports/transition.mp4',
+      });
+      // Frame 8 is 800 ms: halfway through the 600-1000 ms transition.
+      return request.frames[8].layers;
+    };
+
+    const source = 'C:/vision-studio-output/source/frame.png';
+    const base = { source_path: source, media_type: 'image', source_time_ms: 0 };
+    expect(exportAt('wipe-left')).toEqual([
+      { ...base, opacity: 1 },
+      { ...base, opacity: 1, inset_left: 0.5, inset_right: 0 },
+    ]);
+    expect(exportAt('wipe-right')).toEqual([
+      { ...base, opacity: 1 },
+      { ...base, opacity: 1, inset_left: 0, inset_right: 0.5 },
+    ]);
+    expect(exportAt('zoom')).toEqual([
+      { ...base, opacity: 1 },
+      { ...base, opacity: 0.5, scale: 1.5 },
+    ]);
   });
 
   it('keeps tracking through a failed status read instead of abandoning a running export (#J7)', async () => {

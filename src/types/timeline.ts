@@ -266,6 +266,14 @@ export interface TimelineCompositionLayer {
   retakeRangeId?: string | null;
   retakeTakeId?: string | null;
   opacity: number;
+  /**
+   * A wipe's reveal: the fraction of the frame width hidden from the left and
+   * from the right edge. Absent (0) on a layer that is not being wiped in.
+   */
+  insetLeft?: number;
+  insetRight?: number;
+  /** A zoom: scale about the frame centre. Absent (1) on an unscaled layer. */
+  scale?: number;
   heldFrame: boolean;
   sourceTimeMs: number;
   clipOffsetMs: number;
@@ -281,7 +289,7 @@ export interface TimelineCompositionAudioLayer {
   gain: number;
 }
 
-export type TimelineCompositionTransitionKind = 'cut' | 'fade' | 'dissolve' | 'unsupported';
+export type TimelineCompositionTransitionKind = 'cut' | 'fade' | 'dissolve' | 'wipe' | 'zoom' | 'unsupported';
 
 export interface TimelineCompositionTransition {
   kind: TimelineCompositionTransitionKind;

@@ -61,6 +61,56 @@ describe('TimelineEngine', () => {
   });
 });
 
+describe('TimelineEngine - Story mode bounds', () => {
+  beforeEach(resetStore);
+
+  /** A project of two 1s scenes (2s of storyboard), shown in Story mode. */
+  function seedStoryboard() {
+    const state = useAppStore.getState();
+    const project = state.createProject('Story bounds');
+    state.setActiveProject(project.id);
+    for (let i = 0; i < 2; i++) useAppStore.getState().addScene(project.id);
+    // Written directly: updateScene does not take metadata changes.
+    useAppStore.setState((current) => ({
+      projects: current.projects.map((item) =>
+        item.id === project.id
+          ? { ...item, scenes: item.scenes.map((scene) => ({ ...scene, metadata: { ...scene.metadata, duration: 1000 } })) }
+          : item,
+      ),
+    }));
+    useAppStore.getState().setTimelineMode('storyboard');
+    return project;
+  }
+
+  it('bounds seeking by the scenes when the project has no sequence', () => {
+    seedStoryboard();
+    useAppStore.getState().seekTo(5000);
+    expect(useAppStore.getState().currentTime).toBe(2000);
+  });
+
+  it('bounds seeking by the scenes, not by a longer active sequence', () => {
+    const project = seedStoryboard();
+    const sequence = useAppStore.getState().ensureTimelineSequenceForProject(project.id)!;
+    useAppStore.setState((state) => ({
+      activeTimelineSequenceId: sequence.id,
+      timelineSequences: state.timelineSequences.map((item) =>
+        item.id === sequence.id ? { ...item, durationMs: 10_000 } : item,
+      ),
+    }));
+
+    useAppStore.getState().seekTo(5000);
+    expect(useAppStore.getState().currentTime).toBe(2000);
+  });
+
+  it('restarts from the first scene when Play is pressed at the end of the last', () => {
+    seedStoryboard();
+    useAppStore.getState().seekTo(2000);
+    useAppStore.getState().timelinePlay();
+    expect(useAppStore.getState().playState).toBe('playing');
+    expect(useAppStore.getState().currentTime).toBe(0);
+  });
+});
+
 describe('TimelineEngine - Onion Skin', () => {
   beforeEach(resetStore);
 

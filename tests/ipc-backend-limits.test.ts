@@ -81,4 +81,32 @@ describe('IPC limits match the backend', () => {
     expect(accepts('generation:export-timeline-sequence', [request(maxFrames + 1, 1, 0)])).toBe(false);
     expect(accepts('generation:export-timeline-sequence', [request(0, 1, 0)])).toBe(false);
   });
+
+  it('generation:export-timeline-sequence bounds the wipe and zoom fields as TimelineExportLayerRequest does', () => {
+    const bound = (field: string) => {
+      const match = new RegExp(`\\b${field}: float = Field\\(default=[\\d.]+, ge=([\\d.]+), le=([\\d.]+)\\)`).exec(mainPy);
+      if (!match) throw new Error(`backend bound not found: ${field}`);
+      return { min: Number(match[1]), max: Number(match[2]) };
+    };
+    const withLayer = (extra: Record<string, number>) => [{
+      sequence_name: 'sequence',
+      width: 512,
+      height: 512,
+      fps: 24,
+      output_path: 'C:/out.mp4',
+      frames: [{
+        time_ms: 0,
+        layers: [{ source_path: 'C:/clip.png', media_type: 'image', source_time_ms: 0, opacity: 1, ...extra }],
+      }],
+      audio_layers: [],
+    }];
+
+    for (const field of ['inset_left', 'inset_right', 'scale']) {
+      const { min, max } = bound(field);
+      expect(accepts('generation:export-timeline-sequence', withLayer({ [field]: min }))).toBe(true);
+      expect(accepts('generation:export-timeline-sequence', withLayer({ [field]: max }))).toBe(true);
+      expect(accepts('generation:export-timeline-sequence', withLayer({ [field]: min - 0.5 })), `${field} below ${min}`).toBe(false);
+      expect(accepts('generation:export-timeline-sequence', withLayer({ [field]: max + 0.5 })), `${field} above ${max}`).toBe(false);
+    }
+  });
 });

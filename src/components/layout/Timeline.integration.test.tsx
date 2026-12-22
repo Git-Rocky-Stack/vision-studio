@@ -643,6 +643,34 @@ describe('Timeline integration', () => {
       }
     });
 
+    it('leaves Space to a focused button inside the timeline, and plays from the timeline itself', () => {
+      seedProjectAndMedia();
+      render(<Timeline />);
+      const addTrack = screen.getByRole('button', { name: 'Add track' });
+      const space = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+      act(() => {
+        addTrack.dispatchEvent(space);
+      });
+      // Not taken: the browser presses the focused button with it.
+      expect(space.defaultPrevented).toBe(false);
+      expect(useAppStore.getState().playState).toBe('stopped');
+
+      pressOn(screen.getByRole('region', { name: 'Timeline tracks' }), ' ');
+      expect(useAppStore.getState().playState).toBe('playing');
+    });
+
+    it('leaves Space to a focused switch inside the timeline', () => {
+      seedProjectAndMedia();
+      render(<Timeline />);
+      const region = screen.getByRole('region', { name: 'Timeline tracks' });
+      const toggle = document.createElement('div');
+      toggle.setAttribute('role', 'switch');
+      toggle.tabIndex = 0;
+      region.appendChild(toggle);
+      pressOn(toggle, ' ');
+      expect(useAppStore.getState().playState).toBe('stopped');
+    });
+
     it('leaves arrow keys to a focused slider elsewhere', () => {
       seedProjectAndMedia();
       render(<Timeline />);

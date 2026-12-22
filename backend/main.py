@@ -75,7 +75,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
-from PIL import Image
+from PIL import Image, ImageChops
 from pydantic import BaseModel, Field, field_validator
 from slowapi.errors import RateLimitExceeded
 
@@ -915,6 +915,12 @@ class TimelineExportLayerRequest(BaseModel):
     media_type: str = Field(pattern="^(image|video)$")
     source_time_ms: int = Field(default=0, ge=0)
     opacity: float = Field(default=1.0, ge=0.0, le=1.0)
+    # A wipe transition's reveal: the fraction of the frame width hidden from
+    # the left and from the right edge (0 = nothing hidden).
+    inset_left: float = Field(default=0.0, ge=0.0, le=1.0)
+    inset_right: float = Field(default=0.0, ge=0.0, le=1.0)
+    # A zoom transition: scale about the frame centre (1 = fitted, as before).
+    scale: float = Field(default=1.0, ge=1.0, le=4.0)
 
 
 class TimelineExportFrameRequest(BaseModel):
@@ -1312,6 +1318,39 @@ def fit_media_to_canvas(source_image: Image.Image, width: int, height: int, opac
     return canvas
 
 
+def apply_timeline_layer_transition(
+    layer_canvas: Image.Image,
+    scale: float = 1.0,
+    inset_left: float = 0.0,
+    inset_right: float = 0.0,
+) -> Image.Image:
+    """A fitted layer with its transition applied, as the playback preview draws it.
+
+    scale zooms the layer about the frame centre (a zoom transition; >= 1);
+    inset_left / inset_right hide that fraction of the frame width from each
+    edge (a wipe's reveal).
+    """
+    width, height = layer_canvas.size
+    if scale > 1.0:
+        scaled_width = max(width, int(round(width * scale)))
+        scaled_height = max(height, int(round(height * scale)))
+        scaled = layer_canvas.resize((scaled_width, scaled_height), Image.Resampling.BILINEAR)
+        left = (scaled_width - width) // 2
+        top = (scaled_height - height) // 2
+        layer_canvas = scaled.crop((left, top, left + width, top + height))
+
+    if inset_left > 0.0 or inset_right > 0.0:
+        reveal_start = int(round(width * inset_left))
+        reveal_end = width - int(round(width * inset_right))
+        mask = Image.new("L", (width, height), 0)
+        if reveal_end > reveal_start:
+            mask.paste(255, (reveal_start, 0, reveal_end, height))
+        layer_canvas = layer_canvas.copy()
+        layer_canvas.putalpha(ImageChops.multiply(layer_canvas.getchannel("A"), mask))
+
+    return layer_canvas
+
+
 class TimelineVideoSource:
     """One open decoder for one timeline video source (P2).
 
@@ -1434,7 +1473,12 @@ def render_timeline_export_frame(
             source_image = extract_video_frame_image(source_path, time_ms=layer.source_time_ms)
 
         canvas.alpha_composite(
-            fit_media_to_canvas(source_image, width, height, layer.opacity),
+            apply_timeline_layer_transition(
+                fit_media_to_canvas(source_image, width, height, layer.opacity),
+                scale=layer.scale,
+                inset_left=layer.inset_left,
+                inset_right=layer.inset_right,
+            ),
         )
 
     return canvas.convert("RGB")

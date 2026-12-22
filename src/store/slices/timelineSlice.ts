@@ -1,5 +1,6 @@
 import type { AppGet, AppSet } from '../appStore.types';
 import type { TimelineMode, Keyframe } from '@/types/timeline';
+import { resolveStoryboardPlayRange } from '@/features/timeline/storyboardPlayback';
 
 export const timelineInitialState = {
   // Engine
@@ -25,6 +26,18 @@ function shouldRestartPlayback(currentTime: number, maxTime: number) {
 
 function resolveTimelineBounds(get: AppGet) {
   const state = get();
+  // Story mode plays the scenes back to back: its range is theirs, not the
+  // sequence's, and it exists even when the project has no sequence.
+  if (state.timelineMode === 'storyboard') {
+    const activeProject = state.projects.find((project) => project.id === state.activeProjectId);
+    const { startMs, endMs } = resolveStoryboardPlayRange(activeProject?.scenes ?? []);
+    return {
+      minTime: startMs,
+      maxTime: endMs,
+      resetTime: startMs,
+    };
+  }
+
   const activeSequence = state.activeTimelineSequenceId
     ? state.timelineSequences.find((sequence) => sequence.id === state.activeTimelineSequenceId) ?? null
     : null;

@@ -1,7 +1,9 @@
 import { memo, useEffect, useMemo, useRef } from 'react';
+import type { CSSProperties } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 
 import { resolveSequenceComposition, resolveTimelinePlayRange } from '@/features/timeline/sequenceComposition';
+import { resolveStoryboardPlayRange } from '@/features/timeline/storyboardPlayback';
 import { Led } from '@/components/hardware';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { resolveMediaSourceUrl } from '@/components/ui/MediaPreview';
@@ -9,6 +11,7 @@ import { TimelineRetakeCompare } from '@/components/timeline/TimelineRetakeCompa
 import { useAppStore } from '@/store/appStore';
 import { cn } from '@/utils/cn';
 import { formatTimecode } from '@/features/timeline/timecode';
+import type { TimelineCompositionLayer } from '@/types/timeline';
 
 interface TimelinePlaybackPreviewProps {
   className?: string;
@@ -16,6 +19,26 @@ interface TimelinePlaybackPreviewProps {
 
 function findById<T extends { id: string }>(items: T[], id: string | null | undefined) {
   return id ? items.find((item) => item.id === id) ?? null : null;
+}
+
+function toPercent(fraction: number) {
+  return `${Math.round(fraction * 10_000) / 100}%`;
+}
+
+/**
+ * A layer's opacity plus its transition: a wipe's reveal clips the layer
+ * between two vertical edges, a zoom scales it about the frame centre. The
+ * export renders the same layer fields the same way.
+ */
+function layerStyle(layer: TimelineCompositionLayer): CSSProperties {
+  const style: CSSProperties = { opacity: layer.opacity };
+  if (layer.insetLeft !== undefined || layer.insetRight !== undefined) {
+    style.clipPath = `inset(0 ${toPercent(layer.insetRight ?? 0)} 0 ${toPercent(layer.insetLeft ?? 0)})`;
+  }
+  if (layer.scale !== undefined && layer.scale !== 1) {
+    style.transform = `scale(${layer.scale})`;
+  }
+  return style;
 }
 
 export const TimelinePlaybackPreview = memo(function TimelinePlaybackPreview({
@@ -32,6 +55,7 @@ export const TimelinePlaybackPreview = memo(function TimelinePlaybackPreview({
     setActiveTimelineClip,
     timelineClips,
     timelineLoop,
+    timelineMode,
     timelineSequences,
     timelineTracks,
   } = useAppStore(
@@ -46,6 +70,7 @@ export const TimelinePlaybackPreview = memo(function TimelinePlaybackPreview({
       setActiveTimelineClip: state.setActiveTimelineClip,
       timelineClips: state.timelineClips,
       timelineLoop: state.timelineLoop,
+      timelineMode: state.timelineMode,
       timelineSequences: state.timelineSequences,
       timelineTracks: state.timelineTracks,
     })),
@@ -186,8 +211,11 @@ export const TimelinePlaybackPreview = memo(function TimelinePlaybackPreview({
     };
   }, []);
 
+  // The one playback clock. Story mode plays its scenes back to back, so it
+  // runs on the storyboard's range (and needs no sequence); every other mode
+  // runs on the sequence's play range.
   useEffect(() => {
-    if (playState !== 'playing' || !activeSequence) {
+    if (playState !== 'playing' || (!activeSequence && timelineMode !== 'storyboard')) {
       return;
     }
 
@@ -201,8 +229,9 @@ export const TimelinePlaybackPreview = memo(function TimelinePlaybackPreview({
       const liveSequence =
         findById(state.timelineSequences, state.activeTimelineSequenceId) ??
         findById(state.timelineSequences, liveProject?.timelineSequenceId ?? null);
+      const playsStoryboard = state.timelineMode === 'storyboard';
 
-      if (!liveSequence || state.playState !== 'playing') {
+      if ((!liveSequence && !playsStoryboard) || state.playState !== 'playing') {
         return;
       }
 
@@ -216,12 +245,15 @@ export const TimelinePlaybackPreview = memo(function TimelinePlaybackPreview({
       previousTimestamp = timestamp;
       accumulatorMs += elapsedMs;
 
-      const frameDurationMs = 1000 / Math.max(1, liveSequence.fps || effectiveFps);
+      const frameDurationMs = 1000 / Math.max(1, liveSequence?.fps || effectiveFps);
       if (accumulatorMs >= frameDurationMs) {
         const framesToAdvance = Math.floor(accumulatorMs / frameDurationMs);
         accumulatorMs -= framesToAdvance * frameDurationMs;
 
-        const range = resolveTimelinePlayRange(liveSequence);
+        const range =
+          playsStoryboard || !liveSequence
+            ? resolveStoryboardPlayRange(liveProject?.scenes ?? [])
+            : resolveTimelinePlayRange(liveSequence);
         const loopSpanMs = Math.max(range.durationMs, frameDurationMs);
         let nextTime = state.currentTime + framesToAdvance * frameDurationMs;
 
@@ -243,7 +275,7 @@ export const TimelinePlaybackPreview = memo(function TimelinePlaybackPreview({
 
     animationFrameId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(animationFrameId);
-  }, [activeSequence, effectiveFps, playState]);
+  }, [activeSequence, effectiveFps, playState, timelineMode]);
 
   if (!activeSequence || !playRange) {
     return (
@@ -327,7 +359,7 @@ export const TimelinePlaybackPreview = memo(function TimelinePlaybackPreview({
                       key={`${layer.clipId}-${index}`}
                       type="button"
                       className="absolute inset-0 block h-full w-full overflow-hidden bg-black text-left transition"
-                      style={{ opacity: layer.opacity }}
+                      style={layerStyle(layer)}
                       onClick={() => setActiveTimelineClip(layer.clipId)}
                       aria-label={`Timeline playback layer ${index + 1}`}
                       data-testid={`timeline-playback-layer-${index + 1}`}

@@ -23,7 +23,23 @@ interface ResolveSequenceCompositionOptions {
 }
 
 const SUPPORTED_VISUAL_TRACK_KINDS = new Set<TimelineTrack['kind']>(['image', 'video']);
-const SUPPORTED_TRANSITION_TYPES = new Set<TimelineTransition['type']>(['cut', 'fade', 'dissolve']);
+const SUPPORTED_TRANSITION_TYPES = new Set<TimelineTransition['type']>([
+  'cut',
+  'fade',
+  'dissolve',
+  'wipe-left',
+  'wipe-right',
+  'zoom',
+]);
+/** How large the outgoing picture grows by the end of a zoom transition. */
+const ZOOM_TRANSITION_PEAK_SCALE = 2;
+
+/** The composition kind a two-clip transition type resolves as. */
+function blendKindFor(type: TimelineTransition['type']): TimelineCompositionTransition['kind'] {
+  if (type === 'wipe-left' || type === 'wipe-right') return 'wipe';
+  if (type === 'zoom') return 'zoom';
+  return 'dissolve';
+}
 
 type VisualMediaAsset = MediaAsset & { type: 'image' | 'video' };
 type AudioMediaAsset = MediaAsset & { type: 'audio' };
@@ -670,25 +686,48 @@ export function resolveSequenceComposition({
       return frame;
     }
 
+    const outgoing = edge === 'in'
+      ? { clip: relatedClip, mediaAsset: relatedMediaAsset }
+      : { clip, mediaAsset: primaryMediaAsset };
+    const incoming = edge === 'in'
+      ? { clip, mediaAsset: primaryMediaAsset }
+      : { clip: relatedClip, mediaAsset: relatedMediaAsset };
+    const layerFor = (side: typeof outgoing, opacity: number) =>
+      buildResolvedVisualLayer(side.clip, side.mediaAsset, track, mediaAssetById, retakeTakesById, clampedTimeMs, opacity, frame.issues);
+
     frame.transition = {
-      kind: 'dissolve',
+      kind: blendKindFor(transition.type),
       edge,
       progress,
       durationMs: transition.durationMs,
       type: transition.type,
-      fromClipId: edge === 'in' ? relatedClip.id : clip.id,
-      toClipId: edge === 'in' ? clip.id : relatedClip.id,
+      fromClipId: outgoing.clip.id,
+      toClipId: incoming.clip.id,
     };
-    frame.layers =
-      edge === 'in'
-        ? [
-            buildResolvedVisualLayer(relatedClip, relatedMediaAsset, track, mediaAssetById, retakeTakesById, clampedTimeMs, 1 - progress, frame.issues),
-            buildResolvedVisualLayer(clip, primaryMediaAsset, track, mediaAssetById, retakeTakesById, clampedTimeMs, progress, frame.issues),
-          ].filter((layer): layer is TimelineCompositionLayer => Boolean(layer))
-        : [
-            buildResolvedVisualLayer(clip, primaryMediaAsset, track, mediaAssetById, retakeTakesById, clampedTimeMs, 1 - progress, frame.issues),
-            buildResolvedVisualLayer(relatedClip, relatedMediaAsset, track, mediaAssetById, retakeTakesById, clampedTimeMs, progress, frame.issues),
-          ].filter((layer): layer is TimelineCompositionLayer => Boolean(layer));
+
+    let layers: Array<TimelineCompositionLayer | null>;
+    if (transition.type === 'wipe-left' || transition.type === 'wipe-right') {
+      // The outgoing picture stays whole underneath; the incoming one is
+      // revealed from the right edge (Wipe Left) or the left edge (Wipe Right).
+      const outgoingLayer = layerFor(outgoing, 1);
+      const incomingLayer = layerFor(incoming, 1);
+      if (incomingLayer) {
+        incomingLayer.insetLeft = transition.type === 'wipe-left' ? 1 - progress : 0;
+        incomingLayer.insetRight = transition.type === 'wipe-right' ? 1 - progress : 0;
+      }
+      layers = [outgoingLayer, incomingLayer];
+    } else if (transition.type === 'zoom') {
+      // The outgoing picture grows and fades away over the whole incoming one.
+      const incomingLayer = layerFor(incoming, 1);
+      const outgoingLayer = layerFor(outgoing, 1 - progress);
+      if (outgoingLayer) {
+        outgoingLayer.scale = 1 + (ZOOM_TRANSITION_PEAK_SCALE - 1) * progress;
+      }
+      layers = [incomingLayer, outgoingLayer];
+    } else {
+      layers = [layerFor(outgoing, 1 - progress), layerFor(incoming, progress)];
+    }
+    frame.layers = layers.filter((layer): layer is TimelineCompositionLayer => Boolean(layer));
     return frame;
   }
 
