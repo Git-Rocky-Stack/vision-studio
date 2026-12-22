@@ -46,6 +46,12 @@ import pytest
 # (test_rate_limit_api.py) enable it on their own app.
 os.environ["VISION_STUDIO_DISABLE_RATE_LIMIT"] = "1"
 
+# main.py refuses every Host header but the loopback names (DNS-rebinding
+# defence). Starlette's TestClient sends "testserver"; allow it for the suite,
+# BEFORE any test module imports main (test_trusted_host_api.py checks the
+# production list itself).
+os.environ.setdefault("VISION_STUDIO_ALLOWED_HOSTS", "testserver")
+
 # main.py persists job history to DATABASE_PATH (U5). Point it at a per-run
 # scratch database BEFORE any test imports main, so the suite never writes job
 # rows into a developer's real backend/data/vision_studio.db.

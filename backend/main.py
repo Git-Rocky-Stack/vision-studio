@@ -72,6 +72,7 @@ import imageio_ffmpeg
 import numpy as np
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, BackgroundTasks, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image
@@ -553,6 +554,32 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+#: Host headers the loopback backend answers: the desktop app calls it as
+#: 127.0.0.1 (main process) and localhost (renderer media URLs).
+LOOPBACK_HOSTS = ["127.0.0.1", "localhost"]
+
+
+def allowed_backend_hosts(environ: Optional[Dict[str, str]] = None) -> List[str]:
+    """Host-header allow-list (DNS-rebinding defence).
+
+    A web page whose domain an attacker re-points at 127.0.0.1 reaches this
+    server with its own name in the Host header; refusing every Host but the
+    loopback names keeps such a page off the auth-exempt routes (/outputs,
+    docs, health). A deliberate non-loopback bind (VISION_STUDIO_BACKEND_HOST)
+    is the user's opt-in to LAN access, where any name may arrive.
+    VISION_STUDIO_ALLOWED_HOSTS adds names (comma-separated), e.g. for tests.
+    """
+    env = environ if environ is not None else os.environ
+    bind = env.get("VISION_STUDIO_BACKEND_HOST", "").strip()
+    if bind and bind not in LOOPBACK_HOSTS:
+        return ["*"]
+    extra = [host.strip() for host in env.get("VISION_STUDIO_ALLOWED_HOSTS", "").split(",") if host.strip()]
+    return LOOPBACK_HOSTS + extra
+
+
+# Added last, so it runs first: a refused Host never reaches CORS or a route.
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_backend_hosts())
 
 # Mount outputs directory for serving generated files
 app.mount("/outputs", StaticFiles(directory=OUTPUT_DIR), name="outputs")
