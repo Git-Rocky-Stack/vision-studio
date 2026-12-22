@@ -8,8 +8,12 @@
 #   - Windows SDK (signtool.exe) installed
 #
 # Usage:
-#   .\code-sign.ps1 -FilePath "C:\path\to\Vision Studio Setup.exe"
-#   .\code-sign.ps1 -FilePath "C:\path\to\Vision Studio Setup.exe" -TimestampServer "http://timestamp.digicert.com"
+#   .\code-sign.ps1 -FilePath "C:\path\to\Vision Studio Setup.exe" -CertificateSubject "<certificate subject>"
+#   .\code-sign.ps1 -FilePath "C:\path\to\Vision Studio Setup.exe" -VerifyOnly
+#
+# -CertificateSubject has no default: pass the subject of your code-signing
+# certificate (electron-builder.yml win.signtoolOptions.publisherName names the
+# publisher the installer and the updater expect).
 #
 # EV Certificate Requirements:
 #   - DigiCert EV, Sectigo EV, or GlobalSign EV certificate
@@ -25,7 +29,7 @@ param(
     [string]$TimestampServer = "http://timestamp.digicert.com",
 
     [Parameter(Mandatory=$false)]
-    [string]$CertificateSubject = "Vision Studio Team",
+    [string]$CertificateSubject = "",
 
     [Parameter(Mandatory=$false)]
     [switch]$VerifyOnly = $false,
@@ -119,7 +123,7 @@ function Find-EVCertificate {
             # Filter for code signing certificates with EV
             $evCerts = $certStore | Where-Object {
                 $_.EnhancedKeyUsageList -match "Code Signing" -and
-                $_.Subject -match $CertificateSubject
+                $_.Subject -match [regex]::Escape($CertificateSubject)
             }
 
             if ($evCerts) {
@@ -329,6 +333,14 @@ if (-not (Test-SignTool)) {
     exit 1
 }
 
+# Verify an existing signature without signing
+if ($VerifyOnly) {
+    if (Verify-Signature -FileToVerify $FileToSign) {
+        exit 0
+    }
+    exit 1
+}
+
 # Azure Key Vault signing
 if ($UseAzureKeyVault) {
     if (-not $AzureKeyVaultUrl -or -not $AzureCertificateName) {
@@ -351,6 +363,11 @@ if ($UseAzureKeyVault) {
 }
 
 # Local certificate store signing
+if (-not $CertificateSubject) {
+    Write-Log "ERROR: Pass -CertificateSubject with the subject of your code-signing certificate." -Level "ERROR"
+    exit 1
+}
+
 $thumbprint = Find-EVCertificate
 
 if (-not $thumbprint) {

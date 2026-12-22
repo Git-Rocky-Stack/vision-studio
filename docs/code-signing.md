@@ -226,9 +226,9 @@ dotnet tool install --global AzureSignTool
    ```powershell
    .\scripts\code-sign.ps1 -FilePath "release\nsis-web\Vision-Studio-<version>-Setup.exe" -CertificateSubject "<certificate subject>"
    ```
-   The script picks the newest Code Signing certificate whose subject matches
-   `-CertificateSubject`, and that parameter still defaults to the pre-3.5.0
-   publisher `Vision Studio Team`, so pass your certificate's subject.
+   The script picks the newest Code Signing certificate whose subject contains
+   `-CertificateSubject`. The parameter has no default and the script stops
+   without it. `-VerifyOnly` checks an existing signature without signing.
 
 3. **Verify signature**:
    ```powershell
@@ -358,7 +358,7 @@ workflow enforce signing. Never distribute the unsigned dev output.
 ```
 
 **Solutions:**
-- Pass `-CertificateSubject` with your certificate's subject (the default is `Vision Studio Team`)
+- Check that `-CertificateSubject` is part of your certificate's subject (it has no default)
 - Verify certificate is installed: `certmgr.msc` > Personal > Certificates
 - Check certificate has Code Signing EKU: `1.3.6.1.5.5.7.3.3`
 - Ensure hardware token drivers are installed

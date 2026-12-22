@@ -49,7 +49,6 @@
     "clean:all": "npx rimraf dist dist-electron release resources node_modules backend/venv backend/build backend/dist",
     "build:backend": "node build-backend.cjs",
     "build:windows": "node scripts/build-windows.cjs",
-    "build:windows:full": "npm run build:backend && npm run build:windows",
     "build:all": "npm run build:backend && npm run package",
     "create:icon": "powershell -ExecutionPolicy Bypass -File scripts/create-icon.ps1",
     "test:build": "npm run build:windows && echo 'Build complete! Check release/ folder'",

@@ -73,6 +73,21 @@ describe('release signing preflight', () => {
     );
   });
 
+  it('refuses an Azure username without its password', async () => {
+    // Azure's EnvironmentCredential needs AZURE_USERNAME and AZURE_PASSWORD
+    // together; a username alone would pass the preflight and fail at signing.
+    const { getSigningReadiness } = await loadSigningModule();
+    const { AZURE_CLIENT_SECRET: _secret, ...base } = AZURE_ENV;
+
+    const usernameOnly = getSigningReadiness({ ...base, AZURE_USERNAME: 'signer@example.com' });
+    expect(usernameOnly.ok).toBe(false);
+    expect(usernameOnly.missing).toContain('AZURE_PASSWORD');
+
+    expect(
+      getSigningReadiness({ ...base, AZURE_USERNAME: 'signer@example.com', AZURE_PASSWORD: 'pw' }),
+    ).toMatchObject({ ok: true, mode: 'azure-trusted-signing', missing: [] });
+  });
+
   it('carries the publisher name into the Azure signing block', async () => {
     // app-builder-lib reads the publisher name from the ACTIVE signing
     // manager, and `azureSignOptions` takes precedence over the

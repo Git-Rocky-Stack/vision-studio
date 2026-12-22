@@ -69,6 +69,13 @@ function getSigningReadiness(env = process.env) {
   const missingAzure = AZURE_REQUIRED_KEYS.filter((key) => !env[key]);
   if (!hasAny(env, AZURE_AUTH_SECRET_KEYS)) {
     missingAzure.push('AZURE_CLIENT_SECRET or AZURE_CLIENT_CERTIFICATE_PATH or AZURE_USERNAME/AZURE_PASSWORD');
+  } else if (
+    env.AZURE_USERNAME &&
+    !env.AZURE_PASSWORD &&
+    !hasAny(env, ['AZURE_CLIENT_SECRET', 'AZURE_CLIENT_CERTIFICATE_PATH'])
+  ) {
+    // Azure's EnvironmentCredential reads the username and password as a pair.
+    missingAzure.push('AZURE_PASSWORD');
   }
 
   if (missingAzure.length === 0) {
