@@ -133,28 +133,21 @@ export function createWorkflowActions(set: AppSet, get: AppGet) {
         ),
       })),
 
+    // A field set to null clears it (a finished run has no active job); a
+    // field left undefined keeps its current value.
     setWorkflowRuntimeState: (workflowId: string, patch: Partial<WorkflowRuntimeState>) =>
-      set((state) => ({
-        workflowRuntimeById: {
-          ...state.workflowRuntimeById,
-          [workflowId]: {
-            ...(state.workflowRuntimeById[workflowId] ?? createDefaultWorkflowRuntimeState()),
-            ...patch,
-            issues: patch.issues ?? state.workflowRuntimeById[workflowId]?.issues ?? [],
-            activeJobId:
-              patch.activeJobId ?? state.workflowRuntimeById[workflowId]?.activeJobId ?? null,
-            lastRunId: patch.lastRunId ?? state.workflowRuntimeById[workflowId]?.lastRunId ?? null,
-            lastFailureMessage:
-              patch.lastFailureMessage ??
-              state.workflowRuntimeById[workflowId]?.lastFailureMessage ??
-              null,
-            lastResolvedRequest:
-              patch.lastResolvedRequest ??
-              state.workflowRuntimeById[workflowId]?.lastResolvedRequest ??
-              null,
+      set((state) => {
+        const current = state.workflowRuntimeById[workflowId] ?? createDefaultWorkflowRuntimeState();
+        const changes = Object.fromEntries(
+          Object.entries(patch).filter(([, value]) => value !== undefined),
+        ) as Partial<WorkflowRuntimeState>;
+        return {
+          workflowRuntimeById: {
+            ...state.workflowRuntimeById,
+            [workflowId]: { ...current, ...changes },
           },
-        },
-      })),
+        };
+      }),
 
     recordWorkflowRun: (workflowId: string, run: WorkflowRunInput) =>
       set((state) => ({

@@ -340,6 +340,23 @@ describe('appStore', () => {
       const persisted = (useAppStore as any).persist?.getOptions?.()?.partialize?.(useAppStore.getState());
       expect(persisted).not.toHaveProperty('workflowRuntimeById');
     });
+
+    it('clears a runtime field set to null and keeps a field left undefined', () => {
+      const state = useAppStore.getState();
+      state.setWorkflowRuntimeState('wf-clear', {
+        activeJobId: 'job-1',
+        lastRunId: 'run-1',
+        lastFailureMessage: 'Boom',
+      });
+
+      state.setWorkflowRuntimeState('wf-clear', { activeJobId: null, lastFailureMessage: null });
+
+      const runtime = useAppStore.getState().workflowRuntimeById['wf-clear'];
+      expect(runtime?.activeJobId).toBeNull();
+      expect(runtime?.lastFailureMessage).toBeNull();
+      expect(runtime?.lastRunId).toBe('run-1');
+      expect(runtime?.issues).toEqual([]);
+    });
   });
 
   // ── Job management ────────────────────────────────────────────────────
