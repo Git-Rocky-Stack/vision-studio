@@ -16,6 +16,14 @@ _log = logging.getLogger(__name__)
 
 VALID_HINTS = {"comfyui", "a1111", "generic"}
 
+
+class LibraryRootError(ValueError):
+    """A folder that cannot be a library root; ``error_code`` is a refusal code."""
+
+    def __init__(self, message: str, error_code: str) -> None:
+        super().__init__(message)
+        self.error_code = error_code
+
 # Known-layout subdir name -> artifact_type. Header detection (Task 6) trumps
 # these when they disagree - the hint is a fast default, not an authority.
 LAYOUT_SUBDIR_TYPES: Dict[str, Dict[str, str]] = {
@@ -109,12 +117,14 @@ class RootsStore:
             raise ValueError(f"unknown layout hint: {layout_hint!r}")
         if is_network_or_device_path(path):
             # Refused before isdir: touching a UNC path authenticates to its host.
-            raise ValueError(
+            raise LibraryRootError(
                 "Network (UNC) and device paths cannot be library roots. "
-                "Map the share to a drive letter instead."
+                "Map the share to a drive letter instead.",
+                error_code="library-root-on-network-share",
             )
         if not os.path.isdir(path):
-            raise ValueError(f"library root does not exist: {path!r}")
+            raise LibraryRootError(
+                f"library root does not exist: {path!r}", error_code="library-root-not-found")
         normalized = os.path.normcase(os.path.normpath(os.path.abspath(path)))
         with self._lock:
             # First-writer wins: re-adding an existing path returns the original root (original hint retained).

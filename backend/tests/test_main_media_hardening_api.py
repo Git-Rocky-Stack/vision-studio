@@ -56,6 +56,15 @@ def test_media_routes_refuse_paths_outside_the_roots(outputs, tmp_path, client, 
         response = client.post(route, json={"source_path": candidate})
         assert response.status_code == 400, (route, candidate, response.text)
         assert "outside.png" not in response.text
+        assert response.json()["detail"]["error_code"] == "media-outside-allowed-folders"
+
+
+@pytest.mark.parametrize("route", ["/api/images/crop", "/api/videos/extract-frame"])
+def test_media_routes_report_a_missing_source(outputs, client, route):
+    response = client.post(route, json={"source_path": str(outputs / "imports" / "gone.png")})
+
+    assert response.status_code == 404, response.text
+    assert response.json()["detail"]["error_code"] == "source-not-found"
 
 
 def test_extra_media_roots_env_extends_the_allow_list(outputs, tmp_path, client, monkeypatch):

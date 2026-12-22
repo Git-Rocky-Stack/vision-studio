@@ -60,6 +60,7 @@ def test_network_destinations_are_refused_before_touching_them(outputs, unc, mon
     with pytest.raises(ValueError) as excinfo:
         main.resolve_timeline_export_path(unc)
     assert "attacker" not in str(excinfo.value)
+    assert excinfo.value.error_code == "export-path-on-network-share"
     assert touched == []
 
 
@@ -75,8 +76,9 @@ def test_non_mp4_is_refused(outputs, tmp_path, name):
 
 
 def test_absolute_path_into_a_missing_folder_is_refused(outputs, tmp_path):
-    with pytest.raises(ValueError, match="does not exist"):
+    with pytest.raises(ValueError, match="does not exist") as excinfo:
         main.resolve_timeline_export_path(str(tmp_path / "nope" / "cut.mp4"))
+    assert excinfo.value.error_code == "export-folder-missing"
 
 
 def test_existing_folder_named_like_an_mp4_is_refused(outputs, tmp_path):
@@ -92,8 +94,9 @@ def test_relative_path_resolves_under_outputs(outputs):
 
 @pytest.mark.parametrize("path", ["../cut.mp4", "a/../../cut.mp4", ""])
 def test_relative_traversal_or_empty_is_refused(outputs, path):
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError) as excinfo:
         main.resolve_timeline_export_path(path)
+    assert excinfo.value.error_code == "export-path-invalid"
 
 
 # --- endpoint -------------------------------------------------------------------
@@ -110,7 +113,9 @@ def test_endpoint_refuses_a_non_mp4_with_422(outputs, tmp_path, monkeypatch):
     client = TestClient(main.app)
     response = client.post("/api/timeline/export", json=_payload(str(tmp_path / "cut.txt")))
     assert response.status_code == 422
-    assert ".mp4" in response.json()["detail"]
+    detail = response.json()["detail"]
+    assert detail["error_code"] == "export-path-invalid"
+    assert ".mp4" in detail["message"]
 
 
 def test_endpoint_queues_the_resolved_path(outputs, tmp_path, monkeypatch):

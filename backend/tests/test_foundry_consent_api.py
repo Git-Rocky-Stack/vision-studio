@@ -347,6 +347,35 @@ class ConvertApiTests(unittest.TestCase):
         ):
             response = self.client.post(self._url("m-test"))
         self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.json()["detail"]["error_code"], "conversion-unavailable")
+
+    def _convert_raising(self, error):
+        ckpt_path = os.path.join(self.tmp, "model.ckpt")
+        open(ckpt_path, "wb").close()
+        self.client.post(
+            "/api/models/consent",
+            json={"model_id": "m-test", "kind": "pickle", "granted": True},
+        )
+        with mock.patch.object(
+            main.model_registry,
+            "get_record",
+            return_value=_record(format="pickle", locations=[ckpt_path]),
+        ), mock.patch("main.convert_pickle_to_safetensors", side_effect=error):
+            return self.client.post(self._url("m-test"))
+
+    def test_convert_422_for_a_checkpoint_that_cannot_convert(self):
+        response = self._convert_raising(ValueError("model.ckpt holds no tensors"))
+
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(response.json()["detail"]["error_code"], "checkpoint-not-convertible")
+
+    def test_convert_422_for_a_disk_error_names_no_path(self):
+        response = self._convert_raising(PermissionError(f"denied: {self.tmp}"))
+
+        self.assertEqual(response.status_code, 422)
+        detail = response.json()["detail"]
+        self.assertEqual(detail["error_code"], "checkpoint-not-convertible")
+        self.assertNotIn(self.tmp, detail["message"])
 
     def test_convert_409_when_safetensors_already_exists(self):
         # Never silently clobber an existing safetensors copy.

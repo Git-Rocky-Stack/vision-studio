@@ -63,6 +63,7 @@ def test_paths_outside_every_root_are_rejected(layout, make_path):
     with pytest.raises(MediaPathError) as excinfo:
         policy.resolve(make_path(root, outputs))
     assert "secret" not in str(excinfo.value)  # never echoes the path
+    assert excinfo.value.error_code == "media-outside-allowed-folders"
 
 
 @pytest.mark.parametrize("unc", [
@@ -88,6 +89,7 @@ def test_network_and_device_paths_are_refused_before_resolving(layout, unc, monk
     with pytest.raises(MediaPathError) as excinfo:
         policy.resolve(unc)
     assert "attacker" not in str(excinfo.value)
+    assert excinfo.value.error_code == "media-on-network-share"
     assert not any("attacker" in path or "pipe" in path for path in resolved)
 
 
@@ -117,8 +119,9 @@ def test_symlink_escaping_a_root_is_rejected(layout):
 @pytest.mark.parametrize("bad", ["", "   ", "a\x00b", None, 42])
 def test_empty_or_invalid_input_is_rejected(layout, bad):
     _root, outputs, _library, _elsewhere = layout
-    with pytest.raises(MediaPathError):
+    with pytest.raises(MediaPathError) as excinfo:
         MediaPathPolicy(str(outputs), lambda: []).resolve(bad)
+    assert excinfo.value.error_code == "media-path-invalid"
 
 
 def test_roots_are_read_live(layout):

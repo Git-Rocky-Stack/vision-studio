@@ -88,8 +88,9 @@ def test_a_refused_item_names_its_position_and_queues_nothing(harness, tmp_path)
 
     assert response.status_code == 422
     detail = response.json()["detail"]
-    assert detail.startswith("Prompt 2: ")
-    assert "gone.png" in detail and str(tmp_path) not in detail
+    assert detail["error_code"] == "guided-source-missing"
+    assert detail["message"].startswith("Prompt 2: ")
+    assert "gone.png" in detail["message"] and str(tmp_path) not in detail["message"]
     assert started == []
     assert len(main_module.job_manager.list_jobs(limit=10_000)) == before
 

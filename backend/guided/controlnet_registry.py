@@ -125,7 +125,8 @@ def _require_installed(record_id: str, resolve_record: RecordResolver, kind: str
         name = record.get("name") or record_id
         raise GuidedValidationError(
             f"The {kind} '{name}' is not installed - install '{record_id}' "
-            "from the Foundry first."
+            "from the Foundry first.",
+            error_code="guided-model-not-installed",
         )
 
 

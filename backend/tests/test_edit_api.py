@@ -131,6 +131,7 @@ class EditApiTests(unittest.TestCase):
         response = client.post("/api/v1/edit/restore-faces",
                                json={"source_path": str(self.tmp_path / "nope.png")})
         self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json()["detail"]["error_code"], "source-not-found")
 
     def test_invalid_params_are_422(self):
         client, _manager = _make_client(self.tmp_path)
@@ -149,7 +150,9 @@ class EditApiTests(unittest.TestCase):
             response = client.post("/api/v1/edit/upscale",
                                    json={"source_path": str(outside), "scale": 2})
         self.assertEqual(response.status_code, 400)
-        self.assertNotIn("private", response.json()["detail"])
+        detail = response.json()["detail"]
+        self.assertEqual(detail["error_code"], "media-outside-allowed-folders")
+        self.assertNotIn("private", detail["message"])
         self.assertEqual(manager.jobs, {})
 
     def test_traversal_out_of_outputs_is_400(self):

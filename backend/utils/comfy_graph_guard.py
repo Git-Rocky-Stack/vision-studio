@@ -48,6 +48,8 @@ _NUMERIC_BOUNDS = {
 class GraphValidationError(Exception):
     """Raised when an imported graph fails the safety gate. Message is user-facing."""
 
+    error_code = "comfy-graph-unsupported"
+
 
 def validate_comfy_graph(graph: Dict) -> None:
     if not isinstance(graph, dict) or not graph:

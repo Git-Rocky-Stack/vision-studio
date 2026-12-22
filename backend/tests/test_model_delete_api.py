@@ -72,7 +72,10 @@ def test_failed_rescan_is_not_a_failed_delete(monkeypatch):
 def test_missing_model_is_404_and_skips_rescan(monkeypatch):
     client, calls = _client(monkeypatch, deleted=False)
 
-    assert client.delete("/api/models/ghost").status_code == 404
+    response = client.delete("/api/models/ghost")
+
+    assert response.status_code == 404
+    assert response.json()["detail"]["error_code"] == "model-not-installed"
     assert ("scan",) not in calls
 
 
@@ -123,7 +126,10 @@ def test_a_user_library_record_is_still_refused(monkeypatch, tmp_path):
     record = dict(_app_record(weights), library_root_id="root-1")
     client, calls = _client(monkeypatch, record=record, models_dir=tmp_path)
 
-    assert client.delete("/api/models/local-abc").status_code == 409
+    response = client.delete("/api/models/local-abc")
+
+    assert response.status_code == 409
+    assert response.json()["detail"]["error_code"] == "model-is-library-reference"
     assert weights.exists()
     assert calls == []
 
@@ -132,7 +138,10 @@ def test_an_app_record_whose_files_are_gone_is_404(monkeypatch, tmp_path):
     client, calls = _client(monkeypatch, record=_app_record(tmp_path / "gone.safetensors"),
                             models_dir=tmp_path)
 
-    assert client.delete("/api/models/local-abc").status_code == 404
+    response = client.delete("/api/models/local-abc")
+
+    assert response.status_code == 404
+    assert response.json()["detail"]["error_code"] == "model-not-installed"
     assert calls == []
 
 
@@ -156,6 +165,7 @@ def test_a_held_file_is_a_500_after_the_rest_are_removed_and_reindexed(monkeypat
     response = client.delete("/api/models/local-abc")
 
     assert response.status_code == 500
+    assert response.json()["detail"]["error_code"] == "model-files-in-use"
     assert held.exists()
     assert not free.exists()
     assert calls[-1] == ("scan",)

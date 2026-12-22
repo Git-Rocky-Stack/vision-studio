@@ -21,12 +21,13 @@ import uuid
 from pathlib import Path
 from typing import Callable, Dict, List, Optional
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Request
 from pydantic import BaseModel, Field, field_validator
 
 from middleware.rate_limit import LIMITS, limiter
 from utils.comfy_graph_guard import GraphValidationError, validate_comfy_graph
 from utils.job_manager import GenerationCancelled, GenerationJob, JobStatus
+from utils.refusals import refusal, refusal_from
 from utils.timeutil import utc_now
 
 logger = logging.getLogger(__name__)
@@ -167,11 +168,12 @@ async def run_graph(request: Request, body: RunGraphRequest, background_tasks: B
     try:
         validate_comfy_graph(body.graph)
     except GraphValidationError as exc:
-        raise HTTPException(status_code=422, detail=str(exc))
+        raise refusal_from(exc, 422)
 
     client = _comfy_client_getter() if _comfy_client_getter else None
     if not await _client_ready(client):
-        raise HTTPException(status_code=409, detail="Running a workflow graph requires a connected ComfyUI server.")
+        raise refusal(409, "comfy-not-connected",
+                      "Running a workflow graph requires a connected ComfyUI server.")
 
     job_id = str(uuid.uuid4())
     output_dir = str(Path(_output_dir) / job_id)

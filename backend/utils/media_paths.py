@@ -50,7 +50,14 @@ def is_network_or_device_path(path: str) -> bool:
 
 
 class MediaPathError(ValueError):
-    """A media path outside every allowed root (or otherwise unusable)."""
+    """A media path outside every allowed root (or otherwise unusable).
+
+    ``error_code`` is the refusal code a route sends with it (utils/refusals.py).
+    """
+
+    def __init__(self, message: str, error_code: str = "media-path-invalid") -> None:
+        super().__init__(message)
+        self.error_code = error_code
 
 
 def env_media_roots(environ: Optional[dict] = None) -> List[str]:
@@ -103,7 +110,8 @@ class MediaPathPolicy:
                 normalized = normalized[1:]
         if is_network_or_device_path(normalized):
             raise MediaPathError(
-                "Network (UNC) and device paths cannot be used. Copy the file to a local folder first."
+                "Network (UNC) and device paths cannot be used. Copy the file to a local folder first.",
+                error_code="media-on-network-share",
             )
         candidate = Path(normalized).expanduser()
         if not candidate.is_absolute():
@@ -125,7 +133,8 @@ class MediaPathPolicy:
                 return str(resolved).replace("\\", "/")
         raise MediaPathError(
             "The media file is outside the folders Vision Studio may read "
-            "(the outputs folder and your linked libraries)."
+            "(the outputs folder and your linked libraries).",
+            error_code="media-outside-allowed-folders",
         )
 
 

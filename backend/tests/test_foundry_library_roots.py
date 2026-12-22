@@ -39,8 +39,9 @@ class RootsStoreTests(unittest.TestCase):
         self.assertIsNotNone(parsed.tzinfo)  # UTC-aware ISO timestamp
 
     def test_add_missing_path_raises_value_error(self):
-        with self.assertRaises(ValueError):
+        with self.assertRaises(ValueError) as ctx:
             self.store.add(os.path.join(self.tmp, "nope"), "generic")
+        self.assertEqual(ctx.exception.error_code, "library-root-not-found")
 
     def test_add_refuses_network_and_device_paths_before_touching_them(self):
         from unittest import mock
@@ -51,6 +52,7 @@ class RootsStoreTests(unittest.TestCase):
                     self.store.add(path, "comfyui")
             isdir.assert_not_called()
             self.assertIn("drive letter", str(ctx.exception))
+            self.assertEqual(ctx.exception.error_code, "library-root-on-network-share")
         self.assertEqual(self.store.list(), [])
 
     def test_add_bad_hint_raises_value_error(self):

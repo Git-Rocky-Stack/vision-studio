@@ -119,7 +119,9 @@ class UpscaleEndpointLimitTests(unittest.TestCase):
                                     json={"source_path": str(source), "scale": 4})
 
         self.assertEqual(response.status_code, 422)
-        self.assertIn("too large", response.json()["detail"])
+        detail = response.json()["detail"]
+        self.assertEqual(detail["error_code"], "upscale-too-large")
+        self.assertIn("too large", detail["message"])
         self.manager.add_job.assert_not_called()
 
     def test_normal_upscale_is_accepted(self):

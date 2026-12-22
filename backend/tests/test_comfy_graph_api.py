@@ -71,12 +71,14 @@ class ComfyGraphApiTests(unittest.TestCase):
             "graph": {"1": {"class_type": "EvilNode", "inputs": {}}}, "generation_type": "image",
         })
         self.assertEqual(resp.status_code, 422)
+        self.assertEqual(resp.json()["detail"]["error_code"], "comfy-graph-unsupported")
 
     def test_requires_connected_server(self):
         resp = TestClient(build_app(FakeClient(connected=False))).post(
             "/api/v1/comfy/run-graph", json={"graph": FIRST_CLASS, "generation_type": "image"}
         )
         self.assertEqual(resp.status_code, 409)
+        self.assertEqual(resp.json()["detail"]["error_code"], "comfy-not-connected")
 
     def test_accepts_first_class_graph(self):
         resp = TestClient(build_app(FakeClient())).post(

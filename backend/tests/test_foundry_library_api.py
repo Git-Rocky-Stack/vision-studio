@@ -62,6 +62,14 @@ class LibraryApiTests(unittest.TestCase):
             "/api/models/import", json={"path": os.path.join(self.tmp, "nope"), "layout_hint": "generic"}
         )
         self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()["detail"]["error_code"], "library-root-not-found")
+
+    def test_import_network_share_is_400_with_its_own_code(self):
+        response = self.client.post(
+            "/api/models/import", json={"path": r"\\nas\share\models", "layout_hint": "generic"}
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()["detail"]["error_code"], "library-root-on-network-share")
 
     def test_remove_unknown_root_is_404(self):
         self.assertEqual(self.client.delete("/api/models/libraries/doesnotexist").status_code, 404)

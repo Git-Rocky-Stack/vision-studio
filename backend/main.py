@@ -99,6 +99,7 @@ from foundry.accelerator import (
 )
 from utils.image_ops import apply_crop_and_transform
 from utils.prompt_service import enhance_prompt
+from utils.refusals import refusal, refusal_from
 from db.migrate import MigrationError, run_migrations
 from utils.job_store import JobStore
 from middleware.rate_limit import RATE_LIMIT_HANDSHAKE, limiter, rate_limit_exceeded_handler
@@ -1199,6 +1200,14 @@ def normalize_local_path(file_path: str) -> str:
 _WINDOWS_DRIVE_PREFIX = re.compile(r"^[A-Za-z]:/")
 
 
+class ExportPathError(ValueError):
+    """An unusable export destination; ``error_code`` is its refusal code."""
+
+    def __init__(self, message: str, error_code: str = "export-path-invalid") -> None:
+        super().__init__(message)
+        self.error_code = error_code
+
+
 def resolve_timeline_export_path(output_path: str) -> str:
     """Validate a timeline export destination and return it normalized.
 
@@ -1206,30 +1215,36 @@ def resolve_timeline_export_path(output_path: str) -> str:
     dialog, so absolute paths are allowed - but only to an .mp4 file in a
     folder that already exists. A relative path resolves under OUTPUT_DIR
     and may not climb out of it. The .mp4 requirement means an export can
-    never overwrite a non-video file. Raises ValueError with a message safe
-    to show the user.
+    never overwrite a non-video file. Raises ExportPathError, whose message
+    names no path.
     """
     raw = (output_path or "").strip()
     if not raw or "\x00" in raw:
-        raise ValueError("Choose where to save the export.")
+        raise ExportPathError("Choose where to save the export.")
     if is_network_or_device_path(raw):
         # Refused before any is_dir: touching a UNC path authenticates to its host.
-        raise ValueError("Save the export to a local folder. Network (UNC) paths cannot be used.")
+        raise ExportPathError(
+            "Save the export to a local folder. Network (UNC) paths cannot be used.",
+            error_code="export-path-on-network-share",
+        )
     normalized = normalize_local_path(raw)
     if Path(normalized).suffix.lower() != ".mp4":
-        raise ValueError("Timeline exports are saved as .mp4 - choose a file name ending in .mp4.")
+        raise ExportPathError("Timeline exports are saved as .mp4 - choose a file name ending in .mp4.")
 
     if os.path.isabs(normalized) or _WINDOWS_DRIVE_PREFIX.match(normalized):
         target = Path(normalized)
         if not target.parent.is_dir():
-            raise ValueError("The folder chosen for the export does not exist.")
+            raise ExportPathError(
+                "The folder chosen for the export does not exist.",
+                error_code="export-folder-missing",
+            )
     else:
         root = Path(OUTPUT_DIR).resolve()
         target = (root / normalized).resolve()
         if target != root and root not in target.parents:
-            raise ValueError("The export path must stay inside the outputs folder.")
+            raise ExportPathError("The export path must stay inside the outputs folder.")
     if target.exists() and not target.is_file():
-        raise ValueError("The export path points at a folder, not a file.")
+        raise ExportPathError("The export path points at a folder, not a file.")
     return normalize_local_path(str(target))
 
 
@@ -1249,7 +1264,7 @@ def resolve_media_or_400(source_path: str) -> str:
     try:
         return resolve_backend_media_path(source_path)
     except MediaPathError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
+        raise refusal_from(exc, 400)
 
 
 def resolve_timeline_media_paths(export_request: "TimelineExportRequest") -> "TimelineExportRequest":
@@ -1747,7 +1762,7 @@ async def crop_image(request: Request, edit_request: ImageEditRequest):
     """
     source_path = resolve_media_or_400(edit_request.source_path)
     if not os.path.exists(source_path):
-        raise HTTPException(status_code=404, detail="Source image not found")
+        raise refusal(404, "source-not-found", "Source image not found")
 
     output_path, relative_path = create_derived_output_path(source_path, "crop")
     # PIL decode/transform/encode is CPU-bound: run it off the event loop.
@@ -1784,7 +1799,7 @@ async def extract_video_frame(request: Request, extract_request: VideoFrameExtra
     """
     source_path = resolve_media_or_400(extract_request.source_path)
     if not os.path.exists(source_path):
-        raise HTTPException(status_code=404, detail="Source video not found")
+        raise refusal(404, "source-not-found", "Source video not found")
 
     output_path, relative_path = create_derived_output_path(source_path, "frame")
     # imageio seeks + decodes the video: run it off the event loop.
@@ -1818,12 +1833,12 @@ async def export_timeline(
     try:
         normalized_output_path = resolve_timeline_export_path(export_request.output_path)
     except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc))
+        raise refusal_from(exc, 422)
     try:
         # Up to 24k frames of path resolution (filesystem calls): off the loop.
         export_request = await asyncio.to_thread(resolve_timeline_media_paths, export_request)
     except MediaPathError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
+        raise refusal_from(exc, 400)
     export_request = export_request.model_copy(update={"output_path": normalized_output_path})
     job_id = str(uuid.uuid4())
     output_dir = os.path.dirname(normalized_output_path) or OUTPUT_DIR
@@ -1868,7 +1883,7 @@ async def _preflight_image_request(gen_request: ImageGenerationRequest) -> Image
     try:
         gen_request = resolve_guided_media_paths(gen_request)
     except MediaPathError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
+        raise refusal_from(exc, 400)
     # #34 pre-flight: guided passes either resolve into a real pass or 422 -
     # a job is never created for a request that would silently drop layers.
     guided = _guided_payload(gen_request)
@@ -1881,25 +1896,23 @@ async def _preflight_image_request(gen_request: ImageGenerationRequest) -> Image
                 background_replace=guided["background_replace"],
             )
         except GuidedValidationError as exc:
-            raise HTTPException(status_code=422, detail=str(exc))
+            raise refusal_from(exc, 422)
         if pass_plan.kind != "none":
             if not os.path.isfile(pass_plan.image_path or ""):
                 name = os.path.basename(pass_plan.image_path or "")
-                raise HTTPException(
-                    status_code=422,
-                    detail=f"Guided-pass source image '{name}' was not found on disk.",
+                raise refusal(
+                    422, "guided-source-missing",
+                    f"Guided-pass source image '{name}' was not found on disk.",
                 )
             if pass_plan.kind == "inpaint":
                 record = model_registry.get_record(gen_request.model) or {}
                 if record.get("base_architecture") == "flux":
                     fill = model_registry.get_record("flux-fill") or {}
                     if not any(os.path.exists(loc) for loc in fill.get("locations") or []):
-                        raise HTTPException(
-                            status_code=422,
-                            detail=(
-                                "FLUX inpainting uses the FLUX.1 Fill model - "
-                                "install 'flux-fill' from the Foundry first."
-                            ),
+                        raise refusal(
+                            422, "flux-fill-not-installed",
+                            "FLUX inpainting uses the FLUX.1 Fill model - "
+                            "install 'flux-fill' from the Foundry first.",
                         )
                 # #34 PR2: background replacement additionally needs the
                 # U2-Net weights - refuse before a job exists.
@@ -1907,21 +1920,19 @@ async def _preflight_image_request(gen_request: ImageGenerationRequest) -> Image
                     u2net = model_registry.get_record("edit-u2net") or {}
                     if not any(os.path.exists(loc)
                                for loc in u2net.get("locations") or []):
-                        raise HTTPException(
-                            status_code=422,
-                            detail=(
-                                "Background replacement uses the U2-Net weights - "
-                                "install 'edit-u2net' from the Foundry first."
-                            ),
+                        raise refusal(
+                            422, "background-weights-not-installed",
+                            "Background replacement uses the U2-Net weights - "
+                            "install 'edit-u2net' from the Foundry first.",
                         )
         cn_stack = []
         if pass_plan.controlnet:
             for layer in pass_plan.controlnet:
                 if not os.path.isfile(layer.get("source_path") or ""):
                     name = os.path.basename(layer.get("source_path") or "")
-                    raise HTTPException(
-                        status_code=422,
-                        detail=f"ControlNet source image '{name}' was not found on disk.",
+                    raise refusal(
+                        422, "guided-source-missing",
+                        f"ControlNet source image '{name}' was not found on disk.",
                     )
             record = model_registry.get_record(gen_request.model) or {}
             try:
@@ -1933,7 +1944,7 @@ async def _preflight_image_request(gen_request: ImageGenerationRequest) -> Image
                     kind=pass_plan.kind,
                 )
             except GuidedValidationError as exc:
-                raise HTTPException(status_code=422, detail=str(exc))
+                raise refusal_from(exc, 422)
 
         # #34 PR4: 2+ reference layers resolve (or decline) BEFORE a job exists.
         ip_stack = None
@@ -1941,9 +1952,9 @@ async def _preflight_image_request(gen_request: ImageGenerationRequest) -> Image
             for ref in pass_plan.ip_references:
                 if not os.path.isfile(ref.get("source_path") or ""):
                     name = os.path.basename(ref.get("source_path") or "")
-                    raise HTTPException(
-                        status_code=422,
-                        detail=f"Reference source image '{name}' was not found on disk.",
+                    raise refusal(
+                        422, "guided-source-missing",
+                        f"Reference source image '{name}' was not found on disk.",
                     )
             record = model_registry.get_record(gen_request.model) or {}
             try:
@@ -1954,7 +1965,7 @@ async def _preflight_image_request(gen_request: ImageGenerationRequest) -> Image
                     model_id=gen_request.model,
                 )
             except GuidedValidationError as exc:
-                raise HTTPException(status_code=422, detail=str(exc))
+                raise refusal_from(exc, 422)
 
         # #34 PR3/PR4: refuse over-budget guided stacks up front with the
         # labeled basis instead of letting the job OOM minutes into a run.
@@ -1985,13 +1996,13 @@ async def _preflight_image_request(gen_request: ImageGenerationRequest) -> Image
                 # loaded checkpoint from being counted twice. The gate reads
                 # safetensors headers from disk - both run off the loop.
                 reclaimable = await asyncio.to_thread(process_reserved_vram_bytes)
-                refusal = await asyncio.to_thread(
+                fit_refusal = await asyncio.to_thread(
                     guided_fit_refusal,
                     base_plan, record.get("base_architecture"), profile,
                     cn_model_dirs=cn_dirs, ip_model_dirs=ip_dirs,
                     reclaimable_bytes=reclaimable)
-                if refusal:
-                    raise HTTPException(status_code=422, detail=refusal)
+                if fit_refusal:
+                    raise refusal(422, "guided-stack-too-large", fit_refusal)
     return gen_request
 
 
@@ -2102,10 +2113,13 @@ async def generate_image_batch(
         try:
             prepared.append(await _preflight_image_request(item))
         except HTTPException as exc:
-            raise HTTPException(
-                status_code=exc.status_code,
-                detail=f"Prompt {index + 1}: {exc.detail}",
-            )
+            # The refusal keeps its code; the message names the item.
+            detail = exc.detail
+            if isinstance(detail, dict):
+                detail = {**detail, "message": f"Prompt {index + 1}: {detail.get('message', '')}"}
+            else:
+                detail = f"Prompt {index + 1}: {detail}"
+            raise HTTPException(status_code=exc.status_code, detail=detail)
     job_ids = [_queue_image_job(item, background_tasks) for item in prepared]
     return BatchJobResponse(
         job_ids=job_ids,
@@ -2434,7 +2448,7 @@ async def generate_video(
         video_request = video_request.model_copy(
             update={"image_path": resolve_video_input_image(video_request.image_path)})
     except MediaPathError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
+        raise refusal_from(exc, 400)
     job_id = str(uuid.uuid4())
 
     job = GenerationJob(
@@ -2778,7 +2792,7 @@ async def import_library_root(request: Request, body: ImportRootRequest):
     try:
         root = roots_store.add(body.path, body.layout_hint)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
+        raise refusal_from(exc, 400)
     # If the scan below fails the root stays registered (500-but-added):
     # add() is idempotent and scan is freely retriable - do not "fix" by
     # un-persisting, that would break idempotent retry.
@@ -3024,10 +3038,10 @@ async def enqueue_download(request: Request, model_id: str):
         if not signals.reachable:
             # Fail closed: if safety signals cannot be verified, the bytes
             # cannot be acquired. (Downloads need the network anyway.)
-            raise HTTPException(status_code=503, detail={
-                "error_code": "repo-signals-unverifiable",
-                "message": "Could not verify the repo's safety signals (remote code / weight format). Check your connection and try again.",
-            })
+            raise refusal(
+                503, "repo-signals-unverifiable",
+                "Could not verify the repo's safety signals (remote code / weight format). Check your connection and try again.",
+            )
         verdict = classify_repo(signals, _verified_repo_ids())
         model_registry.update_transient(
             model_id, tier=verdict.tier, tier_reason=verdict.reason,
@@ -3057,8 +3071,7 @@ async def enqueue_download(request: Request, model_id: str):
                 companion["id"], token=_acquisition_token(request, companion))
     except RemoteCodeUnsupportedError as exc:
         # Defense in depth: the manager refuses too (its message has no token).
-        raise HTTPException(status_code=422, detail={
-            "error_code": RemoteCodeUnsupportedError.error_code, "message": str(exc)})
+        raise refusal_from(exc, 422)
     return _job_to_dict(job)
 
 
@@ -3067,12 +3080,11 @@ def _raise_if_remote_code(record: Dict[str, Any], companion_of: Optional[str] = 
     if not record.get("trust_remote_code"):
         return
     prefix = f"Its companion '{record['id']}'" if companion_of else "This model"
-    raise HTTPException(status_code=422, detail={
-        "error_code": RemoteCodeUnsupportedError.error_code,
-        "message": (
-            f"{prefix} requires running code authored by the repo. Vision Studio never "
-            "executes repo code, so it can't be downloaded or run."),
-    })
+    raise refusal(
+        422, "remote-code-unsupported",
+        f"{prefix} requires running code authored by the repo. Vision Studio never "
+        "executes repo code, so it can't be downloaded or run.",
+    )
 
 
 def _companion_closure(record: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -3108,12 +3120,9 @@ def _raise_unless_consented(record: Dict[str, Any], companion_of: Optional[str] 
     )
     consent = consent_store.get(record["id"])
     if record.get("format") == "pickle" and not consent["pickle"]:
-        raise HTTPException(
-            status_code=409,
-            detail={
-                "error_code": "pickle-consent-required",
-                "message": f"{prefix} ships pickle weights. Explicit consent is required (Settings > Model Trust).",
-            },
+        raise refusal(
+            409, "pickle-consent-required",
+            f"{prefix} ships pickle weights. Explicit consent is required (Settings > Model Trust).",
         )
 
 
@@ -3152,37 +3161,37 @@ async def convert_model_to_safetensors(request: Request, model_id: str):
     if record is None:
         raise HTTPException(status_code=404, detail=f"unknown model: {model_id}")
     if not consent_store.get(model_id)["pickle"]:
-        raise HTTPException(status_code=409, detail={
-            "error_code": "pickle-consent-required",
-            "message": "Converting requires reading the pickle file - grant pickle consent first."})
+        raise refusal(
+            409, "pickle-consent-required",
+            "Converting requires reading the pickle file - grant pickle consent first.")
     src = next((p for p in record.get("locations", [])
                 if p.lower().endswith((".ckpt", ".pt", ".pth", ".bin"))
                 and os.path.isfile(p)), None)
     if src is None:
-        raise HTTPException(status_code=409, detail={
-            "error_code": "no-pickle-source",
-            "message": "No local pickle file found for this model - download it first."})
+        raise refusal(
+            409, "no-pickle-source",
+            "No local pickle file found for this model - download it first.")
     dest = os.path.splitext(src)[0] + ".safetensors"
     if os.path.exists(dest):
         # Never silently clobber an existing (possibly authoritative)
         # safetensors copy; re-convert is an explicit delete-then-convert.
-        raise HTTPException(status_code=409, detail={
-            "error_code": "already-converted",
-            "message": f"A safetensors file already exists at {os.path.basename(dest)} - delete it first to re-convert."})
+        raise refusal(
+            409, "already-converted",
+            f"A safetensors file already exists at {os.path.basename(dest)} - delete it first to re-convert.")
     loop = asyncio.get_running_loop()
     try:
         tensor_count = await loop.run_in_executor(
             None, convert_pickle_to_safetensors, src, dest)
     except ConvertUnavailableError as exc:
-        raise HTTPException(status_code=503, detail=str(exc))
+        raise refusal(503, "conversion-unavailable", str(exc))
     except ValueError as exc:
         # convert.py keeps these messages path-free (basename only).
-        raise HTTPException(status_code=422, detail=f"conversion failed: {exc}")
+        raise refusal(422, "checkpoint-not-convertible", f"conversion failed: {exc}")
     except OSError as exc:
         # OS error strings embed absolute local paths - surface the type only
         # (review L-1); the full detail belongs in server logs.
         logger.warning("convert-safetensors OS error for %s: %s", model_id, exc)
-        raise HTTPException(status_code=422, detail=f"conversion failed: {type(exc).__name__}")
+        raise refusal(422, "checkpoint-not-convertible", f"conversion failed: {type(exc).__name__}")
     return ConvertResultSchema(model_id=model_id, safetensors_path=dest, tensor_count=tensor_count)
 
 
@@ -3266,13 +3275,13 @@ async def delete_model(request: Request, model_id: str):
     owned_locations: List[str] = []
     if record is not None and record.get("source") == "linked":
         if record.get("library_root_id") != APP_ROOT_ID:
-            raise HTTPException(
-                status_code=409,
-                detail="This model is a linked library reference - remove its library root instead.",
+            raise refusal(
+                409, "model-is-library-reference",
+                "This model is a linked library reference - remove its library root instead.",
             )
         owned_locations = app_owned_locations(record.get("locations") or [], MODELS_DIR)
         if not owned_locations:
-            raise HTTPException(status_code=404, detail="Model not found or not installed")
+            raise refusal(404, "model-not-installed", "Model not found or not installed")
     # A cached pipeline still holds the weights (and, on Windows, open file
     # handles that block the delete): evict it before the files go.
     # Unloading frees GPU memory (gc + empty_cache) and may wait for an
@@ -3293,7 +3302,7 @@ async def delete_model(request: Request, model_id: str):
                 logger.error("Could not remove %s of %s: %s", location, model_id, exc)
                 removal_error = exc
     elif not await model_manager.delete_model(model_id):
-        raise HTTPException(status_code=404, detail="Model not found or not installed")
+        raise refusal(404, "model-not-installed", "Model not found or not installed")
     # Re-index so the Foundry registry stops reporting the deleted files as
     # installed, after a partial removal too. A failed scan is not a failed
     # delete - it is retriable through POST /api/models/scan.
@@ -3302,9 +3311,9 @@ async def delete_model(request: Request, model_id: str):
     except Exception as exc:  # noqa: BLE001
         logger.warning("Re-index after deleting %s failed: %s", model_id, exc)
     if removal_error is not None:
-        raise HTTPException(
-            status_code=500,
-            detail="The model files could not be removed. Close any program using them and try again.",
+        raise refusal(
+            500, "model-files-in-use",
+            "The model files could not be removed. Close any program using them and try again.",
         ) from removal_error
     return {"success": True}
 

@@ -41,7 +41,14 @@ NOTICE_CONTROLNET_PROMPT_IGNORED = (
 
 
 class GuidedValidationError(ValueError):
-    """User-facing guided-pass validation failure (never contains paths)."""
+    """User-facing guided-pass validation failure (never contains paths).
+
+    ``error_code`` is the refusal code a route sends with it (utils/refusals.py).
+    """
+
+    def __init__(self, message: str, error_code: str = "guided-setup-unsupported") -> None:
+        super().__init__(message)
+        self.error_code = error_code
 
 
 @dataclass

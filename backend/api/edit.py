@@ -20,7 +20,7 @@ import os
 import uuid
 from typing import Any, Callable, Dict, Optional
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Request
 from PIL import Image
 
 from edit_tools.service import MODEL_SCALE, run_edit_operation
@@ -35,6 +35,7 @@ from schemas.edit import (  # type: ignore[import-not-found]
 )
 from utils.job_manager import GenerationJob, JobStatus
 from utils.media_paths import MediaPathError, resolve_media_path
+from utils.refusals import refusal, refusal_from
 from utils.timeutil import utc_now
 
 logger = logging.getLogger(__name__)
@@ -108,14 +109,14 @@ def _resolve_source(source_path: str) -> str:
     try:
         return resolve_media_path(source_path)
     except MediaPathError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
+        raise refusal_from(exc, 400)
 
 
 def _submit(operation: str, source_path: str, params: Dict[str, Any],
             background_tasks: BackgroundTasks) -> EditJobResponse:
     """Register + schedule an edit job. ``source_path`` is already resolved."""
     if not os.path.exists(source_path):  # the /api/images/crop convention
-        raise HTTPException(status_code=404, detail="Source image not found")
+        raise refusal(404, "source-not-found", "Source image not found")
 
     job_id = str(uuid.uuid4())
     _job_manager.add_job(GenerationJob(
@@ -155,7 +156,7 @@ async def upscale_image(request: Request, body: UpscaleRequest,
         try:
             check_upscale_size(size[0], size[1], body.scale, MODEL_SCALE)
         except EditToolError as exc:
-            raise HTTPException(status_code=422, detail=str(exc))
+            raise refusal(422, "upscale-too-large", str(exc))
     return _submit("upscale", source_path,
                    {"scale": body.scale, "model": body.model,
                     "face_enhance": body.face_enhance}, background_tasks)
