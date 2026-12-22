@@ -659,6 +659,62 @@ describe('Timeline integration', () => {
       expect(useAppStore.getState().playState).toBe('playing');
     });
 
+    it('plays on Space after a clip is clicked with the mouse', async () => {
+      const user = userEvent.setup();
+      seedProjectAndMedia();
+      render(<Timeline />);
+      await user.click(screen.getByLabelText('Add clip to timeline'));
+      const clip = useAppStore.getState().timelineClips[0];
+      const clipButton = screen.getByTestId(`timeline-clip-${clip.id}`);
+
+      await user.click(clipButton);
+      expect(clipButton).toHaveFocus();
+      const space = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+      act(() => {
+        clipButton.dispatchEvent(space);
+      });
+
+      // Taken by the transport, so the browser does not press the clip again.
+      expect(space.defaultPrevented).toBe(true);
+      expect(useAppStore.getState().playState).toBe('playing');
+    });
+
+    it('plays on Space after the time ruler is clicked to seek', async () => {
+      const user = userEvent.setup();
+      seedProjectAndMedia();
+      render(<Timeline />);
+      const ruler = screen.getByRole('slider', { name: 'Time ruler' });
+
+      await user.click(ruler);
+      expect(ruler).toHaveFocus();
+      pressOn(ruler, ' ');
+
+      expect(useAppStore.getState().playState).toBe('playing');
+    });
+
+    it('still leaves Space to a clip reached from the keyboard after a mouse click elsewhere', async () => {
+      const user = userEvent.setup();
+      seedProjectAndMedia();
+      render(<Timeline />);
+      await user.click(screen.getByLabelText('Add clip to timeline'));
+      const clip = useAppStore.getState().timelineClips[0];
+      const clipButton = screen.getByTestId(`timeline-clip-${clip.id}`);
+
+      // A pointer focus elsewhere first, then the keyboard moves focus.
+      await user.click(screen.getByRole('slider', { name: 'Time ruler' }));
+      pressOn(document.activeElement ?? document.body, 'Tab');
+      act(() => {
+        clipButton.focus();
+      });
+      const space = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+      act(() => {
+        clipButton.dispatchEvent(space);
+      });
+
+      expect(space.defaultPrevented).toBe(false);
+      expect(useAppStore.getState().playState).toBe('stopped');
+    });
+
     it('leaves Space to a focused switch inside the timeline', () => {
       seedProjectAndMedia();
       render(<Timeline />);

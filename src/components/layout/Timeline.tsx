@@ -5,6 +5,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/appStore';
 import { cn } from '@/utils/cn';
 import { isEditableTarget, ownsNavigationKeys } from '@/utils/isEditableTarget';
+import { trackFocusModality, type FocusModalityTracker } from '@/utils/focusModality';
 import { isWorkspaceShortcutBlocked } from '@/utils/modalGuard';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
@@ -1249,6 +1250,20 @@ export const Timeline = memo(function Timeline() {
     timelinePause();
   }, [frameStepMs, seekBy, timelinePause]);
 
+  // How the focused timeline control got its focus: a clip, header or the
+  // ruler someone clicked hands Space back to the transport (below).
+  const focusModalityRef = useRef<FocusModalityTracker | null>(null);
+  useEffect(() => {
+    const root = timelineRootRef.current;
+    if (!root) return;
+    const tracker = trackFocusModality(root);
+    focusModalityRef.current = tracker;
+    return () => {
+      tracker.dispose();
+      focusModalityRef.current = null;
+    };
+  }, [isCollapsed]);
+
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || isEditableTarget(event.target)) {
@@ -1266,11 +1281,21 @@ export const Timeline = memo(function Timeline() {
       // inside the timeline itself Home/End and the arrows still seek. Space
       // is the exception: a focused control anywhere, the timeline's own
       // buttons and switches included, keeps it so Space can press it, and
-      // it plays or pauses only from the timeline itself.
+      // it plays or pauses from the timeline itself. A timeline control that
+      // took focus from a mouse click (a clip, a track header, the ruler) did
+      // not ask for Space, so Space plays there too; one reached with Tab
+      // keeps it.
       const insideTimeline =
         event.target instanceof Node && Boolean(timelineRootRef.current?.contains(event.target));
       const isNavigationKey = [' ', 'Home', 'End', 'ArrowLeft', 'ArrowRight'].includes(event.key);
-      if (isNavigationKey && (!insideTimeline || event.key === ' ') && ownsNavigationKeys(event.target)) {
+      const spaceForTransport =
+        event.key === ' ' && insideTimeline && Boolean(focusModalityRef.current?.focusedByPointer(event.target));
+      if (
+        isNavigationKey &&
+        !spaceForTransport &&
+        (!insideTimeline || event.key === ' ') &&
+        ownsNavigationKeys(event.target)
+      ) {
         return;
       }
       const hasCommandModifier = event.ctrlKey || event.metaKey;
