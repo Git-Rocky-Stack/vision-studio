@@ -282,6 +282,7 @@ export function BatchPromptQueue() {
   // the app job watcher records every outcome there, so leaving this panel
   // mid-batch loses nothing and the cards are current when it remounts.
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const isStartingRef = useRef(false);
   const isGenerating = isSubmitting || activeBatchId !== null;
 
   // A long batch (pasted prompt lists, variations, imports) renders only the
@@ -432,8 +433,25 @@ export function BatchPromptQueue() {
 
   const handleStartBatch = async () => {
     const validPrompts = prompts.filter((p) => p.prompt.trim());
-    if (validPrompts.length === 0 || isGenerating) return;
+    // The ref closes the gap before isSubmitting renders: a second click
+    // during the account lookup would otherwise submit the batch twice.
+    if (validPrompts.length === 0 || isGenerating || isStartingRef.current) return;
+    isStartingRef.current = true;
+    try {
+      await startBatch(validPrompts);
+    } catch (error) {
+      // The account lookup runs before the submission's own error handling.
+      console.error('Batch generation failed:', error);
+      setBatchNotice({
+        tone: 'error',
+        message: error instanceof Error ? error.message : 'Batch generation failed.',
+      });
+    } finally {
+      isStartingRef.current = false;
+    }
+  };
 
+  const startBatch = async (validPrompts: BatchQueuePrompt[]) => {
     const latestActiveAccount = await syncActiveAccount();
     const useOpenRouterImage =
       latestActiveAccount?.preferences.imageGenerationProvider === 'openrouter';

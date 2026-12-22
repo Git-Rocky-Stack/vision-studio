@@ -410,6 +410,40 @@ describe('BatchPromptQueue', () => {
       expect(useAppStore.getState().batchJobs.at(-1)?.jobIds).toEqual(['j1', 'j2', 'j3']);
     });
 
+    it('submits once when Start is clicked twice during the account lookup', async () => {
+      fillPrompts(['a', 'b']);
+      const pending: Array<() => void> = [];
+      const releaseLookup = () => pending.splice(0).forEach((resolve) => resolve());
+      const accounts = await window.electron.accounts.list();
+      window.electron.accounts.list = vi.fn(
+        () => new Promise((resolve) => { pending.push(() => resolve(accounts)); }),
+      ) as typeof window.electron.accounts.list;
+      window.electron.generation.batch = vi.fn().mockResolvedValue({ success: true, jobIds: ['j1', 'j2'] });
+      render(<BatchPromptQueue />);
+
+      const start = screen.getByRole('button', { name: /Start Batch/i });
+      fireEvent.click(start);
+      fireEvent.click(start);
+      releaseLookup();
+
+      await waitFor(() => expect(useAppStore.getState().activeBatchId).not.toBeNull());
+      expect(window.electron.generation.batch).toHaveBeenCalledTimes(1);
+    });
+
+    it('reports an account lookup failure and lets the user start again', async () => {
+      fillPrompts(['a']);
+      window.electron.generation.batch = vi.fn().mockResolvedValue({ success: true, jobIds: ['j1'] });
+      render(<BatchPromptQueue />);
+      await waitFor(() => expect(window.electron.accounts.list).toHaveBeenCalled());
+      vi.mocked(window.electron.accounts.list).mockRejectedValueOnce(new Error('The main process refused the call.'));
+
+      fireEvent.click(screen.getByRole('button', { name: /Start Batch/i }));
+
+      expect(await screen.findByText('The main process refused the call.')).toBeInTheDocument();
+      expect(window.electron.generation.batch).not.toHaveBeenCalled();
+      expect(screen.getByRole('button', { name: /Start Batch/i })).toBeEnabled();
+    });
+
     it('marks nothing as generating when the backend refuses the batch', async () => {
       fillPrompts(['a', 'b']);
       window.electron.generation.batch = vi

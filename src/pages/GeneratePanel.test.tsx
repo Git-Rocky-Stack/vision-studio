@@ -992,6 +992,23 @@ describe('GeneratePanel', () => {
     expect(payload.denoising_strength).toBeUndefined();
   });
 
+  it('frees Generate after a bridge call rejects, so the next click runs', async () => {
+    render(<GeneratePanel />);
+    await waitFor(() => expect(window.electron.accounts.list).toHaveBeenCalled());
+    vi.mocked(window.electron.accounts.list).mockRejectedValueOnce(
+      new Error('The main process refused the call.'),
+    );
+
+    fireEvent.change(screen.getByTestId('mock-prompt-input'), { target: { value: 'a lake at dawn' } });
+    fireEvent.click(screen.getByTestId('generate-button'));
+
+    expect(await screen.findByText('The main process refused the call.')).toBeInTheDocument();
+    expect(window.electron.generation.generateImage).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId('generate-button'));
+    await waitFor(() => expect(window.electron.generation.generateImage).toHaveBeenCalledTimes(1));
+  });
+
   it('carries selected LoRAs in the image generation payload', async () => {
     useAppStore.setState((state) => ({
       layoutPreferences: {

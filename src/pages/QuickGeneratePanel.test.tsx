@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { appJobWatcher } from '@/features/jobs/appJobWatcher';
 
@@ -67,6 +67,24 @@ describe('QuickGeneratePanel', () => {
   afterEach(() => {
     cleanup();
     appJobWatcher.reset();
+  });
+
+  it('frees Generate after the account lookup rejects, so the next click runs', async () => {
+    useAppStore.setState({
+      systemInfo: { ...useAppStore.getState().systemInfo, backendConnected: true },
+    });
+    render(<QuickGeneratePanel />);
+    await act(async () => undefined);
+    vi.mocked(window.electron.accounts.list).mockRejectedValueOnce(new Error('The main process refused the call.'));
+
+    fireEvent.change(screen.getByLabelText('Prompt'), { target: { value: 'a lighthouse at dusk' } });
+    fireEvent.click(screen.getByRole('button', { name: /Generate/i }));
+
+    expect(await screen.findByText('The main process refused the call.')).toBeInTheDocument();
+    expect(window.electron.generation.generateImage).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: /Generate/i }));
+    await waitFor(() => expect(window.electron.generation.generateImage).toHaveBeenCalledTimes(1));
   });
 
   it('renders as a Carbon Pro inspector without legacy red primary chrome', () => {

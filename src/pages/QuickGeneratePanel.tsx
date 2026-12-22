@@ -115,7 +115,23 @@ export function QuickGeneratePanel() {
     if (!prompt.trim()) return;
     if (isGeneratingRef.current) return;
     isGeneratingRef.current = true;
+    try {
+      await startGeneration();
+    } catch (error: unknown) {
+      // The account sync runs before the generation's own error handling;
+      // a rejection there must free the button and say why.
+      console.error('Quick generation error:', error);
+      setGenStatus({
+        isGenerating: false,
+        progress: 0,
+        status: 'error',
+        errorMessage: error instanceof Error ? error.message : 'Generation failed',
+      });
+      isGeneratingRef.current = false;
+    }
+  };
 
+  const startGeneration = async () => {
     const latestActiveAccount = await syncActiveAccount();
     const savedImageProvider = latestActiveAccount?.preferences.imageGenerationProvider;
     const useOpenRouterImage = savedImageProvider === 'openrouter';

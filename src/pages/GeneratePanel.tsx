@@ -638,7 +638,24 @@ export function GeneratePanel() {
     if (!imageConfig.prompt.trim()) return;
     if (isGeneratingRef.current) return;
     isGeneratingRef.current = true;
+    try {
+      await startGeneration();
+    } catch (error: unknown) {
+      // The account, settings and preflight bridge calls run before the
+      // generation's own error handling. A rejection there must free the
+      // button and say why, not leave Generate dead until a remount.
+      console.error('Generation error:', error);
+      updateGenStatus({
+        status: 'error',
+        errorMessage: error instanceof Error ? error.message : 'Generation failed',
+        isGenerating: false,
+        activeJobId: null,
+      });
+      isGeneratingRef.current = false;
+    }
+  };
 
+  const startGeneration = async () => {
     const forcedRoute = forcedRouteRef.current;
     forcedRouteRef.current = null;
 
