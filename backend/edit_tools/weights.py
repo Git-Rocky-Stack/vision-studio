@@ -12,10 +12,9 @@ from __future__ import annotations
 import os
 from typing import Any, Callable, Dict, Optional
 
+from foundry.layout import direct_path
+
 RecordResolver = Callable[[str], Optional[Dict[str, Any]]]
-
-_FORMAT_EXTENSIONS = {"pickle": ".ckpt", "onnx": ".onnx"}
-
 
 class EditModelUnavailable(RuntimeError):
     """Missing runtime dependency or uninstalled weights (user-facing)."""
@@ -27,13 +26,6 @@ class EditToolError(RuntimeError):
 
 class EditCancelled(RuntimeError):
     """The job was cancelled between tiles/faces."""
-
-
-def expected_weights_filename(record_id: str, record: Dict[str, Any]) -> str:
-    """Mirrors download_manager._direct_filename so resolution and
-    acquisition can never disagree on the on-disk name."""
-    fmt = (record.get("format") or "safetensors").lower()
-    return f"{record_id}{_FORMAT_EXTENSIONS.get(fmt, '.safetensors')}"
 
 
 def require_edit_weights(
@@ -49,9 +41,9 @@ def require_edit_weights(
             f"The {label} weights are not installed - "
             f"install '{record_id}' from the Foundry first."
         )
-    path = os.path.join(
-        models_dir, "edit-model", record_id, expected_weights_filename(record_id, record)
-    )
+    # The download manager's own layout, so resolution and acquisition can
+    # never disagree on the path.
+    path = direct_path(models_dir, record_id, "edit-model", record.get("format"))
     if not os.path.isfile(path):
         raise EditModelUnavailable(
             f"The {label} weights look incomplete on disk - "

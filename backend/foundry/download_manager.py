@@ -53,6 +53,7 @@ from foundry.download_errors import (
     map_hf_exception,
 )
 from foundry.download_telemetry import ProgressSink, make_tqdm_class
+from foundry.layout import direct_filename, target_dir
 
 logger = logging.getLogger(__name__)
 
@@ -100,8 +101,6 @@ def validate_direct_url(url: str, source: str) -> None:
     if parsed.scheme != "https" or parsed.hostname != allowed:
         raise ValueError(f"refusing direct download url outside https://{allowed}: {url[:80]}")
 
-
-_FORMAT_EXTENSIONS = {"pickle": ".ckpt", "onnx": ".onnx"}
 
 _HASH_CHUNK_BYTES = 1024 * 1024
 
@@ -190,18 +189,8 @@ def _hub_partials(local_dir: str, filename: str) -> List[str]:
 
 
 def _direct_filename(model_id: str, record: dict) -> str:
-    """Deterministic on-disk name for a direct-URL single-file artifact.
-
-    The registry/indexer key direct-URL records by record id, so the id is
-    the filename (HF single-file artifacts follow the same convention via
-    _SINGLE_FILE_FILENAMES). The extension MUST track the record format: a
-    pickle record downloaded after explicit consent is a real, live path
-    (a .safetensors-named pickle would silently break the indexer's header
-    parse and the convert flow), and an .onnx must never masquerade as
-    safetensors.
-    """
-    fmt = (record.get("format") or "safetensors").lower()
-    return f"{model_id}{_FORMAT_EXTENSIONS.get(fmt, '.safetensors')}"
+    """On-disk name of a direct-URL record's file (see foundry.layout)."""
+    return direct_filename(model_id, record.get("format"))
 
 
 @dataclass
@@ -786,19 +775,8 @@ class DownloadManager:
             return False
 
     def _target_dir(self, record: dict) -> str:
-        """Destination directory matching the model_manager storage layout."""
-        artifact_type = record.get("artifact_type", "checkpoint")
-        if artifact_type in {"diffusers-pipeline", "motion-adapter"}:
-            return os.path.join(self._models_dir, "diffusers", record["id"])
-        if artifact_type in {"controlnet", "ip-adapter", "edit-model", "text-embedder"}:
-            # Multi-file diffusers-format repos get a per-id dir so two
-            # records can never collide on config.json. Matches
-            # registry._is_present, which already expects <type>/<id>/.
-            # edit-model single files ride the same per-id layout (#34), as
-            # does the manifest-only retrieval embedder (text-embedder).
-            return os.path.join(self._models_dir, artifact_type, record["id"])
-        subdir = _ARTIFACT_SUBDIR.get(artifact_type, "checkpoints")
-        return os.path.join(self._models_dir, subdir)
+        """Destination directory, from the shared models-tree layout."""
+        return target_dir(self._models_dir, record["id"], record.get("artifact_type"))
 
     def _preflight_disk(self, total_bytes: int, target_dir: str) -> None:
         """Refuse the whole pull up front if free space < total + headroom."""
@@ -1021,15 +999,3 @@ class DownloadManager:
         self._sinks.pop(model_id, None)
         self._intent.pop(model_id, None)
 
-
-_ARTIFACT_SUBDIR = {
-    "checkpoint": "checkpoints",
-    "diffusers-pipeline": "diffusers",
-    "motion-adapter": "diffusers",
-    "lora": "loras",
-    "vae": "vaes",
-    "controlnet": "controlnet",
-    "ip-adapter": "ip-adapter",
-    "embedding": "embeddings",
-    "annotator": "annotators",
-}

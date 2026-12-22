@@ -11,20 +11,12 @@ if str(BACKEND_ROOT) not in sys.path:
 
 from edit_tools.weights import (  # type: ignore[import-not-found]
     EditModelUnavailable,
-    expected_weights_filename,
     require_edit_weights,
 )
 
 
 def _resolver(record):
     return lambda record_id: record if record is not None else None
-
-
-class ExpectedFilenameTests(unittest.TestCase):
-    def test_tracks_format(self):
-        self.assertEqual(expected_weights_filename("edit-u2net", {"format": "onnx"}), "edit-u2net.onnx")
-        self.assertEqual(expected_weights_filename("edit-gfpgan-v14", {"format": "pickle"}), "edit-gfpgan-v14.ckpt")
-        self.assertEqual(expected_weights_filename("x", {}), "x.safetensors")
 
 
 class RequireEditWeightsTests(unittest.TestCase):

@@ -37,6 +37,7 @@ import os
 from typing import Any, Callable, Dict, Iterable, List, Optional, Set
 
 from foundry.download_manager import file_digest, pinned_file_matches
+from foundry.layout import direct_path
 from foundry.provisioning import (
     TIER_CORE,
     TIER_EXTENDED,
@@ -56,12 +57,6 @@ _RESUMABLE_STATES = {"paused", "error", "cancelled"}
 _ACTIVE_STATES = {"queued", "downloading", "paused", "verifying"}
 _PAUSABLE_STATES = {"queued", "downloading"}
 _CANCELABLE_STATES = {"queued", "downloading", "paused"}
-
-# Direct-URL single-file layout, mirroring download_manager._direct_filename /
-# edit_tools.expected_weights_filename so re-verification can never disagree
-# with acquisition on the on-disk name.
-_FORMAT_EXTENSIONS = {"pickle": ".ckpt", "onnx": ".onnx"}
-
 
 class UnknownProvisionModelsError(ValueError):
     """``start(model_ids=...)`` named ids outside the manifest auto-set."""
@@ -504,15 +499,14 @@ class ProvisionOrchestrator:
         return corrupt
 
     def _direct_path(self, entry: Dict[str, Any]) -> str:
-        """On-disk path for a direct-URL single-file artifact, matching the
-        DownloadManager's per-id typed-subdir layout."""
+        """On-disk path for a direct-URL single-file artifact, from the
+        download manager's own layout (foundry.layout), so re-verification
+        reads exactly where acquisition wrote."""
         record = self._registry.get_record(entry["id"]) or {}
         artifact_type = (
             record.get("artifact_type") or entry.get("artifact_type") or "edit-model"
         )
-        fmt = (record.get("format") or "safetensors").lower()
-        filename = f"{entry['id']}{_FORMAT_EXTENSIONS.get(fmt, '.safetensors')}"
-        return os.path.join(self._models_dir, artifact_type, entry["id"], filename)
+        return direct_path(self._models_dir, entry["id"], artifact_type, record.get("format"))
 
 
 def _reverify_state(state: str, total_bytes: int = 0) -> Dict[str, Any]:

@@ -316,8 +316,7 @@ class CorruptRefetchTests(unittest.TestCase):
     def _seed(self, model_id, data: bytes):
         target = os.path.join(self.dir, "edit-model", model_id)
         os.makedirs(target, exist_ok=True)
-        # pickle-format direct-URL edit weights land as <id>.ckpt (mirrors
-        # download_manager._direct_filename / edit_tools.expected_weights_filename).
+        # pickle-format direct-URL edit weights land as <id>.ckpt (foundry.layout).
         with open(os.path.join(target, f"{model_id}.ckpt"), "wb") as fh:
             fh.write(data)
 
@@ -352,6 +351,21 @@ class CorruptRefetchTests(unittest.TestCase):
         orch, manager = self._orch(entry, record)
         _run(_start_and_wait(orch, reverify=True))
         self.assertEqual(manager.calls, [])  # nothing re-enqueued
+
+    def test_reverify_reads_a_flat_direct_url_checkpoint_where_it_was_written(self):
+        # Single-file checkpoints share checkpoints/ (no per-id folder): the
+        # re-verify must read the download manager's layout, not invent one.
+        good = hashlib.sha256(b"correct-bytes").hexdigest()
+        entry = _entry("civitai-42", artifact_type="checkpoint",
+                       source={"kind": "url", "url": "https://civitai.com/x", "sha256": good})
+        record = {"id": "civitai-42", "status": "ready", "artifact_type": "checkpoint"}
+        os.makedirs(os.path.join(self.dir, "checkpoints"))
+        with open(os.path.join(self.dir, "checkpoints", "civitai-42.safetensors"), "wb") as fh:
+            fh.write(b"WRONG-bytes")
+        orch, manager = self._orch(entry, record)
+        _run(_start_and_wait(orch, reverify=True))
+        enqueued = [mid for (verb, mid, _t) in manager.calls if verb == "enqueue"]
+        self.assertEqual(enqueued, ["civitai-42"])
 
 
 if __name__ == "__main__":
