@@ -3,7 +3,7 @@
 > Companion docs: [`ARCHITECTURE.md`](./ARCHITECTURE.md), [`API_ENDPOINTS.md`](./API_ENDPOINTS.md)
 > Source of truth: `backend/db/migrations/*.py`, `backend/db/schema_version.py`, `backend/utils/job_store.py`
 
-This document covers the **server-side SQLite database** used by the Python backend, plus the small JSON state files the backend persists next to it (§8). Other Vision Studio state lives elsewhere (see [`ARCHITECTURE.md` §7](./ARCHITECTURE.md#7-persistence)) — `electron-store` and Zustand `localStorage` persist are NOT described here.
+This document covers the **server-side SQLite database** used by the Python backend, plus the small JSON state files the backend persists next to it (§8). Other Vision Studio state lives elsewhere (see [`ARCHITECTURE.md` §7](./ARCHITECTURE.md#7-persistence)) — `electron-store` and the renderer's Zustand persist store (IndexedDB, with a `localStorage` migration and fallback) are NOT described here.
 
 ---
 
@@ -11,12 +11,12 @@ This document covers the **server-side SQLite database** used by the Python back
 
 | Attribute | Value |
 |-----------|-------|
-| Engine | **SQLite 3** (via Python stdlib `sqlite3`), WAL journal mode (the job writer enables it, so `vision_studio.db-wal` / `-shm` sit next to the file while the backend runs) |
-| File | `<DATABASE_PATH>` (default `<userData>/data/vision_studio.db`; configurable via the `DATABASE_PATH` env var) |
+| Engine | **SQLite 3** (via Python stdlib `sqlite3`), WAL journal mode, best-effort (the job writer tries `PRAGMA journal_mode=WAL` up to five times, then carries on in the default journal mode; with WAL on, `vision_studio.db-wal` / `-shm` sit next to the file while the backend runs) |
+| File | `<DATABASE_PATH>` (the app passes `<userData>/data/vision_studio.db`; a backend started without the `DATABASE_PATH` env var uses `backend/data/vision_studio.db`) |
 | Schema version | **2** (constant `SCHEMA_VERSION` in `backend/db/schema_version.py`) |
 | Migration model | Forward-only, version-numbered Python modules (`migrate_up` + `migrate_down`) executed in order by `db.migrate.run_migrations` |
 | When run | At backend startup — `backend/main.py` calls `run_migrations(DATABASE_PATH)` before instantiating any service |
-| Failure mode | The **first** failing migration (an exception, or a module without `migrate_up`) is logged with its traceback and stops the run: `run_migrations` raises `db.migrate.MigrationError(version, filename)` and no later migration runs. The database stays at the last successful version. `main.py` catches it and starts without job persistence (job history stays in memory for that run) |
+| Failure mode | The **first** failing migration (an exception, or a module without `migrate_up`) is logged with its traceback and stops the run: `run_migrations` raises `db.migrate.MigrationError(version, filename, cause)` and no later migration runs. The database stays at the last successful version. `main.py` catches it and starts without job persistence (job history stays in memory for that run) |
 | Live consumer | The `jobs` table — every generation, edit, timeline-export and ComfyUI-graph job (§3.1) |
 
 ---
@@ -96,7 +96,7 @@ The table holds **exactly one row** at any time. `set_schema_version` issues `DE
 
 ### 3.3 Removed tables: `images`, `settings`
 
-Migration 001 created `images` and `settings` (and `idx_images_created_at`) as a forward-looking contract, but nothing in the backend, the Electron main process or the renderer ever read or wrote them. Migration 002 drops them rather than leaving misleading schema. Backend configuration comes from environment variables (`backend/.env.example` lists every one the backend reads); user-facing settings are owned by Electron's `electron-store`.
+Migration 001 created `images` and `settings` (and `idx_images_created_at`) as a forward-looking contract, but nothing in the backend, the Electron main process or the renderer ever read or wrote them. Migration 002 drops them rather than leaving misleading schema. Backend configuration comes from environment variables (`backend/.env.example` lists every one the backend reads except `VISION_STUDIO_ALLOWED_HOSTS`); user-facing settings are owned by Electron's `electron-store`.
 
 ---
 
@@ -113,7 +113,7 @@ Migration 001 created `images` and `settings` (and `idx_images_created_at`) as a
    a. `import_module('db.migrations.<filename_without_py>')` (the frozen bundle collects these modules explicitly — `collect_submodules('db.migrations')` in `backend/main.spec` — because they are imported by name).
    b. Call `migration_module.migrate_up(conn)`. A module without `migrate_up` is a failure, not a skip.
    c. On success, `set_schema_version(db_path, version)`.
-   d. On any failure, log it (`logging`, with traceback) and raise `MigrationError(version, filename)`. **No later migration runs**: later migrations may depend on the failed one, and applying them on top of a half-migrated schema could corrupt data.
+   d. On any failure, log it (`logging`, with traceback) and raise `MigrationError(version, filename, cause)`. **No later migration runs**: later migrations may depend on the failed one, and applying them on top of a half-migrated schema could corrupt data.
 5. Return the resulting schema version.
 
 Migration 002 runs inside an explicit transaction and rolls back on failure, so a failed 002 leaves the version-1 schema intact.
@@ -234,7 +234,7 @@ DROP TABLE IF EXISTS settings;
 
 - **Editing an existing migration after release.** Once a migration ships, it is frozen — old installs have already executed it. Add a new migration to amend the schema instead.
 - **Destructive changes without a backup.** Use the rebuild-table pattern (`CREATE new`, `INSERT … SELECT`, `DROP old`, `ALTER RENAME`) — migration 002 is the template.
-- **Long-running migrations.** Migrations run synchronously at backend startup *before* the FastAPI app yields readiness. Anything taking more than a few seconds will trip the Main process's readiness probe.
+- **Long-running migrations.** Migrations run synchronously at backend startup *before* the FastAPI app yields readiness. Anything slow delays the Main process's readiness probe, which polls `GET /api/handshake` and gives up after 5 minutes (a budget that also has to cover the backend's own import time).
 - **Bumping `SCHEMA_VERSION` without adding a migration file** (or vice-versa). The runner trusts that the integer matches the highest-numbered file present.
 
 ---
@@ -243,7 +243,7 @@ DROP TABLE IF EXISTS settings;
 
 | Task | How |
 |------|-----|
-| Find your live database | Default: `<userData>/data/vision_studio.db`. On Windows: `%APPDATA%\vision-studio\data\vision_studio.db`. Override with `DATABASE_PATH` env var. |
+| Find your live database | Default: `<userData>/data/vision_studio.db`. On Windows: `%APPDATA%\vision-studio\data\vision_studio.db`. The `DATABASE_PATH` env var overrides it only for a backend you start yourself: the app always passes its own path to the backend it launches. |
 | Inspect the schema | `sqlite3 <path> ".schema"` |
 | Check current version | `sqlite3 <path> "SELECT version FROM schema_version;"` |
 | Recent jobs | `sqlite3 <path> "SELECT id, type, status, created_at FROM jobs ORDER BY created_at DESC LIMIT 20;"` |
@@ -272,10 +272,10 @@ The backend keeps a few small state files outside the database. All live under d
 | File | Owner | Shape | Write discipline |
 |------|-------|-------|------------------|
 | `<MODELS_DIR>/.foundry/consents.json` | `foundry/security_policy.py` `ConsentStore` | `{ "consents": { "<model_id>": { "pickle": bool, "trust_remote_code": bool } }, "audit": [{ "model_id", "kind", "action", "at" (UTC ISO 8601) }] }` | Temp file + `os.replace`. A corrupt file is preserved as `consents.json.corrupt` and every consent resets to deny |
-| `<MODELS_DIR>/.foundry/library_roots.json` | `foundry/library_roots.py` `RootsStore` | `[{ "id", "path", "layout_hint", "added_at" }]` | Lock-guarded; written on add/remove |
+| `<MODELS_DIR>/.foundry/library_roots.json` | `foundry/library_roots.py` `RootsStore` | `[{ "id", "path", "layout_hint", "added_at" }]` | Lock-guarded; written on add/remove through a temp file + `os.replace`. A corrupt file is preserved as `library_roots.json.corrupt` and the store starts empty |
 | `<MODELS_DIR>/.foundry/index_state.json` | `foundry/index_service.py` `IndexService` | Version 2: `{ "version": 2, "signatures": {...}, "last_records": {...} }` — per-root change signatures plus each library root's last good records, so a root on an unmounted drive still lists its models as unavailable after a restart (records of roots that no longer exist are dropped). A version-1 file (bare signatures) still loads | Scans serialized by a re-entrant lock; temp file + fsync + `os.replace` (a failed write leaves the previous file intact) |
 | `<RETRIEVAL_DATA_DIR>/corpus.json` + `vectors.npz` (default `RETRIEVAL_DATA_DIR` = `<DATABASE_PATH folder>/retrieval`) | `services/retrieval/index_store.py` | `corpus.json` = `{ "version", "generation", "items": [...] }` (a legacy bare-list corpus still loads); `vectors.npz` = `vectors` (the embedding matrix) + the same `generation`, so a vectors file that does not match the corpus is re-embedded instead of mis-ranking | Lock-guarded; vectors then corpus, each written to a temp file, fsynced and swapped in with `os.replace` |
 
 ---
 
-_Last verified against the codebase on 2026-11-11. Canonical source: `backend/db/migrations/001_initial_schema.py`, `backend/db/migrations/002_persist_jobs.py`, `backend/db/schema_version.py`, `backend/db/migrate.py`, `backend/utils/job_store.py`._
+_Last verified against the codebase on 2026-12-21. Canonical source: `backend/db/migrations/001_initial_schema.py`, `backend/db/migrations/002_persist_jobs.py`, `backend/db/schema_version.py`, `backend/db/migrate.py`, `backend/utils/job_store.py`._

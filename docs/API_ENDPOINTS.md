@@ -5,26 +5,27 @@
 
 This document describes **three** API surfaces, in the order you typically encounter them:
 
-1. **Electron IPC** - what the renderer calls. Every channel is typed by `ElectronAPI` in `electron/preload.ts`.
+1. **Electron IPC** - what the renderer calls. Every channel is typed by `ElectronAPI` in `shared/ipcContract.ts` (the zod contract `IPC_CONTRACT` plus the `IPC_BRIDGE` / `IPC_PUSH_BRIDGE` method maps; `electron/preload.ts` re-exports the type).
 2. **Backend REST + WebSocket** - what the Main process calls (and what the IPC handlers proxy to). This is the source of truth for everything the AI subsystem can do.
 3. **Hosted provider integrations (BYO)** - OpenRouter and HuggingFace Inference for prompt enhancement and still-image generation (plus video on HuggingFace), behind one routing fabric.
 
 Conventions used throughout:
 
 - **Auth** - backend HTTP/WS requests must carry `x-vision-studio-token: <token>`; a missing or wrong token gets `403 { "detail": "Forbidden" }` (HTTP) or close code `1008` (WebSocket). Tokens are compared in constant time (`secrets.compare_digest`). The Main process generates the token per launch and passes it to the backend as `VISION_STUDIO_BACKEND_AUTH_TOKEN`; a backend started without that variable generates its own token and **never logs it**, so auth is always on - to call a bare `python main.py` by hand, set `VISION_STUDIO_BACKEND_AUTH_TOKEN` yourself first. Manual callers (curl, Postman) must send it. Exempt: `/api/health`, `/api/handshake`, `/api/docs`, `/api/redoc`, `/api/openapi.json`, and everything under `/outputs/`. The WebSocket takes the token in the same `x-vision-studio-token` **request header**; a `?token=` query parameter is not accepted. No log line carries a query string (uvicorn's access and WebSocket lines are redacted to `/path?[redacted]`).
-- **Rate limits** - see the per-endpoint annotations. All limits are keyed on the socket peer address (an `X-Forwarded-For` header is ignored - the backend binds to loopback with no proxy) and enforced by `slowapi`. `/api/health`, `/ws` and the `/api/v1/retrieval` routes are not limited. A limited request gets `429 { "success": false, "error": "Rate limit exceeded", "error_code": "RATE_LIMITED", "retry_after": <seconds> }` with a `Retry-After: <seconds>` header. Limiting is on unless `VISION_STUDIO_DISABLE_RATE_LIMIT=1` (the test suite sets it).
+- **Host header** - `TrustedHostMiddleware` (`allowed_backend_hosts`, `backend/main.py`) accepts only `127.0.0.1` and `localhost`, plus any comma-separated names in `VISION_STUDIO_ALLOWED_HOSTS`, as the `Host` header, so a DNS-rebinding page cannot reach even the auth-exempt routes; any other Host gets Starlette's plain-text `400 Invalid host header`. When `VISION_STUDIO_BACKEND_HOST` binds a non-loopback address, every Host is accepted.
+- **Rate limits** - see the per-endpoint annotations. All limits are keyed on the socket peer address (an `X-Forwarded-For` header is ignored - the backend binds to loopback with no proxy) and enforced by `slowapi`. `/api/health`, `/ws` and the `/api/v1/retrieval` routes are not limited. A limited request gets `429 { "success": false, "error": "Rate limit exceeded", "error_code": "RATE_LIMITED", "retry_after": <seconds> }` with a `Retry-After: <seconds>` header (plus `X-RateLimit-Limit` when the limiter reports its limit). Limiting is on unless `VISION_STUDIO_DISABLE_RATE_LIMIT=1` (the test suite sets it).
 - **Errors** - a refusal the user can act on returns `{ "detail": { "error_code": "...", "message": "..." } }`, with a code from `backend/utils/refusals.py` (the rate limiter's `429` puts `error_code` at the top of the body). Other errors return `{ "detail": "..." }`, the retrieval router returns `{ "detail": { "error": "...", "error_code": "..." } }`, and request validation failures are FastAPI's `422` with a `detail` array. IPC handlers never pass backend text to the renderer: `toSafeRendererError` shows the app's own copy for a registered code (`electron/services/refusalCopy.ts`) and a generic message for anything else.
 - **Time** - all timestamps are ISO 8601 UTC with an explicit offset (`2026-11-11T20:15:03.120000+00:00`); job timestamps are timezone-aware UTC, never host-local.
 - **Paths** - `/outputs/...` is a server-relative URL served by `StaticFiles` (HTTP) AND a renderer-friendly relative path (used directly in `<img src>` against the backend). Absolute filesystem paths are used only inside Pydantic request bodies for ops that need the original on disk.
-- **Media path allow-list** - every route that READS a renderer-named media file (`/api/images/crop`, `/api/videos/extract-frame`, `/api/timeline/export` layers and audio, `/api/v1/edit/*`, guided `/api/generate/image` sources, `/api/generate/video` `image_path`) resolves it with `Path.resolve()` (collapsing `..`, following symlinks) and accepts it only inside the outputs folder (which holds `imports/` and `edits/`), a linked model library root, or a `VISION_STUDIO_MEDIA_ROOTS` entry (`os.pathsep`-separated; the shell may pass earlier output folders). Anything else - another absolute path, `/outputs/../x` - is `400` with a message that never echoes the path. `/outputs/...` URLs and `file:///` URLs are accepted in the same places.
+- **Media path allow-list** - every route that READS a renderer-named media file (`/api/images/crop`, `/api/videos/extract-frame`, `/api/timeline/export` layers and audio, `/api/v1/edit/*`, guided `/api/generate/image` and `/api/generate/image/batch` sources, `/api/generate/video` `image_path`) resolves it with `Path.resolve()` (collapsing `..`, following symlinks) and accepts it only inside the outputs folder (which holds `imports/` and `edits/`), a linked model library root, or a `VISION_STUDIO_MEDIA_ROOTS` entry (`os.pathsep`-separated; the shell may pass earlier output folders). Anything else - another absolute path, `/outputs/../x` - is a `400` refusal whose message never echoes the path: `media-outside-allowed-folders` for a path outside every root, `media-on-network-share` for a UNC or device path (refused before it is touched), and `media-path-invalid` for an empty or unresolvable path (`MediaPathError`, `backend/utils/media_paths.py`). `/outputs/...` URLs and `file:///` URLs are accepted in the same places.
 
 ---
 
 ## Part 1 - Electron IPC (`window.electron.*`)
 
-The renderer does not call the backend API directly (its one direct request is loading `/outputs/*` media, see [§2.14](#214-static-outputs)). It calls `window.electron.<namespace>.<method>(args)` which is exposed by `electron/preload.ts` via `contextBridge.exposeInMainWorld('electron', electronAPI)`.
+The renderer does not call the backend API directly (its one direct request is loading `/outputs/*` media, see [§2.14](#214-static-outputs)). It calls `window.electron.<namespace>.<method>(args)` which is exposed by `electron/preload.ts` via `contextBridge.exposeInMainWorld('electron', buildElectronApi())`; the method-to-channel maps are `IPC_BRIDGE` and `IPC_PUSH_BRIDGE` in `shared/ipcContract.ts`.
 
-Every IPC method below corresponds to one `ipcMain.handle('<channel>', ...)` registration in `electron/services/mainIpc.ts`, `electron/ipc-handlers/generation.ts`, or (for the `auth:*` channels) `electron/main.ts`. The four push channels (`generation:progress`, `generation:step-image`, `backend:status`, `updater:status`) use `ipcRenderer.on(...)`; `onProgress(cb)`, `onStepImage(cb)`, `onStatusChange(cb)` and `updater.onStatus(cb)` each return an unsubscribe function.
+Every IPC method below corresponds to one `handleIpc(...)` registration (`electron/ipc-handlers/ipcHandle.ts`, which checks the sender and validates the arguments against the channel's zod schema) in `electron/services/mainIpc.ts`, `electron/ipc-handlers/generation.ts`, or (for the `auth:*` channels) `electron/services/downloadTokens.ts` (`registerDownloadTokenIpc`, called from `electron/main.ts`). Every reply travels as an `IpcEnvelope`; a refused sender, arguments that fail the schema (`INVALID_REQUEST`) or a handler that throws (`HANDLER_ERROR`) reach the renderer as a rejected promise (`IpcBridgeError` with that code and message, `electron/preload.ts`). The four push channels (`generation:progress`, `generation:step-image`, `backend:status-changed`, `updater:status`) use `ipcRenderer.on(...)`; `onProgress(cb)`, `onStepImage(cb)`, `onStatusChange(cb)` and `updater.onStatus(cb)` each return an unsubscribe function.
 
 ### 1.1 `electron.app`
 
@@ -33,40 +34,34 @@ Every IPC method below corresponds to one `ipcMain.handle('<channel>', ...)` reg
 | `getVersion()` | `app:get-version` | `Promise<string>` | `app.getVersion()` |
 | `openExternal(url)` | `app:open-external` | `Promise<void>` | URL must pass `isSafeExternalUrl` (`http:` and `https:` only). Unsafe URLs are silently logged and dropped. |
 | `getPath(name)` | `app:get-path` | `Promise<string>` | `name` ∈ `'userData' \| 'documents' \| 'downloads' \| 'pictures'` |
-| `openPath(filePath)` | `app:open-path` | `Promise<{ success, error? }>` | Resolves through `outputRoots.resolveManagedAssetPath` first; otherwise the path must resolve inside an export root (desktop, documents, downloads, pictures, videos). Anything else is refused, and so is any executable. |
+| `openPath(filePath)` | `app:open-path` | `Promise<{ success, error? }>` | Resolves through `outputRoots.resolveManagedAssetPath` first; otherwise the path must resolve inside an export root (desktop, documents, downloads, pictures, videos). Anything else is refused. A folder opens; a file opens only when its extension is on `OPENABLE_FILE_EXTENSIONS` (`electron/services/security.ts`: image, video and audio types plus `.pdf`, `.txt`, `.json`, `.md`), so an executable never does. |
 
 ### 1.2 `electron.dialog`
 
 | Method | IPC channel | Returns | Notes |
 |--------|-------------|---------|-------|
-| `selectFolder()` | `dialog:select-folder` | `Promise<string \| null>` | OS folder picker |
-| `selectMediaFiles()` | `dialog:select-media-files` | `Promise<string[]>` | Multi-select; image/video/audio filters; paths normalized to forward slashes |
+| `selectFolder()` | `dialog:select-folder` | `Promise<string \| null>` | OS folder picker. The chosen folder is granted once as a new output folder for `settings:update` |
+| `selectMediaFiles()` | `dialog:select-media-files` | `Promise<string[]>` | Multi-select; image/video/audio filters; paths normalized to forward slashes. Each path is granted once for `assets:import-files` (`electron/services/pathGrants.ts`, 10-minute window; UNC / device paths are never granted) |
 | `saveFile(options)` | `dialog:save-file` | `Promise<string \| null>` | `options: { defaultPath?, filters? }` |
 
-### 1.3 `electron.store`
+### 1.3 `electron.store` - removed
 
-Generic key/value over `electron-store`. Allowed keys are whitelisted by `isAllowedStoreKey`: `settings`, `recentProjects`, `firstRun`, `modelsDownloaded`. Unknown keys are silently dropped (with a warning log).
-
-| Method | IPC channel | Returns |
-|--------|-------------|---------|
-| `get(key)` | `store:get` | `Promise<any>` |
-| `set(key, value)` | `store:set` | `Promise<void>` |
-| `reset()` | `store:reset` | `Promise<void>` (clears the entire store) |
+There is no generic key/value channel: `store:get`, `store:set` and `store:reset` (and the `isAllowedStoreKey` allow-list) are gone. The renderer reaches `electron-store` only through the typed channels below (`settings:*`, `accounts:*`, `auth:*`).
 
 ### 1.4 `electron.settings`
 
-Typed `AppSettings` over the `settings` store key. The Main process triggers a backend restart if `shouldRestartBackend(prev, next)` returns true (e.g. `pythonPath` or `defaultOutputPath` changes).
+Typed `AppSettings` over the `settings` store key (`shared/ipcTypes.ts`). The Main process restarts a running backend when `shouldRestartBackend(prev, next)` returns true, which is only when `defaultOutputPath` changes (`electron/services/settings.ts`).
 
 ```ts
-type AppSettings = {
+type AppSettings = {                       // settings:get returns every field with its default
   theme: 'dark' | 'light' | 'system';
-  autoSave: boolean;
   defaultOutputPath: string;
   backendAutostart: boolean;
   notifyOnGenerationComplete: boolean;
   notifyOnGenerationFailed: boolean;
   notifyOnModelDownloads: boolean;
-  pythonPath?: string;
+  autoRouteOnOverBudget: boolean;
+  aiDirector: { enabled: boolean; sources: { promptHistory: boolean; assets: boolean; knowledgeBase: boolean } };
 };
 ```
 
@@ -74,7 +69,8 @@ type AppSettings = {
 |--------|-------------|---------|
 | `get()` | `settings:get` | `Promise<AppSettings>` |
 | `update(patch)` | `settings:update` | `Promise<AppSettings>` (the merged result) |
-| `reset()` | `settings:reset` | `Promise<AppSettings>` (defaults) |
+
+`update(patch)` is strict (`settingsPatchSchema`): an unknown key, including the retired `autoSave` and `pythonPath`, is refused. A new `defaultOutputPath` must be the folder the user just chose with `dialog.selectFolder()` (a one-time grant); otherwise the call rejects with "Choose the output folder with the Browse button." Clearing it or re-saving the current folder needs no grant. There is no `settings:reset`.
 
 ### 1.5 `electron.accounts` & `electron.openrouter`
 
@@ -112,11 +108,13 @@ type AccountPreferences = {
 
 ### 1.6 `electron.assets`
 
-Asset reads go through `outputRoots.resolveManagedAssetPath` (must be inside managed roots) and writes through `resolveSafeExportDestination` (must be inside desktop/documents/downloads/pictures/videos). `importFiles` is the exception: it checks only each source path's file extension before copying it in.
+Asset reads go through `outputRoots.resolveManagedAssetPath` (must be inside managed roots) and writes through `resolveSafeExportDestination` (must be inside desktop/documents/downloads/pictures/videos). `importFiles` is the exception: its source paths come from the file picker, so each one must hold a one-time grant from `dialog.selectMediaFiles()`, must not be a UNC or device path, and must have a media extension before it is copied in.
 
 | Method | IPC channel | Returns | Notes |
 |--------|-------------|---------|-------|
-| `importFiles(sourcePaths)` | `assets:import-files` | `Promise<{ success, files?: ImportedFile[], error? }>` | Accepts `.png/.jpg/.jpeg/.webp/.mp4/.webm/.mov/.m4v/.avi/.gif/.wav/.mp3/.m4a/.flac`. Copies to `<outputRoot>/imports/<safeName>` with collision-safe renaming. |
+| `importFiles(sourcePaths)` | `assets:import-files` | `Promise<{ success, files?: ImportedFile[], error? }>` | At most 1000 paths. A path without a picker grant, or a UNC / device path, is skipped (and logged); if every path is refused the call answers `success: false`. Accepts `.png/.jpg/.jpeg/.webp/.mp4/.webm/.mov/.m4v/.avi/.gif/.wav/.mp3/.m4a/.flac`. Copies to `<outputRoot>/imports/<safeName>` with collision-safe renaming. |
+| `readDataUrl(assetPath)` | `assets:read-data-url` | `Promise<{ success, dataUrl?, error? }>` | A managed image (at most 100 MB, type sniffed from its bytes) as a `data:` URL, for the image editor. |
+| `saveDataUrl({ dataUrl, fileName })` | `assets:save-data-url` | `Promise<{ success, file?: ImportedFile, error? }>` | Writes a PNG `data:` URL (at most 200 MB decoded) to `<outputRoot>/edits/` under a sanitized, collision-free name. Other image types are refused. |
 | `export(sourcePath, destinationPath)` | `assets:export` | `Promise<{ success, destinationPath?, error? }>` | Single-file copy with mkdir-p of parent. |
 | `exportMany(sourcePaths, destinationDir)` | `assets:export-many` | `Promise<{ success, exportedCount?, error? }>` | Collision-safe naming inside `destinationDir`. |
 | `delete(sourcePath)` | `assets:delete` | `Promise<{ success, error? }>` | `fs.rm(..., { force: true })` |
@@ -139,18 +137,17 @@ Generation IPC is the densest namespace. It is **provider-aware**: when the acti
 
 | Method | IPC channel | Backend call (local path) | Notes |
 |--------|-------------|---------------------------|-------|
-| `generateImage(params)` | `generation:generate-image` | `POST /api/generate/image` | Returns `{ success, jobId? }`. Provider-aware. |
+| `generateImage(params)` | `generation:generate-image` | `POST /api/generate/image` | Returns `{ success, jobId?, error? }`. Provider-aware. |
 | `generateVideo(params)` | `generation:generate-video` | `POST /api/generate/video` | Provider-aware: routes to HuggingFace when `videoGenerationProvider === 'huggingface'`, else the local backend. |
 | `exportTimelineSequence(params)` | `generation:export-timeline-sequence` | `POST /api/timeline/export` | Returns `{ success, jobId? }`. |
-| `batch(params)` | `generation:batch` | Multiple `POST /api/generate/image` (one per prompt) | Provider-aware. Returns `{ success, jobIds? }`. |
+| `batch(params)` | `generation:batch` | One `POST /api/generate/image/batch` carrying every prompt | Provider-aware. 1-500 prompts; blank prompts are dropped. Returns `{ success, jobIds?, error? }`. |
 | `enhancePrompt(params)` | `generation:enhance-prompt` | `POST /api/prompts/enhance` OR OpenRouter/HF | Returns `{ mode, prompt, variations[]? }`. M7: accepts `augment` and returns `provenance[]` + `contextMode` on LLM routes (see 1.14). |
 | `suggestNegativePrompt(params)` | `generation:suggest-negative-prompt` | OpenRouter/HF OR built-in heuristic | Returns `{ negativePrompt, suggestions[], source }`. M7: accepts `augment`, returns `provenance[]` + `contextMode` on LLM routes. |
 | `cropImage(params)` | `generation:crop-image` | `POST /api/images/crop` | |
 | `extractVideoFrame(params)` | `generation:extract-video-frame` | `POST /api/videos/extract-frame` | |
 | `editImage({ operation, ...body })` | `generation:edit-image` | `POST /api/v1/edit/{operation}` | `operation` is `remove-background`, `upscale` or `restore-faces`; returns `{ success, jobId }` |
-| `getStatus(jobId)` | `generation:get-status` | `GET /api/jobs/{id}` (local) or local lookup (OpenRouter jobs are prefixed `openrouter-image-`) | |
-| `cancel(jobId)` | `generation:cancel` | `POST /api/jobs/{id}/cancel` (local) or AbortController (OpenRouter) | |
-| `listJobs(options?)` | `generation:list-jobs` | `GET /api/jobs?status=&limit=` merged with local OpenRouter jobs | |
+| `getStatus(jobId)` | `generation:get-status` | `GET /api/jobs/{id}` (local) or an in-process store lookup (hosted jobs are prefixed `openrouter-image-`, `huggingface-image-` or `huggingface-video-`) | Returns the `JobStatus`; rejects when the status cannot be read. |
+| `cancel(jobId)` | `generation:cancel` | `POST /api/jobs/{id}/cancel` (local) or the hosted job store's `cancel` (aborts the provider request) | Hosted: `{ success }`, or `{ success: false, error }` for an unknown job. Local: `{ success: true }` once nothing is left running (the backend cancelled it, or it had already finished), `{ success: false, error }` on failure. |
 | `onProgress(cb)` | `generation:progress` (event) | Pushed by both the WebSocket relay AND the OpenRouter fan-out | Returns an unsubscribe function. |
 | `onStepImage(cb)` | `generation:step-image` (event) | WebSocket `step_image` frames | In-progress preview images. Returns an unsubscribe function. |
 
@@ -166,10 +163,15 @@ type GenerateImageParams = {
   cfg_scale: number;              // 1–30
   seed?: number;                  // -1 for random
   model?: string;                 // 'flux-dev' default
-  // batch only:
-  prompts?: string[];             // for batch()
+};
+
+type BatchParams = Omit<GenerateImageParams, 'prompt'> & {
+  prompts: string[];              // 1-500
+  seeds?: number[];               // one per prompt, in prompt order; wins over seed
 };
 ```
+
+`generateImage` also carries the optional guided fields (`controlnet`, `reference_images`, `inpaint`, `outpaint`, `background_replace`, `denoising_strength`), `scheduler`, `loras` and `acceleration_settings` of [`POST /api/generate/image`](#24-generation); `imageGenerationRequestSchema` in `shared/ipcContract.ts` is the full shape.
 
 The OpenRouter and HuggingFace image routes take prompt-only jobs: ControlNet, reference-image, init-image, mask, inpaint, outpaint and background-replace inputs get a structured error.
 
@@ -198,16 +200,16 @@ type ExportTimelineParams = {
   height: number;                 // 64–4096
   fps: number;                    // 1–60
   output_path: string;            // absolute MP4 path on disk
-  frames: Array<{
+  frames: Array<{                // 1-24000 frames
     time_ms: number;
-    layers: Array<{
+    layers: Array<{               // at most 64 per frame
       source_path: string;        // /outputs/... or absolute
       media_type: 'image' | 'video';
       source_time_ms: number;
       opacity: number;            // 0..1
     }>;
   }>;
-  audio_layers: Array<{
+  audio_layers: Array<{          // at most 128
     source_path: string;
     source_time_ms: number;
     timeline_offset_ms: number;
@@ -244,7 +246,7 @@ type StepImageEvent = {           // generation:step-image
 
 | Method | IPC channel | Returns |
 |--------|-------------|---------|
-| `getInfo()` | `system:get-info` | `Promise<{ gpu_available, gpu_name?, gpu_vram?, cuda_version?, comfyui_connected, models_count, backendConnected? }>` |
+| `getInfo()` | `system:get-info` | `Promise<{ gpu_available, gpu_name?, gpu_vram?, cuda_version?, comfyui_connected, models_count, backendConnected?, availability? }>` (`availability` passed through from the backend unchanged) |
 
 This is **enriched on the Main side** - it asks the backend for its `/api/system/info` AND inspects backend liveness, then merges. The renderer should treat `backendConnected` as "talking to the backend over HTTP works right now".
 
@@ -253,14 +255,11 @@ This is **enriched on the Main side** - it asks the backend for its `/api/system
 | Method | IPC channel | Returns | Backend call |
 |--------|-------------|---------|--------------|
 | `list()` | `models:list` | `Promise<ModelRecord[]>` | `GET /api/models` |
-| `get(modelId)` | `models:get` | `Promise<ModelRecord \| null>` | `GET /api/models/{id}` |
-| `download(modelId)` | `models:download` | `Promise<DownloadJob \| { success: false, error }>` | `POST /api/models/{id}/download` (forwards `X-HF-Token` / `X-Civitai-Token`) |
-| `downloadPause(modelId)` | `models:download:pause` | `Promise<DownloadJob \| { success: false, error }>` | `POST /api/models/{id}/download/pause` |
-| `downloadResume(modelId)` | `models:download:resume` | `Promise<DownloadJob \| { success: false, error }>` | `POST /api/models/{id}/download/resume` (re-forwards `X-HF-Token` / `X-Civitai-Token`) |
-| `downloadCancel(modelId)` | `models:download:cancel` | `Promise<DownloadJob \| { success: false, error }>` | `POST /api/models/{id}/download/cancel` |
-| `downloadsList()` | `models:downloads:list` | `Promise<DownloadJob[]>` | `GET /api/models/downloads` |
-| `subscribeDownloads()` | `models:downloads:subscribe` | `Promise<DownloadJob[]>` | `GET /api/models/downloads` (poll-based subscribe; a push channel can replace it later without changing the renderer contract) |
-| `getStatus(modelId)` | `models:get-status` | `Promise<ModelStatus \| null>` | `GET /api/models/{id}/status` |
+| `download(modelId)` | `models:download` | `Promise<DownloadJob>` | `POST /api/models/{id}/download` (forwards `X-HF-Token` / `X-Civitai-Token`) |
+| `downloadPause(modelId)` | `models:download:pause` | `Promise<DownloadJob>` | `POST /api/models/{id}/download/pause` |
+| `downloadResume(modelId)` | `models:download:resume` | `Promise<DownloadJob>` | `POST /api/models/{id}/download/resume` (re-forwards `X-HF-Token` / `X-Civitai-Token`) |
+| `downloadCancel(modelId)` | `models:download:cancel` | `Promise<DownloadJob>` | `POST /api/models/{id}/download/cancel` |
+| `downloadsList()` | `models:downloads:list` | `Promise<DownloadJob[]>` | `GET /api/models/downloads` (the renderer polls it) |
 | `delete(modelId)` | `models:delete` | `Promise<{ success, error? }>` | `DELETE /api/models/{id}` |
 | `importRoot(path, layoutHint)` | `models:import` | `Promise<LibraryRoot>` | `POST /api/models/import` |
 | `scan()` | `models:scan` | `Promise<{ records_indexed: number, warnings: string[] }>` | `POST /api/models/scan` |
@@ -272,9 +271,11 @@ This is **enriched on the Main side** - it asks the backend for its `/api/system
 | `convert(modelId)` | `models:convert` | `Promise<ConvertResult \| { success: false, error }>` | `POST /api/models/{id}/convert-safetensors` |
 | `resolveRuntime(modelId)` | `models:resolveRuntime` | `Promise<RuntimePlan \| { success: false, error }>` | `POST /api/models/{id}/resolve-runtime` (refusals are 200 payloads - see the REST section) |
 
+There are no `models:get`, `models:get-status` or `models:downloads:subscribe` channels; `GET /api/models/{id}` and `GET /api/models/{id}/status` have no IPC caller. The queue and library calls (`list`, `download*`, `downloadsList`, `importRoot`, `scan`, `libraries*`) reject on a backend failure, so a failure body never stands in for a typed record; `delete`, `consent`, `convert` and `resolveRuntime` (like `hardware.get` and the provisioning calls) resolve `{ success: false, error }` instead.
+
 `importRoot(path, layoutHint)` sends `{ path, layout_hint }` - see `ImportRootRequest` in the REST section below. `LibraryRoot`, `DetectedRoot`, `ModelRecord`, `DownloadJob`, `SearchResponse`, `ConsentState`, `ConvertResult`, and `RuntimePlan` types mirror the backend schemas of the same name.
 
-`search(query, source, page, nsfw)` - `source` ∈ `'hf' | 'civitai'`. The handler attaches whichever hub tokens are held in the Main process (see `electron.auth` below) as `X-HF-Token` / `X-Civitai-Token` headers. The IPC layer mirrors the backend's offline-degrade contract: if the backend is unreachable, the handler resolves with `{ source, query, page, results: [], offline: true, warning }` instead of rejecting - the renderer never sees a thrown search error. Handler logging is message-only: the raw Axios error carries token-bearing request headers and must never reach the log.
+`search(query, source, page, nsfw)` - `source` ∈ `'hf' | 'civitai'`. The handler attaches whichever hub tokens are held in the Main process (see `electron.auth` below) as `X-HF-Token` / `X-Civitai-Token` headers. `query` is at most 256 characters and `page` 1-50 over IPC, the backend's own bounds (`tests/ipc-backend-limits.test.ts` keeps them in step). The IPC layer extends the backend's offline-degrade contract: on ANY failed backend call (unreachable backend, a `422`, a rate-limit `429`), the handler resolves with `{ source, query, page, results: [], offline: true, warning }` instead of rejecting - the renderer never sees a thrown search error. Handler logging is message-only: the raw Axios error carries token-bearing request headers and must never reach the log.
 
 `consent(modelId, kind, granted)` - `kind` ∈ `'pickle' | 'trust_remote_code'`. Consent is **deny-by-default and per-model**; granting/revoking is a deliberate user action and every change is audited by the backend `ConsentStore`.
 
@@ -310,11 +311,11 @@ Each notification type is gated by the matching `notifyOn*` boolean in settings;
 
 | Method | IPC channel | Returns |
 |--------|-------------|---------|
-| `start()` | `backend:start` | `Promise<{ success, error? }>` |
-| `stop()` | `backend:stop` | `Promise<{ success: true }>` |
-| `getStatus()` | `backend:status` | `Promise<{ running, pid?, bundled? }>` |
-| `checkBundled()` | `backend:check-bundled` | `Promise<{ exists, path? }>` |
-| `onStatusChange(cb)` | `backend:status` (event) | unsubscribe function |
+| `start()` | `backend:start` | `Promise<{ success, error?, restarted? }>` (`startOrRecover`: starts the backend, joins a start already in progress, or restarts a running backend that fails the identity check; a verified running backend answers `{ success: false, error: 'Backend already running' }`) |
+| `getStatus()` | `backend:status` | `Promise<{ running, pid: number \| null, bundled }>` |
+| `onStatusChange(cb)` | `backend:status-changed` (event) | unsubscribe function; payload `{ running, pid?, error? }` |
+
+There is no `backend:stop` or `backend:check-bundled` channel: the Main process stops the backend itself on quit.
 
 ---
 
@@ -328,8 +329,7 @@ failure never breaks the renderer.
 
 | Renderer call | IPC channel | Backend | Notes |
 |---|---|---|---|
-| `director.syncCorpus(records)` | `director:sync-corpus` | `POST /api/v1/retrieval/ingest` | Bulk allow-list-sanitized corpus snapshot; backend re-embeds only new items (content hash). |
-| `director.ingestRecord(record)` | `director:ingest-record` | `POST /api/v1/retrieval/ingest` | Single incremental record. |
+| `director.syncCorpus(records)` | `director:sync-corpus` | `POST /api/v1/retrieval/ingest` | Bulk allow-list-sanitized corpus snapshot (at most 10,000 records per call, the backend's per-request ingest cap); backend re-embeds only new items (content hash). Returns `{ ingested, skipped, total, error? }`. There is no single-record `director:ingest-record` channel. |
 | `director.clearIndex()` | `director:clear-index` | `POST /api/v1/retrieval/clear` | Returns `{ success }`. |
 | `director.indexStats()` | `director:index-stats` | `GET /api/v1/retrieval/stats` | Returns `{ count, mode: 'semantic' \| 'lexical' }`. |
 
@@ -343,7 +343,7 @@ Runs a user-authored ComfyUI graph as-authored on a connected Comfy server. The 
 
 | Renderer call | IPC channel | Backend | Notes |
 |---|---|---|---|
-| `workflow.runGraph({ graph, generationType })` | `workflow:run-graph` | `POST /api/v1/comfy/run-graph` | `generationType` is `'image' \| 'video'`. Returns `{ job_id, status, message }`. The Run-on-ComfyUI UI is gated on the renderer safety pre-check (first-class nodes + safe paths). |
+| `workflow.runGraph({ graph, generationType })` | `workflow:run-graph` | `POST /api/v1/comfy/run-graph` | `generationType` must be `'image'` (the IPC schema refuses `'video'`, which the backend would answer with `422`). Returns `{ job_id, status, message }`. The Run-on-ComfyUI UI is gated on the renderer safety pre-check (first-class nodes + safe paths). |
 
 ComfyUI stays **out of the M6 routing fabric** - it is a backend-internal execution detail, not a routable provider.
 
@@ -354,7 +354,7 @@ The first-run starter set (the overlay's one-click install). Each method proxies
 | Method | IPC channel | Backend call |
 |---|---|---|
 | `status()` | `provision:status` | `GET /api/models/provision/status` |
-| `start()` | `provision:start` | `POST /api/models/provision/start` (forwards `X-HF-Token`) |
+| `start(options?)` | `provision:start` | `POST /api/models/provision/start` (forwards `X-HF-Token`). `options?: { modelIds?: string[] }` is sent as `{ model_ids }` to provision only those entries (1-256 ids, the backend's limit, over IPC as well) |
 | `pause()` | `provision:pause` | `POST /api/models/provision/pause` |
 | `resume()` | `provision:resume` | `POST /api/models/provision/resume` (forwards `X-HF-Token`) |
 | `cancel()` | `provision:cancel` | `POST /api/models/provision/cancel` |
@@ -366,6 +366,7 @@ The first-run starter set (the overlay's one-click install). Each method proxies
 |---|---|---|
 | `getStatus()` | `updater:get-status` | Current update state |
 | `check()` | `updater:check` | Checks the feed now; the app also checks 15 s after launch and every 4 h |
+| `download()` | `updater:download` | Starts downloading an `available` update and answers with the `downloading` status. Nothing downloads without this call (`autoDownload` is off) |
 | `install()` | `updater:install` | Quits and installs a downloaded update |
 | `onStatus(cb)` | `updater:status` (event) | Returns an unsubscribe function |
 
@@ -375,7 +376,7 @@ Base URL: `http://127.0.0.1:8000` (Uvicorn binds `127.0.0.1:8000` by default; `V
 
 #### Environment variables the backend reads
 
-The backend never loads a `.env` file; `backend/.env.example` documents the same list. The Main process sets the first six whenever it spawns the backend (`buildBackendEnvironment`, `electron/services/backendProcess.ts`).
+The backend never loads a `.env` file; `backend/.env.example` documents the same list, except `VISION_STUDIO_ALLOWED_HOSTS`. The Main process sets the first six and `VISION_STUDIO_MEDIA_ROOTS` whenever it spawns the backend (`buildBackendEnvironment`, `electron/services/backendProcess.ts`).
 
 | Variable | Default | Meaning |
 |----------|---------|---------|
@@ -385,7 +386,8 @@ The backend never loads a `.env` file; `backend/.env.example` documents the same
 | `DATABASE_PATH` | `<backend>/data/vision_studio.db` | SQLite database (job history); its folder also holds `retrieval/` |
 | `LOG_FILE` | unset (console only) | Rotating log file (10 MB x 5 backups, UTF-8) |
 | `VISION_STUDIO_VERSION` | `backend/version.py` fallback | The version the backend reports |
-| `VISION_STUDIO_BACKEND_HOST` | `127.0.0.1` | Bind address (`0.0.0.0` only to deliberately expose the backend on a LAN) |
+| `VISION_STUDIO_BACKEND_HOST` | `127.0.0.1` | Bind address (`0.0.0.0` only to deliberately expose the backend on a LAN; a non-loopback bind also lifts the Host-header allow-list) |
+| `VISION_STUDIO_ALLOWED_HOSTS` | unset | Extra `Host` header names (comma-separated) accepted on a loopback bind, e.g. for tests |
 | `VISION_STUDIO_BACKEND_RELOAD` | off | `1`/`true`/`yes`: uvicorn auto-reload (development only) |
 | `VISION_STUDIO_DISABLE_RATE_LIMIT` | off | `1`/`true`/`yes`/`on`: no rate limiting (the test suite sets it). Nothing else disables limiting |
 | `VISION_STUDIO_MEDIA_ROOTS` | unset | Extra readable media roots (`os.pathsep`-separated) for the media allow-list |
@@ -413,7 +415,7 @@ The backend never loads a `.env` file; `backend/.env.example` documents the same
 
 ### 2.1 Health and handshake
 
-(`GET /` was removed in 3.5.0: nothing called it. The Main process probes readiness with `GET /api/system/info`.)
+(`GET /` was removed in 3.5.0: nothing called it. The Main process probes readiness with `GET /api/handshake`: after spawning the backend it polls every second, for up to 5 minutes, until the proof verifies, and gives up at once if a different listener answers with a wrong proof (`awaitStartup`, `electron/services/backendProcess.ts`; `waitForBackendReady`, `electron/services/backend.ts`).)
 
 #### `GET /api/health` - `tags=[System]`
 
@@ -448,7 +450,7 @@ printf '%s' "$nonce" | openssl dgst -sha256 -hmac "$VISION_STUDIO_BACKEND_AUTH_T
 
 #### `GET /api/system/info` - `tags=[System]`, limit `60/min`
 
-GPU, model and optional-feature info. The Main process also uses this route as its readiness probe.
+GPU, model and optional-feature info. The Main process reads it for `system:get-info` (`getSystemInfo`); readiness is probed with `GET /api/handshake`, not this route.
 
 ```json
 {
@@ -514,6 +516,12 @@ Body - `ImageGenerationRequest`:
 
 Every `mask` (`GuidedMaskPayload`: `type`, `points`, `bounds`, `brush_size` 1–512) carries at most 20,000 `points`. Guided source paths (`controlnet[].source_path`, `reference_images[].source_path`, `inpaint`/`outpaint`/`background_replace.image_path`) must resolve inside the media allow-list (Conventions, top of this page) - `400` otherwise - and must exist (`422` naming the file otherwise).
 
+Errors (each refusal is `{ "detail": { "error_code", "message" } }`; every check runs before a job exists):
+
+- `400` - a guided source path the media allow-list refuses: `media-outside-allowed-folders`, `media-on-network-share` or `media-path-invalid`.
+- `422` - a guided pass that cannot run as asked: `guided-setup-unsupported` (an unsupported layer combination or model for the pass), `guided-model-not-installed` (a ControlNet model, preprocessor annotator, IP-Adapter model or image encoder the stack needs is not installed), `guided-source-missing` (a source image is not on disk), `flux-fill-not-installed` (FLUX inpainting needs `flux-fill`), `background-weights-not-installed` (background replacement needs `edit-u2net`), or `guided-stack-too-large` (the ControlNet / IP-Adapter stack does not fit this machine's memory). Plain request validation failures (an empty prompt, an unknown `scheduler`, an untyped `acceleration_settings`) are FastAPI's `422` `detail` array.
+- `429` - `RATE_LIMITED`.
+
 <a id="acceleration-settings"></a>
 **`acceleration_settings`** (M9, local generation only) - per-request inference acceleration toggles. Ignored by the hosted (OpenRouter / HuggingFace) routes. Each optimization is a tri-state string: `auto` (the backend decides from the hardware fit), `on` (force), or `off` (disable).
 
@@ -537,7 +545,25 @@ Response - `JobResponse`:
 
 The job runs asynchronously in `BackgroundTasks`. Poll via `GET /api/jobs/{id}` or subscribe via `/ws`.
 
-Requests with a guided field (`controlnet`, `reference_images`, `inpaint`, `outpaint`, `background_replace`) always run on the built-in engine. Any other request goes to ComfyUI when one is connected ([README, Option C](../README.md#option-c-external-comfyui-advanced)), which receives the model, prompts, size, steps, CFG, scheduler and seed, but not `loras` or `acceleration_settings`. If ComfyUI does not accept the job (its queue call fails, or it disconnected - the backend notices a dropped ComfyUI WebSocket), the job runs on the built-in engine instead.
+Requests with a guided field (`controlnet`, `reference_images`, `inpaint`, `outpaint`, `background_replace`) always run on the built-in engine. Any other request is offered to ComfyUI when one is connected ([README, Option C](../README.md#option-c-external-comfyui-advanced)), which receives the model, prompts, size, steps, CFG, scheduler and seed, but not `acceleration_settings`. ComfyUI's fixed workflow declines, and the built-in engine runs instead, a request with `loras`, a `model` with no mapped ComfyUI checkpoint (only the FLUX, SD 3.5, SDXL and SD 1.5 families are mapped) or a `scheduler` with no mapped sampler (`comfy_image_unsupported_reason`, `backend/utils/comfy_workflows.py`). If ComfyUI does not accept the job (its queue call fails, or it disconnected - the backend notices a dropped ComfyUI WebSocket), the job also runs on the built-in engine.
+
+#### `POST /api/generate/image/batch` - `tags=[Generation]`, limit `10/min`
+
+Starts several image jobs in one call. Body - `ImageBatchGenerationRequest`:
+
+| Field | Type | Default | Range / values |
+|-------|------|---------|----------------|
+| `requests` | array of `ImageGenerationRequest` | - (required) | 1-500 items (`MAX_BATCH_IMAGE_REQUESTS`), each validated exactly as the body of `POST /api/generate/image` |
+
+Every item is pre-flighted (media paths, guided passes) before any job exists, so a batch is queued whole or not at all. A refused item keeps its status and `error_code`, and its `message` is prefixed with its 1-based position (`"Prompt 3: ..."`). The rate limiter counts the batch once, not once per prompt. The jobs run in order, one after another.
+
+Response - `BatchJobResponse`:
+
+```json
+{ "job_ids": ["9a2…", "b41…"], "status": "pending", "message": "2 image generation jobs started" }
+```
+
+Errors: as for `POST /api/generate/image` (`400` media codes, `422` guided codes and validation, `429` `RATE_LIMITED`).
 
 #### `POST /api/generate/video` - `tags=[Generation]`, limit `10/min`
 
@@ -557,9 +583,9 @@ Body - `VideoGenerationRequest`:
 | `acceleration_settings` | object \| null | `null` | M9 acceleration toggles ([same shape as image](#acceleration-settings)); `null` = all defaults |
 | `loras` | array | `[]` | as for images; applied to `ltx-video` and `animatediff`, ignored for `svd` |
 
-On the built-in engine the clip asks for `fps` x `duration` frames (minimum 8), capped per model family: AnimateDiff 32, SVD 25, LTX rounded to the nearest 8k+1 up to 257. The result reports what was produced (`frames`, and `duration` = frames / fps) next to `requested_duration`. With ComfyUI connected, an image-to-video job (one with `image_path`) goes to ComfyUI's SVD-XT workflow instead: it receives `image_path`, size, `fps`, `steps` and `seed`, renders 14 frames, and ignores `model`, `prompt`, `duration` and `loras` (`backend/utils/comfy_workflows.py`); if ComfyUI does not accept the upload or the queue call, the job runs on the built-in engine. Text-to-video always runs on the built-in engine; if that engine is unavailable while ComfyUI is connected, the job fails with an error saying ComfyUI runs image-to-video only. (Versions before 3.5.0 sent every video job to ComfyUI, where text-to-video failed for want of an input image.)
+On the built-in engine the clip asks for `fps` x `duration` frames (minimum 8), capped per model family: AnimateDiff 32, SVD 25, LTX rounded to the nearest 8k+1 up to 257. The result reports what was produced (`frames`, and `duration` = frames / fps) next to `requested_duration`. With ComfyUI connected, an image-to-video job (one with `image_path`) whose `model` is an SVD model and that has no `loras` goes to ComfyUI's SVD-XT workflow instead: it receives `image_path`, size, `fps`, `steps` and `seed`, renders 14 frames, and ignores `prompt` and `duration` (`backend/utils/comfy_workflows.py`). Any other image-to-video job (another model, or `loras`), and any job whose upload or queue call ComfyUI does not accept, runs on the built-in engine (`comfy_video_unsupported_reason`). Text-to-video always runs on the built-in engine; if that engine is unavailable while ComfyUI is connected, the job fails with an error saying ComfyUI runs image-to-video only. (Versions before 3.5.0 sent every video job to ComfyUI, where text-to-video failed for want of an input image.)
 
-Returns `JobResponse`.
+Returns `JobResponse`. Errors: `400` when the media allow-list refuses `image_path` (`media-outside-allowed-folders`, `media-on-network-share`, `media-path-invalid`); FastAPI's `422` array for an invalid body; `429` `RATE_LIMITED`.
 
 ### 2.5 Jobs
 
@@ -632,9 +658,12 @@ Truthful hardware probe (spec 6.1). Runs the CUDA/RAM/disk queries in a worker t
   "torch_available": true,
   "system_ram_total_bytes": 68719476736,
   "system_ram_available_bytes": 51539607552,
-  "disk_free_bytes": 966367641600
+  "disk_free_bytes": 966367641600,
+  "gpu_unsupported_reason": null
 }
 ```
+
+`gpu_unsupported_reason` is set when an NVIDIA GPU is present but this build has no CUDA kernels for it (older than compute capability 7.5): the profile then reports the card's name and capability with `gpu_available: false` and zero VRAM, because generation runs on the CPU. It is `null` otherwise.
 
 The probe never errors: a failed CUDA query degrades to `gpu_available: false` with zeroed VRAM fields (a half-probed GPU must never look usable), and RAM/disk probe failures degrade their fields to `0`/`null` defaults. On CUDA, `vram_free_bytes`/`vram_total_bytes` come straight from `torch.cuda.mem_get_info`. On Apple Silicon (MPS) the total is `torch.mps.recommended_max_memory()` and free is that total minus current allocations (`backend/foundry/hardware.py`).
 
@@ -680,7 +709,7 @@ Returns `ModelRecord[]` from the Foundry registry (M3+). The full `ModelRecord` 
 
 Source and dependency fields: `repo_id` (Hugging Face repository; `string | null`), `revision` (the git revision downloads resolve - a branch such as `main` for catalog entries, while search results are pinned at the download boundary to the commit sha whose safety signals were verified, and first-run auto-provisioning uses the commit shas pinned in `provision-manifest.json`; `null` = unpinned; `string | null`), `aux_repo_id` (a second repository some models need, e.g. a shared encoder repo; `string | null`), `license` (license id from the catalog or hub; `string | null`), `companions` (ids of records that must install WITH this one - shared encoders, annotators. `POST /api/models/{id}/download` enqueues every companion that is not already `ready`, transitively, after running every consent gate for the whole group; `string[]`, default `[]`), and `measured_vram_bytes` (calibrated peak VRAM from `tools/calibrate_vram.py`, preferred over estimates by the fit planner; `int | null`).
 
-Four fields were added in M3: `locations` (absolute filesystem paths where the artifact is present; `string[]`), `identity` (content-derived identity hash for deduplication; `string | null`), `availability` (`"available" | "linked" | "remote"`), and `library_root_id` (ID of the `LibraryRoot` this record was indexed from; `string | null`). All four have safe defaults and are absent from records created before M3.
+Four fields were added in M3: `locations` (absolute filesystem paths where the artifact is present; `string[]`), `identity` (content-derived identity hash for deduplication; `string | null`), `availability` (`"available" | "unavailable"`; `unavailable` = an indexed record whose files are not reachable now, e.g. a library root on an unmounted drive), and `library_root_id` (ID of the `LibraryRoot` this record was indexed from; `string | null`). All four have safe defaults and are absent from records created before M3.
 
 Six more fields were added in M4: `tier_reason` (human-readable explanation of the classifier's tier verdict; `string | null`), `format` (weight format, e.g. `"safetensors" | "pickle"`; `string | null`), `trust_remote_code` (model requires executing repo-authored code; `bool`, default `false`), `nsfw` (hub-flagged NSFW content; `bool`, default `false`), `download_url` (direct acquisition URL for CivitAI-source records; `string | null`), and `sha256` (expected weight digest - **must be a 64-character lowercase hex string**, schema-validated; `string | null`). All six have safe defaults. **`download_url` and `sha256` are server-side acquisition details only** - they live on the registry record for the download manager and are **never included in `SearchResult` responses**.
 
@@ -743,7 +772,11 @@ Response - `SearchResponse`:
 
 **Compatible-tier verification (supply-chain rail):** HF listing data is partial (tags, no file/config census), so any result that would classify `compatible` from listing tags alone is **re-verified against full repo signals** (`model_info` census: `auto_map`, repo `.py` files, safetensors component tree) before it is returned. If the verification fetch fails, the result fails closed to `experimental` with `tier_reason` `"compatible by tags only - full repo signals unverifiable, defaulting to experimental"`. Non-compatible results never trigger the extra fetch.
 
-**Offline-degrade contract (spec 5.1):** any upstream failure (network down, hub outage, bad token) returns **`200`** with `offline: true`, `results: []`, and a `warning` naming **only the exception type** (e.g. `"search unavailable: ConnectionError"`) - **never a 5xx**. The local library stays fully operational regardless of hub reachability.
+**Offline-degrade contract (spec 5.1):** any upstream failure returns **`200`** with `results: []` and a `warning` that carries no URL or token text - **never a 5xx**. The local library stays fully operational regardless of hub reachability. Which failure it was decides `offline` and the `warning`:
+
+- network failure (no connection, DNS, timeout): `offline: true`, `warning` `"search unavailable: <ExceptionType>"` (e.g. `"search unavailable: ConnectionError"`);
+- the hub answered an HTTP error: `offline: false`, `warning` `"Search failed: the hub answered HTTP <status>."`, plus `" Check the access token in Settings."` for `401`/`403` or `" Too many searches; wait a minute and try again."` for `429`;
+- anything else: `offline: false`, `warning` `"Search failed (<ExceptionType>). See the backend log for details."`.
 
 Errors: `400` if `source` is not `hf` or `civitai`.
 
@@ -803,7 +836,7 @@ Every Hugging Face entry in the manifest is pinned to a 40-hex commit with its e
 
 Starts (or resumes) downloading missing members of the set through the download manager and answers `202` with `ProvisionStatus`.
 
-Optional JSON body `{ "model_ids": ["sd-1-5", "edit-u2net", ...] }` (at most 256 ids) provisions only those entries - e.g. the `core` tier first. Every id must be in the manifest's auto-set, else `400 { "detail": { "error_code": "unknown-provision-models", "message": "...", "unknown": [...] } }` and nothing starts. An omitted body, `null` or an empty list provisions the whole set (the previous behavior).
+Optional JSON body `{ "model_ids": ["sd-1-5", "edit-u2net", ...] }` (at most 256 ids; more is FastAPI's `422`) provisions only those entries - e.g. the `core` tier first. Every id must be in the manifest's auto-set, else `400 { "detail": { "error_code": "unknown-provision-models", "message": "...", "unknown": [...] } }` and nothing starts. An omitted body, `null` or an empty list provisions the whole set (the previous behavior).
 
 Pickle-format members of the curated set are granted pickle consent automatically, and the grant is recorded (`backend/foundry/provision_orchestrator.py`). The optional `X-HF-Token` header is forwarded for the gated SD 3.5 pipelines and is never persisted or logged.
 
@@ -852,13 +885,13 @@ Response - `ConvertResult`:
 
 Errors:
 
-- `404` - unknown `model_id`.
+- `404` - unknown `model_id` (plain `{ "detail": "unknown model: <id>" }`).
 - `409` with `detail.error_code`:
   - `"pickle-consent-required"` - converting requires reading the pickle file; grant pickle consent first.
   - `"no-pickle-source"` - no local pickle file found for this model; download it first.
   - `"already-converted"` - a safetensors file already exists at the destination; it is never silently clobbered - delete it first to re-convert.
-- `422` - conversion failed (corrupt/unreadable source, disk error). Error details are path-free: source names appear as basenames only and OS errors surface only the exception type (full details go to server logs).
-- `503` - conversion unavailable: the backend is running in stub mode without `torch` installed.
+- `422` - `detail.error_code` `"checkpoint-not-convertible"`: conversion failed (corrupt/unreadable source, disk error). Error details are path-free: source names appear as basenames only and OS errors surface only the exception type (full details go to server logs).
+- `503` - `detail.error_code` `"conversion-unavailable"`: the backend is running in stub mode without `torch` installed.
 
 #### `POST /api/models/{model_id}/resolve-runtime` - `tags=[Models]`, limit `30/min`
 
@@ -905,7 +938,13 @@ Returns the legacy `ModelManager` record: `{ id, name, type, source, repo_id, au
 
 #### `DELETE /api/models/{model_id}` - `tags=[Models]`, limit `30/min`
 
-Deletes locally installed weights. Any cached pipeline for the model is evicted first, the files are removed in a worker thread, and the Foundry index is re-scanned afterwards so `GET /api/models` stops reporting them (a failed re-scan is logged, not a failed delete). Returns `{ "success": true }`. `404` if not installed. `409` if the model is a linked library reference - call `DELETE /api/models/libraries/{root_id}` instead; no bytes are ever deleted by that path either.
+Deletes locally installed weights. Any cached pipeline for the model is evicted first, the files are removed in a worker thread, and the Foundry index is re-scanned afterwards so `GET /api/models` stops reporting them (a failed re-scan is logged, not a failed delete). A `linked` record the app indexed from its own models folder (a download that matched no catalog entry, `library_root_id` = the app root) is deletable: only its files inside `MODELS_DIR` are removed. Returns `{ "success": true }`.
+
+Errors:
+
+- `404` - `detail.error_code` `"model-not-installed"`: not found or not installed locally.
+- `409` - `detail.error_code` `"model-is-library-reference"`: the model is a linked library reference - call `DELETE /api/models/libraries/{root_id}` instead; no bytes are ever deleted by that path either.
+- `500` - `detail.error_code` `"model-files-in-use"`: some files could not be removed (for example, another program holds them open). The index is still re-scanned, so a partial removal is reflected.
 
 #### `POST /api/models/import` - `tags=[Models]`, limit `30/min`
 
@@ -918,7 +957,7 @@ Body - `ImportRootRequest`:
 | `path` | string | - (required) | Absolute filesystem path to the library directory |
 | `layout_hint` | string | `"generic"` | Directory-layout hint: `generic \| comfyui \| a1111` |
 
-Returns `201 LibraryRoot` on success. `400` if the path is invalid or `layout_hint` is not a recognised value. The operation is idempotent - calling it twice with the same path registers once and re-indexes.
+Returns `201 LibraryRoot` on success. `400` with `detail.error_code` `"library-root-on-network-share"` for a UNC or device path (refused before it is touched) or `"library-root-not-found"` when the folder does not exist; an unknown `layout_hint` is a plain-text `400` (`"unknown layout hint: ..."`). The operation is idempotent - calling it twice with the same path registers once and re-indexes.
 
 #### `POST /api/models/scan` - `tags=[Models]`, limit `30/min`
 
@@ -970,7 +1009,7 @@ Body - `ImageEditRequest`:
 }
 ```
 
-Validation: `crop_box.left/top` 0–65535, `crop_box.width/height` 1–65535, `rotation` -360–360 degrees (clockwise), `source_path` at most 4096 characters (`422` otherwise). Response `{ "image": "/outputs/crop-<id>/image_001-crop.png", "width": 1024, "height": 768, ... }`. `400` if `source_path` is outside the media allow-list; `404` if it doesn't exist.
+Validation: `crop_box.left/top` 0–65535, `crop_box.width/height` 1–65535, `rotation` -360–360 degrees (clockwise), `source_path` at most 4096 characters (`422` otherwise). Response `{ "image": "/outputs/crop-<id>/image_001-crop.png", "width": 1024, "height": 768, ... }`. `400` if the media allow-list refuses `source_path` (`media-outside-allowed-folders`, `media-on-network-share`, `media-path-invalid`); `404` `source-not-found` if it doesn't exist.
 
 There is no `/api/images/upscale` route: upscaling is [`POST /api/v1/edit/upscale`](#212-edit---apiv1edit).
 
@@ -984,7 +1023,7 @@ Body - `VideoFrameExtractRequest`:
 { "source_path": "C:/.../my-video.mp4", "time_ms": 1500 }
 ```
 
-Resolves to nearest frame; returns `{ "image": "/outputs/frame-<id>/<name>-frame.png", "output_path": "...", "width": 1920, "height": 1080, "time_ms": 1500, "frame_index": 36 }`. `400` if `source_path` is outside the media allow-list; `404` if source missing.
+Resolves to nearest frame; returns `{ "image": "/outputs/frame-<id>/<name>-frame.png", "output_path": "...", "width": 1920, "height": 1080, "time_ms": 1500, "frame_index": 36 }`. `400` if the media allow-list refuses `source_path` (`media-outside-allowed-folders`, `media-on-network-share`, `media-path-invalid`); `404` `source-not-found` if the source is missing.
 
 ### 2.9 Timeline
 
@@ -1022,7 +1061,7 @@ Body - `TimelineExportRequest`:
 }
 ```
 
-Validation: `width/height` 64–4096; `fps` 1–60; `frames` length 1–24000; at most 64 `layers` per frame; at most 128 `audio_layers`; `sequence_name` at most 256 characters; per-audio-layer `gain` 0–2 (`422` otherwise). Every layer and audio `source_path` must resolve inside the media allow-list - `400` before a job exists otherwise. Each video source is decoded by ONE reader for the whole export (sequential forward reads, closed when the export ends or fails). The audio mux runs ffmpeg with a timeout of 120 s + 4 x the export's duration and stops within ~0.25 s when the job is cancelled. `output_path` must end in `.mp4`: an absolute path (the save-dialog choice) must be in a folder that exists, and a relative path resolves under the outputs folder and may not leave it - anything else, or a path that names a folder, is `422` before a job exists. A failed export removes its partial MP4 and the silent pre-mux file, but never a file that was already at `output_path` and that the export did not write to.
+Validation: `width/height` 64–4096; `fps` 1–60; `frames` length 1–24000; at most 64 `layers` per frame; at most 128 `audio_layers`; `sequence_name` at most 256 characters; per-audio-layer `gain` 0–2 (`422` otherwise). Every layer and audio `source_path` must resolve inside the media allow-list - a `400` media refusal (`media-outside-allowed-folders`, `media-on-network-share`, `media-path-invalid`) before a job exists otherwise. Each video source is decoded by ONE reader for the whole export (sequential forward reads, closed when the export ends or fails). The audio mux runs ffmpeg with a timeout of 120 s + 4 x the export's duration and stops within ~0.25 s when the job is cancelled. `output_path` must end in `.mp4`: an absolute path (the save-dialog choice) must be in a folder that exists, and a relative path resolves under the outputs folder and may not leave it - anything else is a `422` refusal before a job exists: `export-path-on-network-share` (a UNC or device path, refused before it is touched), `export-folder-missing` (the chosen folder does not exist), or `export-path-invalid` (empty, not `.mp4`, leaves the outputs folder, or names a folder). A failed export removes its partial MP4 and the silent pre-mux file, but never a file that was already at `output_path` and that the export did not write to.
 
 ### 2.10 ControlNet - removed
 
@@ -1040,7 +1079,7 @@ removed after every job (`backend/foundry/lora.py`).
 
 ### 2.12 Edit - `/api/v1/edit`
 
-Each edit runs as a background job. The route answers `202 Accepted` with `EditJobResponse` (`{ job_id, status, message }`); poll `GET /api/jobs/{job_id}` for the result, which is `{ "images": ["/outputs/<job_id>/<name>"], ... }`. `source_path` must resolve inside the media allow-list (`400` otherwise) and exist (`404` otherwise), and each tool needs its Foundry weights installed (a missing weight fails the job with a pointer to the Foundry). `GET /api/v1/edit/models` was removed (it had no caller).
+Each edit runs as a background job. The route answers `202 Accepted` with `EditJobResponse` (`{ job_id, status, message }`); poll `GET /api/jobs/{job_id}` for the result, which is `{ "images": ["/outputs/<job_id>/<name>"], ... }`. `source_path` must resolve inside the media allow-list (`400` `media-outside-allowed-folders` / `media-on-network-share` / `media-path-invalid` otherwise) and exist (`404` `source-not-found` otherwise), and each tool needs its Foundry weights installed (a missing weight fails the job with a pointer to the Foundry). `GET /api/v1/edit/models` was removed (it had no caller).
 
 #### `POST /api/v1/edit/remove-background` - limit `30/min`
 
@@ -1060,7 +1099,7 @@ Body - `UpscaleRequest`:
 { "source_path": "C:/.../outputs/<job>/generated.png", "scale": 2, "model": "general", "face_enhance": false }
 ```
 
-`scale` ∈ `2 | 4`; `model` ∈ `general | anime` (Real-ESRGAN x4plus weights; fp16 on CUDA when the architecture supports it). The working canvas is the model's 4x even for `scale: 2` (it downsamples afterwards), so the source may be at most 4096 px on its long edge: a larger one is `422` before a job exists.
+`scale` ∈ `2 | 4`; `model` ∈ `general | anime` (Real-ESRGAN x4plus weights; fp16 on CUDA when the architecture supports it). The working canvas is the model's 4x even for `scale: 2` (it downsamples afterwards), so the source may be at most 4096 px on its long edge: a larger one is `422` `upscale-too-large` before a job exists.
 
 #### `POST /api/v1/edit/restore-faces` - limit `30/min`
 
@@ -1074,7 +1113,7 @@ Body - `FaceRestoreRequest`:
 
 ### 2.13 Batch - removed
 
-`POST /api/v1/batch/export-zip` (with `api/batch.py`, `services/batch_service.py` and `schemas/batch.py`) was removed in 3.5.0: neither the renderer nor the Main process ever called it. Exporting several assets is the `assets:export-many` IPC channel, which copies files without a backend round trip.
+`POST /api/v1/batch/export-zip` (with `api/batch.py`, `services/batch_service.py` and `schemas/batch.py`) was removed in 3.5.0: neither the renderer nor the Main process ever called it. Exporting several assets is the `assets:export-many` IPC channel, which copies files without a backend round trip. (Batch image generation is a different route: [`POST /api/generate/image/batch`](#24-generation).)
 
 ### 2.15 Retrieval / AI Director - `/api/v1/retrieval`
 
@@ -1115,7 +1154,7 @@ before it reaches `queue_prompt`.
 
 | Method | Path | Body → Response | Notes |
 |---|---|---|---|
-| POST | `/api/v1/comfy/run-graph` | `{ graph, generation_type? }` → `{ job_id, status, message }` | Limit `10/min` (the generation limit). `generation_type` must be `image` (the default): `video` is refused with `422` because the safety gate's allow-list holds image nodes only, and any other value is `422` too. `200` schedules a background job (poll `GET /api/jobs/{job_id}`); `409` when ComfyUI is still unreachable after one on-demand reconnect attempt; `422` when the graph fails the safety gate. |
+| POST | `/api/v1/comfy/run-graph` | `{ graph, generation_type? }` → `{ job_id, status, message }` | Limit `10/min` (the generation limit). `generation_type` must be `image` (the default): `video` is refused with `422` because the safety gate's allow-list holds image nodes only, and any other value is `422` too. `200` schedules a background job (poll `GET /api/jobs/{job_id}`); `409` `comfy-not-connected` when ComfyUI is still unreachable after one on-demand reconnect attempt; `422` `comfy-graph-unsupported` when the graph fails the safety gate. The `generation_type` refusal is FastAPI's `422` `detail` array. |
 
 **Safety gate (Codex):** a **class-type allow-list** (the first-class core pipeline -
 `CheckpointLoaderSimple`, `CLIPTextEncode`, `EmptyLatentImage`, `KSampler`,
@@ -1125,7 +1164,7 @@ unsupported node type or unsafe path raises a structured, **leak-free** refusal
 (no path or token in the message) and the graph is never submitted. The check runs
 at the endpoint **and** as defense-in-depth at the start of `execute_comfy_graph`.
 **Video-through-Comfy:** only **image-to-video** jobs from the flat video path
-(`process_video_generation`, a request with `image_path`) go to a connected Comfy
+(`process_video_generation`, a request with `image_path`, an SVD `model` and no `loras`) go to a connected Comfy
 server (`build_video_workflow`'s SVD-XT graph + image/gif/video output extraction),
 falling back to `DirectVideoGenerator` if ComfyUI does not accept the job.
 Text-to-video always runs on `DirectVideoGenerator`.
@@ -1157,7 +1196,7 @@ x-vision-studio-token: <token>          (upgrade request header)
 
 The token header is always required: the backend always has a token, generating one when `VISION_STUDIO_BACKEND_AUTH_TOKEN` is unset (the Main process passes it automatically). It is compared in constant time; a missing or wrong header closes the socket with code `1008`. The legacy `?token=` query parameter is **not accepted** (query strings leak into logs and crash reports), and uvicorn's WebSocket accept/reject log lines show the path with any query string redacted. Browsers cannot set WebSocket headers - connect from the Main process (Node `ws`, `new WebSocket(url, { headers })`).
 
-The Main process (`electron/ipc-handlers/generation.ts`) opens this connection on app start and reconnects with exponential backoff (1 s → 2 s → … capped at 30 s).
+The Main process (`electron/ipc-handlers/generation.ts`) opens this connection only once the backend has proven its identity over `/api/handshake` (it re-checks every second until then, and `kickBackendWebSocket` connects at once when the backend reports ready), so the token is never sent to an unverified listener. It reconnects with exponential backoff (1 s → 2 s → … capped at 30 s).
 
 ### Server → client
 
@@ -1210,13 +1249,13 @@ When the active account's `imageGenerationProvider === 'openrouter'`, image jobs
 
 1. Use the `OpenRouterService` (`electron/services/openRouter.ts`) to call OpenRouter's REST API with the per-account `apiKey` (decrypted via `safeStorage`).
 2. Persist returned images as PNG/JPG/WebP/GIF (chosen from the response MIME type) under `<outputRoot>/openrouter/YYYY-MM-DD/<jobId>-<n>.<ext>`.
-3. Maintain their own job entries in an in-memory `Map` (`openRouterImageJobs`) - IDs are prefixed `openrouter-image-<uuid>` so `getStatus` and `cancel` can discriminate.
+3. Maintain their own job entries in an in-memory job store (`openRouterImageJobStore`, made by `createOpenRouterImageJobStore` in `electron/ipc-handlers/openRouterImageJobs.ts` over the shared `createHostedJobStore`) - IDs are prefixed `openrouter-image-<uuid>` so `getStatus` and `cancel` can discriminate.
 4. Emit `generation:progress` events directly so the renderer's progress UI is identical regardless of provider.
 
 Limitations:
 
 - ControlNet, inpaint, mask, and reference-image inputs are **not** supported on the OpenRouter route - those requests return `{ success: false, error: "OpenRouter still-image routing currently supports prompt-only generations…" }`.
-- Cancel is best-effort via `AbortController`; if the upstream completed before the abort lands, the job lands as `completed`.
+- Cancel aborts the provider request and marks the job `cancelled` at once. A finished job is final (`electron/ipc-handlers/hostedJobStore.ts`): a provider reply that arrives after the cancel cannot flip it back to `completed`.
 - Prompt-enhancement and negative-prompt suggestion routes use the account's `openRouterModel` (typically a chat model), not the image model.
 
 Configuration is per-account; one account can route prompts to OpenRouter but generate locally, or vice-versa. See the `accounts:update` IPC for valid shapes.
@@ -1226,9 +1265,9 @@ Configuration is per-account; one account can route prompts to OpenRouter but ge
 When the active account routes a job to HuggingFace - `imageGenerationProvider === 'huggingface'` (prompt-only still image), `videoGenerationProvider === 'huggingface'` (video), or a Local over-budget job carried over via the fallback policy - the job runs **entirely in the Main process** without calling the Python backend. They:
 
 1. Use `HuggingFaceInferenceService` (`electron/services/huggingfaceInference.ts`) with the per-account BYOK token (decrypted via `safeStorage`); the token is used per-request, never logged, never returned to the renderer.
-2. Post to the Inference Providers router - `https://router.huggingface.co/hf-inference/models/<model>` for image / video (returning raw bytes), and the OpenAI-compatible router for chat.
+2. Post still images to the Inference Providers router - `https://router.huggingface.co/hf-inference/models/<model>` (returning raw bytes). Text-to-video does not use `hf-inference` (that provider serves no text-to-video models): it goes through the official `@huggingface/inference` client's `textToVideo` with provider `auto`. Chat uses the OpenAI-compatible router.
 3. Validate returned bytes against image/video magic numbers (sanitization) before normalizing to a data URL, then persist under `<outputRoot>/huggingface/YYYY-MM-DD/` (`<jobId>-<n>.<ext>` for images, `<jobId>.<ext>` for video).
-4. Track jobs in in-memory stores with IDs prefixed `huggingface-image-<uuid>` / `huggingface-video-<uuid>`, discriminated by `routedJobProvider` (`electron/ipc-handlers/hostedImageRouting.ts`) so `getStatus` / `cancel` / `list-jobs` route to the right store.
+4. Track jobs in in-memory stores with IDs prefixed `huggingface-image-<uuid>` / `huggingface-video-<uuid>`, discriminated by `routedJobProvider` (`electron/ipc-handlers/hostedImageRouting.ts`) so `getStatus` / `cancel` route to the right store.
 5. Emit `generation:progress` so the renderer's progress UI is provider-agnostic.
 
 **Prompt-only, plus one LoRA.** HuggingFace image routing refuses ControlNet, reference-image, init-image, mask, inpaint, outpaint and background-replace inputs with a structured error (`electron/ipc-handlers/hostedImageRouting.ts`); `huggingfaceInference.ts` deliberately ships no ControlNet or inpaint client, so those passes stay Local. The one extension: a still-image job with a single Hub LoRA on a FLUX model dispatches adapter-by-model-id through the official `@huggingface/inference` client, at weight 1.0.
@@ -1376,16 +1415,16 @@ if status["status"] == "completed":
 | `200` | Success | Normal response |
 | `201` | Created | `POST /api/models/import` - new library root registered |
 | `202` | Accepted | `POST /api/models/{id}/download` (body is the `DownloadJob`), `POST /api/models/provision/start`, and every `POST /api/v1/edit/*` job |
-| `400` | Bad request | A media path outside the allowed roots (crop, extract-frame, timeline export, edit tools, guided sources, video `image_path`); a malformed `nonce` on `/api/handshake`; unknown `model_ids` on `POST /api/models/provision/start` (`detail.error_code` `unknown-provision-models`, `detail.unknown` lists them); unknown `source` on `/api/models/search`, unknown `kind` on `/api/models/consent`, or an invalid `path` / `layout_hint` on `/api/models/import` |
+| `400` | Bad request | A media path the allow-list refuses (crop, extract-frame, timeline export, edit tools, guided sources, video `image_path`), with `detail.error_code` ∈ `media-outside-allowed-folders \| media-on-network-share \| media-path-invalid`; a library root on `/api/models/import` that is a UNC path (`library-root-on-network-share`) or does not exist (`library-root-not-found`); unknown `model_ids` on `POST /api/models/provision/start` (`detail.error_code` `unknown-provision-models`, `detail.unknown` lists them); plain-text `detail`: a malformed `nonce` on `/api/handshake`, unknown `source` on `/api/models/search`, unknown `kind` on `/api/models/consent`, an unknown `layout_hint` on `/api/models/import`, or a `Host` header outside the allow-list (`Invalid host header`) |
 | `403` | Forbidden | Missing/invalid `x-vision-studio-token`; body `{ "detail": "Forbidden" }` |
-| `404` | Not found | Missing job, model, library root, download job/action, provision action, or source file |
-| `409` | Conflict | `DELETE /api/models/{id}` on a linked library reference (remove its library root instead); consent/conversion conflicts on download + convert routes with `detail.error_code` ∈ `pickle-consent-required \| no-pickle-source \| already-converted`; `POST /api/v1/comfy/run-graph` when ComfyUI stays unreachable after an on-demand reconnect |
-| `422` | Unprocessable | Request validation failure (FastAPI's default, a `detail` array - including an empty image prompt, an unknown `scheduler`, an untyped `acceleration_settings`, out-of-range crop/rotation/timeline bounds); `POST /api/models/{id}/download` - `remote-code-unsupported`; `POST /api/v1/comfy/run-graph` - graph failed the safety gate or `generation_type` is not `image`; `POST /api/models/{id}/convert-safetensors` - conversion failed (corrupt/unreadable pickle source); `GET /api/models/search` - out-of-bounds query params (`page` outside 1–50, over-length `q`/`author`/`task`) |
-| `429` | Rate limited | Hit the per-client rate limit; response includes a `Retry-After: <seconds>` header (seconds until the window resets) and `{ "success": false, "error": "Rate limit exceeded", "error_code": "RATE_LIMITED", "retry_after": <seconds> }` |
-| `500` | Server error | Retrieval ingest/query failures (`RETRIEVAL_INGEST_ERROR`, `RETRIEVAL_QUERY_ERROR`), each as `{ "detail": { "error", "error_code" } }`, or any unhandled exception. Generation and edit failures are not HTTP errors: they mark the job `failed` with its `error` |
-| `503` | Unavailable | `POST /api/models/{id}/convert-safetensors` in stub mode - `torch` is not installed, conversion is unavailable; `POST /api/models/{id}/download` with `detail.error_code` `repo-signals-unverifiable` - a transient HF record's full safety signals could not be fetched, so the download fails closed |
+| `404` | Not found | `detail.error_code` `source-not-found` (crop, extract-frame and edit sources) or `model-not-installed` (`DELETE /api/models/{id}`); plain-text `detail` for a missing job, model, library root, download job/action or provision action |
+| `409` | Conflict | Refusals with `detail.error_code`: `model-is-library-reference` (`DELETE /api/models/{id}` on a linked library reference - remove its library root instead); `pickle-consent-required`, `no-pickle-source` or `already-converted` (download + convert routes); `comfy-not-connected` (`POST /api/v1/comfy/run-graph` when ComfyUI stays unreachable after an on-demand reconnect) |
+| `422` | Unprocessable | Request validation failure (FastAPI's default, a `detail` array - including an empty image prompt, an unknown `scheduler`, an untyped `acceleration_settings`, out-of-range crop/rotation/timeline bounds, a `generation_type` other than `image` on run-graph, out-of-bounds search params such as `page` outside 1–50 or an over-length `q`/`author`/`task`). Refusals with `detail.error_code`: `remote-code-unsupported` (`POST /api/models/{id}/download`); `comfy-graph-unsupported` (run-graph safety gate); `checkpoint-not-convertible` (convert-safetensors); `export-path-invalid \| export-path-on-network-share \| export-folder-missing` (timeline export `output_path`); `upscale-too-large` (`POST /api/v1/edit/upscale`); `guided-setup-unsupported \| guided-model-not-installed \| guided-source-missing \| flux-fill-not-installed \| background-weights-not-installed \| guided-stack-too-large` (image and batch guided pre-flight) |
+| `429` | Rate limited | Hit the per-client rate limit; response includes a `Retry-After: <seconds>` header (seconds until the window resets), `X-RateLimit-Limit` when the limiter reports it, and `{ "success": false, "error": "Rate limit exceeded", "error_code": "RATE_LIMITED", "retry_after": <seconds> }` |
+| `500` | Server error | `DELETE /api/models/{id}` with `detail.error_code` `model-files-in-use` (files could not be removed); retrieval ingest/query failures (`RETRIEVAL_INGEST_ERROR`, `RETRIEVAL_QUERY_ERROR`), each as `{ "detail": { "error", "error_code" } }`; or any unhandled exception. Generation and edit failures are not HTTP errors: they mark the job `failed` with its `error` |
+| `503` | Unavailable | `POST /api/models/{id}/convert-safetensors` with `detail.error_code` `conversion-unavailable` - stub mode, `torch` is not installed; `POST /api/models/{id}/download` with `detail.error_code` `repo-signals-unverifiable` - a transient HF record's full safety signals could not be fetched, so the download fails closed |
 | WS `1008` | Policy violation | Missing or mismatched `x-vision-studio-token` header on `/ws` |
 
 ---
 
-_Last verified against the codebase on 2026-11-11, at v3.5.0. Canonical source: `backend/main.py`, `backend/api/{edit,retrieval,comfy_graph}.py`, `backend/utils/{media_paths,log_redaction,job_store}.py`, `backend/middleware/rate_limit.py`, `backend/services/retrieval/*`, `backend/foundry/{schemas,library_roots,index_service,hub_search,civitai_search,security_policy,download_manager,convert,hardware,runtime_resolver}.py`, `shared/retrieval.ts`, `electron/preload.ts`, `electron/ipc-handlers/generation.ts`, `electron/services/{mainIpc,retrievalClient,contextAssembler,promptAugmentation}.ts`, `electron/main.ts`._
+_Last verified against the codebase on 2026-12-21, at v3.5.0. Canonical source: `backend/main.py`, `backend/api/{edit,retrieval,comfy_graph}.py`, `backend/utils/{media_paths,log_redaction,job_store,refusals,comfy_workflows}.py`, `backend/middleware/rate_limit.py`, `backend/services/retrieval/*`, `backend/foundry/{schemas,library_roots,index_service,hub_search,civitai_search,security_policy,download_manager,convert,hardware,runtime_resolver}.py`, `shared/{ipcContract,ipcTypes,retrieval}.ts`, `electron/preload.ts`, `electron/ipc-handlers/{generation,hostedJobStore}.ts`, `electron/services/{mainIpc,downloadTokens,pathGrants,retrievalClient,contextAssembler,promptAugmentation}.ts`, `electron/main.ts`._

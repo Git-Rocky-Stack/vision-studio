@@ -14,12 +14,12 @@ Vision Studio is a local-first, Electron-shelled desktop app that drives an out-
 graph TB
     subgraph User["User Machine"]
         subgraph Renderer["Renderer Process - chromium sandbox<br/>contextIsolation: true · nodeIntegration: false"]
-            UI["React 19 UI<br/>Vite 6 dev server :5173 (dev)<br/>file:// (prod)"]
+            UI["React 19 UI<br/>Vite 8 dev server :5173 (dev)<br/>file:// (prod)"]
             Store["Zustand store<br/>debounced persist (400 ms)"]
             Dock["panel layout<br/>(DockviewLayout)"]
         end
 
-        subgraph Main["Electron Main Process - Node.js<br/>electron 42"]
+        subgraph Main["Electron Main Process - Node.js<br/>electron 45"]
             IPC["ipcMain handlers<br/>(mainIpc + ipc-handlers/generation)"]
             SecStore["electron-store<br/>(safeStorage encrypted)"]
             Spawn["BackendProcessService<br/>spawns + supervises Python"]
@@ -48,9 +48,9 @@ graph TB
     end
 
     UI -- "window.electron.* (preload contextBridge)" --> IPC
-    Store -- "persist" --> Browser["browser storage"]
+    Store -- "persist" --> Browser["IndexedDB<br/>(localStorage fallback)"]
     IPC -- "axios HTTP + x-vision-studio-token" --> REST
-    WSClient -- "ws + token query param" --> REST
+    WSClient -- "ws + x-vision-studio-token header" --> REST
     UI -- "media loads: /outputs/* (no token)" --> REST
     REST --> JobMgr
     REST --> ModelMgr
@@ -78,7 +78,7 @@ Three OS processes, never co-mingled:
 | Process | Runtime | Trust | Lifetime |
 |---------|---------|-------|----------|
 | **Renderer** | Chromium + V8 (sandboxed) | UNTRUSTED - handles user input | per `BrowserWindow` |
-| **Main** | Node.js (Electron 42) | TRUSTED - file system, OS, processes | app lifetime |
+| **Main** | Node.js (Electron 45) | TRUSTED - file system, OS, processes | app lifetime |
 | **Backend** | CPython 3.12 (PyInstaller-frozen in prod) | TRUSTED - GPU, torch, downloads | child of Main; auto-restart on settings change |
 
 API calls from the renderer never go to the backend directly: they are brokered through `ipcMain.handle(...)` in the Main process, which adds the auth token. The one direct path is media: the renderer loads `/outputs/*` images and videos from `http://localhost:8000` (`src/components/ui/MediaPreview.tsx`, `src/features/assets/assetRecords.ts`; the CSP allows `img-src` from localhost), and `/outputs/*` needs no token.
@@ -91,10 +91,12 @@ API calls from the renderer never go to the backend directly: they are brokered 
 vision-studio/
 ├── electron/                        # Main + preload (TypeScript, ESM)
 │   ├── main.ts                      # Bootstrap: createMainProcessServices + lifecycle
-│   ├── preload.ts                   # contextBridge.exposeInMainWorld('electron', …)
+│   ├── preload.ts                   # contextBridge.exposeInMainWorld('electron', buildElectronApi())
 │   ├── ipc-guard.ts                 # Loaded FIRST - guards ipcMain registrations
 │   ├── ipc-handlers/
-│   │   └── generation.ts            # Backend proxy, OpenRouter + HF routing, models, provisioning
+│   │   ├── ipcHandle.ts             # handleIpc: sender check, zod validation, reply envelope
+│   │   ├── generation.ts            # Backend proxy, OpenRouter + HF routing, models, provisioning
+│   │   └── hostedJobStore.ts        # In-process job store for OpenRouter / HF jobs (+ run*Job.ts runners)
 │   └── services/                    # Composable main-process services (DI)
 │       ├── mainProcess.ts           # Composition root
 │       ├── mainIpc.ts               # App, settings, accounts, assets, backend, updater IPC
@@ -106,19 +108,26 @@ vision-studio/
 │       ├── settings.ts              # AppSettings + restart triggers
 │       ├── userAccounts.ts          # Multi-account preferences (OpenRouter etc.)
 │       ├── openRouter.ts            # OpenRouter API client
-│       ├── security.ts              # URL/path/store-key validation
+│       ├── security.ts              # URL/path/openable-file validation, safe renderer errors
+│       ├── refusalCopy.ts           # The app's copy for each backend refusal code
+│       ├── pathGrants.ts            # One-time grants for picker-chosen paths
+│       ├── downloadTokens.ts        # Hub download tokens + the auth:* IPC
 │       ├── contentSecurityPolicy.ts # CSP header injection
 │       └── updater.ts               # Update check: 15 s after launch, then every 4 h
+│
+├── shared/                          # Code both Main and renderer import
+│   ├── ipcContract.ts               # IPC_CONTRACT (zod), IPC_BRIDGE, IPC_PUSH_BRIDGE, ElectronAPI
+│   ├── ipcTypes.ts                  # IPC result and payload types (AppSettings, JobResponse, ...)
+│   └── resolveRoute.ts, providerRouting.ts, retrieval.ts, ...
 │
 ├── backend/                         # Python FastAPI server
 │   ├── main.py                      # FastAPI app, lifespan, REST + WS
 │   ├── api/                         # APIRouters mounted under /api/v1/*
 │   │   ├── edit.py
-│   │   ├── batch.py
 │   │   ├── retrieval.py
 │   │   └── comfy_graph.py
-│   ├── schemas/                     # Pydantic request/response models (edit, batch, retrieval)
-│   ├── services/                    # Domain services (batch_service.py, retrieval/)
+│   ├── schemas/                     # Pydantic request/response models (edit, retrieval)
+│   ├── services/                    # Domain services (retrieval/)
 │   ├── edit_tools/                  # Edit engine behind /api/v1/edit (u2net, Real-ESRGAN, GFPGAN)
 │   ├── foundry/                     # Model catalog, registry, fit, downloads, acceleration
 │   ├── guided/                      # ControlNet, IP-Adapter and guided-pass plumbing
@@ -127,26 +136,29 @@ vision-studio/
 │   ├── db/
 │   │   ├── migrate.py               # version-numbered migration runner
 │   │   ├── schema_version.py        # SCHEMA_VERSION constant + r/w
-│   │   └── migrations/001_initial_schema.py
-│   ├── utils/                       # job_manager, model_manager, comfy_*,
+│   │   └── migrations/              # 001_initial_schema.py, 002_persist_jobs.py
+│   ├── utils/                       # job_manager, job_store, model_manager, comfy_*,
 │   │                                # direct_generator, direct_video_generator,
-│   │                                # image_ops, prompt_service, sanitization
-│   ├── tests/                       # pytest suites (counts in §10)
+│   │                                # image_ops, prompt_service, sanitization,
+│   │                                # media_paths, refusals, log_redaction
+│   ├── tests/                       # pytest suites (§10 names the count command)
 │   ├── pytest.ini                   # testpaths, pythonpath, benchmark exclusion
 │   ├── requirements.txt
+│   ├── requirements/                # hash-locked dev / runtime locks per platform
 │   └── main.spec                    # PyInstaller spec
 │
 ├── src/                             # React renderer (TypeScript)
 │   ├── App.tsx                      # Top-level shell + global keybinds
 │   ├── main.tsx                     # ReactDOM.createRoot
 │   ├── pages/                       # One panel per workspace tab
-│   ├── components/                  # 22 component categories (canvas, edit, …)
+│   ├── components/                  # 20 component categories (canvas, edit, …)
 │   ├── features/                    # Domain logic per area (assets, generate, …)
 │   ├── store/
 │   │   ├── appStore.ts              # Zustand root store (slices composed in create<AppState>())
 │   │   ├── debouncedPersistStorage.ts # Coalesces persisted-state writes (400 ms)
+│   │   ├── indexedDbStorage.ts      # IndexedDB persist backend + localStorage migration
 │   │   ├── appStore.types.ts        # AppState shape
-│   │   └── slices/                  # 15 feature slices
+│   │   └── slices/                  # 16 feature slices
 │   ├── hooks/                       # Cross-cutting hooks
 │   ├── types/                       # Domain TypeScript types
 │   └── utils/
@@ -169,13 +181,13 @@ vision-studio/
 | Layer | Choice | Notes |
 |-------|--------|-------|
 | Framework | **React 19** | Concurrent renderer, function components only |
-| Build | **Vite 6** + `@vitejs/plugin-react` | HMR in dev; static `dist/` in prod |
+| Build | **Vite 8** + `@vitejs/plugin-react` | HMR in dev; static `dist/` in prod |
 | Routing | - | No router: tab and view switching is store state (`activeTab`, `centerView`) |
 | Workspace | Custom panel layout | `src/components/layout/DockviewLayout.tsx` + `layoutPresets.ts`: a per-tab centre view with resizable side and bottom docks. The `Dockview*` component names are historical - the `dockview` library is not a dependency |
 | State | **Zustand 5** + `useShallow` | One root store; sliced by feature |
 | Persist | `zustand/middleware/persist` + `src/store/debouncedPersistStorage.ts` | Whitelisted, capped fields, written at most once per 400 ms (see below) |
 | Styling | **Tailwind CSS v4** + `tailwind-merge` | Token-driven theme, dark/light/system |
-| Anim | **Framer Motion 12** | Reduced-motion friendly |
+| Anim | **Framer Motion 15** | Reduced-motion friendly |
 | Drag | `@dnd-kit/core` + `@dnd-kit/sortable` | Timeline + asset library |
 | Canvas | **Konva** + **react-konva** | Edit panel canvas + transforms |
 | Virtual | `@tanstack/react-virtual` | Asset grids + timeline tracks |
@@ -185,7 +197,7 @@ vision-studio/
 
 ### 3.2 State architecture
 
-`src/store/appStore.ts` composes 15 slices into one Zustand store:
+`src/store/appStore.ts` composes 16 slices into one Zustand store:
 
 | Slice | Owns |
 |-------|------|
@@ -204,34 +216,34 @@ vision-studio/
 | `modelsSlice` | Foundry catalog, downloads, library roots, Hub search |
 | `provisioningSlice` | First-run starter-set status and whether the overlay was dismissed |
 | `accelerationSlice` | Acceleration settings and the last applied readout |
+| `batchQueueSlice` | The Batch panel's prompt queue, seed strategy and per-prompt outcomes (session state, never persisted) |
 
-Persistence is opt-in per field (see `appStore.ts` `partializeAppState`) and capped - e.g. `promptHistory.slice(0, 50)`, `assetLibrary.slice(0, 500)`. This keeps the persisted payload bounded as users iterate on prompts.
+Persistence is opt-in per field (see `appStore.ts` `buildPersistedAppState`, memoized by `createMemoizedPartialize`) and capped - e.g. `promptHistory.slice(0, 50)`, `assetLibrary.slice(0, 500)`. This keeps the persisted payload bounded as users iterate on prompts.
 
-Writes are debounced (since 3.5.0). The persist middleware's storage is `createDebouncedJSONStorage` (`src/store/debouncedPersistStorage.ts`): it keeps only the latest value per key and writes it once, `DEFAULT_PERSIST_DEBOUNCE_MS` (400 ms) after the last update, instead of re-serializing the whole partialized state on every `set()`. Pending writes are flushed on `pagehide`, `beforeunload` and `visibilitychange` to hidden, and `flushPersistedState()` (exported from `appStore.ts`) writes immediately for tests and explicit save points; a read straight after a write sees the pending value. The browser storage underneath is whatever `getPersistStorage` in `appStore.ts` returns - read it there rather than assuming `localStorage`.
+Writes are debounced (since 3.5.0). The persist middleware's storage is `createDebouncedJSONStorage` (`src/store/debouncedPersistStorage.ts`): it keeps only the latest value per key and writes it once, `DEFAULT_PERSIST_DEBOUNCE_MS` (400 ms) after the last update, instead of re-serializing the whole partialized state on every `set()`. Pending writes are flushed on `pagehide`, `beforeunload` and `visibilitychange` to hidden, and the storage's own `flush()` writes immediately; a read straight after a write sees the pending value. The browser storage underneath is whatever `getPersistStorage` in `appStore.ts` returns: IndexedDB (database `vision-studio`, object store `persist`, `src/store/indexedDbStorage.ts`) wherever it exists, which moves a legacy `localStorage` copy across on first read, else `localStorage`, else memory (node and jsdom test runs). With IndexedDB hydration is asynchronous, so `main.tsx` waits on `whenAppStoreHydrated()` before the first render.
 
 ### 3.3 Renderer ↔ main contract
 
-The renderer NEVER imports `electron`, `fs`, `path`, or `child_process`. It only sees `window.electron`, defined in `electron/preload.ts` and exposed via `contextBridge.exposeInMainWorld('electron', electronAPI)`. The `ElectronAPI` TypeScript interface is the single source of truth - every IPC channel has a matching method here.
+The renderer NEVER imports `electron`, `fs`, `path`, or `child_process`. It only sees `window.electron`, built by `buildElectronApi()` in `electron/preload.ts` and exposed via `contextBridge.exposeInMainWorld('electron', buildElectronApi())`. `shared/ipcContract.ts` is the single source of truth: `IPC_CONTRACT` gives every invoke channel a zod request schema and a result type, `IPC_BRIDGE` / `IPC_PUSH_BRIDGE` map each `window.electron` method to its channel, and the `ElectronAPI` type is derived from them (the preload re-exports it). Every reply crosses the bridge as an `IpcEnvelope`; the preload unwraps it and turns a failure into a rejected promise (`IpcBridgeError`).
 
 Top-level namespaces on `window.electron`:
 
 - `app` - version, paths, open external/path
-- `dialog` - folder/media/save pickers
-- `store` - generic key/value (whitelisted by `isAllowedStoreKey`)
-- `settings` - typed `AppSettings` get/update/reset
+- `dialog` - folder/media/save pickers (a picked folder or media file earns a one-time grant)
+- `settings` - typed `AppSettings` get/update (there is no generic `store` namespace and no settings reset)
 - `accounts` + `openrouter` - multi-account preferences and OpenRouter API client
-- `assets` - import/export/delete/reveal/clear-cache
-- `generation` - image/video/timeline/batch/enhance/negative-prompt/crop/extract-frame/`editImage` + status/cancel/list/onProgress/onStepImage
-- `director` - AI Director retrieval index: sync, ingest, clear, stats
+- `assets` - import/readDataUrl/saveDataUrl/export/exportMany/delete/reveal/clear-cache
+- `generation` - image/video/timeline/batch/enhance/negative-prompt/crop/extract-frame/`editImage` + status/cancel/onProgress/onStepImage
+- `director` - AI Director retrieval index: sync, clear, stats
 - `workflow` - `runGraph` for an imported ComfyUI graph
 - `system` - GPU + backend info (one call combines both)
 - `hardware` - hardware profile used for model fit
 - `models` - Foundry catalog, downloads, library roots, Hub search, consent, conversion
 - `provisioning` - first-run starter set: status, start, pause, resume, cancel, reverify
-- `auth` - session Hugging Face and CivitAI tokens (held in Main, never returned)
+- `auth` - Hugging Face and CivitAI download tokens (held in Main, kept across launches encrypted with `safeStorage`, never returned)
 - `notifications` - `notify(type, payload)` (gated by user settings)
-- `backend` - start/stop/status/checkBundled + onStatusChange
-- `updater` - status, check, install + onStatus
+- `backend` - start/status + onStatusChange
+- `updater` - status, check, download, install + onStatus
 
 Four push channels wrap `ipcRenderer.on(...)` and return an unsubscribe function: `generation.onProgress` (`generation:progress`), `generation.onStepImage` (`generation:step-image`), `backend.onStatusChange` (`backend:status-changed`) and `updater.onStatus` (`updater:status`).
 
@@ -262,11 +274,14 @@ flowchart LR
     dock --> panels["Dock panels: layers, gallery, boards, iteration, composition preview, timeline"]
 ```
 
-`App.tsx` wires three lifecycle effects:
+`App.tsx` wires six lifecycle effects:
 
-1. **Global keybinds** - `?` toggles `KeyboardShortcuts` overlay; Ctrl/Cmd+Z and Ctrl/Cmd+Y route to `appStore.undo()` / `redo()`.
-2. **System info polling** - calls `electron.system.getInfo()` and `electron.backend.getStatus()` on mount, then every 30 s, plus an event subscription so a backend restart triggers an immediate refresh.
-3. **Generation progress** - subscribes to `electron.generation.onProgress`; each push calls `updateJob(jobId, {progress, status})`.
+1. **Global keybinds** - `?` toggles `KeyboardShortcuts` overlay; Ctrl/Cmd+Z routes to `appStore.undo()`, and Ctrl/Cmd+Y or Ctrl/Cmd+Shift+Z to `redo()` (text fields and an open modal keep their own keys).
+2. **Background tagging** - `startBackgroundTagging` tags queued assets in one pass once the app is idle.
+3. **AI Director corpus sync** - when `settings.aiDirector.enabled`, sends prompt history, favorites, the asset library and batch results to `electron.director.syncCorpus` once on startup.
+4. **System info polling** - calls `electron.system.getInfo()` and `electron.backend.getStatus()` on mount, then every 30 s, plus an `onStatusChange` subscription so a backend restart triggers an immediate refresh.
+5. **Theme sync** - applies the saved theme (and follows the OS theme for `system`).
+6. **Generation progress** - `startJobProgressBridge` (`src/features/jobs/progressBridge.ts`) validates each `generation:progress` push and applies only live updates through `updateJob`; a terminal status is left to the job's watcher, which fetches the full status with its result and settles the job once.
 
 ---
 
@@ -298,15 +313,15 @@ This dependency-injected design is what keeps every `services/*.ts` testable in 
 
 ### 4.2 IPC contract
 
-Three registration sites:
+Every channel, its request schema and its result type are declared once in `shared/ipcContract.ts`, and every handler is registered through `handleIpc` (`ipc-handlers/ipcHandle.ts`), which refuses a sender frame that is not the app's own top-level renderer page (`ipcSenderPolicy.ts`), validates the arguments against the channel's zod schema, and wraps the reply in an `IpcEnvelope`. Three registration sites:
 
-1. **`services/mainIpc.ts`** - the app, dialog, store, settings, accounts, openrouter, assets, notifications, system, backend and updater channels.
+1. **`services/mainIpc.ts`** - the app, dialog, settings, accounts, openrouter, assets, notifications, system, backend and updater channels.
 2. **`ipc-handlers/generation.ts`** - the generation, models, director, provision, hardware and `workflow:run-graph`, plus the OpenRouter and Hugging Face routes and the backend WebSocket client. It forwards two push events, `generation:progress` and `generation:step-image` (`backendWsRouting.ts`).
 3. **`services/downloadTokens.ts`** (`registerDownloadTokenIpc`, called by `main.ts`) - the two `auth:*` channels.
 
 The other two push events come from `backendProcess.ts` (`backend:status-changed`) and `updater.ts` (`updater:status`).
 
-`electron/ipc-guard.ts` is loaded **first** in `main.ts` - before any module that may register an `ipcMain.handle`. It rejects duplicate handler registration so a stale or stray handler can never silently shadow the real one. This is one of the rare cases in this codebase where load order is load-bearing; do not move that import.
+`electron/ipc-guard.ts` is loaded **first** in `main.ts` - before any module that may register an `ipcMain.handle`. It rejects duplicate handler registration so a stale or stray handler can never silently shadow the real one, and it refuses any listener not built by `handleIpc`, so no handler can bypass the contract's sender check, input validation and sanitized error envelope. This is one of the rare cases in this codebase where load order is load-bearing; do not move that import.
 
 ### 4.3 Backend supervision
 
@@ -315,10 +330,10 @@ The other two push events come from `backendProcess.ts` (`backend:status-changed
 - In **dev**, runs `backend/dist/VisionStudio-Backend/VisionStudio-Backend[.exe]` (fresh PyInstaller output) or `resources/backend/VisionStudio-Backend[.exe]` if a built backend exists; otherwise spawns `main.py` in `backend/` with the interpreter named by `VISION_STUDIO_PYTHON` (an absolute path to an existing file; UNC paths are refused), else `backend/venv`'s Python when that venv exists, else `python`. There is no Python-path setting in the app; the environment variable is the only override.
 - In **prod**, spawns the PyInstaller **one-folder** backend that electron-builder copies to `<resources>/backend/` (`VisionStudio-Backend[.exe]` + `_internal/`, run in place; `extraResources`; path: `backendProcess.getBundledBackendPath()`). On Windows/Linux it carries CUDA 13.2 torch 2.14.1 and the TensorRT runtime; on macOS the MPS build. [`BUNDLING.md`](../BUNDLING.md) describes the bundle's layout.
 - Mints a per-launch auth token via `backendAuth.ts`, sets it as `VISION_STUDIO_BACKEND_AUTH_TOKEN` in the child env, and passes it on every HTTP request and on the WebSocket upgrade in the `x-vision-studio-token` header (the backend no longer accepts a `?token=` query). Before trusting the port it verifies `GET /api/handshake` (an HMAC proof of the token). The token never reaches the renderer.
-- Polls `GET /` on `127.0.0.1:8000`, then `localhost:8000`, to determine readiness; shows a "Backend Not Started" dialog if the backend fails to start.
+- Polls `GET /api/handshake` on `127.0.0.1:8000` every second, for up to 5 minutes (`BACKEND_STARTUP_TIMEOUT_MS`), until the proof verifies (`awaitStartup` → `waitForBackendReady` in `backend.ts`); shows a "Backend Not Started" dialog if the backend fails to start.
 - Refuses to talk to a port it does not own: if another program holds port 8000, the app reports "Port 8000 is in use by another application" instead of sending it requests (and the token).
 - Restarts a crashed backend automatically, with a backoff of 2 s, 4 s and so on up to 30 s, and stops retrying after 3 crashes within 5 minutes.
-- Restarts on settings changes that affect backend behavior (`shouldRestartBackend(prev, next)` in `settings.ts`).
+- Restarts on settings changes that affect backend behavior (`shouldRestartBackend(prev, next)` in `settings.ts`; today only a `defaultOutputPath` change, because the backend learns its output folder at spawn time).
 - Kills the child on `window-all-closed` and `before-quit` to guarantee no orphaned Uvicorn process.
 
 The app is single-instance: a second launch focuses the existing window instead of starting another app and backend. Installing or updating closes a running Vision Studio and its backend first (interactive installs ask before they do), and installing a downloaded update from the app asks for confirmation while generations are running.
@@ -334,7 +349,7 @@ The app is single-instance: a second launch focuses the existing window instead 
 | `VISION_STUDIO_BACKEND_HOST` | Host the FastAPI backend binds to. Defaults to loopback `127.0.0.1`; set to `0.0.0.0` only for deliberate LAN/debug exposure. Read in `backend/main.py`. |
 | `VISION_STUDIO_SKIP_BACKEND` | When set (truthy), the app does **not** spawn the bundled Python backend (`mainProcess.start()`). Used by E2E so a test can manage the backend itself. |
 | `VISION_STUDIO_BACKEND_EXTERNAL` | When set (truthy), `getSystemInfo()` probes the backend over HTTP **even though the app did not spawn it** - so a manually-run (`python main.py`) or test-mocked backend is detected as connected. Pairs with `VISION_STUDIO_SKIP_BACKEND`. Opt-in; off by default. **In this mode you must set the same `VISION_STUDIO_BACKEND_AUTH_TOKEN` in both this app and the external backend** - otherwise each process mints its own token and authenticated requests fail with HTTP 403 (the app logs a `[backend-auth]` warning at startup and reads as disconnected). |
-| `VISION_STUDIO_BACKEND_AUTH_TOKEN` | Shared per-launch auth token for the local backend. When the app **spawns** the backend it generates this and injects it into the child env automatically (`backendAuth.ts` → `buildBackendEnvironment`). When the backend runs **externally**, set it yourself to the *same* value in both processes. If unset on a bare `python main.py`, the backend fails closed by generating an ephemeral token (logged once) rather than disabling auth. |
+| `VISION_STUDIO_BACKEND_AUTH_TOKEN` | Shared per-launch auth token for the local backend. When the app **spawns** the backend it generates this and injects it into the child env automatically (`backendAuth.ts` → `buildBackendEnvironment`). When the backend runs **externally**, set it yourself to the *same* value in both processes. If unset on a bare `python main.py`, the backend fails closed by generating an ephemeral token (never logged) rather than disabling auth, so a manual caller must set it first. |
 
 ### 4.4 Trust boundary enforcement
 
@@ -343,9 +358,12 @@ The app is single-instance: a second launch focuses the existing window instead 
 | Function | Purpose |
 |----------|---------|
 | `isSafeExternalUrl(url)` | Allows `http:` and `https:` only; rejects `mailto:`, `javascript:`, `file:` and custom schemes |
-| `isAllowedStoreKey(key)` | Whitelists `settings`, `recentProjects`, `firstRun`, `modelsDownloaded`. Accounts and managed output roots are not reachable through the generic store API |
+| `isSafePythonCommand(command)` | Vets the dev interpreter command (`VISION_STUDIO_PYTHON`): no UNC / device path, no shell metacharacters, and the file name must be a Python interpreter's |
+| `isOpenablePath(path, isDirectory)` | `app:open-path` opens a folder, or a file whose extension is on `OPENABLE_FILE_EXTENSIONS` (media types plus `.pdf`, `.txt`, `.json`, `.md`) - never an executable |
 | `resolveSafeExportDestination(dest, allowedRoots)` | Confines export targets to desktop/documents/downloads/pictures/videos (deliberately not the whole home folder) |
-| `toSafeRendererError(error, fallback)` | Never forwards backend text: shows the app's copy for an allow-listed refusal code (`refusalCopy.ts`, mirrored by `backend/utils/refusals.py`) and the caller's generic message otherwise |
+| `toSafeRendererError(error, fallback)` | Never forwards backend text: shows the app's copy for an allow-listed refusal code (`refusalCopy.ts`, mirrored by the 30 `REFUSAL_CODES` in `backend/utils/refusals.py`) and the caller's generic message otherwise |
+
+There is no generic store IPC any more (the `store:*` channels and `isAllowedStoreKey` were removed): the renderer reaches `electron-store` only through typed channels.
 
 `outputRoots.ts`:
 
@@ -355,7 +373,7 @@ The app is single-instance: a second launch focuses the existing window instead 
 | `getManagedOutputRoots()` | Returns the set of accepted roots: bundled outputs dir + user-configured + remembered |
 | `rememberOutputRoot(root)` | Records a new managed root after a settings change so old assets remain reachable |
 
-Renderer-supplied paths to read, open or export pass through `resolveManagedAssetPath` or `resolveSafeExportDestination` before any `fs.*` call, and opening an executable is refused. The exception is `assets:import-files`: it accepts any source path whose extension is a supported image, video or audio type and copies it into `<outputRoot>/imports/`.
+Renderer-supplied paths to read, open or export pass through `resolveManagedAssetPath` or `resolveSafeExportDestination` before any `fs.*` call, and opening an executable is refused. Two inputs are instead trusted only when the Main process produced them in a native picker (`pathGrants.ts`: a one-time grant, valid for 10 minutes, never for a UNC or device path): the source paths of `assets:import-files` (from `dialog:select-media-files`; each must also have a supported image, video or audio extension before it is copied into `<outputRoot>/imports/`), and a new output folder in `settings:update` (from `dialog:select-folder`), since the output folder bounds where delete and export may act.
 
 `secureStore.ts` encrypts the whole `electron-store` file with a random key and keeps that key encrypted by `safeStorage`. If OS encryption is unavailable, or the key cannot be decrypted, the store stays plaintext for that launch and logs a warning. BYOK secrets (OpenRouter keys and Hugging Face account tokens) are encrypted again with `safeStorage` in `userAccounts.ts`, which refuses to store them when OS encryption is unavailable.
 
@@ -366,7 +384,7 @@ Renderer-supplied paths to read, open or export pass through `resolveManagedAsse
 - **Prompt enhancement / negative-prompt suggestion** - used when the active account's `promptEnhancementProvider === 'openrouter'`.
 - **Still-image generation** - used when `imageGenerationProvider === 'openrouter'`. Generated images are written to `<outputRoot>/openrouter/YYYY-MM-DD/<jobId>-<n>.<ext>` and surfaced as if they came from a local job.
 
-OpenRouter jobs run **entirely in the Main process**. They get their own job IDs (`openrouter-image-<uuid>`), their own in-memory map (`openRouterImageJobs`), and they emit `generation:progress` events themselves - the renderer cannot tell whether a job is local or routed. The Python backend is bypassed for these flows.
+OpenRouter jobs run **entirely in the Main process**. They get their own job IDs (`openrouter-image-<uuid>`), their own in-memory job store (`openRouterImageJobStore`, from `createOpenRouterImageJobStore` over the shared `createHostedJobStore`, `ipc-handlers/hostedJobStore.ts`), and they emit `generation:progress` events themselves - the renderer cannot tell whether a job is local or routed. The Python backend is bypassed for these flows.
 
 If the OpenRouter account is misconfigured for a particular request (no key, no model, ControlNet/inpaint inputs which OpenRouter doesn't support yet) the handler returns a structured `{ success: false, error }` rather than failing silently.
 
@@ -400,10 +418,12 @@ async def log_requests(request, call_next): ...               # request_id + dur
 app.add_middleware(CORSMiddleware,
     allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"], ...)
 
+# Added last, so it runs first: a refused Host never reaches CORS or a route.
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_backend_hosts())
+
 app.mount("/outputs", StaticFiles(directory=OUTPUT_DIR), name="outputs")
 
 app.include_router(edit_router)         # /api/v1/edit/*
-app.include_router(batch_router)        # /api/v1/batch/*
 app.include_router(retrieval_router)    # /api/v1/retrieval/*
 app.include_router(comfy_graph_router)  # /api/v1/comfy/*
 ```
@@ -411,9 +431,10 @@ app.include_router(comfy_graph_router)  # /api/v1/comfy/*
 Notable invariants:
 
 - **Bind address**: Uvicorn binds `127.0.0.1:8000` (`VISION_STUDIO_BACKEND_HOST` overrides the host), and Electron connects to `127.0.0.1`. If you change the bind, also update the firewall/CSP story - the assumption "only this machine talks to this backend" is load-bearing.
-- **Auth**: every request must carry `x-vision-studio-token: <token>`. Electron generates the token and passes it as `VISION_STUDIO_BACKEND_AUTH_TOKEN`; a backend started without it generates an ephemeral token and logs it, so auth fails closed. Exempt paths: `/`, `/api/health`, `/api/docs`, `/api/redoc`, `/api/openapi.json`, `/outputs/*`. The WebSocket accepts the token as a query parameter and closes with code 1008 on mismatch.
+- **Host allow-list**: `TrustedHostMiddleware` accepts only `127.0.0.1` and `localhost` (plus `VISION_STUDIO_ALLOWED_HOSTS` names) as the `Host` header, so a DNS-rebinding web page cannot reach even the auth-exempt routes; a non-loopback `VISION_STUDIO_BACKEND_HOST` bind accepts any Host (`allowed_backend_hosts`).
+- **Auth**: every request must carry `x-vision-studio-token: <token>`. Electron generates the token and passes it as `VISION_STUDIO_BACKEND_AUTH_TOKEN`; a backend started without it generates an ephemeral token and never logs it, so auth fails closed. Exempt paths (`AUTH_EXEMPT_PATHS`): `/api/health`, `/api/handshake`, `/api/docs`, `/api/redoc`, `/api/openapi.json`, plus the `/outputs/` prefix. The WebSocket takes the token only in the same request header (a `?token=` query is not accepted) and closes with code 1008 on mismatch.
 - **CORS**: Restricted to the Vite dev origins only. The production renderer loads from `file://` and sends API calls through Electron-proxied IPC; its only direct requests to the backend are media loads from `/outputs/*`.
-- **Rate limiting**: `slowapi` limiter, keyed by client IP. Categories: `generate` 10/min, `edit` 30/min, `batch` 5/min, `default` 60/min. `/api/health`, the `/ws` WebSocket and the `/api/v1/retrieval` routes are not limited.
+- **Rate limiting**: `slowapi` limiter, keyed by the socket peer address. Categories (`LIMITS`, `middleware/rate_limit.py`): `generate` 10/min, `edit` 30/min, `default` 60/min, `handshake` 30/min; a few routes set a literal limit instead (timeline export and safetensors conversion 5/min, model mutations 30/min). `/api/health`, the `/ws` WebSocket and the `/api/v1/retrieval` routes are not limited. A limited request gets `429` with `error_code: "RATE_LIMITED"` and a `Retry-After` header.
 - **Static serving**: `/outputs/*` is mounted directly so the renderer can render generated assets via `<img src="http://localhost:8000/outputs/...">` without a separate IPC round-trip.
 
 ### 5.2 Generation pipeline (image)
@@ -439,7 +460,7 @@ sequenceDiagram
     Note over U: optimistic UI: store.activeJobs[jobId] = pending
 
     T->>J: update_job(processing, progress=0)
-    alt ComfyUI connected and no guided fields
+    alt ComfyUI connected, no guided fields or LoRAs, model and scheduler mapped
         T->>CC: queue_prompt(workflow)
         loop streaming
             CC-->>T: progress callback
@@ -461,13 +482,13 @@ sequenceDiagram
     par WebSocket push (every 500ms while processing)
         B-->>E: ws "job_update" frames
         E-->>U: window.electron.generation.onProgress(...)
-        U->>U: store.updateJob(jobId, {progress, status})
+        U->>U: progress bridge: store.updateJob (live statuses only)
     end
 ```
 
 Notes:
 
-- **ComfyUI is optional.** If the `ComfyUIClient` import fails, `comfy_client` stays `None`; if `connect()` fails at startup, the client exists but reports disconnected. Either way every job goes through `DirectGenerator`. Requests with guided fields (ControlNet, reference images, inpaint, outpaint, background replace) use `DirectGenerator` even when ComfyUI is connected. Both paths are tested.
+- **ComfyUI is optional.** If the `ComfyUIClient` import fails, `comfy_client` stays `None` and every job goes through `DirectGenerator`. If ComfyUI is unreachable at startup, the client exists, a background loop keeps reconnecting with backoff, and jobs use `DirectGenerator` until it connects (each job path also reconnects on demand). Requests with guided fields (ControlNet, reference images, inpaint, outpaint, background replace) use `DirectGenerator` even when ComfyUI is connected, and so do requests ComfyUI's fixed workflow cannot honour - `loras`, or a model or scheduler with no ComfyUI mapping (`comfy_image_unsupported_reason`, `utils/comfy_workflows.py`). Both paths are tested.
 - **Outputs are namespaced by `job_id`** so concurrent jobs cannot collide on filenames.
 - **Seed handling**: `-1` is a sentinel meaning "random" and gets resolved (and reported) by the generator so the user can re-roll deterministically.
 
@@ -475,8 +496,8 @@ Notes:
 
 Same shape as image, but:
 
-- Uses ComfyUI whenever it is connected (`generate_video_with_comfyui`): a fixed SVD-XT image-to-video workflow of 14 frames that ignores the model, prompt, duration and LoRAs. Each output file is saved as `OUTPUT_DIR/<job_id>/video_NNN.<ext>` (`.webp` by default) and returned as `videos`.
-- Otherwise uses `DirectVideoGenerator`, which writes one `video.mp4` per job via `imageio`.
+- Uses ComfyUI only for an image-to-video job (one with `image_path`) whose model is an SVD model and that has no LoRAs, when ComfyUI is connected (`generate_video_with_comfyui`; `comfy_video_unsupported_reason` declines anything else before uploading): a fixed SVD-XT workflow of 14 frames that ignores the prompt and duration. Each output file is saved as `OUTPUT_DIR/<job_id>/video_NNN.<ext>` (`.webp` by default) and returned as `videos`.
+- Otherwise - every text-to-video job, any other model, LoRAs, or a ComfyUI that does not accept the job - uses `DirectVideoGenerator`, which writes one `video.mp4` per job via `imageio`.
 
 ### 5.4 Timeline export
 
@@ -484,7 +505,7 @@ Same shape as image, but:
 
 1. Renders each frame as an RGB PIL image (compositing layers via `Image.alpha_composite`, fitting via `Image.thumbnail`, applying per-layer opacity).
 2. Encodes the frame stream into an MP4 via `imageio.get_writer(output_path, fps=...)`.
-3. If `audio_layers` is non-empty, writes an intermediate `*-silent.mp4`, then runs `ffmpeg` (via `imageio_ffmpeg.get_ffmpeg_exe()`) with a generated `-filter_complex` graph that:
+3. If `audio_layers` is non-empty, writes the frames to an intermediate temp file beside the destination (`tempfile.mkstemp`, named `.<stem>-XXXX.silent.mp4`, so it cannot clobber an existing file), then runs `ffmpeg` (via `imageio_ffmpeg.get_ffmpeg_exe()`) with a generated `-filter_complex` graph that:
    - `atrim`s each source by `source_time_ms` + `duration_ms`,
    - normalizes PTS,
    - applies fade-in/out via a piecewise `volume=` expression,
@@ -523,11 +544,12 @@ Each `/api/v1/*` router lives in `backend/api/<area>.py` and delegates to the im
 | Router | Prefix | Tag | Implementation | Notes |
 |--------|--------|-----|----------------|-------|
 | `edit.py` | `/api/v1/edit` | `Edit` | `backend/edit_tools/service.py` (`run_edit_operation`) | U2-Net background removal on onnxruntime, Real-ESRGAN upscale (2x/4x, general or anime), GFPGAN face restore |
-| `batch.py` | `/api/v1/batch` | `Batch` | `backend/services/batch_service.py` | ZIP export, format conversion (png/jpg/webp), optional resize |
 | `retrieval.py` | `/api/v1/retrieval` | `Retrieval` | `backend/services/retrieval/` | AI Director index: ingest, query, clear, stats |
 | `comfy_graph.py` | `/api/v1/comfy` | `ComfyUI Interop` | `backend/utils/comfy_graph_guard.py` + `comfy_client.py` | Forwards an allow-listed API-format graph to a connected ComfyUI (409 when none) |
 
-The edit, batch and comfy routers apply `slowapi` limits (`@limiter.limit(LIMITS["..."])`); the retrieval router has none. Batch and retrieval raise structured `{error, error_code}` details; edit and comfy raise plain-string details.
+The edit and comfy routers apply `slowapi` limits (`@limiter.limit(LIMITS["..."])`); the retrieval router has none. The `/api/v1/batch` router (ZIP export) was removed in 3.5.0; batch image generation is `POST /api/generate/image/batch` in `main.py`. Edit and comfy refusals are `{error_code, message}` details built by `backend/utils/refusals.py` (codes such as `source-not-found`, `upscale-too-large`, `comfy-not-connected`, `comfy-graph-unsupported`); the retrieval router raises structured `{error, error_code}` details.
+
+**Refusal contract.** Every refusal a user can act on, in `main.py` and the routers alike, is `HTTPException(detail={"error_code", "message"})` from `refusal(...)` / `refusal_from(...)`, with a code from `REFUSAL_CODES` (30 codes). The Main process never shows backend text: `toSafeRendererError` (`electron/services/security.ts`) maps a registered code to the app's own copy in `electron/services/refusalCopy.ts` and anything else to a generic message. A test on each side keeps the two code lists equal.
 
 ### 5.7 Sanitization
 
@@ -535,12 +557,10 @@ The edit, batch and comfy routers apply `slowapi` limits (`@limiter.limit(LIMITS
 
 | Function | Used for |
 |----------|----------|
-| `sanitize_path(path)` | Path-traversal prevention on batch `image_ids` and on ComfyUI graph string inputs |
+| `sanitize_path(path)` | Path-traversal prevention on ComfyUI graph string inputs (`comfy_graph_guard.py`) |
 | `sanitize_model_name(name)` | Model-name inputs in imported ComfyUI graphs (`comfy_graph_guard.py`) |
-| `sanitize_prompt(text)` | Defined and unit-tested, but no route calls it: prompts reach the generators as typed |
-| `validate_base64(data)` | Defined and unit-tested, but no route calls it (edit requests take file paths, not base64) |
 
-Only the path and model-name validators are wired into routes today.
+Those are the module's only two functions (the unused `sanitize_prompt` and `validate_base64` are gone), and the ComfyUI graph guard is their only caller. Renderer-named media paths are checked separately, by the media allow-list in `backend/utils/media_paths.py` (`MediaPathPolicy`).
 
 ---
 
@@ -567,7 +587,7 @@ sequenceDiagram
     Py->>Py: run_migrations(DATABASE_PATH)
     Py->>Py: lifespan: connect ComfyUI if reachable, create DirectGenerator + DirectVideoGenerator
     Py->>Py: ModelManager.scan_models()
-    BP->>Py: poll GET / until it answers
+    BP->>Py: poll GET /api/handshake?nonce=... until the HMAC proof verifies
     BP-->>App: ready
 ```
 
@@ -585,13 +605,15 @@ sequenceDiagram
     participant BP as backendProcess
 
     U->>E: settings:update(patch)
+    E->>E: a new defaultOutputPath must hold a picker grant (folderGrants.consume)
+    E->>E: validateSettingsPatch(patch)
     E->>OR: getAppSettings()           # current
     E->>S: store.set('settings', merged)
     E->>OR: rememberOutputRoot(resolveOutputPath(merged, userData))
     E->>E: shouldRestartBackend(current, merged)?
     alt restart needed (e.g. defaultOutputPath)
         E->>BP: restartIfRunning()
-        BP->>BP: stop child, spawn fresh, await GET /
+        BP->>BP: stop child, spawn fresh, await GET /api/handshake
         BP-->>E: true
     end
     E-->>U: nextSettings
@@ -603,7 +625,9 @@ sequenceDiagram
 
 ```mermaid
 flowchart TD
+    Pick["Renderer dialog.selectMediaFiles()"] --> Grant["importGrants.grant(paths) - one-time, 10 min, never UNC"]
     UImp["Renderer assets.importFiles(paths[])"] --> EImp["mainIpc 'assets:import-files'"]
+    EImp --> Check["refuse UNC / device paths and paths without a grant (importGrants.consume)"]
     EImp --> Type["resolveImportedMediaType(ext) - image/video/audio/null"]
     EImp --> Mkdir["mkdir <outputRoot>/imports"]
     EImp --> Cp["fs.copyFile(source → outputRoot/imports/<safeName>)"]
@@ -617,7 +641,7 @@ flowchart TD
     CpE --> ResE["{success, destinationPath}"]
 ```
 
-Key invariant: **export sources are confined to managed output roots** and **export destinations to OS user directories**. Import is the exception: its sources are checked only by file extension, then copied into the managed `imports/` folder. Cross-direction escapes return structured errors rather than throwing; the renderer treats both as recoverable.
+Key invariant: **export sources are confined to managed output roots** and **export destinations to OS user directories**. Import is the exception: its sources must be paths the native picker just produced (a one-time grant, never a UNC or device path) with a supported media extension, and are then copied into the managed `imports/` folder. Cross-direction escapes return structured errors rather than throwing; the renderer treats both as recoverable.
 
 ---
 
@@ -627,10 +651,10 @@ State is split across **four** stores. Knowing where each lives is essential.
 
 | Store | Backed by | Owner | Lifetime | Examples |
 |-------|-----------|-------|----------|----------|
-| **Renderer Zustand persist** | Browser storage under the `vision-studio-storage` key, written through `debouncedPersistStorage.ts` (400 ms debounce, flushed on hide/unload) | Renderer | Per-window-profile | UI prefs, projects, prompt history (capped 50), prompt templates, custom style presets, recent projects, batch results (capped 200), asset library cache (capped 500), collections, timeline sequences/tracks/clips, iteration graph |
+| **Renderer Zustand persist** | IndexedDB (database `vision-studio`, object store `persist`; `localStorage` fallback) under the `vision-studio-storage` key, persist version 2, written through `debouncedPersistStorage.ts` (400 ms debounce, flushed on hide/unload) | Renderer | Per-window-profile | UI prefs, projects, prompt history (capped 50), prompt templates, custom style presets, recent projects, batch results (capped 200), asset library cache (capped 500), collections, timeline sequences/tracks/clips, iteration graph |
 | **electron-store** | JSON file in `userData` (whole file encrypted with a `safeStorage`-protected key when OS encryption is available; BYOK secrets encrypted again) | Main | Per-OS-user-install | App settings, recent projects, first-run flag, downloaded models registry, managed output roots, **multi-account preferences and OpenRouter API keys**, and the Foundry's Hugging Face and CivitAI download tokens (`downloadTokens` key, each token encrypted with `safeStorage`, never written when OS encryption is unavailable - `electron/services/downloadTokens.ts`) |
 | **`JobManager`** | Python dict + lock, persisted to the SQLite `jobs` table by a background writer thread | Backend | Live jobs in memory; history (last 24 h) survives a backend restart | Active and recent jobs, progress, results |
-| **SQLite (`vision_studio.db`)** | File in `<userData>/data/vision_studio.db` (WAL mode) | Backend | Per-OS-user-install | `jobs` (job history: params, status, progress, result, error, UTC timestamps) and `schema_version` - schema version 2; migration 002 dropped the never-used `images` and `settings` tables (see [`DATABASE_SCHEMA.md`](./DATABASE_SCHEMA.md)). |
+| **SQLite (`vision_studio.db`)** | File in `<userData>/data/vision_studio.db` (WAL mode, best-effort: the job store's writer falls back to the default journal mode if it cannot enable WAL) | Backend | Per-OS-user-install | `jobs` (job history: params, status, progress, result, error, UTC timestamps) and `schema_version` - schema version 2; migration 002 dropped the never-used `images` and `settings` tables (see [`DATABASE_SCHEMA.md`](./DATABASE_SCHEMA.md)). |
 
 **Filesystem state** sits underneath all of this:
 
@@ -654,8 +678,8 @@ State is split across **four** stores. Knowing where each lives is essential.
 |-------|-------|-----------|
 | Renderer | Untrusted - arbitrary user input, web technology | `contextIsolation: true`, `nodeIntegration: false`, no remote module, CSP via `contentSecurityPolicy.ts` |
 | Preload | Mediator | Exposes ONLY the typed `electron` namespace; no `process`, `require`, or `electron` re-exports |
-| Main | Trusted | Path/URL/store-key validation on untrusted input (import paths are extension-checked only); mostly `fs.promises`, with a few sync calls (`secureStore.ts`, `backendProcess.ts`, the import name check) |
-| Backend | Trusted | Localhost-only; per-launch token; Pydantic validation; rate-limited (not `/api/health`, `/ws` or retrieval); path and model-name inputs sanitized |
+| Main | Trusted | Every IPC argument validated against the zod contract (`shared/ipcContract.ts`) for a trusted sender frame; path/URL validation on untrusted input (import paths and a new output folder need a one-time picker grant); mostly `fs.promises`, with a few sync calls (`secureStore.ts`, `backendProcess.ts`, the import name check) |
+| Backend | Trusted | Localhost-only; `Host` header allow-list; per-launch token; Pydantic validation; rate-limited (not `/api/health`, `/ws` or retrieval); renderer-named media paths confined to the media allow-list; ComfyUI graph path and model-name inputs sanitized |
 
 ### 8.2 Threat model summary
 
@@ -663,23 +687,29 @@ State is split across **four** stores. Knowing where each lives is essential.
 |--------|------------|
 | Malicious paths in IPC (`../../etc/passwd`) | `resolveManagedAssetPath` + `resolveSafeExportDestination` confine I/O |
 | Malicious `open-external` URL | `isSafeExternalUrl` whitelist |
-| Malicious store key write | `isAllowedStoreKey` whitelist |
+| Malicious store write | No generic store channel exists; settings, accounts and tokens go through typed, schema-validated channels (`settings:update` is a strict schema) |
+| Renderer-chosen import source or output folder (e.g. a UNC path that leaks NTLM credentials) | One-time grants from the native picker (`pathGrants.ts`); UNC / device paths are never granted |
+| DNS rebinding against the auth-exempt routes | `TrustedHostMiddleware` Host allow-list (`127.0.0.1`, `localhost`) |
 | Local user runs another HTTP client against `:8000` | `x-vision-studio-token` per-launch auth (the renderer never holds the token; Main adds it to every backend request). `/outputs/*` is exempt, so any local process can fetch generated media, which is also on disk |
 | OpenRouter key disclosure | Stored encrypted via OS keychain; never returned to the renderer in plaintext |
 | Backend stack traces leaking to renderer | `toSafeRendererError` forwards no backend text, only app copy for an allow-listed refusal code; tests on both sides keep the code lists equal |
-| FFmpeg shell injection (timeline export) | Audio command built as `argv` array with `subprocess.run(check=True, capture_output=True)` - no shell |
-| Rate-limit-bypassed expensive endpoints | `slowapi` `@limiter.limit` on every `main.py` HTTP route except `/api/health`, and on the edit, batch and comfy routers; the retrieval router is not limited. Limits are per-IP |
-| Migration data loss | Migrations are append-only and version-numbered. A failed migration is logged and skipped, and later ones still run (`db/migrate.py`) |
+| FFmpeg shell injection (timeline export) | Audio command built as an `argv` list and run with `subprocess.Popen` (polled, so a cancel stops it) - no shell |
+| Rate-limit-bypassed expensive endpoints | `slowapi` `@limiter.limit` on every `main.py` HTTP route except `/api/health`, and on the edit and comfy routers; the retrieval router is not limited. Limits are per peer address |
+| Migration data loss | Migrations are append-only and version-numbered. The first failed migration stops the run with `MigrationError` (`db/migrate.py`), leaving the database at the last successful version; the backend then starts with job history in memory only, rather than writing into a half-migrated database |
 
 ### 8.3 Files to read for security work
 
-- `electron/services/security.ts` - URL/path/key validators
+- `shared/ipcContract.ts` + `electron/ipc-handlers/ipcHandle.ts` + `electron/ipc-handlers/ipcSenderPolicy.ts` - IPC schemas, sender check, reply envelope
+- `electron/services/security.ts` - URL/path/openable-file validators, `toSafeRendererError`
+- `electron/services/refusalCopy.ts` + `backend/utils/refusals.py` - the refusal-code contract
+- `electron/services/pathGrants.ts` - one-time picker grants
 - `electron/services/outputRoots.ts` - managed roots
 - `electron/services/secureStore.ts` - `safeStorage` fallback behavior
 - `electron/services/contentSecurityPolicy.ts` - CSP headers
 - `backend/middleware/rate_limit.py` - limiter
-- `backend/utils/sanitization.py` - text/path/base64 validators
-- `backend/main.py` - auth middleware (`require_local_auth_token`)
+- `backend/utils/sanitization.py` - ComfyUI graph path and model-name validators
+- `backend/utils/media_paths.py` - the media path allow-list
+- `backend/main.py` - auth middleware (`require_local_auth_token`), Host allow-list (`allowed_backend_hosts`)
 - [`archive/2026-04-18-security-audit.md`](./archive/2026-04-18-security-audit.md) - the April 2026 audit findings (a historical snapshot, not the current state)
 
 ---
@@ -693,7 +723,7 @@ State is split across **four** stores. Knowing where each lives is essential.
 | Main build | `vite-plugin-electron` | `dist-electron/main.mjs`, `dist-electron/preload.cjs` | Main is ESM; the preload is always CommonJS (`vite.config.ts`) |
 | Packaging | electron-builder (`electron-builder.yml`, `electron-builder.windows.json`) | Windows: NSIS web installer + portable ZIP (x64). macOS: DMG + ZIP (arm64). Linux: AppImage (x64). `extraResources` copies the backend bundle folder | Signing checks: `scripts/verify-release-signing.cjs` |
 | Test gates | Vitest, Playwright, pytest | CI artefacts + JUnit | See `package.json` `test:*` scripts |
-| Type and lint gates | `npm run typecheck`; ESLint (`npm run lint`, `--max-warnings=0`) | - | Only the type check runs in CI (`pr-gate.yml`, `release.yml`); lint is local |
+| Type and lint gates | `npm run typecheck`; ESLint (`npm run lint`, `--max-warnings=0`) | - | Both gate every PR (`pr-gate.yml`); `release.yml` runs the type check only |
 
 ### Production layout (Windows example)
 
@@ -724,8 +754,8 @@ pull request. Run the command in each row for the current figure.
 
 | Layer | Framework | Count with | Notes |
 |-------|-----------|------------|-------|
-| Unit + integration + component | Vitest 4.1 | `npx vitest run` | Two projects in `vitest.config.ts`: `unit` (node environment) and `component` (jsdom 28 + Testing Library) |
-| E2E | Playwright 1.58 + Electron | `npx playwright test --list` | Every spec but one launches the real app - through `tests/e2e/fixtures/electron.fixture`, or, in `generate-completion.spec.ts:60`, a direct `electron.launch`. Only `performance/performance.spec.ts` uses a plain browser against `vite preview`, because Electron serves the renderer over `file://`, which yields no resource or paint timing to measure |
+| Unit + integration + component | Vitest 5.1 | `npx vitest run` | Two projects in `vitest.config.ts`: `unit` (node environment) and `component` (jsdom 31 + Testing Library, `@testing-library/jest-dom` 8) |
+| E2E | Playwright 1.66 + Electron | `npx playwright test --list` | Every spec but one launches the real app - through `tests/e2e/fixtures/electron.fixture`, or, in `generate-completion.spec.ts:63`, a direct `electron.launch`. Only `performance/performance.spec.ts` uses a plain browser against `vite preview`, because Electron serves the renderer over `file://`, which yields no resource or paint timing to measure |
 | Accessibility | axe-core, injected | (within E2E) | `tests/e2e/accessibility.spec.ts:49` reads `node_modules/axe-core/axe.min.js` and injects it. `@axe-core/playwright`'s `AxeBuilder` calls `context.newPage()`, which Electron's `BrowserContext` does not support |
 | Visual regression | Playwright snapshots | (within E2E) | `npm run test:visual`. Baselines are per platform - `tests/e2e/visual/snapshots/` holds a Windows (`-win32`) and a Linux (`-linux`) set, and each platform compares only against its own. There is no macOS set. CI never writes baselines (see CONTRIBUTING.md) |
 | Backend | pytest | `cd backend && python -m pytest --collect-only -q` | `backend/pytest.ini` sets testpaths and excludes the benchmark tier |
@@ -738,25 +768,27 @@ thing it checks failed silently at least once.
 
 | Gate | Guards against |
 |------|----------------|
-| `tests/electron-bridge-mount-paths.test.ts` | A `window.electron` dereference on a mount path. `src/types/electron.d.ts:509` declares the bridge required, so the compiler cannot see that it is absent under `vite preview` and the dev server |
+| `tests/electron-bridge-mount-paths.test.ts` | A `window.electron` dereference on a mount path. `src/types/electron.d.ts:53` declares the bridge required, so the compiler cannot see that it is absent under `vite preview` and the dev server |
 | `tests/ci-typecheck-gate.test.ts` | A CI type-check that compiles zero files (see below) |
 | `tests/playwright-config.test.ts` | The E2E preview server binding a shared Vite default port, where `reuseExistingServer` can adopt an unrelated project's build |
 | `tests/version-sync.test.ts` | `package.json`, the OpenAPI spec, the README release line, and the CHANGELOG heading drifting apart - including a README that calls an unpublished (`Unreleased`) version the current release |
 | `tests/docs-links.test.ts` | A dead relative link or heading anchor in a public doc, a plan or a superpowers record - checked case-exactly, because NTFS/APFS resolve what GitHub 404s - and an absolute local-filesystem link (`/C:/...`) that only resolves on one machine |
-| `src/**/carbon-pro-tokens.test.ts`, `ui-glyphs.test.ts` | Design-token and glyph drift from `DESIGN.md` |
+| `src/styles/carbon-pro-tokens.test.ts`, `src/styles/ui-glyphs.test.ts`, `src/styles/icon-free.test.ts` | Design-token, glyph and icon drift from `DESIGN.md` |
 
 ### CI gates
 
-**PR gate** - [`.github/workflows/pr-gate.yml`](../.github/workflows/pr-gate.yml), five
+**PR gate** - [`.github/workflows/pr-gate.yml`](../.github/workflows/pr-gate.yml), seven
 parallel jobs, all required:
 
 | Job | Command | Line |
 |-----|---------|------|
-| TypeScript | `npm run typecheck` | `:35` |
-| Lockfile | `package-lock.json` matches `package.json` under npm 10, and a fresh resolution succeeds | `:53`, `:61` |
-| Dependency Audit (shipped) | `npm run audit:prod` | `:85` |
-| Frontend Tests | `npx vitest run` | `:102` |
-| Backend Tests | `python -m pytest` | `:139` |
+| TypeScript | `npm run typecheck` | `:39` |
+| ESLint | `npm run lint` (zero warnings) | `:56` |
+| Production Build | `npm run build` | `:73` |
+| Lockfile | `package-lock.json` matches `package.json` under npm 10, and a fresh resolution succeeds | `:91`, `:99` |
+| Dependency Audit (shipped) | `npm run audit:prod` | `:123` |
+| Frontend Tests | `npx vitest run` | `:140` |
+| Backend Tests | `pip-audit` of the locked backend runtime (`backend/requirements/runtime-linux.txt`), then `python -m pytest` | `:177`, `:189` |
 
 > The TypeScript job ran `npx tsc --noEmit` until v3.4.0. `tsconfig.json` is a
 > solution file (`"files": []` plus `references`), and TypeScript only follows
@@ -768,14 +800,13 @@ parallel jobs, all required:
 > added to `references` without being added to the `typecheck` script.
 
 **Release gate** - [`.github/workflows/release.yml`](../.github/workflows/release.yml)
-runs the PR gate's type check, Vitest and pytest (not the dependency audit), plus
-`npm run build` (`:58`), the Playwright E2E suite
-(`:66`), `npm run release:signing:check` (`:102`), and `npm run package:win:signed`
-(`:121`).
+runs the PR gate's type check (`:50`), Vitest (`:53`) and pytest (`:59`) - not
+ESLint, the lockfile check or either dependency audit - plus `npm run build`
+(`:64`), the Playwright E2E suite (`:82`), `npm run release:signing:check`
+(`:136`), and `npm run package:win:signed` (`:155`).
 
-`npm run lint` is **not** run by any workflow. The script exists
-(`eslint src electron --max-warnings=0`) and is worth running locally, but it does
-not gate a merge; do not read a green PR Gate as a lint pass.
+`npm run lint` (`eslint src electron --max-warnings=0`) gates every PR through
+the PR gate's ESLint job; the release workflow does not re-run it.
 
 ---
 
@@ -792,8 +823,8 @@ sequenceDiagram
     participant GH as GitHub Release
 
     Dev->>CI: Push to feature branch / PR
-    CI->>CI: typecheck + lockfile + audit:prod + vitest + pytest
-    CI-->>Dev: ✅/❌
+    CI->>CI: typecheck + lint + build + lockfile + audit:prod + vitest + pip-audit + pytest
+    CI-->>Dev: pass / fail
     Dev->>Dev: Bump version + CHANGELOG (no workflow does this), merge to main
     Dev->>Rel: Push tag vX.Y.Z (or workflow_dispatch)
     Dev->>RML: same tag (or workflow_dispatch)
@@ -842,7 +873,7 @@ Local rehearsal: `npm run test:build` (= `build:windows` + a sanity message).
 3. **Open a panel and trace one feature end-to-end.** A great first read is the image-generation flow:
    - `src/pages/GeneratePanel.tsx` (entry point UI)
    - `src/store/slices/generationSlice.ts` (action + state)
-   - `electron/preload.ts` → `electron.generation.generateImage`
+   - `shared/ipcContract.ts` (`IPC_BRIDGE.generation.generateImage`, exposed by `electron/preload.ts`) → `electron.generation.generateImage`
    - `electron/ipc-handlers/generation.ts` → `generation:generate-image` handler
    - `backend/main.py` → `POST /api/generate/image` → `process_image_generation` → `DirectGenerator`
 4. **Run the relevant tests** for whatever you change. CI will not be merciful.
@@ -861,4 +892,11 @@ dependency), debounced store persistence, the `downloadTokens` store key, the
 Hugging Face and edit output folders, the five PR-gate jobs, per-platform visual
 baselines and the release state were compared with the tree and corrected._
 
-_Canonical source: `package.json`, `backend/main.py`, `electron/services/mainProcess.ts`, `electron/preload.ts`, `backend/db/migrations/001_initial_schema.py`._
+_Re-checked 2026-12-21 at 3.5.0: versions (Electron 45, Vite 8, Framer Motion 15,
+Vitest 5.1, jsdom 31, Playwright 1.66), the IPC contract in `shared/ipcContract.ts`
+(no `store:*` channels, picker grants), handshake readiness, the Host allow-list,
+the refusal-code contract, the removed batch router, IndexedDB persistence, the
+16 store slices, the seven PR-gate jobs and the workflow line numbers were
+compared with the tree and corrected._
+
+_Canonical source: `package.json`, `backend/main.py`, `electron/services/mainProcess.ts`, `shared/ipcContract.ts`, `electron/preload.ts`, `backend/db/migrations/`._

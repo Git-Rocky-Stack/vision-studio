@@ -123,6 +123,24 @@
         }
       }
     },
+    "/api/generate/image/batch": {
+      "post": {
+        "tags": ["Generation"],
+        "summary": "Start several image generation jobs in one call (async)",
+        "description": "Every item is pre-flighted before any job exists: a refusal names the item (\"Prompt N: ...\"), keeps its error_code, and queues nothing. Jobs run in order, one after another. The whole batch counts once against the route's 10/minute rate limit.",
+        "operationId": "generateImageBatch",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ImageBatchGenerationRequest" } } }
+        },
+        "responses": {
+          "200": { "description": "Jobs accepted", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/BatchJobResponse" } } } },
+          "400": { "description": "An item's guided source image is outside the allowed media roots" },
+          "422": { "description": "Validation failure: no requests, more than 500, or an item that fails the single-image checks" },
+          "429": { "$ref": "#/components/responses/RateLimited" }
+        }
+      }
+    },
     "/api/generate/video": {
       "post": {
         "tags": ["Generation"],
@@ -702,6 +720,15 @@
           "message": { "type": "string" }
         }
       },
+      "BatchJobResponse": {
+        "type": "object",
+        "required": ["job_ids", "status", "message"],
+        "properties": {
+          "job_ids": { "type": "array", "items": { "type": "string" }, "description": "One job id per request, in request order" },
+          "status": { "type": "string", "example": "pending" },
+          "message": { "type": "string", "example": "3 image generation jobs started" }
+        }
+      },
       "JobSummary": {
         "type": "object",
         "properties": {
@@ -1030,6 +1057,13 @@
           "outpaint": { "allOf": [{ "$ref": "#/components/schemas/OutpaintPassPayload" }], "nullable": true },
           "background_replace": { "allOf": [{ "$ref": "#/components/schemas/BackgroundReplacePayload" }], "nullable": true, "description": "The new background comes from prompt" },
           "denoising_strength": { "type": "number", "minimum": 0.05, "maximum": 1, "default": 0.75, "description": "Image-to-image and inpaint strength" }
+        }
+      },
+      "ImageBatchGenerationRequest": {
+        "type": "object",
+        "required": ["requests"],
+        "properties": {
+          "requests": { "type": "array", "minItems": 1, "maxItems": 500, "items": { "$ref": "#/components/schemas/ImageGenerationRequest" }, "description": "One image request per prompt, queued in order" }
         }
       },
       "VideoGenerationRequest": {

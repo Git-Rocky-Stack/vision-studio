@@ -14,7 +14,7 @@ graph TB
     subgraph Renderer["Renderer (Chromium, sandboxed)"]
         UI[React 19 + Vite + Zustand + panel layout]
     end
-    subgraph Main["Main (Electron 42, Node.js)"]
+    subgraph Main["Main (Electron 45, Node.js)"]
         IPC[ipcMain handlers]
         Spawn[BackendProcessService]
         Store[(electron-store + safeStorage)]
@@ -89,7 +89,7 @@ sequenceDiagram
     B-->>E: { job_id, "pending" }
     E-->>U: { success, jobId }
     T->>J: update_job(processing, 0)
-    alt ComfyUI connected and no guided fields
+    alt ComfyUI connected, no guided fields or LoRAs, model and scheduler mapped
         T->>CC: queue_prompt(workflow)
         CC-->>T: outputs
         T->>FS: write OUTPUT_DIR/<job>/image_NNN.<ext>
@@ -121,8 +121,8 @@ sequenceDiagram
     U->>E: generation.generateImage(params)
     E->>UA: getActiveAccount()
     UA-->>E: { provider:"openrouter", model:"...", apiKeyStored:true }
-    E->>E: validate (prompt-only, no ControlNet, reference, mask, inpaint, outpaint or background inputs, model selected)
-    E->>E: setOpenRouterJob(pending)
+    E->>E: validate (prompt-only, no ControlNet, reference, mask, inpaint, outpaint or background inputs, no LoRAs, API key stored, model selected)
+    E->>E: openRouterImageJobStore.set(pending)
     E-->>U: { success, jobId: openrouter-image-<uuid> }
     E->>UA: getOpenRouterApiKey(accountId)  (decrypts via safeStorage)
     E->>OR: generateImage({apiKey, model, prompt, ...})
@@ -130,8 +130,8 @@ sequenceDiagram
     API-->>OR: image data URL(s)
     OR-->>E: { images, responseId, content, model }
     E->>FS: write outputRoot/openrouter/YYYY-MM-DD/<jobId>-<n>.<ext>
-    E->>E: patchOpenRouterJob(completed)
-    E-->>U: generation:progress { completed, 100 }
+    E->>E: openRouterImageJobStore.patch(completed)
+    E-->>U: generation:progress { completed, 100 } (every store change emits one)
 ```
 
 ---
@@ -147,13 +147,15 @@ sequenceDiagram
     participant OR as outputRoots
     participant BP as backendProcess
     U->>E: settings:update(patch)
+    E->>E: a new defaultOutputPath must hold a picker grant (folderGrants.consume)
+    E->>E: validateSettingsPatch(patch)
     E->>OR: getAppSettings()
     E->>S: store.set('settings', merged)
     E->>OR: rememberOutputRoot(resolveOutputPath(merged, userData))
     E->>E: shouldRestartBackend(prev, next)?
     alt restart needed
         E->>BP: restartIfRunning()
-        BP->>BP: stop child, spawn fresh, await GET /
+        BP->>BP: stop child, spawn fresh, await GET /api/handshake
         BP-->>E: true
     end
     E-->>U: nextSettings
@@ -165,7 +167,9 @@ sequenceDiagram
 
 ```mermaid
 flowchart TD
+    Pick["Renderer dialog.selectMediaFiles()"] --> Grant["importGrants.grant(paths): one-time, 10 min, never UNC"]
     UImp["Renderer assets.importFiles(paths[])"] --> EImp["mainIpc 'assets:import-files'"]
+    EImp --> Check["refuse UNC / device paths and paths without a grant (importGrants.consume)"]
     EImp --> Type["resolveImportedMediaType(ext) -> image/video/audio/null"]
     EImp --> Mkdir["mkdir <outputRoot>/imports"]
     EImp --> Cp["fs.copyFile(source -> outputRoot/imports/<safeName>)"]
@@ -205,29 +209,17 @@ stateDiagram-v2
 
 ```mermaid
 erDiagram
-    images {
-        INTEGER id PK
-        TEXT prompt
-        TEXT negative_prompt
-        TEXT model
-        INTEGER width
-        INTEGER height
-        INTEGER seed
-        TEXT created_at
-        TEXT data
-    }
     jobs {
-        INTEGER id PK
+        TEXT id PK
         TEXT type
         TEXT status
         REAL progress
+        TEXT params
+        TEXT result
+        TEXT error
+        TEXT output_dir
         TEXT created_at
         TEXT completed_at
-        TEXT error
-    }
-    settings {
-        TEXT key PK
-        TEXT value
         TEXT updated_at
     }
     schema_version {
@@ -257,7 +249,7 @@ sequenceDiagram
     Py->>Py: run_migrations(DATABASE_PATH)
     Py->>Py: lifespan: connect ComfyUI if reachable, create DirectGenerator + DirectVideoGenerator
     Py->>Py: ModelManager.scan_models()
-    BP->>Py: poll GET / until it answers
+    BP->>Py: poll GET /api/handshake?nonce=... until the HMAC proof verifies
     BP-->>App: ready
 ```
 
@@ -275,7 +267,7 @@ sequenceDiagram
     participant R2 as Cloudflare R2 (updates.vision-studio-x.com)
     participant GH as GitHub Release
     Dev->>CI: Push branch / open PR
-    CI->>CI: typecheck + audit:prod + vitest + pytest
+    CI->>CI: typecheck + lint + build + lockfile + audit:prod + vitest + pip-audit + pytest
     CI-->>Dev: PASS / FAIL
     Dev->>Dev: Bump version + CHANGELOG (no workflow does this), merge to main
     Dev->>Rel: Push tag vX.Y.Z (or workflow_dispatch)
@@ -294,13 +286,13 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    R["Renderer (UNTRUSTED)<br/>contextIsolation: true<br/>nodeIntegration: false<br/>sandbox-able"]
+    R["Renderer (UNTRUSTED)<br/>contextIsolation: true<br/>nodeIntegration: false<br/>sandbox: true"]
     P["Preload (mediator)<br/>contextBridge.exposeInMainWorld('electron', api)"]
     M["Main (TRUSTED)<br/>fs/path/process,<br/>store/safeStorage,<br/>backend supervision"]
-    B["Backend (TRUSTED, loopback)<br/>x-vision-studio-token,<br/>Pydantic, slowapi,<br/>path + model-name sanitization"]
+    B["Backend (TRUSTED, loopback)<br/>x-vision-studio-token, Host allow-list,<br/>Pydantic, slowapi, media-path allow-list,<br/>path + model-name sanitization"]
     R -->|typed window.electron.*| P
     P -->|ipcRenderer.invoke| M
     M -->|axios + token| B
     R -->|"img/video: /outputs/* (no token)"| B
-    B -- "CORS: localhost:5173 only<br/>Static /outputs: token-exempt" --> M
+    B -- "CORS: localhost:5173 and 127.0.0.1:5173 only<br/>Static /outputs: token-exempt" --> M
 ```
