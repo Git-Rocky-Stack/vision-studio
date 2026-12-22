@@ -32,12 +32,12 @@ export function CanvasGuideSection() {
           {
             title: 'Bring an image onto the canvas',
             description:
-              'Use Send to Edit: from the Viewer, from a Batch result, from the image preview, or from the right-click menu on the Story tab canvas. For a video, use Extract to Edit in the Viewer or Extract frame to edit on the asset tile. To edit a library image, open it in the Viewer first. The image becomes the base layer.',
+              'Use Send to Edit in the Viewer (which lists your library assets and batch results) or in the right-click menu on the Story tab canvas. For a video, use Extract to Edit in the Viewer or Extract frame on its tile in Assets. To edit a library image, choose Open on its tile in Assets, then Send to Edit in the Viewer on the Generate tab. The image becomes the base layer.',
           },
           {
             title: 'Pick a tool from the tool strip',
             description:
-              'Tools are grouped into Selection & Transform, Drawing, Shapes & Text, and Navigation (see the tour below). Hover a tool to see its keyboard shortcut, or press the letter while the Canvas tab is open.',
+              'The strip has one row per group: Selection & Transform, Drawing, Shapes & Text, and Navigation (see the tour below). Each pad shows a short word, such as Erase for Eraser and Clone for Clone Stamp. Hover a pad to see the tool name and its keyboard shortcut, or press the letter while the Canvas tab is open.',
           },
           {
             title: 'Set the tool in Tool options',
@@ -47,7 +47,7 @@ export function CanvasGuideSection() {
           {
             title: 'Adjust the image in the Properties panel',
             description:
-              'The Properties panel has Adjust, Filters, Crop, Text, AI Tools, Control, and Region tabs. Layer opacity and blend mode are set on each row in the Layers panel.',
+              'The Properties panel has Adjust, Filters, Crop, Text, AI Tools, Control, and Region tabs. Each row in the Layers panel shows the layer opacity and sets its blend mode; a text layer has its own opacity slider in the Text tab.',
           },
           {
             title: 'Run an AI Tool when you need a pass',
@@ -107,7 +107,7 @@ export function CanvasGuideSection() {
               Size, Hardness, and Opacity are in Tool options, which also show the current source.
               Clear source drops a source you set (Heal goes back to finding texture
               automatically). Retouching changes the image's own pixels, under the adjustments,
-              filters, text, and shapes; every stroke is one undo step, and Before/After shows the
+              filters, text, and shapes; every stroke is one undo step, and Compare shows the
               image without it. Clear retouching removes all of it at once.
             </span>,
             <span>
@@ -146,16 +146,16 @@ export function CanvasGuideSection() {
           items={[
             <span>
               Each layer has its own visibility, opacity, and blend mode. Double-click a layer
-              name to rename it.
+              name, press F2, or choose Rename to rename it.
             </span>,
             <span>
-              Drag a layer by its handle to reorder it (or focus the handle and press Arrow Up or
-              Arrow Down); top layers paint over lower ones. Choose Hide to hide a layer without
+              Drag a layer by its Move handle to reorder it (or focus the handle and press Arrow Up
+              or Arrow Down); top layers paint over lower ones. Choose Hide to hide a layer without
               deleting it, and Lock to prevent accidental edits.
             </span>,
             <span>
-              Use the New Layer, Duplicate Layer, and Delete Layer buttons in the panel header.
-              There is no right-click menu on layers.
+              Use the New, Duplicate, and Remove buttons in the panel header; Remove asks before it
+              deletes the selected layer. There is no right-click menu on layers.
             </span>,
           ]}
         />
@@ -190,17 +190,17 @@ export function CanvasGuideSection() {
             {
               title: 'Create a region',
               description:
-                'Open the Region tab in the Properties panel and choose Create Region Lock. Draw its mask on the canvas with the mask tools: Rectangle (R), Lasso (L), Brush (B), and Eraser (E).',
+                'Region locks belong to a scene, so select a scene first. Open the Region tab in the Properties panel and choose Create Region Lock. Draw its mask on the canvas with the mask tools: Rectangle (R), Lasso (L), Brush (B), and Eraser (E).',
             },
             {
               title: 'Pick the AI tool and prompt',
               description:
-                'Give the region a name and choose its AI Tool. Generative Fill fills the mask from the region prompt, so it needs one; Remove clears the masked content and fills it from the surroundings. Turn on Invert Mask to apply the pass to everything outside the drawn mask instead.',
+                'Give the region a name and choose its AI Tool. Generative Fill fills the mask from the region prompt and Style Transfer restyles the masked area from it while keeping its structure, so both need a prompt; Remove clears the masked content and fills it from the surroundings. Strength sets how strongly the pass applies, and Blend Edges with Feather softens the seam where the result meets the image. Turn on Invert Mask to apply the pass to everything outside the drawn mask instead.',
             },
             {
               title: 'Generate Region',
               description:
-                'Choose Generate Region. The pass runs on the local backend over the current image, which must be a still loaded from Assets; the result is added to Assets and becomes the canvas image. Style Transfer and Upscale have no region-scoped pass, so use them from the AI Tools tab on the whole image.',
+                'Choose Generate Region. The pass runs on the local backend over the current image, which must be a still loaded from Assets; the result is added to Assets and becomes the canvas image. Upscale has no region-scoped pass, so it is shown disabled; upscale the whole image from the AI Tools tab instead.',
             },
           ]}
         />
@@ -215,14 +215,14 @@ export function CanvasGuideSection() {
               listed until you make a new edit.
             </span>,
             <span>
-              <strong>Before/After</strong> shows the original image without your edits, so you can
-              judge a change without undoing it.
+              <strong>Compare</strong> (Before/After) shows the original image without your edits,
+              so you can judge a change without undoing it.
             </span>,
             <span>
-              <strong>Export to Assets</strong> (in the same toolbar) flattens
+              <strong>Export</strong> (Export to Assets, in the same toolbar) flattens
               the image with its adjustments, filters, retouching, text, and shapes into a PNG,
               saves it to <code>&lt;output root&gt;/edits/</code>, and adds it to Assets. Turn
-              Before/After off first; export is disabled while it is on.
+              Compare off first; export is disabled while it is on.
             </span>,
           ]}
         />
@@ -251,7 +251,11 @@ export function CanvasGuideSection() {
           Current-run, scene, and project references can keep composition, style, character, and
           pose language aligned while you refine an image. The same references also feed Generate
           and Story when you move upstream again, so the reference set follows your work, not the
-          panel you happen to be in.
+          panel you happen to be in. When the canvas image is saved in Assets, Round-trip this
+          frame in the Properties panel adds it to the selected clip, scene, or project references:
+          pick a Reference slot (Style, Composition, Character, Pose, or Motion) and choose Add
+          reference. With a timeline clip selected, Set clip poster makes the frame that
+          clip&apos;s poster.
         </p>
       </GuideCallout>
 

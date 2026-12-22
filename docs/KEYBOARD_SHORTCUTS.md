@@ -12,11 +12,17 @@ accept either modifier.
 
 - **Typing is safe.** Single-letter shortcuts, the global undo, redo and `?`
   keys, the Story canvas keys and the Timeline keys are all ignored while focus
-  is in a text field, text area, select, or editable text. Every one of those
+  is on any `input` element (text fields, but also checkboxes, radio buttons and
+  range sliders), a text area, a select, or editable text. Every one of those
   handlers uses the same check, `src/utils/isEditableTarget.ts`.
+- **Dialogs own the keyboard.** While any modal dialog is open (anything marked
+  `aria-modal="true"`), the global undo, redo and `?` keys, the Canvas tab tool
+  and mask letters, the Story canvas keys, the Timeline keys and the review
+  drawer's Esc do nothing, so they cannot act on the surface behind the dialog.
+  Source: `src/utils/modalGuard.ts`.
 - **Panel shortcuts are live only while that panel is on screen.** The Canvas
-  tab tools exist only on the Canvas tab. The generation canvas, with its zoom,
-  context-menu and region-mask keys, is shown only on the Story tab. The
+  tab tools exist only on the Canvas tab. The generation canvas, with its zoom
+  and context-menu keys, is shown only on the Story tab. The
   Timeline keys exist only while the Generate tab shows its timeline workspace
   (the **Stage** centre view, which holds the playback preview with the
   timeline under it; not in Studio mode).
@@ -49,7 +55,7 @@ The Canvas edit history holds up to 100 steps; quick repeats of the same edit
 
 | Keys | Action | Where it is active | Source file |
 |------|--------|--------------------|-------------|
-| Arrow Left / Arrow Right | Resize the left or right dock by 16 px | Focus on a vertical dock resize handle | `src/components/layout/DockviewLayout.tsx` |
+| Arrow Left / Arrow Right | Resize the left or right dock by 16 px | Focus on a vertical dock resize handle (the right dock's handle is shown only in windows at least 1280 px wide; narrower windows open the review dock as a drawer) | `src/components/layout/DockviewLayout.tsx` |
 | Shift+Arrow Left / Shift+Arrow Right | Resize the dock by 48 px | Focus on a vertical dock resize handle | `src/components/layout/DockviewLayout.tsx` |
 | Arrow Up / Arrow Down | Move the split between stacked right-dock panels by 4 percent | Focus on a horizontal panel resize handle | `src/components/layout/DockviewLayout.tsx` |
 | Shift+Arrow Up / Shift+Arrow Down | Move the split by 8 percent | Focus on a horizontal panel resize handle | `src/components/layout/DockviewLayout.tsx` |
@@ -110,14 +116,24 @@ and the same letters then drive the mask tools instead.
 
 | Keys | Action | Where it is active | Source file |
 |------|--------|--------------------|-------------|
-| Arrow Up / Arrow Down | Move the layer up or down the stack | Focus on a layer's drag handle | `src/components/edit/LayerPanel.tsx` |
-| Enter / Esc | Save or cancel the new layer name | Layer rename field (double-click a name to rename) | `src/components/edit/LayerPanel.tsx` |
+| Arrow Up / Arrow Down | Move the layer up or down the stack | Focus on a layer's Move handle | `src/components/edit/LayerPanel.tsx` |
+| Arrow Up / Arrow Down | Select the previous or next layer | Focus on a layer name | `src/components/edit/LayerPanel.tsx` |
+| Home / End | Select the first or last layer | Focus on a layer name | `src/components/edit/LayerPanel.tsx` |
+| F2 | Rename the layer | Focus on a layer name | `src/components/edit/LayerPanel.tsx` |
+| Enter / Esc | Save or cancel the new layer name | Layer rename field (double-click a name, or press F2, to rename) | `src/components/edit/LayerPanel.tsx` |
+
+### Control layer rail
+
+| Keys | Action | Where it is active | Source file |
+|------|--------|--------------------|-------------|
+| Alt+Arrow Up / Alt+Arrow Down | Move the control layer up or down the stack | Focus on a control layer in the rail (Canvas tab editor or Story tab canvas) | `src/components/canvas/CanvasControlLayerRail.tsx` |
 
 ### Properties panel
 
 | Keys | Action | Where it is active | Source file |
 |------|--------|--------------------|-------------|
 | Esc | Close the edit history popover | While the history popover is open | `src/components/edit/EditPropertiesPanel.tsx` |
+| Esc | Close the color picker popover | While a color picker is open | `src/components/edit/ColorPicker.tsx` |
 
 ## Story tab canvas
 
@@ -135,7 +151,12 @@ not triggered by Ctrl, Cmd or Alt chords.
 | Mouse wheel | Zoom in or out 5 percent | Over the Story tab canvas | `src/components/layout/Canvas.tsx` |
 | Shift+drag, or middle-button drag | Pan | Over the Story tab canvas | `src/components/layout/Canvas.tsx` |
 | Right-click, Shift+F10, or the Menu key | Open the canvas context menu | Story tab canvas (the keys need focus on the canvas) | `src/components/layout/Canvas.tsx` |
-| V R L B E, I | Mask tools and invert, as in the Canvas tab | Story tab canvas while region mode is on | `src/components/layout/Canvas.tsx` |
+
+`Canvas.tsx` also maps V, R, L, B, E and I to the mask tools while region mode
+is on, but region mode is only on while the Control or Region tab of the Canvas
+tab's Properties panel is open, and leaving the Canvas tab turns it off
+(`src/components/edit/EditPropertiesPanel.tsx`), so those keys never reach the
+Story tab canvas.
 
 ### Canvas context menu
 
@@ -148,13 +169,14 @@ not triggered by Ctrl, Cmd or Alt chords.
 
 ## Timeline
 
-Active while the Generate tab shows its timeline workspace: the **Canvas**
+Active while the Generate tab shows its timeline workspace: the **Stage**
 centre view, outside Studio mode, where the playback preview sits above the
 timeline. The handler listens on the whole window. It skips text fields, selects and
 editable text; ignores Ctrl/Cmd chords other than Ctrl/Cmd+D; and, outside the
 timeline itself, leaves Space, Home/End and the arrow keys to a focused button,
 link, slider, tab, menu or resize handle (so Space still presses a focused
-button).
+button there). Inside the timeline the transport keys win: Space plays or
+pauses even when a timeline button has focus, so use Enter to press it.
 
 | Keys | Action | Where it is active | Source file |
 |------|--------|--------------------|-------------|
@@ -163,19 +185,19 @@ button).
 | End | Jump to the end of the play range (or the sequence) | Timeline shown | `src/components/layout/Timeline.tsx` |
 | Arrow Left / Arrow Right | Seek 250 ms back or forward | Timeline shown | `src/components/layout/Timeline.tsx` |
 | Shift+Arrow Left / Shift+Arrow Right | Seek 1 second back or forward | Timeline shown | `src/components/layout/Timeline.tsx` |
-| Alt+Arrow Left / Alt+Arrow Right | Nudge the selected clip one frame earlier or later | Timeline shown, a clip selected | `src/components/layout/Timeline.tsx` |
-| S | Split the selected clip at the playhead | Timeline shown, a clip selected | `src/components/layout/Timeline.tsx` |
-| Ctrl/Cmd+D | Duplicate the selected clip | Timeline shown, a clip selected | `src/components/layout/Timeline.tsx` |
-| Delete or Backspace | Delete the selected clip (asks first) | Timeline shown, a clip selected | `src/components/layout/Timeline.tsx` |
+| Alt+Arrow Left / Alt+Arrow Right | Nudge the selected clip one frame earlier or later | Timeline shown, a clip selected on an unlocked track | `src/components/layout/Timeline.tsx` |
+| S | Split the selected clip at the playhead | Timeline shown, a clip selected on an unlocked track | `src/components/layout/Timeline.tsx` |
+| Ctrl/Cmd+D | Duplicate the selected clip | Timeline shown, a clip selected on an unlocked track | `src/components/layout/Timeline.tsx` |
+| Delete or Backspace | Delete the selected clip (asks first) | Timeline shown, a clip selected on an unlocked track | `src/components/layout/Timeline.tsx` |
 | Arrow keys | Seek 1 second back or forward (Shift: 10 seconds) | Focus on the time ruler | `src/components/layout/Timeline.tsx` |
 | Page Up / Page Down | Seek a tenth of the sequence forward or back | Focus on the time ruler | `src/components/layout/Timeline.tsx` |
 | Home / End | Jump to the start or end of the sequence | Focus on the time ruler | `src/components/layout/Timeline.tsx` |
-| Esc | Close the export dialog | Export MP4 dialog open, not while exporting | `src/components/timeline/TimelineExportDialog.tsx` |
-| Enter or Space | Select a frame | Focus on a filmstrip frame | `src/components/timeline/FrameFilmstrip.tsx` |
-| Enter or Space | Select the track | Focus on a track header | `src/components/layout/Timeline.tsx` |
+| Esc | Cancel the running export; while no export is running, close the export dialog | Export MP4 dialog open | `src/components/timeline/TimelineExportDialog.tsx` |
+| Enter or Space | Select a frame | Focus on a filmstrip frame (Animation mode) | `src/components/timeline/FrameFilmstrip.tsx` |
+| Enter | Select the track (Space plays or pauses instead) | Focus on a track header | `src/components/layout/Timeline.tsx` |
 
-Mark In, Mark Out, Clear Range and the retake range controls are toolbar
-buttons with no keyboard shortcut.
+The play range buttons (Range In, Out and Clear) and the retake range controls
+are buttons with no keyboard shortcut.
 
 ## Iteration timeline
 
@@ -205,6 +227,25 @@ buttons with no keyboard shortcut.
 | Space or Enter, then Arrow keys, then Space or Enter (Esc cancels) | Pick up, move and drop a scene (keyboard drag) | Focus on a scene's drag handle | `src/pages/StoryboardPanel.tsx` (dnd-kit keyboard sensor) |
 | Enter or Space | Assign or unassign the character on the active scene | Focus on a character card | `src/components/storyboard/CharacterRefCard.tsx` |
 | Esc | Close the script import dialog | Import Script open, not while generating | `src/components/storyboard/ScriptImportDialog.tsx` |
+| Esc | Close the transition picker and return focus to the transition indicator | Transition picker open | `src/components/storyboard/TransitionPicker.tsx` |
+| Enter | Apply the typed duration | Transition picker, Duration field | `src/components/storyboard/TransitionPicker.tsx` |
+
+## Assets
+
+| Keys | Action | Where it is active | Source file |
+|------|--------|--------------------|-------------|
+| Arrow keys | Move to the neighbouring asset | Focus on an asset card | `src/pages/AssetsPanel.tsx`, `src/hooks/useVirtualGridNavigation.ts` |
+| Home / End | Move to the first or last asset | Focus on an asset card | `src/pages/AssetsPanel.tsx`, `src/hooks/useVirtualGridNavigation.ts` |
+| Space | Select or deselect the asset | Focus on an asset card | `src/pages/AssetsPanel.tsx` |
+| Enter | Open the asset in the Viewer (not for audio) | Focus on an asset card | `src/pages/AssetsPanel.tsx` |
+| Delete | Delete the asset (asks first) | Focus on an asset card | `src/pages/AssetsPanel.tsx` |
+
+## Foundry
+
+| Keys | Action | Where it is active | Source file |
+|------|--------|--------------------|-------------|
+| Arrow Left / Arrow Right | Open the previous or next Foundry section (wraps) | Focus on a Foundry section tab | `src/pages/FoundryPage.tsx` |
+| Home / End | Open the first or last Foundry section | Focus on a Foundry section tab | `src/pages/FoundryPage.tsx` |
 
 ## Generate, Batch and Templates
 
@@ -215,9 +256,8 @@ buttons with no keyboard shortcut.
 | Enter or Space | Open the file picker | Focus on the Start Frame drop zone (Motion section, video) | `src/components/generate/CompactImageDropZone.tsx` |
 | Enter or Space | Expand or collapse the video controls | Focus on the video controls header | `src/components/generate/VideoControls.tsx` |
 | Esc | Cancel | Over-budget dialog open | `src/components/generate/OverBudgetFallbackDialog.tsx` |
-| Enter or Space | Select the result | Focus on a batch result card | `src/components/batch/ResultCard.tsx` |
-| Esc | Close the preview | Image preview open | `src/components/shared/ImagePreviewModal.tsx` |
-| Arrow Left / Arrow Right | Previous or next image | Image preview open | `src/components/shared/ImagePreviewModal.tsx` |
+| Enter or Space | Show the result in the Viewer | Focus on a result in the gallery review dock | `src/components/layout/WorkbenchGalleryDock.tsx` |
+| Esc | Close the save-as-template form | Prompt Studio, Template name field | `src/components/studio/PromptTemplateLibrary.tsx` |
 | Enter or Space | Open the template preview | Focus on a template card | `src/pages/TemplatesPanel.tsx` |
 | Esc | Close the dialog | Template creator or template preview open | `src/components/templates/TemplateCreator.tsx`, `src/components/templates/TemplatePreviewModal.tsx` |
 
@@ -230,10 +270,12 @@ buttons with no keyboard shortcut.
 | Esc | Cancel the rename | Collection rename field | `src/components/collections/CollectionCard.tsx` |
 | Esc | Close the menu | Add to collection menu open | `src/components/collections/AddToCollectionMenu.tsx` |
 | Enter | Create the collection | Add to collection menu, new collection name field | `src/components/collections/AddToCollectionMenu.tsx` |
+| Esc | Close the dialog | Smart collection dialog open | `src/components/collections/SmartCollectionDialog.tsx` |
+| Enter | Add the custom tag | Smart collection dialog, custom tag field | `src/components/collections/SmartCollectionDialog.tsx` |
 | Esc | Close the project menu | Project menu open (and not renaming or confirming a delete) | `src/components/layout/ProjectDropdown.tsx` |
 | Enter / Esc | Save or cancel the project rename | Project rename field | `src/components/layout/ProjectDropdown.tsx` |
 | Enter | Save the account name | Settings > AI & Models, Account name field | `src/pages/SettingsPanel.tsx` |
-| Esc | Dismiss the first-run model setup | First-run provisioning overlay, no cancel confirm open | `src/components/provisioning/FirstRunProvisioning.tsx` |
+| Esc | Close the custom model list if it is open; otherwise dismiss the first-run model setup | First-run provisioning overlay, no cancel confirm open | `src/components/provisioning/FirstRunProvisioning.tsx` |
 
 ## Common controls
 
@@ -244,12 +286,14 @@ buttons with no keyboard shortcut.
 | Page Up / Page Down | Change by a tenth of the range | Focus on a slider | `src/components/ui/Slider.tsx` |
 | Home / End | Jump to the minimum or maximum | Focus on a slider | `src/components/ui/Slider.tsx` |
 | Esc | Cancel | Any confirm dialog | `src/components/ui/ConfirmDialog.tsx` |
-| Tab / Shift+Tab | Cycle focus inside the dialog (focus stays trapped) | Confirm, over-budget, image preview and template dialogs | `src/components/ui/ConfirmDialog.tsx` and the dialogs above |
+| Tab / Shift+Tab | Cycle focus inside the dialog (focus stays trapped) | Confirm, over-budget, prompt history, first-run setup, script import, template creator and preview, smart collection and timeline export dialogs, and the shortcuts overlay | `src/hooks/useDialogFocus.ts` and the dialogs above |
+| Esc | Dismiss the tooltip | A tooltip shown on focus or hover | `src/components/ui/Tooltip.tsx` |
 
 ## Window and menu keys
 
-The window uses a hidden title bar, so the application menu is never drawn, but
-its accelerators still apply.
+The window uses a hidden title bar, so on Windows and Linux the application
+menu is never drawn, but its accelerators still apply. On macOS the menu shows
+in the system menu bar as usual.
 
 | Keys | Action | Where it is active | Source file |
 |------|--------|--------------------|-------------|
@@ -259,9 +303,10 @@ its accelerators still apply.
 | Cmd+Q | Quit | macOS, packaged builds (app menu) | `electron/services/applicationMenu.ts` |
 | Ctrl/Cmd+Z, Ctrl+Y (Ctrl+Shift+Z on Linux, Cmd+Shift+Z on macOS), Ctrl/Cmd+X / C / V, Ctrl/Cmd+A | Undo, redo, cut, copy, paste and select all in text fields | Packaged builds (Edit menu); outside text fields Ctrl/Cmd+Z and Y are the Canvas undo and redo above | `electron/services/applicationMenu.ts` |
 
-Ctrl+W does not close the window on Windows or Linux, so a stray chord cannot
-end a session. Closing the window while generation jobs are still running asks
-you to confirm first.
+In packaged builds Ctrl/Cmd+W does not close the window on any platform: the
+Window menu has no Close accelerator (and no Close item at all on macOS), so a
+stray chord cannot end a session. Closing the window while generation jobs are
+still running asks you to confirm first.
 
 - **Packaged (installed) builds** replace Electron's default menu with one that
   keeps only the Edit roles (undo, redo, cut, copy, paste, delete, select all;
@@ -274,4 +319,6 @@ you to confirm first.
   `electron/services/applicationMenu.ts`, `electron/services/mainWindow.ts`.
 - **Development builds** keep Electron's default menu, so Ctrl/Cmd+R reloads
   the window (and loses unsaved in-memory state), the DevTools shortcut opens
-  DevTools, and Ctrl/Cmd with `=`, `-` or `0` zooms the whole page.
+  DevTools, Ctrl/Cmd+W closes the window, and Ctrl/Cmd with `=`, `-` or `0`
+  zooms the whole page. A development build loaded from the dev server also
+  opens DevTools when the window is created (`electron/services/mainWindow.ts`).

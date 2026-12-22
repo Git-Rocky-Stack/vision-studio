@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { UserGuidePage } from '@/pages/UserGuidePage';
 import { EDIT_TOOL_SHORTCUTS, REGION_TOOL_SHORTCUTS } from '@/features/edit/useEditToolShortcuts';
+import { REGION_TOOL_AVAILABILITY } from '@/features/edit/regionLockGeneration';
 import { GettingStartedGuideSection } from './sections/GettingStartedGuideSection';
 import { SettingsGuideSection } from './sections/SettingsGuideSection';
 import { GenerateGuideSection } from './sections/GenerateGuideSection';
@@ -112,12 +113,18 @@ describe('User Guide accuracy', () => {
     expect(text).not.toMatch(/Exports only land inside Home/);
   });
 
-  it('describes manual and smart collections, prompt-based tagging, and editable user tags', () => {
+  it('describes manual and smart collections, prompt-based tagging, and custom tags as they work', () => {
     const text = textOf(<AssetsGuideSection />);
     expect(text).toMatch(/A manual collection holds an explicit list of assets/);
     expect(text).toMatch(/A smart collection follows a rule/);
     expect(text).toMatch(/prompt-based tagging mode/);
-    expect(text).toMatch(/add your own tags to an asset and edit or remove them/);
+    // SmartCollectionDialog.tsx: custom tags are made in the dialog and match by prompt
+    // word; no UI attaches, edits, or renames a tag on an asset.
+    expect(text).toMatch(/add a custom tag in the smart collection dialog/);
+    expect(text).not.toMatch(/add your own tags to an asset and edit or remove them/);
+    expect(text).not.toMatch(/in the image preview/);
+    // Assets lists what the app records; it never scans the output folders.
+    expect(text).toMatch(/It does not scan those folders/);
   });
 
   it('never mentions the removed Auto Save setting or the old AI Tagging Mode label', () => {
@@ -157,7 +164,11 @@ describe('User Guide accuracy', () => {
     expect(text).toMatch(/Create Region Lock/);
     expect(text).toMatch(/Generate Region/);
     expect(text).toMatch(/Invert Mask/);
-    expect(text).toMatch(/Style Transfer and Upscale have no region-scoped pass/);
+    // regionLockGeneration.ts: Style Transfer has a masked pass; only Upscale is refused.
+    expect(text).toMatch(/Upscale has no region-scoped pass/);
+    expect(text).not.toMatch(/Style Transfer and Upscale have no region-scoped pass/);
+    expect(REGION_TOOL_AVAILABILITY['style-transfer'].available).toBe(true);
+    expect(REGION_TOOL_AVAILABILITY.upscale.available).toBe(false);
     expect(text).toMatch(/Click an entry to jump straight back to that step/);
     expect(text).toMatch(/Clear source/);
     expect(text).toMatch(/Finish path/);
@@ -170,6 +181,22 @@ describe('User Guide accuracy', () => {
     expect(text).toMatch(/Duplicate copies a card/);
     expect(text).toMatch(/Clear All empties the queue/);
     expect(text).toMatch(/seed strategy/);
+  });
+
+  it('sends batch results to the Viewer and names the batch and layer buttons as rendered', () => {
+    // BatchPanel.tsx: results show in the Viewer; the buttons read Add and Clear.
+    const generate = textOf(<GenerateGuideSection />);
+    expect(generate).toMatch(/Results show in the Viewer/);
+    expect(generate).not.toMatch(/filter by All, Completed, Failed, or Favorites/);
+    expect(generate).not.toMatch(/Add Prompt/);
+    expect(generate).toMatch(/Negatives/);
+    expect(generate).not.toMatch(/Negative Suggest/);
+    cleanup();
+
+    // LayerPanel.tsx: the header buttons read New, Duplicate, Remove; the row only shows opacity.
+    const canvas = textOf(<CanvasGuideSection />);
+    expect(canvas).toMatch(/Use the New, Duplicate, and Remove buttons/);
+    expect(canvas).not.toMatch(/Layer opacity and blend mode are set on each row/);
   });
 
   it('covers the Launchpad, Viewer, and prompt template library', () => {
@@ -197,15 +224,23 @@ describe('User Guide accuracy', () => {
     expect(text).toMatch(/Templates sub-mode/);
     expect(text).toMatch(/Camera Moves panel/);
     expect(text).toMatch(/not yet applied to playback or MP4 export/);
+    // SceneCard.tsx labels the send button "Timeline"; adhoc reference sets persist.
+    expect(text).not.toMatch(/Send To Timeline/);
+    expect(text).not.toMatch(/only affect the\s+next generation request/);
+    expect(text).toMatch(/apply to every Generate run until you remove them/);
   });
 
   it('covers track deletion, sequence FPS, onion skin, and layer keyframes honestly', () => {
     const text = textOf(<TimelineGuideSection />);
     expect(text).toMatch(/A track you no longer need can be deleted/);
     expect(text).toMatch(/sequence frame rate \(FPS\) can be edited/);
-    expect(text).toMatch(/focus it and press Enter or Space/);
+    // Timeline.tsx takes Space for play/pause inside the timeline, so only Enter selects a track.
+    expect(text).toMatch(/focus it and press Enter,/);
+    expect(text).not.toMatch(/press Enter or\s+Space/);
     expect(text).toMatch(/Onion skin/);
-    expect(text).toMatch(/Layer keyframes are saved with your work but are not yet applied/);
+    // keyframes is not in PERSISTED_SOURCE_KEYS (appStore.ts), so they do not survive a restart.
+    expect(text).toMatch(/Layer keyframes are not saved yet/);
+    expect(text).not.toMatch(/Layer keyframes are saved with your work/);
   });
 
   it('lists only timeline keys Timeline.tsx handles', () => {

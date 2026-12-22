@@ -34,12 +34,12 @@ export function WorkflowsGuideSection() {
           {
             title: 'Pick a workflow',
             description:
-              'The Workflow Library lists your saved workflows. Click one to load its node graph. A graph imported from ComfyUI JSON is added to the library as a new workflow.',
+              'The Workflow Library lists the built-in workflows (Image generation baseline and Storyboard frame) plus any graph you import. Click one to load its node graph. A graph imported from ComfyUI JSON is added to the library as a new workflow. Workflows are not saved between sessions yet: graph edits, imported graphs, and run history reset when the app restarts, so keep the exported ComfyUI JSON for anything you want to reuse.',
           },
           {
             title: 'Edit the node graph',
             description:
-              'Pick a Node type above the graph and choose Add node. Select a node, choose Start connection in the panel under the graph, then click the target node to wire them. Drag nodes to move them, or focus a node and use the arrow keys (Shift for bigger steps). Delete selection, in the same panel, removes the selected node or link. LoRA Loader nodes get a LoRA picker there too.',
+              'Pick a Node type above the graph and choose Add node. Select a node, choose Start connection in the panel under the graph, then click the target node to wire them. Drag nodes to move them, or focus a node and use the arrow keys (Shift for bigger steps). To remove a node or link, select it and choose Delete in the same panel. LoRA Loader nodes get a LoRA picker there too.',
           },
           {
             title: 'Validate the resolved request',
@@ -49,7 +49,7 @@ export function WorkflowsGuideSection() {
           {
             title: 'Run the workflow',
             description:
-              'Run Workflow stays disabled while blocking issues remain. The run is recorded under Run Output, and its result is added to Assets like any other generation. A failure message appears in the workflow panel.',
+              'Run workflow stays disabled while blocking issues remain, while the local backend is offline on the Local route, or while the hosted route is missing its key or model. The run is recorded under Run Output, and its result is added to Assets like any other generation and selected in the Viewer on the Generate tab. A failure message appears in the workflow panel.',
           },
           {
             title: 'Export, import, or run on ComfyUI',
@@ -72,16 +72,20 @@ export function WorkflowsGuideSection() {
           items={[
             <span>
               <strong>Invalid or unsupported graphs</strong>: a graph that cannot be read, or a
-              node type workflow execution does not support yet.
+              node type workflow execution does not support yet. Run workflow accepts Prompt
+              Encode, Model Loader, Sampler, LoRA Loader, Preview, and Save Output nodes. Empty
+              Latent, VAE Decode, and VAE Loader can be added and exported to ComfyUI, but they
+              block Run workflow.
             </span>,
             <span>
-              <strong>Sampler wiring</strong>: the graph needs exactly one KSampler, its positive
-              input connected to a prompt encoder, and its model input connected to a checkpoint
-              loader.
+              <strong>Sampler wiring</strong>: the graph needs exactly one Sampler (KSampler)
+              node, its positive input connected to a Prompt Encode node, and its model input
+              connected to a Model Loader, directly or through LoRA Loader nodes.
             </span>,
             <span>
               <strong>Route problems</strong>: an offline backend on the Local route, or a hosted
-              route that is missing its key or model.
+              route that is missing its key or model. On a hosted route, LoRA limits are checked
+              when you run, not when you validate.
             </span>,
             <span>
               <strong>Resolved preview</strong>: the model, size, steps, CFG, and prompt that will
@@ -95,7 +99,7 @@ export function WorkflowsGuideSection() {
         <GuideList
           items={[
             <span>
-              If the active account uses a hosted still-image route with a model set, workflow
+              If the active account uses a hosted still-image route with its key and model set, workflow
               still-image runs can continue even while the local backend is offline.
             </span>,
             <span>
@@ -119,16 +123,20 @@ export function WorkflowsGuideSection() {
             </span>,
             <span>
               <strong>Pipelines</strong> (the Pipelines mode of the Workflows tab) are reusable
-              refinement chains that run on existing images. Step types include Upscale, Denoise,
-              Sharpen, Face Restore, Color Correct, Background Remove, Style Transfer, Blur, Crop /
-              Resize, and Custom.
+              refinement chains that run on the image open on the Canvas tab. Each step works on
+              the output of the step before it, and the result lands back on the Canvas. Four step
+              types run today: Upscale, Face Restore, Background Remove, and Style Transfer.
+              Denoise, Sharpen, Color Correct, Blur, Crop / Resize, and Custom can be added but
+              have no backend operation yet, so a pipeline with any of them enabled will not run.
             </span>,
             <span>
-              The two compose: a workflow can produce an asset that a pipeline then refines.
+              The two compose: a workflow can produce an asset that a pipeline then refines once
+              you open that asset on the Canvas.
             </span>,
             <span>
-              Duplicate a built-in pipeline when a project needs a custom order or stronger
-              parameters; the built-ins stay unchanged for quick reuse.
+              Choose Copy to duplicate a pipeline before changing its order or parameters.
+              Built-in pipelines cannot be renamed or deleted, but step changes made to a built-in
+              are saved to it, so copy it first to keep the original.
             </span>,
           ]}
         />

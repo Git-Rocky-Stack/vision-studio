@@ -16,7 +16,8 @@ export function GenerateGuideSection() {
             Use <strong>Generate</strong> for full image and video controls,{' '}
             <strong>Quick Generate</strong> for fast still drafts, <strong>Batch Generation</strong>{' '}
             for prompt sets, and <strong>Prompt Studio</strong> when you want to refine a prompt
-            before launching.
+            before launching. Switch between them with Full, Quick, Batch, and Studio at the top
+            of the left dock on the Generate tab.
           </span>,
           <span>
             The main Generate panel can target the active timeline clip, so completed results can
@@ -44,7 +45,7 @@ export function GenerateGuideSection() {
           {
             title: 'Tune Advanced settings if you need to',
             description:
-              'Open the Advanced card to override steps, CFG scale, scheduler, and seed. The defaults are 25 steps, CFG 7.5, the Euler a scheduler, and a random seed (-1).',
+              'For an image run, open the Advanced card to override steps, CFG scale, scheduler, and seed. The defaults are 25 steps, CFG 7.5, the Euler a scheduler, and a random seed (-1). A video run has no Advanced card; set its duration and frame rate in the Motion card.',
           },
           {
             title: 'Add references and LoRAs when the run needs them',
@@ -145,9 +146,10 @@ export function GenerateGuideSection() {
               which feeds the Generate panel, rather than a disconnected editor.
             </span>,
             <span>
-              <strong>Negative Suggest</strong> uses the active account&apos;s prompt provider
-              (OpenRouter or HuggingFace), and falls back to built-in heuristics covering portrait,
-              photo, text, product, landscape, and anime cues on the Local route.
+              <strong>Negatives</strong> suggests negative prompt terms with the active
+              account&apos;s prompt provider (OpenRouter or HuggingFace), and falls back to
+              built-in heuristics covering portrait, photo, text, product, landscape, and anime
+              cues on the Local route.
             </span>,
             <span>
               <strong>Style Transfer</strong> opens the style presets, which add or remove real
@@ -160,7 +162,8 @@ export function GenerateGuideSection() {
             <span>
               The <strong>template library</strong> applies a prompt template to the draft. Search
               it, filter by category, and favorite the ones you reuse; save the current draft as
-              your own template and delete templates you no longer need.
+              your own template and delete your own templates when you no longer need them. The
+              built-in templates cannot be deleted.
             </span>,
           ]}
         />
@@ -170,8 +173,8 @@ export function GenerateGuideSection() {
         <GuideList
           items={[
             <span>
-              Enable <strong>AI Director (RAG)</strong> in Settings, under AI &amp; Models, to ground
-              prompt enhancement in your own context. Pick the sources (your prior prompts, your
+              In the AI &amp; Models tab of Settings, turn on Enable retrieval-augmented assist under{' '}
+              <strong>AI Director (RAG)</strong> to ground prompt enhancement in your own context. Pick the sources (your prior prompts, your
               asset library, the model-prompting knowledge base), then use Rebuild index.
             </span>,
             <span>
@@ -193,21 +196,24 @@ export function GenerateGuideSection() {
         <GuideList
           items={[
             <span>
-              Each prompt gets its own card: use <strong>Add Prompt</strong> for another card, or{' '}
-              <strong>Variations</strong> to add variations of the last prompt. Empty cards are
-              skipped. Every prompt becomes a separate job with the shared size, model, steps, and
-              CFG settings.
+              Each prompt gets its own card: use <strong>Add</strong> for another card, or{' '}
+              <strong>Variations</strong> to add four variations of the last prompt. Empty cards
+              are skipped. Every prompt becomes a separate job with the shared size, model, steps,
+              and CFG settings. <strong>Start Batch</strong> runs the queue and{' '}
+              <strong>Cancel Batch</strong> stops it.
             </span>,
             <span>
-              Results collect in the batch workspace, where you can sort them, filter by All,
-              Completed, Failed, or Favorites, and use Export All or Delete All.
+              Results show in the Viewer with your other recent outputs. Once the batch has
+              results, Export all and Delete all in the batch panel act on every result.
             </span>,
             <span>
               Build the queue faster with <strong>Import</strong>, which reads prompts from a{' '}
               <code>.txt</code>, <code>.csv</code>, or <code>.json</code> file and adds a card for
-              each one. <strong>Duplicate</strong> copies a card, <strong>Clear All</strong>{' '}
-              empties the queue, and the seed strategy setting decides how seeds are assigned
-              across the batch.
+              each one. <strong>Export</strong> saves the prompts and settings as a JSON file that
+              Import reads back. <strong>Duplicate</strong> copies a card,{' '}
+              <strong>Clear</strong> asks first and then Clear All empties the queue (generated
+              results are kept), and the seed strategy setting (Random, Fixed, or Increment)
+              decides how seeds are assigned across the batch.
             </span>,
             <span>
               Drag a card to reorder the queue; prompts run in card order. Each card shows its
@@ -274,8 +280,8 @@ export function GenerateGuideSection() {
         <GuideList
           items={[
             <span>
-              Before a Local still-image run, Vision Studio checks whether the selected model is
-              likely to fit in VRAM. If it is <strong>over your GPU budget</strong>, a dialog warns
+              Before a Local still-image run from the Generate panel, Vision Studio checks whether
+              the selected model is likely to fit in VRAM. If it is <strong>over your GPU budget</strong>, a dialog warns
               you instead of letting the run fail with an out-of-memory error mid-generation.
             </span>,
             <span>

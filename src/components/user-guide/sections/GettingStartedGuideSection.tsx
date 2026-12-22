@@ -15,7 +15,7 @@ export function GettingStartedGuideSection() {
           {
             title: 'Install models on first launch',
             description:
-              'The first-run setup screen offers Install core, Install everything, or Custom to pick the models yourself. You can keep using the app while models install, or skip and come back later: the Model Library card in the Foundry resumes, verifies, and repairs the install.',
+              'The first-run setup screen offers Install core, Install everything, or Custom to pick the models yourself. Choose Continue in background to keep using the app while models install, or Skip for now to come back later. The Model Library card at the top of the Foundry offers Install remaining and Open setup screen, Pause and Resume while models download, and Verify and repair to re-check installed models.',
           },
           {
             title: 'Create or select a local account',
@@ -80,21 +80,25 @@ export function GettingStartedGuideSection() {
           items={[
             <span>
               <strong>Discover</strong> searches Hugging Face or CivitAI for image and video
-              models. Acquire downloads one into your library; pickle checkpoints and repositories
-              that run remote code ask for consent first, and gated models link to their license
-              page. CivitAI mature results are hidden unless you opt in for the session.
+              models. Acquire downloads one into your library; pickle checkpoints ask for consent
+              first, repositories that need to run their own code are refused, and gated models
+              link to their license page. CivitAI mature results are hidden unless you opt in for
+              the session.
             </span>,
             <span>
               <strong>Library</strong> shows active downloads (pause, resume, or cancel), your
               installed models (Check fit, Convert a pickle checkpoint to safetensors, or Remove),
-              and library roots: folders of existing models indexed in place, including detected
-              ComfyUI or A1111 installs.
+              and library roots: folders of existing models indexed in place. Add folder links any
+              folder, and Detect installs looks for ComfyUI or A1111 in their default locations
+              and offers each one it finds to add. A model linked from a library root has no
+              Remove; it leaves when you remove that root.
             </span>,
             <span>
               <strong>Hardware</strong> shows the detected GPU, VRAM, system RAM, free disk space,
-              and how well models fit. The header holds the Hugging Face and CivitAI tokens used
-              for downloads. A saved token is encrypted with your operating system&apos;s secure
-              storage where available and is never shown again.
+              and how well models fit. The Access Tokens fields at the top of the Foundry hold the
+              Hugging Face and CivitAI tokens used for downloads. A saved token is encrypted with
+              your operating system&apos;s secure storage and is never shown again; where that
+              storage is unavailable, the token is kept only until you quit.
             </span>,
           ]}
         />

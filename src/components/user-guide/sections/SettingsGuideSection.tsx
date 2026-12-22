@@ -51,7 +51,7 @@ export function SettingsGuideSection() {
           {
             title: 'AI & Models: over-budget policy, tagging, and AI Director',
             description:
-              'Over-Budget Policy picks a fallback provider for local runs projected to exceed your GPU budget and can auto-route them without asking. The prompt-based tagging mode controls when assets are tagged from their prompts. AI Director (RAG) grounds prompt assist in your prompts, assets, and a model-prompting knowledge base.',
+              'Over-Budget Policy picks a fallback provider for local runs projected to exceed your GPU budget and can auto-route them without asking. The prompt-based tagging mode (On Generation, Background Batch, On Demand, or Off) controls when assets are tagged from their prompts. AI Director (RAG) grounds prompt assist in your prompts, assets, and a model-prompting knowledge base.',
           },
           {
             title: 'Performance: tune acceleration for your GPU',
@@ -59,9 +59,9 @@ export function SettingsGuideSection() {
               'The Performance tab has a Master Enable switch plus a tri-state control (Auto, On, Off) for Compile, Quantization, SDPA, Channels Last, Attention Slicing, and TensorRT. After a Local generation, the panel shows what was applied, skipped, or fell back on that run.',
           },
           {
-            title: 'Appearance: pick a theme',
+            title: 'Appearance: theme and film grain',
             description:
-              'Theme is Dark, Light, or System (follows your OS preference). The change applies immediately and is saved with your settings.',
+              'Theme is Dark, Light, or System (follows your OS preference). The change applies immediately and is saved with your settings. Film Grain adds an optional faint texture over the workspace: Animated, Static, or Off (the default). It stays still when your system asks for reduced motion.',
           },
           {
             title: 'Notifications: pick what you want to hear',

@@ -13,8 +13,10 @@ export function AssetsGuideSection() {
       <GuideList
         items={[
           <span>
-            Assets tracks outputs from the internal app output folder as well as any custom output
-            folder you configure in Settings.
+            Assets lists what the app generates, imports, or exports from Canvas, whether it was
+            written to the internal app output folder or to a custom output folder you configure in
+            Settings. It does not scan those folders, so a file you copy into one yourself does not
+            appear; use Import instead.
           </span>,
           <span>
             Collections group assets by hand or by rule, and the prompt-based tagging mode decides
@@ -32,7 +34,7 @@ export function AssetsGuideSection() {
           {
             title: 'Browse the asset library',
             description:
-              'Open Assets to see every generated and imported file. Search by name, prompt, or model, filter by type (All, Image, Video, Audio), and switch between grid and list views. The grid is virtualized, so large libraries scroll smoothly.',
+              'Open Assets to see your generated and imported files. The 500 most recent are kept between sessions; older files stay on disk but leave the library when the app restarts. Search by name, prompt, or model, filter by type (All, Image, Video, Audio), and switch between Grid and List views. The grid is virtualized, so large libraries scroll smoothly.',
           },
           {
             title: 'Import outside media',
@@ -42,17 +44,17 @@ export function AssetsGuideSection() {
           {
             title: 'Build a collection',
             description:
-              'Choose New Collection on the Collections page, rename it with Rename on its card, then use Add to collection on an asset tile in Assets or in the image preview. You can also create a new collection straight from the Add to collection menu.',
+              'Choose New Collection on the Collections page, rename it with Rename on its card, then use Add to collection on an asset tile in Assets. You can also create a new collection straight from the Add to collection menu. For a rule-based collection, choose Smart Collection on the Collections page instead (see Collections below).',
           },
           {
             title: 'Tag and analyze',
             description:
-              'Pick a prompt-based tagging mode that fits your workflow (see the modes below). Analysis derives style, subject, color, and mood tags from the prompt you wrote for that asset, with no cloud call and no separate model. Use Analyze on the Collections page to clear the untagged backlog. You can also add your own tags to an asset and edit or remove them.',
+              'Pick a prompt-based tagging mode that fits your workflow in the AI & Models tab of Settings, under Prompt-Based Tagging (see the modes below). Analysis matches a built-in word list of style, subject, color, and mood terms against the prompt you wrote for that asset (the negative prompt is ignored), with no cloud call and no separate model. Use Analyze on the Collections page to clear the untagged backlog. You can also add a custom tag in the smart collection dialog: it is not attached to assets by hand, it matches every asset whose prompt contains it as a whole word, and Delete removes it. Tags cannot be renamed.',
           },
           {
             title: 'Open, export, or delete',
             description:
-              'Hover an asset tile for its buttons: favorite, open in viewer, extract frame to edit (video), export, add to collection, and delete. Click tiles to select several, then use Export in the selection bar to copy them to a folder. Delete always asks first.',
+              'In Grid view, hover or focus a tile to show its buttons; in List view they are always shown: Favorite, Open (selects it in the Viewer on the Generate tab; not for audio), Extract frame (video only; opens a still on the Canvas tab), Export, Add to collection, and Delete. Click tiles to select several, then use Export in the selection bar to copy them to a folder. Delete always asks first, then removes the file from disk.',
           },
         ]}
       />
@@ -71,8 +73,9 @@ export function AssetsGuideSection() {
         <GuideList
           items={[
             <span>
-              <strong>On Generation</strong> (default): every new asset is analyzed and tagged
-              the moment it lands in the library.
+              <strong>On Generation</strong> (default): every newly generated asset is analyzed and
+              tagged the moment it lands in the library. Imported files and Canvas exports are not
+              tagged until you run Analyze.
             </span>,
             <span>
               <strong>Background Batch</strong>: new assets queue instead of being tagged as they
@@ -99,14 +102,17 @@ export function AssetsGuideSection() {
               you add an asset with Add to collection or remove one from the open collection.
             </span>,
             <span>
-              A smart collection follows a rule instead: assets whose tags or prompt match are
-              added automatically, and its contents update as the library changes. Its card carries
-              a Smart badge and shows the tags it matches on.
+              A smart collection follows a rule instead. Choose Smart Collection on the Collections
+              page and set any of Prompt contains, Model, Created between, and Tags; an asset must
+              match every rule you set. It is filled when you create it and checked again each time
+              tagging runs, and Refresh on its card or in the open collection re-runs its rules at
+              any time. Its card carries a Smart badge and shows the tags it matches on.
             </span>,
             <span>
-              Click a collection card to open it below the grid; hover an asset there to remove it.
-              Rename a collection with Rename and delete it with Delete, both on its card. Deleting
-              a collection never deletes its assets.
+              Click a collection card to open it below the grid. In a manual collection, hover an
+              asset there and choose Remove. A manual collection card has Rename and Delete; a smart
+              collection card has Refresh and Delete. Deleting a collection never deletes its
+              assets.
             </span>,
             <span>
               Filter the grid by All, Manual, Smart, Tagged (every member analyzed), or Untagged
@@ -128,8 +134,8 @@ export function AssetsGuideSection() {
               product, character).
             </span>,
             <span>
-              <strong>Color</strong>: color terms named in the prompt, each resolved to its real
-              hex value.
+              <strong>Color</strong>: color words named in the prompt (red, teal, golden, and so
+              on).
             </span>,
             <span>
               <strong>Mood</strong>: the emotional register named in the prompt (calm, dramatic,
@@ -143,8 +149,8 @@ export function AssetsGuideSection() {
         <GuideList
           items={[
             <span>
-              Batch results can be sorted, filtered, exported with Export All, or removed with
-              Delete All after a run.
+              After a run, Export all in the batch panel copies every batch result to a folder you
+              choose, and Delete all removes them after you confirm.
             </span>,
             <span>
               Failed prompts keep their card and are marked failed, so you always know what
@@ -161,7 +167,8 @@ export function AssetsGuideSection() {
         <GuideList
           items={[
             <span>
-              Reads, deletes, and reveals only resolve inside managed output folders. Imports go
+              Reads and deletes only resolve inside managed output folders; reveal also accepts a
+              file you exported into Desktop, Documents, Downloads, Pictures, or Videos. Imports go
               through a managed copy so external paths never become library entries directly.
             </span>,
             <span>
@@ -172,7 +179,8 @@ export function AssetsGuideSection() {
             <span>
               Clear Cache (in Settings, on the General tab) empties the internal app output folder only.
               Custom output folders are preserved, but anything stored in the internal folder,
-              including imports made while no custom output folder was set, is removed.
+              including imports made while no custom output folder was set, is removed. It also
+              clears the Batch results list.
             </span>,
           ]}
         />

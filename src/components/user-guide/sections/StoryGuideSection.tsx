@@ -22,7 +22,7 @@ export function StoryGuideSection() {
           </span>,
           <span>
             Use <strong>Build Timeline</strong> for the full project or{' '}
-            <strong>Send To Timeline</strong> from an individual scene when you want to advance
+            <strong>Timeline</strong> on an individual scene card when you want to advance
             selected story beats into editorial.
           </span>,
         ]}
@@ -38,22 +38,22 @@ export function StoryGuideSection() {
           {
             title: 'Add scene cards',
             description:
-              'Use Add Scene in the Story toolbar. Each card holds a scene name, prompt, scene-level references, assigned characters, and a transition to the next scene. Scene cards can be duplicated or deleted from their own buttons.',
+              'Use Add Scene in the Story toolbar; a new card is named Scene 1, Scene 2, and so on. Each scene holds a name, prompt, scene-level references, assigned characters, and a transition to the next scene. Story has no field to rename a scene or edit its prompt; a scene from a script import takes its name and prompt from the draft. Hover or select a card to show its buttons: Copy duplicates it, and Delete removes it after you confirm.',
           },
           {
             title: 'Assign characters and elements',
             description:
-              'Build the Character and Element libraries once at the project level. With a scene selected, click a character card in the library to assign it to that scene (click again to remove it); assigned characters show as chips on the scene card.',
+              'Both libraries belong to the project. Add in the Characters library creates a character named Character 1, Character 2, and so on. With a scene selected, click a character card to assign it to that scene (click again to remove it); assigned characters show as chips under the scene card, and Remove on a chip unassigns it. Elements are not added by hand: committing a script import adds them, linked to the scenes they appear in.',
           },
           {
             title: 'Pick transitions and order scenes',
             description:
-              'Drag a scene by its handle, or use Move scene up and Move scene down, to reorder. Click the transition indicator between cards to cycle through Cut, Fade, Dissolve, Wipe Left, Wipe Right, and Zoom.',
+              'Drag a scene by its Move handle, or use Up and Down on the card, to reorder. Click the transition indicator between cards to open the transition picker: choose Cut, Fade, Dissolve, Wipe Left, Wipe Right, or Zoom, set a Duration from 0.1 to 5 seconds (a cut is instant), and choose Done. Wipe and Zoom are not supported by timeline playback or MP4 export yet, and a sequence that uses them cannot be exported.',
           },
           {
             title: 'Send to timeline',
             description:
-              'Use Build Timeline to derive one clip per scene into the project sequence, or the Send scene to timeline button on a single card. Beat markers and reference context come along automatically.',
+              'Use Build Timeline to derive one clip per scene into the project sequence, or Timeline on a single card. Beat markers and reference context come along automatically.',
           },
         ]}
       />
@@ -64,17 +64,17 @@ export function StoryGuideSection() {
             {
               title: 'Open Import Script',
               description:
-                'Use Import Script in the Story toolbar and paste screenplay pages, an outline, or a rough brief. The importer stages a draft of scenes and elements instead of writing directly into the live board.',
+                'Use Import Script in the Story toolbar and paste screenplay pages, an outline, or a rough brief, with an optional Draft title, then choose Generate Draft. The importer stages a draft of scenes and elements instead of writing directly into the live board.',
             },
             {
               title: 'Review parsed scenes and elements',
               description:
-                'The review surface lists each candidate scene and element. Accept or drop each one, edit scene names, prompt seeds, and summaries, edit element names, and remove element links from a scene if the parser guessed wrong.',
+                'The review surface lists each candidate scene and element. Use Remove or Restore on a scene and Discard or Restore on an element to drop or keep it, edit scene names, prompt seeds, and summaries, edit element names, and use Unlink to remove an element from a scene if the parser guessed wrong.',
             },
             {
               title: 'Commit the draft',
               description:
-                'Choose Commit to Storyboard once the structure looks right (or Commit on the draft banner). Accepted scenes are added to the project board and accepted elements to the Element library; dropped items are discarded. Discard throws the whole draft away.',
+                'Choose Commit to Storyboard once the structure looks right (or Commit on the draft banner). It stays disabled until blocking issues are resolved and at least one scene is kept. Accepted scenes are added to the project board, each with its prompt seed (or summary) as its prompt, and accepted elements to the Element library; dropped items are discarded. Discard throws the whole draft away.',
             },
           ]}
         />
@@ -84,8 +84,10 @@ export function StoryGuideSection() {
         <GuideList
           items={[
             <span>
-              <strong>Characters</strong> hold a name, a description, and reference images, with
-              per-feature locks. A character card shows how many scenes use it.
+              <strong>Characters</strong> hold a name and per-feature locks: Face, Body, Style,
+              and Pose each toggle on the card. A character card shows how many scenes use it,
+              and Delete removes it after you confirm. Story has no field to rename a character
+              or attach reference images to it yet.
             </span>,
             <span>
               <strong>Elements</strong> are reusable concepts (characters, locations, objects,
@@ -109,9 +111,10 @@ export function StoryGuideSection() {
               one lands one second after the last, at the neutral camera.
             </span>,
             <span>
-              Select a keyframe chip to edit it, or use its Delete control to delete it. A scene with
-              camera keyframes is badged CAM in the timeline&apos;s Storyboard mode. Camera moves
-              are saved with the scene; they are not yet applied to playback or MP4 export.
+              Add creates a keyframe. Select a keyframe by its time to edit it; Delete removes the
+              selected keyframe. A scene with camera keyframes is badged CAM in the
+              timeline&apos;s Storyboard mode. Camera moves are saved with the scene; they are not
+              yet applied to playback or MP4 export.
             </span>,
           ]}
         />
@@ -122,8 +125,8 @@ export function StoryGuideSection() {
           items={[
             <span>
               Switch Story to the <strong>Templates</strong> sub-mode to browse project templates.
-              Search them, filter by YouTube, Social, Marketing, Art &amp; Creative, or My
-              Templates, sort them, and switch between card and compact views.
+              Search them, filter by All, YouTube, Social, Marketing, Art, or Mine, sort them by
+              Popular, Newest, or Name, and switch between the Cards and Compact views.
             </span>,
             <span>
               <strong>Use</strong> loads a template&apos;s model, prompt, negative prompt, steps,
@@ -131,8 +134,8 @@ export function StoryGuideSection() {
             </span>,
             <span>
               <strong>Create Template</strong> saves your own template. Your templates can be
-              exported as a <code>.vst</code> file or deleted, and My Templates offers Import
-              Template to bring one back in.
+              exported as a <code>.vst</code> file or deleted, and the Mine filter offers Import
+              template to bring one back in. Built-in templates have no Export or Delete.
             </span>,
           ]}
         />
@@ -150,8 +153,9 @@ export function StoryGuideSection() {
               downstream Generate and Timeline work can inherit the right context automatically.
             </span>,
             <span>
-              <strong>Current-run references</strong> are the most ephemeral: they only affect the
-              next generation request and do not persist on the board.
+              <strong>Current Run references</strong> live in the Reference Inputs card on the
+              Generate tab, not on the board. They are kept for the active project and scene and
+              apply to every Generate run until you remove them.
             </span>,
           ]}
         />
@@ -163,15 +167,22 @@ export function StoryGuideSection() {
             <span>
               <strong>Build Timeline</strong> creates or reuses the project sequence and derives
               one clip per scene, in scene order. A scene with no frame yet gets a placeholder
-              clip, and scenes that already have a clip are updated instead of duplicated.
+              clip, and scenes that already have a clip are updated instead of duplicated. New
+              clips are added at the end of the sequence.
             </span>,
             <span>
-              <strong>Send To Timeline</strong> from an individual scene does the same for just
-              that scene, which is useful when the rest of the project has already been edited.
+              <strong>Timeline</strong> on an individual scene card does the same for just that
+              scene, which is useful when the rest of the project has already been edited.
+            </span>,
+            <span>
+              Each build also sets the outgoing transition of every storyboard clip on the
+              sequence from its scene&apos;s transition, replacing a transition you changed on the
+              timeline. Change scene transitions in Story to keep them.
             </span>,
             <span>
               After a build, a status banner summarizes what was added, updated, or skipped and
-              offers a button to open the timeline.
+              offers Open Timeline, which shows the timeline in the Stage view of the Generate
+              tab.
             </span>,
           ]}
         />
