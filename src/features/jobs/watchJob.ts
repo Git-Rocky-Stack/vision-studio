@@ -104,6 +104,8 @@ export async function watchJob({
   const lastSeen = () => seen;
   let lastActivityAt = Date.now();
   let wake: (() => void) | null = null;
+  // Set by a terminal push; cleared just before each status read, so a push
+  // that lands while the read is in flight survives it and skips the wait.
   let terminalPushed: boolean;
 
   /** Records an observation; true when it differs from the last one. */
@@ -155,6 +157,7 @@ export async function watchJob({
 
       let status: JobStatus | null = null;
       let failure: unknown = null;
+      terminalPushed = false;
       try {
         const raw = await getStatus(jobId);
         status = readJobStatus(raw);
@@ -168,13 +171,12 @@ export async function watchJob({
         const outcome = recordPollError(budget);
         budget = outcome.budget;
         if (outcome.exhausted) return { kind: 'lost', error: failure };
-        await sleep(retryIntervalMs);
+        if (!terminalPushed) await sleep(retryIntervalMs);
         continue;
       }
 
       budget = recordPollSuccess(budget);
       lastStatus = status;
-      terminalPushed = false;
 
       if (status.status === 'completed' || status.status === 'failed' || status.status === 'cancelled') {
         return { kind: status.status, status };

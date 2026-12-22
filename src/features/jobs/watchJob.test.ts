@@ -102,6 +102,29 @@ describe('watchJob', () => {
     expect(channel.size()).toBe(0);
   });
 
+  it('a terminal push during an in-flight read is not lost to a stale answer', async () => {
+    const channel = pushChannel();
+    let answerStale: (value: unknown) => void = () => undefined;
+    const getStatus = vi
+      .fn()
+      .mockImplementationOnce(() => new Promise((resolve) => {
+        answerStale = resolve;
+      }))
+      .mockResolvedValue(status('completed', 100));
+    const done = watchJob({ jobId: 'job-1', getStatus, progressEvents: channel.subscribe, pollIntervalMs: 60_000 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(getStatus).toHaveBeenCalledTimes(1);
+
+    // The job finishes while the first read is still out; that read then
+    // answers with the status it saw before the job finished.
+    channel.emit({ jobId: 'job-1', status: 'completed', progress: 100 });
+    answerStale(status('processing', 95));
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(getStatus).toHaveBeenCalledTimes(2);
+    expect((await done).kind).toBe('completed');
+  });
+
   it('applies progress pushes for its own job only', async () => {
     const channel = pushChannel();
     const updates: JobWatchUpdate[] = [];
