@@ -109,6 +109,7 @@ export async function runEditTool(
     store,
     jobId,
     outputRoot,
+    sourceImage: state.currentImage,
     fallbackErrorMessage: 'Edit operation failed',
     pollIntervalMs,
     pollRetryMs,

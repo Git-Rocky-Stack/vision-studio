@@ -53,6 +53,32 @@ describe('runEditTool', () => {
     expect(state.assetLibrary[0].type).toBe('image'); // edit outputs are image assets
   });
 
+  it('keeps the image the user moved to; the result waits in the library', async () => {
+    useAppStore.setState({ currentImage: '/outputs/a.png', currentImageAssetPath: 'C:/out/a.png' });
+    let release: () => void = () => undefined;
+    const finished = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const electron = makeElectron();
+    const completed = await electron.generation.getStatus();
+    electron.generation.getStatus = vi.fn(async () => {
+      await finished;
+      return completed;
+    });
+
+    const running = runEditTool('upscale', { source_path: 'C:/out/a.png', scale: 2 }, {
+      electron, pollIntervalMs: 0,
+    });
+    await vi.waitFor(() => expect(electron.generation.getStatus).toHaveBeenCalled());
+    useAppStore.getState().setCurrentImage('/outputs/b.png', 'C:/out/b.png');
+    release();
+
+    await expect(running).resolves.toMatchObject({ ok: true });
+    const state = useAppStore.getState();
+    expect(state.currentImage).toBe('/outputs/b.png');
+    expect(state.assetLibrary.some((asset) => asset.path.includes('edit_upscale.png'))).toBe(true);
+  });
+
   it('refuses when the backend is down', async () => {
     useAppStore.setState({
       systemInfo: { ...useAppStore.getState().systemInfo, backendConnected: false },

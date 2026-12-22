@@ -382,6 +382,7 @@ export async function runGuidedEditTool(
     store,
     jobId,
     outputRoot,
+    sourceImage: previewSrc,
     fallbackErrorMessage: 'Edit generation failed',
     pollIntervalMs,
     pollRetryMs,
@@ -396,7 +397,7 @@ export async function runGuidedEditTool(
 
   // Fallback: the raw output becomes the run's single result.
   const landRaw = () => {
-    if (polled.status) landEditJobOutput(store, polled.status, outputRoot);
+    if (polled.status) landEditJobOutput(store, polled.status, outputRoot, previewSrc);
   };
   const rawOutput = polled.result?.images?.[0] ?? null;
   if (!previewSrc || !rawOutput) {
@@ -417,7 +418,8 @@ export async function runGuidedEditTool(
     landRaw();
     return { ok: true, jobId, notice: blendNotApplied(outcome.error) };
   }
-  // The composite landed (blendResult registered it and made it current):
+  // The composite landed (blendResult registered it, and made it current if
+  // the canvas still shows the source):
   // record it as the job's result and retire the unlisted raw file.
   // Best-effort, never fails the run.
   await supersedeRaw(

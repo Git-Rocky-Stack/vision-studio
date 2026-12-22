@@ -48,7 +48,7 @@ const FILE = {
 
 describe('blendRegionResult', () => {
   beforeEach(() => {
-    useAppStore.setState({ assetLibrary: [], currentImage: 'preview://generated.png' });
+    useAppStore.setState({ assetLibrary: [], currentImage: 'preview://original.png' });
   });
 
   it('composites through the mask, saves the result and makes it the current image', async () => {
@@ -91,7 +91,21 @@ describe('blendRegionResult', () => {
       assetsApi: { saveDataUrl: vi.fn() },
     });
     expect(outcome).toEqual({ ok: false, error: 'pixels unreadable' });
-    expect(useAppStore.getState().currentImage).toBe('preview://generated.png');
+    expect(useAppStore.getState().currentImage).toBe('preview://original.png');
+  });
+
+  it('keeps the image the user moved to; the composite waits in the library', async () => {
+    useAppStore.setState({ currentImage: 'preview://elsewhere.png', currentImageAssetPath: 'C:/library/elsewhere.png' });
+    const outcome = await blendRegionResult(PARAMS, {
+      io: fakeIo(),
+      assetsApi: { saveDataUrl: vi.fn().mockResolvedValue({ success: true, file: FILE }) },
+    });
+
+    expect(outcome).toEqual({ ok: true, path: 'C:/outputs/edits/portrait-region-1.png' });
+    const state = useAppStore.getState();
+    expect(state.currentImage).toBe('preview://elsewhere.png');
+    expect(state.currentImageAssetPath).toBe('C:/library/elsewhere.png');
+    expect(state.assetLibrary.some((asset) => asset.path === 'C:/outputs/edits/portrait-region-1.png')).toBe(true);
   });
 
   it('reports a failed save', async () => {

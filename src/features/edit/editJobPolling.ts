@@ -24,6 +24,11 @@ export interface PollEditJobOptions {
   store: EditStore;
   jobId: string;
   outputRoot: string;
+  /**
+   * The canvas image the job was run on. The finished output becomes the
+   * current image only while the canvas still shows it (see landEditJobOutput).
+   */
+  sourceImage: string | null;
   fallbackErrorMessage: string;
   pollIntervalMs: number;
   pollRetryMs: number;
@@ -49,14 +54,17 @@ export interface EditJobPollResult {
 
 /**
  * The Studio-style landing of a finished edit job: registers its output in
- * the asset library and makes the first image the current canvas image.
- * Returns the landed image's preview URL and library path (null when the job
- * produced no image).
+ * the asset library and makes the first image the current canvas image -
+ * but only while the canvas still shows `sourceImage`, the image the job
+ * was run on. A user who moved to another image keeps it; the result waits
+ * in the library. Returns the landed image's preview URL and library path
+ * (null when the job produced no image).
  */
 export function landEditJobOutput(
   store: EditStore,
   status: JobStatus,
   outputRoot: string,
+  sourceImage: string | null,
 ): { previewUrl: string; assetPath: string } | null {
   const state = store.getState();
   const job =
@@ -75,7 +83,9 @@ export function landEditJobOutput(
     previewUrl: asset?.previewUrl ?? toPreviewUrl(outputPath),
     assetPath: asset?.path ?? resolveStoredAssetPath(outputPath, { output_root: outputRoot }),
   };
-  store.getState().setCurrentImage(landed.previewUrl, landed.assetPath);
+  if (store.getState().currentImage === sourceImage) {
+    store.getState().setCurrentImage(landed.previewUrl, landed.assetPath);
+  }
   return landed;
 }
 
@@ -90,6 +100,7 @@ export async function pollEditJob({
   store,
   jobId,
   outputRoot,
+  sourceImage,
   fallbackErrorMessage,
   pollIntervalMs,
   pollRetryMs,
@@ -137,7 +148,7 @@ export async function pollEditJob({
       result: status.result,
       completedAt: status.completed_at ? new Date(status.completed_at) : new Date(),
     });
-    if (landAssets) landEditJobOutput(store, status, outputRoot);
+    if (landAssets) landEditJobOutput(store, status, outputRoot, sourceImage);
     return { ok: true, jobId, result: status.result, status };
   }
 

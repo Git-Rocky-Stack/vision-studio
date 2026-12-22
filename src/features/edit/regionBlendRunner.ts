@@ -99,7 +99,11 @@ export async function blendRegionResult(
       return { ok: false, error: saved.error || 'the blended image could not be saved' };
     }
     const asset = registerSavedEditFile(store, saved.file);
-    store.getState().setCurrentImage(asset.previewUrl, asset.path);
+    // Only over the image the blend was made from: a user who moved on keeps
+    // the image they are on; the composite waits in the library.
+    if (store.getState().currentImage === params.originalSrc) {
+      store.getState().setCurrentImage(asset.previewUrl, asset.path);
+    }
     return { ok: true, path: asset.path };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : 'the blend failed' };
