@@ -261,6 +261,31 @@ describe('backend lifecycle: stop() escalation', () => {
     await expect(starting).resolves.toBe(false);
   });
 
+  it('a stop during the pre-spawn port probe means no backend is spawned', async () => {
+    const { service, backendSpawns } = harness();
+
+    const starting = service.start();
+    const stopped = service.stop();
+
+    await expect(stopped).resolves.toBeUndefined();
+    await expect(starting).resolves.toBe(false);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(backendSpawns()).toHaveLength(0);
+    expect(service.isRunning()).toBe(false);
+  });
+
+  it('a start after a stop that cancelled a launch spawns afresh', async () => {
+    const { service, backendSpawns } = harness();
+
+    const first = service.start();
+    void service.stop();
+    const second = service.start();
+
+    await expect(first).resolves.toBe(false);
+    await expect(second).resolves.toBe(true);
+    expect(backendSpawns()).toHaveLength(1);
+  });
+
   it('a stop while nothing runs resolves at once', async () => {
     const { service } = harness();
     await expect(service.stop()).resolves.toBeUndefined();

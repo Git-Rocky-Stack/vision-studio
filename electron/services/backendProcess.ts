@@ -454,6 +454,14 @@ export function createBackendProcessService({
   let backendReady = false;
   let lastFailure: BackendFailure | null = null;
   let startupPromise: Promise<boolean> | null = null;
+  /**
+   * Counts stop() calls. A launch remembers the count it started under and
+   * gives up before spawning if a stop arrived while it awaited (the port
+   * probe, a previous child's exit): otherwise a quit during that window
+   * finds no child to stop and the launch spawns one after it.
+   */
+  let stopGeneration = 0;
+  let startupGeneration = 0;
   let restartTimer: ReturnType<typeof setTimeout> | null = null;
   let crashTimes: number[] = [];
   const stopping = new Set<Promise<void>>();
@@ -853,10 +861,14 @@ export function createBackendProcessService({
     return false;
   }
 
-  async function launchBackend(): Promise<boolean> {
+  async function launchBackend(generation: number): Promise<boolean> {
+    const stopRequested = () => generation !== stopGeneration;
     // A child still shutting down holds port 8000 (and the GPU).
     if (stopping.size > 0) {
       await Promise.all([...stopping]);
+    }
+    if (stopRequested()) {
+      return false;
     }
 
     const backendConfig = getBackendCommand({ refresh: true });
@@ -872,6 +884,9 @@ export function createBackendProcessService({
 
     // Before spawning anything heavy: is the port already taken?
     const occupant = await probeBackendIdentity({ token: getBackendAuthToken(), requestTimeoutMs: 1500 });
+    if (stopRequested()) {
+      return false;
+    }
     if (occupant === 'mismatch') {
       fail('port-in-use', PORT_IN_USE_MESSAGE);
       sendStatus();
@@ -904,13 +919,18 @@ export function createBackendProcessService({
   /** Spawns unless a start is in flight or a child is alive. Never rejects. */
   function launch(): Promise<boolean> {
     if (startupPromise) {
-      return startupPromise;
+      if (startupGeneration === stopGeneration) {
+        return startupPromise;
+      }
+      // A stop cancelled the launch in flight: start afresh once it settles.
+      return startupPromise.then(() => launch());
     }
     if (isAlive(current)) {
       return Promise.resolve(current.ready);
     }
 
-    startupPromise = launchBackend()
+    startupGeneration = stopGeneration;
+    startupPromise = launchBackend(startupGeneration)
       .catch((error: unknown) => {
         fail('spawn-error', `Failed to start the AI backend: ${error instanceof Error ? error.message : String(error)}`);
         sendStatus();
@@ -939,8 +959,14 @@ export function createBackendProcessService({
   async function stop(): Promise<void> {
     cancelScheduledRestart();
     lastFailure = null;
+    stopGeneration += 1;
     const managed = current;
     if (!managed) {
+      // A launch still probing gives up before spawning; let it settle so
+      // nothing starts once this resolves.
+      if (startupPromise) {
+        await startupPromise;
+      }
       await Promise.all([...stopping]);
       sendStatus();
       return;
