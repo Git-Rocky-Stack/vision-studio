@@ -41,6 +41,9 @@ imageio-ffmpeg>=0.4.9
 
 # --- Model management / networking ------------------------------------------
 huggingface-hub[hf_xet]>=1.10.1
+# Transitive (huggingface-hub, torch, transformers). The 4.3.0 batch clears
+# GHSA-fmp2-7mgr-gp5h, GHSA-57mc-wxv7-332q and ~30 related lock-race advisories.
+filelock>=4.3.0
 safetensors>=0.4.0
 # CVE-2024-35195 (2.32.0), CVE-2024-47081 (.netrc credential leak, 2.32.4)
 requests>=2.32.4
@@ -57,7 +60,8 @@ psutil>=5.9.0
 diffusers>=0.32.0
 # Pre-4.53 releases carry the ReDoS advisories CVE-2025-1194, CVE-2025-2099,
 # CVE-2025-3263/3264/3777, CVE-2025-5197, CVE-2025-6638 and others.
-transformers>=4.53.0
+# CVE-2026-145808 (serve command ignores its model pin, fixed 5.25.0).
+transformers>=5.25.0
 accelerate>=1.0.0
 # diffusers detects peft through importlib.metadata; main.spec ships its
 # metadata so LoRA stacking works frozen.

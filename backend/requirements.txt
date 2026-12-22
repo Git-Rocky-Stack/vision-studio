@@ -30,6 +30,8 @@ imageio-ffmpeg>=0.4.9
 
 # Model management and networking
 huggingface-hub[hf_xet]>=1.10.1
+# Transitive security floor; see requirements/runtime.in.
+filelock>=4.3.0
 safetensors>=0.4.0
 requests>=2.32.4
 urllib3>=2.5.0
