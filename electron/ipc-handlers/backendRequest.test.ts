@@ -8,6 +8,7 @@ import {
   BACKEND_UNVERIFIED_MESSAGE,
   SUBMIT_ONCE,
   isBackendDownError,
+  isBackendRefusal,
   isBackendUnverifiedError,
   requestBackend,
 } from './backendRequest';
@@ -29,6 +30,30 @@ describe('unverified backend', () => {
     expect(request).toHaveBeenCalledTimes(1);
     expect(isBackendUnverifiedError({ code: BACKEND_UNVERIFIED_CODE })).toBe(true);
     expect(isBackendUnverifiedError(new Error('x'))).toBe(false);
+  });
+});
+
+describe('backend refusals', () => {
+  const answered = (status: number) =>
+    Object.assign(new Error(`Request failed with status code ${status}`), { response: { status } });
+
+  it.each([400, 401, 404, 409, 422, 429])('fails at once on HTTP %i', async (status) => {
+    const request = vi.fn().mockRejectedValue(answered(status));
+    await expect(requestBackend(request, 3, 0)).rejects.toMatchObject({ response: { status } });
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([408, 500, 503])('still retries a transient HTTP %i', async (status) => {
+    const request = vi.fn().mockRejectedValueOnce(answered(status)).mockResolvedValue('ok');
+    await expect(requestBackend(request, 3, 0)).resolves.toBe('ok');
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads only a numeric response status', () => {
+    expect(isBackendRefusal(answered(404))).toBe(true);
+    expect(isBackendRefusal(new Error('timeout of 30000ms'))).toBe(false);
+    expect(isBackendRefusal({ response: { status: '404' } })).toBe(false);
+    expect(isBackendRefusal(null)).toBe(false);
   });
 });
 

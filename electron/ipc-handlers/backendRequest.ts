@@ -3,7 +3,10 @@
  *
  * Backend-down (ECONNREFUSED) is short-circuited to a friendly,
  * actionable message because the user has to physically restart the
- * backend process -- no number of retries will help. Other errors
+ * backend process -- no number of retries will help. A 4xx answer is the
+ * backend's decision about the request (invalid, not found, conflict, rate
+ * limited) and is never retried either: the same request gets the same
+ * answer, and a retried 429 only spends more of the limit. Other errors
  * (timeout, 5xx, occasional connection reset) are retried up to
  * `attempts` times with a fixed `delayMs` between attempts.
  *
@@ -24,6 +27,15 @@ export const BACKEND_UNVERIFIED_MESSAGE =
 
 export function isBackendUnverifiedError(error: unknown): boolean {
   return (error as { code?: unknown } | null | undefined)?.code === BACKEND_UNVERIFIED_CODE;
+}
+
+/**
+ * True for a 4xx answer other than 408 (Request Timeout, which is transient):
+ * the backend received the request and refused it.
+ */
+export function isBackendRefusal(error: unknown): boolean {
+  const status = (error as { response?: { status?: unknown } } | null | undefined)?.response?.status;
+  return typeof status === 'number' && status >= 400 && status < 500 && status !== 408;
 }
 
 export function isBackendDownError(error: unknown): boolean {
@@ -52,7 +64,7 @@ export async function requestBackend<T>(
       return await request();
     } catch (error) {
       lastError = error;
-      if (isBackendUnverifiedError(error)) {
+      if (isBackendUnverifiedError(error) || isBackendRefusal(error)) {
         throw error;
       }
       if (isBackendDownError(error)) {
