@@ -2818,12 +2818,6 @@ def _network_error_types() -> tuple:
     except ImportError:  # pragma: no cover - requests is a runtime dependency
         pass
     try:
-        import httpx
-
-        types.append(httpx.TransportError)
-    except ImportError:
-        pass
-    try:
         from huggingface_hub.errors import OfflineModeIsEnabled
 
         types.append(OfflineModeIsEnabled)
@@ -2844,8 +2838,20 @@ def _exception_chain(exc: BaseException):
         current = current.__cause__ or current.__context__
 
 
+def _is_httpx_transport_error(exc: BaseException) -> bool:
+    # huggingface_hub's HTTP client is httpx, which the backend never imports
+    # itself (the self-check lists every import): match by class lineage.
+    return any(
+        cls.__name__ == "TransportError" and cls.__module__.split(".")[0] == "httpx"
+        for cls in type(exc).__mro__
+    )
+
+
 def _is_network_failure(exc: BaseException) -> bool:
-    return any(isinstance(item, _NETWORK_ERROR_TYPES) for item in _exception_chain(exc))
+    return any(
+        isinstance(item, _NETWORK_ERROR_TYPES) or _is_httpx_transport_error(item)
+        for item in _exception_chain(exc)
+    )
 
 
 def _http_status_of(exc: BaseException) -> Optional[int]:

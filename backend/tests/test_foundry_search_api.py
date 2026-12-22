@@ -105,6 +105,12 @@ class SearchApiTests(unittest.TestCase):
         body = self._search_failing_with(requests.exceptions.ConnectTimeout("connect timed out"))
         self.assertTrue(body["offline"])
 
+    def test_an_httpx_connect_error_from_the_hub_client_is_offline(self):
+        import httpx
+
+        body = self._search_failing_with(httpx.ConnectError("name resolution failed"))
+        self.assertTrue(body["offline"])
+
     def test_a_hub_refusal_is_not_reported_as_offline(self):
         import requests
 
