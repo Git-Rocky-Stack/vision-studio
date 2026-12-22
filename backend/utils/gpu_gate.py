@@ -91,6 +91,9 @@ class GpuWorkGate:
             self._local.depth += 1
             return
 
+        # A job cancelled before it reached the gate never starts, even when
+        # the GPU happens to be free.
+        self._raise_if_cancelled(label, should_cancel, on_cancel)
         if self._lock.acquire(blocking=False):
             self._mark_held(label)
             return
@@ -102,16 +105,29 @@ class GpuWorkGate:
         started = time.monotonic()
         try:
             while True:
-                if should_cancel is not None and should_cancel():
-                    logger.info("%s was cancelled while queued for the GPU", label)
-                    raise (on_cancel() if on_cancel is not None else GpuWaitCancelled(label))
+                self._raise_if_cancelled(label, should_cancel, on_cancel)
                 if self._lock.acquire(timeout=self._poll_interval):
                     break
+            # A cancel that landed during the last wait must not start the
+            # work now that the gate is free.
+            if should_cancel is not None and should_cancel():
+                self._lock.release()
+                self._raise_if_cancelled(label, should_cancel, on_cancel)
         finally:
             with self._state_lock:
                 self._waiting -= 1
         self._mark_held(label)
         logger.info("%s acquired the GPU after %.1fs in the queue", label, time.monotonic() - started)
+
+    @staticmethod
+    def _raise_if_cancelled(
+        label: str,
+        should_cancel: Optional[Callable[[], bool]],
+        on_cancel: Optional[Callable[[], BaseException]],
+    ) -> None:
+        if should_cancel is not None and should_cancel():
+            logger.info("%s was cancelled while queued for the GPU", label)
+            raise (on_cancel() if on_cancel is not None else GpuWaitCancelled(label))
 
     def _mark_held(self, label: str) -> None:
         self._local.depth = 1
@@ -135,8 +151,9 @@ class GpuWorkGate:
     ) -> Iterator[None]:
         """Hold the GPU for the body of the ``with`` block.
 
-        ``should_cancel`` is polled only while WAITING; once the gate is held
-        the work's own cancellation (step callbacks, tile loops) takes over.
+        ``should_cancel`` is checked before acquiring, between bounded waits
+        and once more on acquiring; once the gate is held the work's own
+        cancellation (step callbacks, tile loops) takes over.
         ``on_cancel`` builds the exception raised for a cancelled waiter so a
         job surfaces its usual cancellation type (GenerationCancelled,
         EditCancelled); it defaults to ``GpuWaitCancelled``.

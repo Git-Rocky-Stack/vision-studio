@@ -99,6 +99,56 @@ def test_a_job_cancelled_while_queued_never_starts():
     assert gate.snapshot()["waiting"] == 0
 
 
+def test_a_job_cancelled_before_it_reaches_a_free_gate_never_starts():
+    gate = GpuWorkGate(poll_interval=0.01)
+    started = []
+
+    with pytest.raises(GpuWaitCancelled):
+        with gate.hold("cancelled early", should_cancel=lambda: True):
+            started.append(True)
+
+    assert started == []
+    assert gate.snapshot() == {"busy": False, "holder": None, "waiting": 0}
+
+
+def test_a_cancel_during_the_last_wait_does_not_start_the_job():
+    # The holder finishes and the cancel lands in the same poll window: the
+    # waiter acquires the gate, sees the cancel, and gives the gate back.
+    gate = GpuWorkGate(poll_interval=0.05)
+    holder_in = threading.Event()
+    cancelled = threading.Event()
+    started = []
+    outcome = {}
+
+    def holder():
+        with gate.hold("running job"):
+            holder_in.set()
+            assert _spin_until(lambda: gate.snapshot()["waiting"] == 1)
+            cancelled.set()
+
+    def waiter():
+        try:
+            with gate.hold("queued job", should_cancel=cancelled.is_set):
+                started.append(True)
+        except GpuWaitCancelled:
+            outcome["cancelled"] = True
+
+    t1 = threading.Thread(target=holder)
+    t1.start()
+    assert holder_in.wait(5)
+    t2 = threading.Thread(target=waiter)
+    t2.start()
+    t1.join(5)
+    t2.join(5)
+
+    assert started == []
+    assert outcome == {"cancelled": True}
+    assert gate.snapshot() == {"busy": False, "holder": None, "waiting": 0}
+    # The gate was handed back, not leaked.
+    with gate.hold("next job"):
+        pass
+
+
 def test_default_cancel_exception():
     gate = GpuWorkGate(poll_interval=0.01)
     holder_in = threading.Event()
