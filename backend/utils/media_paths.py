@@ -16,8 +16,8 @@ Anything else - another absolute path on disk, ``/outputs/../secrets`` - is a
 ``MediaPathError``, which routes map to HTTP 400. Messages never echo the
 rejected path.
 
-Network (UNC, ``\\server\share``) and device (``\\?\``, ``\\.\``) paths are
-refused before anything touches them: ``Path.resolve()`` on a UNC path opens
+Network (UNC, ``//server/share``) and device (``//?/``, ``//./``) paths, in
+either slash direction, are refused before anything touches them: ``Path.resolve()`` on a UNC path opens
 an SMB connection, which on Windows hands the user's NTLM credentials to
 whatever server the path names.
 """
