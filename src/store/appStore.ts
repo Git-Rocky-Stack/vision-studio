@@ -34,6 +34,7 @@ import {
   type Scene,
 } from '@/types/project';
 import type {
+  ClipGenerationBinding,
   ClipRetakeTake,
   TimelineBeatMarker,
   TimelineClip,
@@ -442,6 +443,39 @@ function normalizeClipRetakeTake(
     status: normalizeClipRetakeTakeStatus(take.status),
     createdAt: typeof take.createdAt === 'string' ? take.createdAt : '',
     updatedAt: typeof take.updatedAt === 'string' ? take.updatedAt : '',
+  };
+}
+
+/** The message a generation carries when a restart cut it off mid-run. */
+export const INTERRUPTED_GENERATION_MESSAGE = 'Stopped when the app closed. Generate again to retry.';
+
+/**
+ * A job's progress is watched in memory only, so a clip binding or retake
+ * take saved as queued or running can never finish after a restart. Loading
+ * marks it failed, which frees the clip for a new run.
+ */
+export function settleInterruptedClipGenerations(
+  bindings: ClipGenerationBinding[],
+  takes: ClipRetakeTake[],
+): { bindings: ClipGenerationBinding[]; takes: ClipRetakeTake[] } {
+  return {
+    bindings: bindings.map((binding) => {
+      const status = binding?.lastRunSummary?.status;
+      return status === 'queued' || status === 'running'
+        ? {
+            ...binding,
+            lastRunSummary: {
+              ...binding.lastRunSummary!,
+              status: 'failed',
+              completedAt: null,
+              errorMessage: INTERRUPTED_GENERATION_MESSAGE,
+            },
+          }
+        : binding;
+    }),
+    takes: takes.map((take) =>
+      take.status === 'queued' || take.status === 'rendering' ? { ...take, status: 'failed' } : take,
+    ),
   };
 }
 
@@ -1371,14 +1405,19 @@ export const useAppStore = create<AppState>()(
             ? ((persisted as Partial<AppState>).timelineClips as TimelineClip[])
             : currentState.timelineClips,
         );
-        const normalizedClipRetakeTakes = normalizeClipRetakeTakes(
-          Array.isArray((persisted as Partial<AppState>).clipRetakeTakes)
-            ? ((persisted as Partial<AppState>).clipRetakeTakes as ClipRetakeTake[])
-            : currentState.clipRetakeTakes,
+        const settledGenerations = settleInterruptedClipGenerations(
+          Array.isArray((persisted as Partial<AppState>).clipGenerationBindings)
+            ? ((persisted as Partial<AppState>).clipGenerationBindings as ClipGenerationBinding[])
+            : currentState.clipGenerationBindings,
+          normalizeClipRetakeTakes(
+            Array.isArray((persisted as Partial<AppState>).clipRetakeTakes)
+              ? ((persisted as Partial<AppState>).clipRetakeTakes as ClipRetakeTake[])
+              : currentState.clipRetakeTakes,
+          ),
         );
         const reconciledTimelineRetakes = reconcileTimelineClipRetakes(
           normalizedTimelineClips,
-          normalizedClipRetakeTakes,
+          settledGenerations.takes,
         );
         const validRetakeRangeIds = new Set(
           reconciledTimelineRetakes.timelineClips.flatMap((clip) =>
@@ -1403,6 +1442,7 @@ export const useAppStore = create<AppState>()(
               : currentState.storyboardImportDrafts,
           ),
           timelineClips: reconciledTimelineRetakes.timelineClips,
+          clipGenerationBindings: settledGenerations.bindings,
           timelineTracks: normalizeTimelineTracks(
             Array.isArray((persisted as Partial<AppState>).timelineTracks)
               ? ((persisted as Partial<AppState>).timelineTracks as TimelineTrack[])

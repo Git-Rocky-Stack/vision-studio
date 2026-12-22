@@ -3,9 +3,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   buildPersistedAppState,
   createMemoizedPartialize,
+  INTERRUPTED_GENERATION_MESSAGE,
   migratePersistedAppState,
   PERSIST_VERSION,
   PERSISTED_SOURCE_KEYS,
+  settleInterruptedClipGenerations,
   shouldExposeStoreGlobal,
   useAppStore,
   whenAppStoreHydrated,
@@ -254,5 +256,69 @@ describe('iteration thumbnails load in the browser after a restart', () => {
     );
     expect(merged.iterationNodes.get('legacy')?.thumbnail).toBe('http://localhost:8000/outputs/legacy/generated.png');
     expect(merged.iterationNodes.get('current')?.thumbnail).toBe('http://localhost:8000/outputs/current/generated.png');
+  });
+});
+
+describe('generations cut off by a restart', () => {
+  beforeEach(() => {
+    useAppStore.setState(useAppStore.getInitialState());
+  });
+
+  function binding(id: string, status: 'queued' | 'running' | 'complete') {
+    return {
+      id,
+      clipId: `clip-${id}`,
+      prompt: 'a road',
+      negativePrompt: '',
+      model: 'flux-dev',
+      generationType: 'image' as const,
+      settings: {},
+      referenceSetIds: [],
+      variantIds: [],
+      lastRunSummary: { status, outputMediaAssetId: 'asset-1', completedAt: null, errorMessage: null },
+    };
+  }
+
+  function take(id: string, status: 'queued' | 'rendering' | 'candidate') {
+    return {
+      id,
+      clipId: 'clip-a',
+      retakeRangeId: 'range-a',
+      mediaAssetId: null,
+      prompt: '',
+      negativePrompt: '',
+      model: '',
+      settings: {},
+      referenceSetIds: [],
+      status,
+      createdAt: '',
+      updatedAt: '',
+    };
+  }
+
+  it('load as failed, so the clip is free for a new run', () => {
+    const merged = persistOptions().merge(
+      {
+        clipGenerationBindings: [binding('a', 'queued'), binding('b', 'running'), binding('c', 'complete')],
+      },
+      useAppStore.getInitialState(),
+    );
+
+    expect(merged.clipGenerationBindings.map((entry) => entry.lastRunSummary?.status)).toEqual([
+      'failed',
+      'failed',
+      'complete',
+    ]);
+    expect(merged.clipGenerationBindings[0].lastRunSummary?.errorMessage).toBe(INTERRUPTED_GENERATION_MESSAGE);
+    // The previous output stays linked; only the run state changes.
+    expect(merged.clipGenerationBindings[0].lastRunSummary?.outputMediaAssetId).toBe('asset-1');
+  });
+
+  it('settles retake takes that were queued or rendering', () => {
+    const settled = settleInterruptedClipGenerations(
+      [],
+      [take('t1', 'queued'), take('t2', 'rendering'), take('t3', 'candidate')],
+    );
+    expect(settled.takes.map((entry) => entry.status)).toEqual(['failed', 'failed', 'candidate']);
   });
 });

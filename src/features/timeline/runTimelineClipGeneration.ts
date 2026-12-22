@@ -348,9 +348,32 @@ export async function runTimelineClipGeneration({
   };
   state.addToPromptHistory(promptHistoryEntry);
 
-  const appSettings = await electron.settings.get();
-  const userDataPath = await electron.app.getPath('userData');
-  const outputRoot = resolveOutputRoot(appSettings.defaultOutputPath, userDataPath);
+  // The binding now reads "queued": every way out of the start below either
+  // reaches the job's own lifecycle or marks the binding failed, so a bridge
+  // rejection never leaves the clip looking busy.
+  const markStartFailed = (message: string) => {
+    if (nextBindingBase) {
+      state.upsertClipGenerationBinding({
+        ...nextBindingBase,
+        lastRunSummary: {
+          status: 'failed',
+          outputMediaAssetId: null,
+          completedAt: null,
+          errorMessage: message,
+        },
+      });
+    }
+  };
+
+  let outputRoot: string;
+  try {
+    const appSettings = await electron.settings.get();
+    const userDataPath = await electron.app.getPath('userData');
+    outputRoot = resolveOutputRoot(appSettings.defaultOutputPath, userDataPath);
+  } catch (error) {
+    markStartFailed(error instanceof Error ? error.message : 'Timeline generation failed to start.');
+    throw error;
+  }
 
   const submitPayload =
     providerResolved.generationType === 'video'
@@ -392,28 +415,24 @@ export async function runTimelineClipGeneration({
 
   // submitPayload is built from the same generationType branch above, so the
   // runtime shape always matches the chosen call; assert it to the IPC param type.
-  const submitResult =
-    providerResolved.generationType === 'video'
-      ? await electron.generation.generateVideo(
-          submitPayload as Parameters<typeof electron.generation.generateVideo>[0],
-        )
-      : await electron.generation.generateImage(
-          submitPayload as Parameters<typeof electron.generation.generateImage>[0],
-        );
+  let submitResult: Awaited<ReturnType<typeof electron.generation.generateImage>>;
+  try {
+    submitResult =
+      providerResolved.generationType === 'video'
+        ? await electron.generation.generateVideo(
+            submitPayload as Parameters<typeof electron.generation.generateVideo>[0],
+          )
+        : await electron.generation.generateImage(
+            submitPayload as Parameters<typeof electron.generation.generateImage>[0],
+          );
+  } catch (error) {
+    markStartFailed(error instanceof Error ? error.message : 'Timeline generation failed to start.');
+    throw error;
+  }
 
   if (!submitResult.success || !submitResult.jobId) {
     const message = submitResult.error || 'Timeline generation failed to start.';
-    if (nextBindingBase) {
-      state.upsertClipGenerationBinding({
-        ...nextBindingBase,
-        lastRunSummary: {
-          status: 'failed',
-          outputMediaAssetId: null,
-          completedAt: null,
-          errorMessage: message,
-        },
-      });
-    }
+    markStartFailed(message);
     throw new Error(message);
   }
 

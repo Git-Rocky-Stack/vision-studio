@@ -116,6 +116,23 @@ describe('runTimelineClipGeneration', () => {
     expect(refreshedBinding.lastRunSummary?.outputMediaAssetId).toBe(refreshedMediaAsset.id);
   });
 
+  it('marks the binding failed, not queued, when the start is rejected by the bridge', async () => {
+    const { clip, bindingId } = seedAiBoundVideoClip();
+    const electron = makeElectronGenerationMock({
+      submitVideo: { success: true, jobId: 'never' },
+      statuses: [],
+    });
+    electron.generation.generateVideo = vi.fn().mockRejectedValue(new Error('The main process refused the call.'));
+
+    await expect(
+      runTimelineClipGeneration({ operation: 'regenerate', clipId: clip.id, electron, pollIntervalMs: 0 }),
+    ).rejects.toThrow('The main process refused the call.');
+
+    const binding = useAppStore.getState().clipGenerationBindings.find((entry) => entry.id === bindingId)!;
+    expect(binding.lastRunSummary?.status).toBe('failed');
+    expect(binding.lastRunSummary?.errorMessage).toBe('The main process refused the call.');
+  });
+
   it('extends an AI-bound motion clip and records the new continuation as a variant', async () => {
     const { clip, bindingId } = seedAiBoundVideoClip();
     const electron = makeElectronGenerationMock({
