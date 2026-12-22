@@ -20,8 +20,14 @@ import { decodePngDataUrl } from './dataUrlAsset';
 import { sniffImageMime } from './imageMagic';
 import { fileURLToPath } from 'url';
 import { validateOutputRoot, type OutputRootPolicyContext } from './outputRootPolicy';
-import { hasForbiddenPathSyntax, toNativePath, type RealpathFn } from './pathSafety';
-import { createMediaImportGrants, type MediaImportGrants } from './mediaImportGrants';
+import {
+  canonicalizePath,
+  hasForbiddenPathSyntax,
+  pathFlavorFor,
+  toNativePath,
+  type RealpathFn,
+} from './pathSafety';
+import { createPathGrants, type PathGrants } from './pathGrants';
 import type { OpenRouterKeyInfo, OpenRouterModelSummary } from './openRouter';
 import type { UserAccountRecord, UserAccountsSnapshot } from './userAccounts';
 import { handleIpc, type IpcHandler, type IpcMainLike } from '../ipc-handlers/ipcHandle';
@@ -220,7 +226,9 @@ type MainIpcOptions = {
   /** Output-root rules context (default: this machine's home / app data / platform). */
   outputRootPolicy?: OutputRootPolicyContext;
   /** One-time grants for assets:import-files (default: a fresh 10-minute grant set). */
-  importGrants?: MediaImportGrants;
+  importGrants?: PathGrants;
+  /** One-time grants for a new output folder (default: a fresh 10-minute grant set). */
+  folderGrants?: PathGrants;
   /** realpath for export/open containment checks (default fs.realpathSync.native). */
   realpath?: RealpathFn;
 };
@@ -330,7 +338,8 @@ export function registerMainIpcHandlers({
   logger = console,
   isTrustedSender,
   outputRootPolicy,
-  importGrants = createMediaImportGrants(),
+  importGrants = createPathGrants(),
+  folderGrants = createPathGrants(),
   realpath,
 }: MainIpcOptions) {
   const handlerOptions = { logger, ...(isTrustedSender ? { isTrustedSender } : {}) };
@@ -388,7 +397,10 @@ export function registerMainIpcHandlers({
     const result = await dialog.showOpenDialog(getMainWindow()!, {
       properties: ['openDirectory'],
     });
-    return result.filePaths[0] || null;
+    const selected = result.filePaths[0] || null;
+    // Only a folder the picker produced may become the output folder.
+    if (selected) folderGrants.grant([selected]);
+    return selected;
   });
 
   on('dialog:select-media-files', async () => {
@@ -418,7 +430,27 @@ export function registerMainIpcHandlers({
 
   on('settings:get', () => outputRoots.getAppSettings());
 
+  /** Same folder, compared canonically (case-insensitively on Windows). */
+  const isSameFolder = (left: string, right: string, platform: NodeJS.Platform): boolean => {
+    const a = canonicalizePath(left, platform);
+    const b = canonicalizePath(right, platform);
+    if (!a || !b) return false;
+    return pathFlavorFor(a, platform) === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
+  };
+
   on('settings:update', async (_event, patch) => {
+    // The output folder bounds where assets:delete and export may act, so a
+    // new one must be a folder the user just chose in the picker. Clearing it
+    // (back to the app data folder) or re-saving the current one needs none.
+    const requested = patch.defaultOutputPath?.trim();
+    if (requested) {
+      const current = outputRoots.getAppSettings().defaultOutputPath;
+      const { platform } = policy();
+      const unchanged = Boolean(current) && isSameFolder(requested, current, platform);
+      if (!unchanged && !folderGrants.consume(requested)) {
+        throw new Error('Choose the output folder with the Browse button.');
+      }
+    }
     const checked = await validateSettingsPatch(patch, policy());
     if (!checked.ok) {
       throw new Error(checked.error);

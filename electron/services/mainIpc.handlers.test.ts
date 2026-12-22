@@ -4,7 +4,7 @@ import path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { registerMainIpcHandlers, validateSettingsPatch } from './mainIpc';
-import { createMediaImportGrants } from './mediaImportGrants';
+import { createPathGrants } from './pathGrants';
 import type { OutputRootPolicyContext } from './outputRootPolicy';
 import { IPC_BRIDGE } from '../../shared/ipcContract';
 import { createFakeIpcMain, TRUSTED_EVENT, UNTRUSTED_EVENT } from '../ipc-handlers/ipcTestHarness';
@@ -114,7 +114,7 @@ function setup() {
     logger,
     isTrustedSender: (event) => event?.senderFrame?.url === TRUSTED_EVENT.senderFrame.url,
     outputRootPolicy: policy,
-    importGrants: createMediaImportGrants(),
+    importGrants: createPathGrants(),
   });
 
   return { ...fake, dialog, shell, userAccounts, openRouter, updater, store, backend, logger, paths, internalOutputs, getSettings: () => settings };
@@ -280,9 +280,47 @@ describe('settings:update (S3)', () => {
     expect(store.set).not.toHaveBeenCalled();
   });
 
+  /** Pick a folder through the native dialog, granting it for the output setting. */
+  async function pickFolder(ctx: ReturnType<typeof setup>, folder: string) {
+    ctx.dialog.showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: [folder] });
+    return ctx.invoke<string | null>('dialog:select-folder');
+  }
+
+  it('refuses a new output folder the folder picker did not produce', async () => {
+    const ctx = setup();
+    const target = path.join(base, 'renders', 'sideload');
+
+    await expect(ctx.invoke('settings:update', { defaultOutputPath: target })).rejects.toMatchObject({
+      code: 'HANDLER_ERROR',
+    });
+    expect(fs.existsSync(target)).toBe(false);
+    expect(ctx.store.set).not.toHaveBeenCalled();
+
+    // A pick grants it once: a replay of the same path is refused again.
+    await pickFolder(ctx, target);
+    await ctx.invoke('settings:update', { defaultOutputPath: target });
+    const elsewhere = path.join(base, 'renders', 'other');
+    await expect(ctx.invoke('settings:update', { defaultOutputPath: elsewhere })).rejects.toMatchObject({
+      code: 'HANDLER_ERROR',
+    });
+  });
+
+  it('re-saves the current output folder and clears it without a pick', async () => {
+    const ctx = setup();
+    const target = path.join(base, 'renders', 'vision');
+    await pickFolder(ctx, target);
+    await ctx.invoke('settings:update', { defaultOutputPath: target });
+
+    await expect(ctx.invoke('settings:update', { defaultOutputPath: target })).resolves.toBeTruthy();
+    const cleared = await ctx.invoke<ResolvedAppSettings>('settings:update', { defaultOutputPath: '' });
+    expect(cleared.defaultOutputPath).toBe('');
+  });
+
   it('refuses an output folder that is a drive root, the profile, app data or relative', async () => {
-    const { invoke, paths, store } = setup();
+    const ctx = setup();
+    const { invoke, paths, store } = ctx;
     for (const folder of [path.parse(base).root, paths.home, paths.userData, 'relative/out']) {
+      await pickFolder(ctx, folder);
       await expect(invoke('settings:update', { defaultOutputPath: folder }), folder).rejects.toMatchObject({
         code: 'HANDLER_ERROR',
       });
@@ -291,8 +329,10 @@ describe('settings:update (S3)', () => {
   });
 
   it('creates and saves a valid output folder, canonicalized, and restarts the backend', async () => {
-    const { invoke, backend, getSettings } = setup();
+    const ctx = setup();
+    const { invoke, backend, getSettings } = ctx;
     const target = path.join(base, 'renders', 'vision');
+    await pickFolder(ctx, target);
 
     const result = await invoke<ResolvedAppSettings>('settings:update', { defaultOutputPath: `${target}${path.sep}` });
 

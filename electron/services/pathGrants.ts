@@ -1,34 +1,35 @@
 import { canonicalizePath, pathFlavorFor } from './pathSafety';
 
 /**
- * One-time grants for `assets:import-files`.
+ * One-time grants for paths the user chose in a native picker.
  *
- * The import handler copies a source file into the managed output tree, so it
- * must never read an arbitrary renderer-chosen path (a UNC path alone makes
- * Windows authenticate to the remote host with the user's NTLM credentials).
- * A path is importable only after the main process itself produced it - from
- * the native picker in `dialog:select-media-files` - and only once, within a
- * short window. UNC / device paths are never granted.
+ * Some handlers must never act on an arbitrary renderer-chosen path:
+ * `assets:import-files` reads a source file (a UNC path alone makes Windows
+ * authenticate to the remote host with the user's NTLM credentials), and the
+ * output-folder setting decides where assets:delete and export may act. Such
+ * a path is accepted only after the main process itself produced it - from
+ * the native picker - and only once, within a short window. UNC / device
+ * paths are never granted.
  */
 
-export const MEDIA_IMPORT_GRANT_TTL_MS = 10 * 60 * 1000;
+export const PATH_GRANT_TTL_MS = 10 * 60 * 1000;
 
-export interface MediaImportGrants {
+export interface PathGrants {
   /** Grant each importable path; returns the canonical paths actually granted. */
   grant: (paths: readonly string[]) => string[];
   /** Consume a grant: true once per granted path, then false. */
   consume: (path: string) => boolean;
 }
 
-export function createMediaImportGrants({
-  ttlMs = MEDIA_IMPORT_GRANT_TTL_MS,
+export function createPathGrants({
+  ttlMs = PATH_GRANT_TTL_MS,
   now = Date.now,
   platform = process.platform,
 }: {
   ttlMs?: number;
   now?: () => number;
   platform?: NodeJS.Platform;
-} = {}): MediaImportGrants {
+} = {}): PathGrants {
   const grants = new Map<string, number>();
 
   function keyOf(rawPath: string): string | null {
