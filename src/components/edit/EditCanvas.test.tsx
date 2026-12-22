@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAppStore } from '@/store/appStore';
 import { TEXT_LAYER_DEFAULT_STYLE, createTextLayer } from '@/features/edit/textLayers';
 import { EditCanvas } from './EditCanvas';
+import { Transformer } from 'react-konva';
 
 // The pointer the mocked stage reports, in image pixels. Tests move it, then
 // fire mouse events on the stage element.
@@ -58,9 +59,15 @@ vi.mock('react-konva', () => ({
   Circle: () => <div data-testid="konva-circle" />,
   Ellipse: ({ id }: { id?: string }) => <div data-testid="konva-ellipse" data-id={id} />,
   Arrow: ({ id }: { id?: string }) => <div data-testid="konva-arrow" data-id={id} />,
-  Layer: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
-  Rect: ({ id, width, height }: { id?: string; width?: number; height?: number }) => (
-    <div data-testid={id ? 'konva-shape-rect' : undefined} data-id={id} data-width={width} data-height={height} />
+  Layer: ({ children }: { children?: ReactNode }) => <div data-testid="konva-layer">{children}</div>,
+  Rect: ({ id, name, width, height }: { id?: string; name?: string; width?: number; height?: number }) => (
+    <div
+      data-testid={id ? 'konva-shape-rect' : 'konva-rect'}
+      data-id={id}
+      data-name={name}
+      data-width={width}
+      data-height={height}
+    />
   ),
   Image: () => <div />,
   Line: ({ stroke, strokeWidth }: { stroke?: string; strokeWidth?: number }) => (
@@ -98,7 +105,8 @@ vi.mock('react-konva', () => ({
       onClick={onClick}
     />
   ),
-  Transformer: () => <div />,
+  // Rendered by EditCanvas itself, so its call count is the editor's render count.
+  Transformer: vi.fn(() => <div />),
 }));
 
 // jsdom never loads images: a stub that fires onload with intrinsic dims.
@@ -121,10 +129,15 @@ describe('EditCanvas', () => {
     }
     vi.stubGlobal('ResizeObserver', ResizeObserverMock);
     vi.stubGlobal('Image', LoadingImageMock);
+    // jsdom has no 2D canvas and logs for every call; return its null quietly.
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
     useAppStore.setState(useAppStore.getInitialState(), true);
   });
 
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    vi.mocked(HTMLCanvasElement.prototype.getContext).mockRestore();
+  });
 
   it('describes the editor canvas for assistive technology', () => {
     render(<EditCanvas />);
@@ -552,6 +565,36 @@ describe('EditCanvas', () => {
       pointer.x = x;
       pointer.y = y;
     };
+
+    it('stays within five Konva layers, each one its own canvas', async () => {
+      await renderWithImage('move');
+      expect(screen.getAllByTestId('konva-layer').length).toBeLessThanOrEqual(5);
+    });
+
+    it('draws the transparency checkerboard as one node, not one per square', async () => {
+      await renderWithImage('move');
+      expect(document.querySelectorAll('[data-name="checkerboard"]')).toHaveLength(1);
+      // A 640x480 image used to need 40 x 30 = 1200 square Rects.
+      expect(screen.queryAllByTestId('konva-rect').length).toBeLessThan(10);
+    });
+
+    it('extends a brush stroke without re-rendering the editor per pointer move', async () => {
+      const stage = await renderWithImage('brush');
+      at(5, 5);
+      fireEvent.mouseDown(stage, { button: 0 });
+      const rendersAfterPress = vi.mocked(Transformer).mock.calls.length;
+
+      for (let step = 1; step <= 20; step += 1) {
+        at(5 + step, 5 + step);
+        fireEvent.mouseMove(stage);
+      }
+      expect(vi.mocked(Transformer).mock.calls.length).toBe(rendersAfterPress);
+
+      fireEvent.mouseUp(stage);
+      const [stroke] = useAppStore.getState().editStrokes;
+      expect(stroke.points).toHaveLength(2 + 20 * 2);
+      expect(stroke.points.slice(-2)).toEqual([25, 25]);
+    });
 
     it('draws a rectangle layer on a drag and selects it', async () => {
       const stage = await renderWithImage('shape');

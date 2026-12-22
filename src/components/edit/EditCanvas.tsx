@@ -1,5 +1,5 @@
-import { useState, useRef, useEffect, useCallback } from 'react';
-import { Stage, Layer, Rect, Image as KonvaImage, Line, Text, Transformer } from 'react-konva';
+import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import { Stage, Layer, Group, Rect, Image as KonvaImage, Line, Text, Transformer } from 'react-konva';
 import { useAppStore } from '@/store/appStore';
 import { selectActiveRegionLock } from '@/store/slices/projectSlice';
 import { useShallow } from 'zustand/react/shallow';
@@ -61,6 +61,44 @@ const EMPTY_AI_MASK: RegionMask = {
   featherRadius: 2,
   blendEdges: true,
 };
+
+/**
+ * One 2x2-square tile of the transparency checkerboard, repeated as a fill
+ * pattern: a single Rect instead of one Rect per square (a 4K image needed
+ * tens of thousands of nodes). Null where there is no 2D canvas (tests).
+ */
+function createCheckerTile(light: string, dark: string): HTMLCanvasElement | null {
+  if (typeof document === 'undefined') return null;
+  const tile = document.createElement('canvas');
+  tile.width = CHECKERBOARD_SIZE * 2;
+  tile.height = CHECKERBOARD_SIZE * 2;
+  let context: CanvasRenderingContext2D | null;
+  try {
+    context = tile.getContext('2d');
+  } catch {
+    context = null;
+  }
+  if (!context) return null;
+  context.fillStyle = light;
+  context.fillRect(0, 0, tile.width, tile.height);
+  context.fillStyle = dark;
+  context.fillRect(CHECKERBOARD_SIZE, 0, CHECKERBOARD_SIZE, CHECKERBOARD_SIZE);
+  context.fillRect(0, CHECKERBOARD_SIZE, CHECKERBOARD_SIZE, CHECKERBOARD_SIZE);
+  return tile;
+}
+
+/** The Konva props a brush or eraser stroke draws with, committed or in progress. */
+function strokeLineProps(line: EditStroke) {
+  return {
+    points: line.points,
+    stroke: line.tool === 'eraser' ? 'rgba(0,0,0,1)' : line.color,
+    strokeWidth: line.size,
+    tension: 0.5,
+    lineCap: 'round' as const,
+    lineJoin: 'round' as const,
+    globalCompositeOperation: line.tool === 'eraser' ? ('destination-out' as const) : ('source-over' as const),
+  };
+}
 
 export function EditCanvas() {
   const transformerColors = useResolvedCssColors(TRANSFORMER_COLOR_TOKENS);
@@ -166,7 +204,7 @@ export function EditCanvas() {
   const imageRef = useRef<Konva.Image>(null);
   const imageLayerRef = useRef<Konva.Layer>(null);
   const checkerLayerRef = useRef<Konva.Layer>(null);
-  const overlayLayerRef = useRef<Konva.Layer>(null);
+  const overlayGroupRef = useRef<Konva.Group>(null);
   const overlayRef = useRef<ToolOverlayHandle>(null);
   // In-progress Clone Stamp / Heal stroke and Shape drag. Kept in refs: the
   // overlay draws them, so the editor does not re-render per pointer move.
@@ -177,13 +215,21 @@ export function EditCanvas() {
 
   const [containerSize, setContainerSize] = useState({ width: 800, height: 600 });
   const [loadedImage, setLoadedImage] = useState<HTMLImageElement | null>(null);
+  const hasLoadedImage = loadedImage !== null;
+  const checkerTile = useMemo(
+    () => (hasLoadedImage ? createCheckerTile(checkerColors.light, checkerColors.dark) : null),
+    [hasLoadedImage, checkerColors.light, checkerColors.dark],
+  );
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [stageScale, setStageScale] = useState(1);
   const [stagePos, setStagePos] = useState({ x: 0, y: 0 });
   // In-progress stroke only; committed strokes live in the store (editStrokes)
-  // so they survive unmount and take part in undo/redo.
+  // so they survive unmount and take part in undo/redo. The state mounts the
+  // draft line when a stroke starts; each pointer move then extends that Konva
+  // line directly, so the editor does not re-render per move.
   const [draftStroke, setDraftStroke] = useState<EditStroke | null>(null);
   const draftStrokeRef = useRef<EditStroke | null>(null);
+  const draftLineRef = useRef<Konva.Line>(null);
   // A tool's last refusal (eyedropper off the image, clone without a source),
   // shown while that tool stays active.
   const [toolNotice, setToolNotice] = useState<{ tool: EditTool; message: string } | null>(null);
@@ -423,7 +469,11 @@ export function EditCanvas() {
     if (draft) {
       const next = { ...draft, points: [...draft.points, pos.x, pos.y] };
       draftStrokeRef.current = next;
-      setDraftStroke(next);
+      const line = draftLineRef.current;
+      if (line) {
+        line.points(next.points);
+        line.getLayer()?.batchDraw();
+      }
       return;
     }
 
@@ -539,8 +589,12 @@ export function EditCanvas() {
       const previousNodes = transformer?.nodes() ?? [];
       const scale = stage.scaleX() || 1;
       transformer?.nodes([]);
-      checkerLayerRef.current?.hide();
-      overlayLayerRef.current?.hide();
+      const checkerLayer = checkerLayerRef.current;
+      const overlayGroup = overlayGroupRef.current;
+      const checkerWasVisible = checkerLayer?.visible() ?? false;
+      const overlayWasVisible = overlayGroup?.visible() ?? false;
+      checkerLayer?.hide();
+      overlayGroup?.hide();
       try {
         return stage.toDataURL({
           x: stage.x(),
@@ -551,8 +605,10 @@ export function EditCanvas() {
           mimeType: 'image/png',
         });
       } finally {
-        checkerLayerRef.current?.show();
-        overlayLayerRef.current?.show();
+        // Restore what React set, not "shown": the overlay is hidden while
+        // Before/After shows the original.
+        checkerLayer?.visible(checkerWasVisible);
+        overlayGroup?.visible(overlayWasVisible);
         transformer?.nodes(previousNodes);
         stage.batchDraw();
       }
@@ -562,8 +618,6 @@ export function EditCanvas() {
 
   const fallbackCssFilter =
     !pixelAccess && !editCompareOriginal ? cssFallbackFilter(imageAdjustments) : '';
-
-  const visibleStrokes = draftStroke ? [...editStrokes, draftStroke] : editStrokes;
 
   // Determine if stage is draggable (hand tool or no image)
   const isDraggable = activeEditTool === 'hand';
@@ -669,27 +723,22 @@ export function EditCanvas() {
             }
           }}
         >
-          {/* Background checkerboard layer */}
-          <Layer ref={checkerLayerRef}>
-            {loadedImage &&
-              Array.from({
-                length: Math.ceil(loadedImage.width / CHECKERBOARD_SIZE),
-              }).map((_, col) =>
-                Array.from({
-                  length: Math.ceil(loadedImage.height / CHECKERBOARD_SIZE),
-                }).map((_, row) => (
-                  <Rect
-                    key={`${col}-${row}`}
-                    x={col * CHECKERBOARD_SIZE}
-                    y={row * CHECKERBOARD_SIZE}
-                    width={CHECKERBOARD_SIZE}
-                    height={CHECKERBOARD_SIZE}
-                    fill={
-                      (col + row) % 2 === 0 ? checkerColors.light : checkerColors.dark
-                    }
-                  />
-                ))
-              )}
+          {/* Background checkerboard layer: one pattern-filled Rect. */}
+          <Layer ref={checkerLayerRef} listening={false}>
+            {loadedImage && (
+              <Rect
+                name="checkerboard"
+                x={0}
+                y={0}
+                width={loadedImage.width}
+                height={loadedImage.height}
+                // Konva draws any CanvasImageSource as a pattern; its config
+                // type names only HTMLImageElement.
+                fillPatternImage={(checkerTile ?? undefined) as HTMLImageElement | undefined}
+                fillPatternRepeat="repeat"
+                fill={checkerTile ? undefined : checkerColors.dark}
+              />
+            )}
           </Layer>
 
           {/* Main image layer */}
@@ -805,34 +854,26 @@ export function EditCanvas() {
 
           {/* Drawing layer */}
           <Layer name="drawing-layer" visible={!editCompareOriginal}>
-            {visibleStrokes.map((line) => (
-              <Line
-                key={line.id}
-                points={line.points}
-                stroke={line.tool === 'eraser' ? 'rgba(0,0,0,1)' : line.color}
-                strokeWidth={line.size}
-                tension={0.5}
-                lineCap="round"
-                lineJoin="round"
-                globalCompositeOperation={
-                  line.tool === 'eraser' ? 'destination-out' : 'source-over'
-                }
-              />
+            {editStrokes.map((line) => (
+              <Line key={line.id} {...strokeLineProps(line)} />
             ))}
+            {draftStroke && (
+              <Line key={draftStroke.id} ref={draftLineRef} {...strokeLineProps(draftStroke)} />
+            )}
           </Layer>
 
-          {/* Tool feedback: brush footprint, clone source, drafts. Never exported. */}
-          <Layer ref={overlayLayerRef} listening={false} visible={!editCompareOriginal && Boolean(loadedImage)}>
-            <ToolOverlay
-              ref={overlayRef}
-              stageScale={stageScale}
-              accentColor={transformerColors.accent}
-              contrastColor={transformerColors.contrast}
-            />
-          </Layer>
-
-          {/* Transform handles layer */}
+          {/* Tool feedback (brush footprint, clone source, drafts; never
+              exported) and transform handles share one layer: each Konva
+              layer is its own canvas, so fewer layers is less to composite. */}
           <Layer>
+            <Group ref={overlayGroupRef} listening={false} visible={!editCompareOriginal && Boolean(loadedImage)}>
+              <ToolOverlay
+                ref={overlayRef}
+                stageScale={stageScale}
+                accentColor={transformerColors.accent}
+                contrastColor={transformerColors.contrast}
+              />
+            </Group>
             <Transformer
               ref={transformerRef}
               boundBoxFunc={(oldBox, newBox) => {
