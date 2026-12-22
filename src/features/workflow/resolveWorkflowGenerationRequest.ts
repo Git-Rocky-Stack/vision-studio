@@ -34,6 +34,7 @@ export function resolveWorkflowGenerationRequest(
   }
 
   const promptNode = getLinkedNode(workflow, samplerNode, 'positive', 'CLIPTextEncode');
+  const negativeNode = getLinkedNode(workflow, samplerNode, 'negative', 'CLIPTextEncode');
   // #43: the sampler's model input may chain through LoraLoader nodes before
   // reaching the checkpoint, mirroring how ComfyUI stacks adapters.
   const { modelNode, loraNodes } = walkModelChain(workflow, samplerNode);
@@ -75,6 +76,7 @@ export function resolveWorkflowGenerationRequest(
     issues
   );
   const seed = readSeedInput(samplerNode, context, samplerNode.id, issues);
+  const { width, height } = readLatentSize(workflow, samplerNode, issues);
 
   if (issues.some((issue) => issue.severity === 'error')) {
     return {
@@ -86,10 +88,10 @@ export function resolveWorkflowGenerationRequest(
 
   const summary: WorkflowExecutionSummary = {
     prompt: prompt!,
-    negativePrompt: getNegativePrompt(context),
+    negativePrompt: getNegativePrompt(negativeNode, context),
     model: model!,
-    width: workflow.settings.width,
-    height: workflow.settings.height,
+    width: width!,
+    height: height!,
     steps: steps!,
     cfgScale: cfgScale!,
     ...(typeof seed === 'number' ? { seed } : {}),
@@ -263,10 +265,21 @@ function getPrompt(node: WorkflowGraphNode | null, context: WorkflowExecutionCon
   return draftPrompt || null;
 }
 
-function getNegativePrompt(context: WorkflowExecutionContext) {
+/**
+ * Same precedence as getPrompt: the graph's negative encoder, then the active
+ * scene, then the draft. An empty value means "not set" and falls through;
+ * every scene is created with negativePrompt '', so a `??` chain let any
+ * active scene hide the draft's negative prompt.
+ */
+function getNegativePrompt(node: WorkflowGraphNode | null, context: WorkflowExecutionContext) {
+  const graphNegative =
+    node?.inputs.text?.kind === 'literal' && typeof node.inputs.text.value === 'string'
+      ? node.inputs.text.value.trim()
+      : '';
   return (
-    context.activeSceneNegativePrompt?.trim() ??
-    context.generationDraft?.negativePrompt.trim() ??
+    graphNegative ||
+    context.activeSceneNegativePrompt?.trim() ||
+    context.generationDraft?.negativePrompt.trim() ||
     ''
   );
 }
@@ -289,7 +302,8 @@ function readPositiveNumberInput(
   inputName: string,
   fallback: number,
   nodeId: string,
-  issues: WorkflowExecutionIssue[]
+  issues: WorkflowExecutionIssue[],
+  nodeLabel = 'Sampler'
 ) {
   const input = node.inputs[inputName];
   if (!input || input.kind !== 'literal' || input.value === null) {
@@ -300,13 +314,44 @@ function readPositiveNumberInput(
     issues.push({
       severity: 'error',
       code: 'invalid-sampler-value',
-      message: `Sampler ${inputName} must be a positive number.`,
+      message: `${nodeLabel} ${inputName} must be a positive number.`,
       nodeId,
     });
     return null;
   }
 
   return input.value;
+}
+
+/**
+ * The image size: from the Empty Latent the sampler's latent_image links to,
+ * else the workflow settings. The local engine makes one image per run, so a
+ * larger batch is refused rather than silently cut to one.
+ */
+function readLatentSize(
+  workflow: WorkflowRecord,
+  samplerNode: WorkflowGraphNode,
+  issues: WorkflowExecutionIssue[]
+) {
+  const latentNode = getLinkedNode(workflow, samplerNode, 'latent_image', 'EmptyLatentImage');
+  if (!latentNode) {
+    return { width: workflow.settings.width, height: workflow.settings.height };
+  }
+
+  const batch = latentNode.inputs.batch_size;
+  if (batch?.kind === 'literal' && batch.value !== null && batch.value !== 1) {
+    issues.push({
+      severity: 'error',
+      code: 'invalid-sampler-value',
+      message: 'A local workflow run makes one image: set the Empty Latent batch size to 1.',
+      nodeId: latentNode.id,
+    });
+  }
+
+  return {
+    width: readPositiveNumberInput(latentNode, 'width', workflow.settings.width, latentNode.id, issues, 'Empty Latent'),
+    height: readPositiveNumberInput(latentNode, 'height', workflow.settings.height, latentNode.id, issues, 'Empty Latent'),
+  };
 }
 
 function readSeedInput(

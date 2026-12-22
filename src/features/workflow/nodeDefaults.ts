@@ -77,10 +77,31 @@ export const FIRST_CLASS_NODES = new Set<string>([
   'VAELoader',
 ]);
 
-export const addNodeActions = Object.entries(NODE_REGISTRY).map(([classType, entry]) => ({
-  label: `Add ${entry.label} node`,
-  classType,
-}));
+/**
+ * The node types the local engine runs (validateWorkflowExecution refuses any
+ * other). The node picker offers exactly these, so it never adds a node that
+ * Run then refuses. VAE Loader stays first-class for ComfyUI import and runs
+ * there, but the local engine always decodes with the checkpoint's own VAE,
+ * so it is not offered.
+ */
+export const LOCAL_EXECUTABLE_NODES = new Set<string>([
+  'CLIPTextEncode',
+  'CheckpointLoaderSimple',
+  'EmptyLatentImage',
+  'KSampler',
+  'VAEDecode',
+  'PreviewImage',
+  'SaveImage',
+  // #43: LoraLoader chains resolve into the request's loras payload.
+  'LoraLoader',
+]);
+
+export const addNodeActions = Object.entries(NODE_REGISTRY)
+  .filter(([classType]) => LOCAL_EXECUTABLE_NODES.has(classType))
+  .map(([classType, entry]) => ({
+    label: `Add ${entry.label} node`,
+    classType,
+  }));
 
 export function getDefaultOutputForClassType(classType: string): string {
   return NODE_REGISTRY[classType]?.defaultOutput ?? 'output';
@@ -137,6 +158,11 @@ export function createWorkflowNodeFromClassType(
         seed: { kind: 'literal', value: 1 },
         steps: { kind: 'literal', value: 25 },
         cfg: { kind: 'literal', value: 7.5 },
+        // Required by ComfyUI's KSampler. The local engine takes its sampler
+        // from the Generate settings, so these apply to ComfyUI runs.
+        sampler_name: { kind: 'literal', value: 'euler_ancestral' },
+        scheduler: { kind: 'literal', value: 'normal' },
+        denoise: { kind: 'literal', value: 1 },
       },
       metadata: {
         state: 'pending',
@@ -157,6 +183,31 @@ export function createWorkflowNodeFromClassType(
       metadata: {
         state: 'pending',
         description: 'Stack an installed LoRA onto the model.',
+      },
+    },
+    EmptyLatentImage: {
+      classType: 'EmptyLatentImage',
+      label,
+      position: { x: 220 + offset, y: 120 + offset },
+      inputs: {
+        // The local engine reads width and height from here (one image per run).
+        width: { kind: 'literal', value: 1024 },
+        height: { kind: 'literal', value: 1024 },
+        batch_size: { kind: 'literal', value: 1 },
+      },
+      metadata: {
+        state: 'pending',
+        description: 'Set the size of the generated image.',
+      },
+    },
+    VAEDecode: {
+      classType: 'VAEDecode',
+      label,
+      position: { x: 500 + offset, y: 200 + offset },
+      inputs: {},
+      metadata: {
+        state: 'pending',
+        description: 'Decode the sampled latent into an image.',
       },
     },
     PreviewImage: {

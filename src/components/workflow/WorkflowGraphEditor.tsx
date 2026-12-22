@@ -34,7 +34,7 @@ const CANVAS_EDGE_PADDING = 80;
 export const GRAPH_ZOOM_MIN = 0.5;
 export const GRAPH_ZOOM_MAX = 2;
 const GRAPH_ZOOM_STEP = 0.1;
-/** Pan/zoom is saved once the user stops scrolling or zooming for this long. */
+/** Pan/zoom is reported once the user stops scrolling or zooming for this long. */
 export const VIEWPORT_SETTLE_MS = 250;
 
 type GraphViewport = NonNullable<WorkflowGraph['viewport']>;
@@ -61,8 +61,11 @@ interface WorkflowGraphEditorProps {
   /** #43: writes a literal node input (LoRA selection, strengths). */
   onUpdateNodeInput?: (nodeId: string, inputName: string, value: string | number) => void;
   /**
-   * Persists the graph pan (scroll offset, in screen pixels) and zoom once a
-   * pan or zoom gesture settles. The editor restores graph.viewport on mount.
+   * Called with the graph pan (scroll offset, in screen pixels) and zoom once
+   * a pan or zoom gesture settles, and on unmount if one is still settling.
+   * The editor saves nothing itself: the host keeps the value (the workbench
+   * writes it to the workflow record's graph.viewport in the store), and the
+   * editor restores graph.viewport on mount.
    */
   onViewportChange?: (viewport: GraphViewport) => void;
 }
@@ -174,13 +177,13 @@ export function WorkflowGraphEditor({
     scheduleViewportSave();
   }, [scheduleViewportSave]);
 
-  // Restore the saved pan once the scaled canvas has its size.
+  // Restore the pan from graph.viewport once the scaled canvas has its size.
   useLayoutEffect(() => {
     if (!initialViewport) return;
     setScrollPosition(initialViewport.x, initialViewport.y);
   }, [initialViewport, setScrollPosition]);
 
-  // A gesture still settling is saved when the editor goes away (tab or
+  // A gesture still settling is reported when the editor goes away (tab or
   // workflow switch) instead of being dropped with its timer.
   useEffect(
     () => () => {

@@ -67,6 +67,85 @@ describe('resolveWorkflowGenerationRequest', () => {
     expect(result.request?.model).toBe('draft-model');
   });
 
+  it('falls back to the draft negative prompt when the active scene has none', () => {
+    // Every scene is created with negativePrompt '' (projectSlice buildScene),
+    // so an empty scene negative is "not set", exactly like an empty scene
+    // prompt, and must not hide the draft's negative prompt.
+    const result = resolveWorkflowGenerationRequest(
+      makeWorkflow(),
+      makeWorkflowExecutionContext({
+        activeScenePrompt: 'scene prompt',
+        activeSceneNegativePrompt: '   ',
+        generationDraft: {
+          prompt: 'draft prompt',
+          negativePrompt: 'draft negative',
+          model: 'draft-model',
+          width: 512,
+          height: 512,
+          steps: 20,
+          cfgScale: 6,
+          scheduler: 'Euler a',
+          seed: 99,
+          generationType: 'image',
+        },
+      })
+    );
+
+    expect(result.request?.negative_prompt).toBe('draft negative');
+  });
+
+  it('prefers the graph negative encoder text over scene and draft negatives', () => {
+    const graph = makeBaseGraph();
+    const workflow = makeWorkflow({
+      nodes: {
+        ...graph.nodes,
+        negative: {
+          id: 'negative',
+          classType: 'CLIPTextEncode',
+          label: 'Negative Encode',
+          position: { x: 40, y: 200 },
+          inputs: { text: { kind: 'literal', value: 'graph negative' } },
+        },
+        sampler: {
+          ...graph.nodes.sampler,
+          inputs: {
+            ...graph.nodes.sampler.inputs,
+            negative: { kind: 'link', nodeId: 'negative', output: 'CONDITIONING' },
+          },
+        },
+      },
+    });
+
+    const result = resolveWorkflowGenerationRequest(
+      workflow,
+      makeWorkflowExecutionContext({ activeSceneNegativePrompt: 'scene negative' })
+    );
+
+    expect(result.request?.negative_prompt).toBe('graph negative');
+  });
+
+  it('reads the image size from the Empty Latent linked to the sampler', () => {
+    const result = resolveWorkflowGenerationRequest(
+      makeWorkflowWithLatent({ width: 768, height: 512, batch_size: 1 }),
+      makeWorkflowExecutionContext({ activeScenePrompt: 'scene prompt' })
+    );
+
+    expect(result.issues).toEqual([]);
+    expect(result.request).toMatchObject({ width: 768, height: 512 });
+  });
+
+  it('refuses an Empty Latent batch the local engine cannot make', () => {
+    const result = resolveWorkflowGenerationRequest(
+      makeWorkflowWithLatent({ width: 768, height: 512, batch_size: 4 }),
+      makeWorkflowExecutionContext({ activeScenePrompt: 'scene prompt' })
+    );
+
+    expect(result.request).toBeNull();
+    expect(result.issues).toContainEqual(
+      expect.objectContaining({ severity: 'error', code: 'invalid-sampler-value', nodeId: 'latent' })
+    );
+  });
+
   it('returns validation errors for invalid sampler values', () => {
     const workflow = makeWorkflowWithSamplerValues({ steps: 'abc', cfg: -1 });
 
@@ -402,6 +481,33 @@ function makeBaseGraph(): WorkflowGraph {
     ],
     viewport: { x: 0, y: 0, zoom: 1 },
   };
+}
+
+function makeWorkflowWithLatent(size: { width: number; height: number; batch_size: number }): WorkflowRecord {
+  const graph = makeBaseGraph();
+  return makeWorkflow({
+    nodes: {
+      ...graph.nodes,
+      latent: {
+        id: 'latent',
+        classType: 'EmptyLatentImage',
+        label: 'Empty Latent',
+        position: { x: 200, y: 400 },
+        inputs: {
+          width: { kind: 'literal', value: size.width },
+          height: { kind: 'literal', value: size.height },
+          batch_size: { kind: 'literal', value: size.batch_size },
+        },
+      },
+      sampler: {
+        ...graph.nodes.sampler,
+        inputs: {
+          ...graph.nodes.sampler.inputs,
+          latent_image: { kind: 'link', nodeId: 'latent', output: 'LATENT' },
+        },
+      },
+    },
+  });
 }
 
 function makeWorkflowWithEmptyPromptAndModel(): WorkflowRecord {

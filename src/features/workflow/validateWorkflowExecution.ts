@@ -6,17 +6,8 @@ import type {
   WorkflowRecord,
 } from '@/types/workflow';
 import { validateWorkflowGraphForComfyExport } from './comfyExport';
+import { LOCAL_EXECUTABLE_NODES } from './nodeDefaults';
 import { resolveWorkflowGenerationRequest } from './resolveWorkflowGenerationRequest';
-
-const SUPPORTED_WORKFLOW_NODE_TYPES = new Set([
-  'CLIPTextEncode',
-  'CheckpointLoaderSimple',
-  'KSampler',
-  'PreviewImage',
-  'SaveImage',
-  // #43: LoraLoader chains resolve into the request's loras payload.
-  'LoraLoader',
-]);
 
 export function validateWorkflowExecution(
   workflow: WorkflowRecord,
@@ -35,7 +26,7 @@ export function validateWorkflowExecution(
   }
 
   for (const node of Object.values(workflow.graph.nodes)) {
-    if (!SUPPORTED_WORKFLOW_NODE_TYPES.has(node.classType)) {
+    if (!LOCAL_EXECUTABLE_NODES.has(node.classType)) {
       issues.push({
         severity: 'error',
         code: 'unsupported-node',

@@ -19,6 +19,7 @@ vi.mock('@/features/workflow/validateWorkflowExecution', () => ({
 
 vi.mock('@/features/workflow/runWorkflowExecution', () => ({
   runWorkflowExecution: runWorkflowExecutionMock,
+  runWorkflowOnComfy: vi.fn(),
 }));
 
 import { WorkflowWorkbench } from './WorkflowWorkbench';
@@ -126,7 +127,7 @@ describe('WorkflowWorkbench', () => {
     ).toBeInTheDocument();
   });
 
-  it('persists the graph pan/zoom to the active workflow record', () => {
+  it('stores the graph pan/zoom on the active workflow record', () => {
     render(<WorkflowWorkbench />);
     const activeId = useAppStore.getState().activeWorkflowId ?? useAppStore.getState().workflowRecords[0].id;
 

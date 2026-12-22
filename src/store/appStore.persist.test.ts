@@ -372,3 +372,69 @@ describe('built-in pipelines come from the shipped code on load', () => {
     }
   });
 });
+
+describe('workflows survive a restart', () => {
+  beforeEach(() => {
+    useAppStore.setState(useAppStore.getInitialState());
+  });
+
+  const roundTrip = () =>
+    persistOptions().merge(
+      JSON.parse(JSON.stringify(buildPersistedAppState(useAppStore.getState()))),
+      useAppStore.getInitialState(),
+    );
+
+  it('keeps an imported workflow, its run history and the active workflow', () => {
+    const imported = useAppStore.getState().createWorkflowFromGraph('Imported', {
+      nodes: useAppStore.getState().workflowRecords[0].graph.nodes,
+      edges: useAppStore.getState().workflowRecords[0].graph.edges,
+    });
+    useAppStore.getState().recordWorkflowRun(imported.id, { status: 'complete', summary: 'Made one image' });
+
+    const merged = roundTrip();
+    const restored = merged.workflowRecords.find((workflow) => workflow.id === imported.id);
+    expect(restored?.name).toBe('Imported');
+    expect(restored?.runHistory.map((run) => run.summary)).toEqual(['Made one image']);
+    expect(merged.activeWorkflowId).toBe(imported.id);
+    expect(merged.workflowRuntimeById).toEqual({});
+  });
+
+  it('keeps graph edits to a built-in, and loads an untouched built-in from the shipped code', () => {
+    const [baseline, storyboard] = useAppStore.getState().workflowRecords;
+    useAppStore.getState().moveWorkflowNode(baseline.id, 'sampler', { x: 999, y: 111 });
+    useAppStore.getState().setWorkflowGraphViewport(storyboard.id, { x: 5, y: 6, zoom: 1.5 });
+
+    const persisted = buildPersistedAppState(useAppStore.getState());
+    const storedStoryboard = persisted.workflowRecords.find((workflow) => workflow.id === storyboard.id);
+    // Untouched nodes and edges are not stored, so a fixed built-in graph reaches this install.
+    expect(storedStoryboard?.graph).toBeNull();
+
+    const merged = roundTrip();
+    const restoredBaseline = merged.workflowRecords.find((workflow) => workflow.id === baseline.id);
+    const restoredStoryboard = merged.workflowRecords.find((workflow) => workflow.id === storyboard.id);
+    expect(restoredBaseline?.graph.nodes.sampler.position).toEqual({ x: 999, y: 111 });
+    expect(restoredStoryboard?.graph.nodes).toEqual(storyboard.graph.nodes);
+    expect(restoredStoryboard?.graph.viewport).toEqual({ x: 5, y: 6, zoom: 1.5 });
+  });
+
+  it('settles a run the restart cut off', () => {
+    const [baseline] = useAppStore.getState().workflowRecords;
+    useAppStore.getState().setWorkflowStatus(baseline.id, 'running');
+    useAppStore.getState().recordWorkflowRun(baseline.id, { status: 'running', summary: 'Rendering' });
+
+    const restored = roundTrip().workflowRecords.find((workflow) => workflow.id === baseline.id);
+    expect(restored?.status).toBe('ready');
+    expect(restored?.runHistory[0]).toMatchObject({ status: 'failed', summary: INTERRUPTED_GENERATION_MESSAGE });
+  });
+
+  it('falls back to the first workflow when the stored active one is gone', () => {
+    const merged = persistOptions().merge(
+      { workflowRecords: [], activeWorkflowId: 'workflow-gone' },
+      useAppStore.getInitialState(),
+    );
+    expect(merged.workflowRecords.map((workflow) => workflow.id)).toEqual(
+      useAppStore.getInitialState().workflowRecords.map((workflow) => workflow.id),
+    );
+    expect(merged.activeWorkflowId).toBe(merged.workflowRecords[0].id);
+  });
+});

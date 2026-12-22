@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { Led } from '@/components/hardware';
 import { Button } from '@/components/ui/Button';
 import type { UserAccountSummary } from '@/types/electron';
-import type { WorkflowExecutionIssue, WorkflowExecutionSummary, WorkflowRecord } from '@/types/workflow';
+import type { WorkflowRecord } from '@/types/workflow';
 import {
   getActiveUserAccount,
   isHostedStillImageRoute,
@@ -14,8 +14,11 @@ import { exportWorkflowGraphToComfyPrompt, type ComfyPrompt } from '@/features/w
 import { importComfyPromptToWorkflowGraph, type ImportFidelityReport } from '@/features/workflow/comfyImport';
 import { evaluateGraphSafety } from '@/features/workflow/comfyImportSafety';
 import { createWorkflowNodeFromClassType } from '@/features/workflow/nodeDefaults';
-import { runWorkflowExecution } from '@/features/workflow/runWorkflowExecution';
-import { validateWorkflowExecution } from '@/features/workflow/validateWorkflowExecution';
+import { runWorkflowExecution, runWorkflowOnComfy } from '@/features/workflow/runWorkflowExecution';
+import {
+  buildWorkflowExecutionContext,
+  checkWorkflowExecution,
+} from '@/features/workflow/checkWorkflowExecution';
 import {
   buildLoraNodeOptions,
   graphCheckpointName,
@@ -61,11 +64,7 @@ export function WorkflowWorkbench({ library = 'inline' }: WorkflowWorkbenchProps
     workflowRuntimeById,
     setWorkflowRuntimeState,
     systemInfo,
-    generationDraft,
     availableModels,
-    projects,
-    activeProjectId,
-    activeSceneId,
   } = useAppStore(
     useShallow((s) => ({
       workflowRecords: s.workflowRecords,
@@ -81,11 +80,7 @@ export function WorkflowWorkbench({ library = 'inline' }: WorkflowWorkbenchProps
       workflowRuntimeById: s.workflowRuntimeById,
       setWorkflowRuntimeState: s.setWorkflowRuntimeState,
       systemInfo: s.systemInfo,
-      generationDraft: s.generationDraft,
       availableModels: s.availableModels,
-      projects: s.projects,
-      activeProjectId: s.activeProjectId,
-      activeSceneId: s.activeSceneId,
     }))
   );
   const [exportedJson, setExportedJson] = useState<string | null>(null);
@@ -96,7 +91,6 @@ export function WorkflowWorkbench({ library = 'inline' }: WorkflowWorkbenchProps
   const [activeAccount, setActiveAccount] = useState<UserAccountSummary | null>(null);
   const activeWorkflow =
     workflowRecords.find((workflow) => workflow.id === activeWorkflowId) ?? workflowRecords[0];
-  const activeScene = getActiveScene(projects, activeProjectId, activeSceneId);
   const runtime = workflowRuntimeById[activeWorkflow.id] ?? {
     issues: [],
     activeJobId: null,
@@ -168,9 +162,8 @@ export function WorkflowWorkbench({ library = 'inline' }: WorkflowWorkbenchProps
 
   async function handleRunOnComfy() {
     if (!activePrompt) return;
-    const electron = window.electron;
-    if (!electron?.workflow) return;
-    await electron.workflow.runGraph({ graph: activePrompt, generationType: 'image' });
+    // Followed, recorded and opened in Viewer like a local run.
+    await runWorkflowOnComfy({ workflowId: activeWorkflow.id });
   }
 
   function handleExportComfyJson() {
@@ -204,19 +197,20 @@ export function WorkflowWorkbench({ library = 'inline' }: WorkflowWorkbenchProps
     const snapshot = await window.electron.accounts.list().catch(() => null);
     const nextActiveAccount = getActiveUserAccount(snapshot);
     setActiveAccount(nextActiveAccount);
-    const nextStillImageRoute = resolveStillImageRoute(nextActiveAccount);
-    const result = validateWorkflowExecution(activeWorkflow, {
-      activeScenePrompt: activeScene?.prompt ?? null,
-      activeSceneNegativePrompt: activeScene?.negativePrompt ?? null,
-      generationDraft,
-      availableModels,
-    });
-    const nextIssues = applyWorkflowExecutionValidationRoute(result.issues, nextStillImageRoute, systemInfo.backendConnected);
-    const nextSummary = applyWorkflowExecutionSummaryRoute(result.summary, nextStillImageRoute);
+    // The same check Run applies before it submits, so Validate reports every
+    // problem Run would refuse.
+    const result = checkWorkflowExecution(
+      activeWorkflow,
+      buildWorkflowExecutionContext(useAppStore.getState()),
+      {
+        stillImageRoute: resolveStillImageRoute(nextActiveAccount),
+        backendConnected: systemInfo.backendConnected,
+      },
+    );
 
     setWorkflowRuntimeState(activeWorkflow.id, {
-      issues: nextIssues,
-      lastResolvedRequest: nextSummary,
+      issues: result.issues,
+      lastResolvedRequest: result.summary,
       lastFailureMessage: null,
     });
   }
@@ -433,7 +427,13 @@ export function WorkflowWorkbench({ library = 'inline' }: WorkflowWorkbenchProps
               ComfyUI
             </h3>
             <div className="flex items-center gap-2">
-              <Button type="button" variant="secondary" size="xs" onClick={handleRunOnComfy} disabled={!runnableOnComfy}>
+              <Button
+                type="button"
+                variant="secondary"
+                size="xs"
+                onClick={handleRunOnComfy}
+                disabled={!runnableOnComfy || isRunning}
+              >
                 Run on ComfyUI
               </Button>
               <Button type="button" variant="secondary" size="xs" onClick={handleExportComfyJson}>
@@ -546,67 +546,4 @@ function ImportReportList({ label, children }: { label: string; children: ReactN
       <ul className="mt-1 flex flex-wrap gap-1.5">{children}</ul>
     </div>
   );
-}
-
-function getActiveScene(
-  projects: ReturnType<typeof useAppStore.getState>['projects'],
-  activeProjectId: string | null,
-  activeSceneId: string | null
-) {
-  const activeProject = projects.find((project) => project.id === activeProjectId);
-  return activeProject?.scenes.find((scene) => scene.id === activeSceneId) ?? null;
-}
-
-function applyWorkflowExecutionValidationRoute(
-  issues: WorkflowExecutionIssue[],
-  stillImageRoute: ReturnType<typeof resolveStillImageRoute>,
-  backendConnected: boolean,
-) {
-  let nextIssues = [...issues];
-
-  if (!backendConnected && !isHostedStillImageRoute(stillImageRoute)) {
-    nextIssues = appendWorkflowIssue(nextIssues, {
-      severity: 'error',
-      code: 'backend-unavailable',
-      message: 'The AI backend is not running.',
-    });
-  }
-
-  if (isHostedStillImageRoute(stillImageRoute) && stillImageRoute.error) {
-    nextIssues = appendWorkflowIssue(nextIssues, {
-      severity: 'error',
-      code: 'provider-config',
-      message: stillImageRoute.error,
-    });
-  }
-
-  return nextIssues;
-}
-
-function applyWorkflowExecutionSummaryRoute(
-  summary: WorkflowExecutionSummary | null,
-  stillImageRoute: ReturnType<typeof resolveStillImageRoute>,
-) {
-  if (!summary) {
-    return null;
-  }
-
-  if (isHostedStillImageRoute(stillImageRoute) && stillImageRoute.model) {
-    return {
-      ...summary,
-      model: stillImageRoute.model,
-    };
-  }
-
-  return summary;
-}
-
-function appendWorkflowIssue(issues: WorkflowExecutionIssue[], issue: WorkflowExecutionIssue) {
-  const exists = issues.some(
-    (entry) =>
-      entry.code === issue.code &&
-      entry.message === issue.message &&
-      entry.nodeId === issue.nodeId,
-  );
-  return exists ? issues : [...issues, issue];
 }

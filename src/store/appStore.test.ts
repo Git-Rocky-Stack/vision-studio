@@ -132,10 +132,15 @@ describe('appStore', () => {
     it('seeds default workflows with editable graph nodes and edges', () => {
       const workflow = useAppStore.getState().workflowRecords[0];
 
+      // The full ComfyUI graph (workflowSlice.ts buildBuiltInGraph): every node
+      // ComfyUI needs, so the built-ins load there as well as locally.
       expect(Object.keys(workflow.graph.nodes)).toEqual([
-        'prompt',
         'model',
+        'prompt',
+        'negative',
+        'latent',
         'sampler',
+        'decode',
         'preview',
         'save',
       ]);

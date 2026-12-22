@@ -96,7 +96,8 @@ export interface WorkflowExecutionContext {
   } | null;
   /**
    * Installed-library projection. The optional fields beyond id/name feed the
-   * #43 LoRA Loader resolution (record mapping + base-arch compatibility).
+   * #43 LoRA Loader resolution (record mapping + base-arch compatibility) and
+   * the #42 hosted LoRA check (repo_id).
    */
   availableModels: Array<{
     id?: string;
@@ -105,6 +106,7 @@ export interface WorkflowExecutionContext {
     base_architecture?: string;
     locations?: string[];
     availability?: string;
+    repo_id?: string | null;
   }>;
 }
 

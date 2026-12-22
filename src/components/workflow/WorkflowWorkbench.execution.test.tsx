@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useAppStore } from '@/store/appStore';
 import type { ElectronAPI, JobStatus } from '@/types/electron';
+import { runWorkflowExecution } from '@/features/workflow/runWorkflowExecution';
+import { OPENROUTER_LORA_UNSUPPORTED_MESSAGE } from '../../../shared/hostedLoraRouting';
 import { WorkflowWorkbench } from './WorkflowWorkbench';
 
 describe('WorkflowWorkbench execution', () => {
@@ -101,9 +103,149 @@ describe('WorkflowWorkbench execution', () => {
       })
     );
   });
+
+  it('records and shows a ComfyUI run result the same way as a local run', async () => {
+    const user = userEvent.setup();
+    const completedStatus: JobStatus = {
+      job_id: 'comfy-job-1',
+      status: 'completed',
+      type: 'image',
+      created_at: '2026-04-22T20:00:00.000Z',
+      completed_at: '2026-04-22T20:00:05.000Z',
+      progress: 100,
+      result: { images: ['/outputs/comfy-job-1/output_001.png'] },
+    };
+    const { runGraphMock, getStatusMock, notifyMock } = installElectronMock([completedStatus]);
+
+    render(<WorkflowWorkbench />);
+    await user.click(screen.getByRole('button', { name: 'Run on ComfyUI' }));
+
+    await waitFor(() => {
+      expect(useAppStore.getState().workflowRecords[0].runHistory[0]).toMatchObject({
+        status: 'complete',
+        summary: 'Generated 1 image',
+        outputAssetId: 'comfy-job-1::/outputs/comfy-job-1/output_001.png',
+      });
+    });
+    expect(runGraphMock).toHaveBeenCalledWith({
+      graph: expect.objectContaining({ sampler: expect.objectContaining({ class_type: 'KSampler' }) }),
+      generationType: 'image',
+    });
+    expect(getStatusMock).toHaveBeenCalledWith('comfy-job-1');
+    const state = useAppStore.getState();
+    expect(state.workflowRecords[0].status).toBe('complete');
+    expect(state.workflowRuntimeById['image-generation-baseline']?.activeJobId).toBeNull();
+    expect(state.completedJobs.some((job) => job.id === 'comfy-job-1')).toBe(true);
+    expect(state.centerView).toBe('viewer');
+    expect(state.activeViewerItemId).toBe('comfy-job-1::/outputs/comfy-job-1/output_001.png');
+    expect(notifyMock).toHaveBeenCalledWith('generation_complete', expect.objectContaining({ title: 'Workflow Ready' }));
+  });
+
+  it('shows and records a ComfyUI run the backend refused', async () => {
+    const user = userEvent.setup();
+    const { runGraphMock } = installElectronMock([]);
+    runGraphMock.mockResolvedValue({
+      success: false,
+      error: 'Running a workflow graph requires a connected ComfyUI server.',
+    });
+
+    render(<WorkflowWorkbench />);
+    await user.click(screen.getByRole('button', { name: 'Run on ComfyUI' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'Running a workflow graph requires a connected ComfyUI server.',
+      );
+    });
+    const state = useAppStore.getState();
+    expect(state.workflowRecords[0].runHistory[0]).toMatchObject({
+      status: 'failed',
+      summary: 'Running a workflow graph requires a connected ComfyUI server.',
+    });
+    expect(state.workflowRecords[0].status).toBe('ready');
+  });
+
+  it('Validate reports the hosted LoRA refusal that Run refuses, from the same check', async () => {
+    const user = userEvent.setup();
+    seedLoraChainOnBaseline();
+    const { generateImageMock } = installElectronMock([], { imageGenerationProvider: 'openrouter' });
+
+    render(<WorkflowWorkbench />);
+
+    await user.click(screen.getByRole('button', { name: 'Validate' }));
+
+    const workflowId = 'image-generation-baseline';
+    await waitFor(() => {
+      expect(useAppStore.getState().workflowRuntimeById[workflowId]?.issues).toContainEqual(
+        expect.objectContaining({ severity: 'error', code: 'provider-config', message: OPENROUTER_LORA_UNSUPPORTED_MESSAGE }),
+      );
+    });
+    expect(await screen.findByText(OPENROUTER_LORA_UNSUPPORTED_MESSAGE)).toBeInTheDocument();
+    const validatedIssues = useAppStore.getState().workflowRuntimeById[workflowId]?.issues;
+
+    // Run is gated on the same issues; calling the runner directly proves it
+    // refuses exactly what Validate reported, no more and no less.
+    await runWorkflowExecution({ workflowId, pollIntervalMs: 0 });
+
+    expect(generateImageMock).not.toHaveBeenCalled();
+    expect(useAppStore.getState().workflowRuntimeById[workflowId]?.issues).toEqual(validatedIssues);
+  });
 });
 
-function installElectronMock(statuses: JobStatus[]) {
+/** Splice an installed flux LoRA between the baseline checkpoint and sampler. */
+function seedLoraChainOnBaseline() {
+  useAppStore.setState({
+    availableModels: [
+      {
+        id: 'flux-ink',
+        name: 'Flux Ink',
+        artifact_type: 'lora',
+        capability: 'image',
+        base_architecture: 'flux',
+        source: 'local',
+        repo_id: null,
+        revision: null,
+        aux_repo_id: null,
+        size: '200 MB',
+        status: 'ready',
+        tier: 'verified',
+        quality: 'balanced',
+        runtime: 'local',
+        hardware_class: 'creator',
+        vram: '0 GB',
+        description: '',
+        license: null,
+        gated: false,
+        locations: ['C:/models/loras/flux-ink.safetensors'],
+      },
+    ] as unknown as ReturnType<typeof useAppStore.getState>['availableModels'],
+  });
+  const state = useAppStore.getState();
+  const workflow = state.workflowRecords[0];
+  const loraNode = state.addWorkflowNode(workflow.id, {
+    classType: 'LoraLoader',
+    label: 'LoRA Loader',
+    position: { x: 200, y: 300 },
+    inputs: {
+      model: { kind: 'link', nodeId: 'model', output: 'MODEL' },
+      lora_name: { kind: 'literal', value: 'flux-ink.safetensors' },
+      strength_model: { kind: 'literal', value: 1 },
+    },
+  });
+  if (!loraNode) throw new Error('failed to seed LoraLoader node');
+  state.connectWorkflowNodes(workflow.id, {
+    sourceNodeId: loraNode.id,
+    sourceOutput: 'MODEL',
+    targetNodeId: 'sampler',
+    targetInput: 'model',
+  });
+}
+
+function installElectronMock(
+  statuses: JobStatus[],
+  { imageGenerationProvider = 'local' }: { imageGenerationProvider?: 'local' | 'openrouter' } = {},
+) {
+  const openRouter = imageGenerationProvider === 'openrouter';
   const fallbackStatus = statuses[statuses.length - 1];
   const generateImageMock = vi.fn().mockResolvedValue({ success: true, jobId: 'job-1' });
   const getStatusMock = vi.fn().mockImplementation(async () => {
@@ -114,6 +256,9 @@ function installElectronMock(statuses: JobStatus[]) {
     return nextStatus;
   });
   const notifyMock = vi.fn().mockResolvedValue({ success: true });
+  const runGraphMock = vi
+    .fn()
+    .mockResolvedValue({ success: true, job_id: 'comfy-job-1', status: 'pending', message: '' });
 
   window.electron = {
     app: {
@@ -142,12 +287,13 @@ function installElectronMock(statuses: JobStatus[]) {
             preferences: {
               promptEnhancementProvider: 'local',
               openRouterModel: '',
-              imageGenerationProvider: 'local',
-              openRouterImageModel: '',
+              imageGenerationProvider,
+              openRouterImageModel: openRouter ? 'google/gemini-2.5-flash-image' : '',
+              huggingFaceImageModel: '',
             },
             openRouter: {
-              apiKeyStored: false,
-              keyLabel: null,
+              apiKeyStored: openRouter,
+              keyLabel: openRouter ? 'Primary Key' : null,
               lastValidatedAt: null,
             },
           },
@@ -157,6 +303,10 @@ function installElectronMock(statuses: JobStatus[]) {
     generation: {
       generateImage: generateImageMock,
       getStatus: getStatusMock,
+      cancel: vi.fn().mockResolvedValue({ success: true }),
+    },
+    workflow: {
+      runGraph: runGraphMock,
     },
     notifications: {
       notify: notifyMock,
@@ -167,5 +317,6 @@ function installElectronMock(statuses: JobStatus[]) {
     generateImageMock,
     getStatusMock,
     notifyMock,
+    runGraphMock,
   };
 }

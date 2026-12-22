@@ -2,6 +2,9 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkflowGraph } from '@/types/workflow';
+import { createWorkflowNodeFromClassType } from '@/features/workflow/nodeDefaults';
+import { validateWorkflowExecution } from '@/features/workflow/validateWorkflowExecution';
+import { DEFAULT_WORKFLOWS } from '@/store/slices/workflowSlice';
 import { VIEWPORT_SETTLE_MS, WorkflowGraphEditor } from './WorkflowGraphEditor';
 
 const graph: WorkflowGraph = {
@@ -125,6 +128,37 @@ describe('WorkflowGraphEditor', () => {
     // The first type is preselected, so Add works without touching the select.
     fireEvent.click(screen.getByRole('button', { name: 'Add node' }));
     expect(onAddNode).toHaveBeenCalledWith(select.options[0].value);
+  });
+
+  it('offers only node types that workflow execution accepts', () => {
+    render(
+      <WorkflowGraphEditor
+        graph={graph}
+        onMoveNode={() => {}}
+        onAddNode={() => {}}
+        onConnectNodes={() => {}}
+        onDeleteSelection={() => {}}
+      />
+    );
+
+    const select = screen.getByLabelText('Node type') as HTMLSelectElement;
+    const offered = Array.from(select.options).map((option) => option.value);
+    expect(offered.length).toBeGreaterThan(0);
+
+    const baseline = DEFAULT_WORKFLOWS[0];
+    for (const classType of offered) {
+      const node = createWorkflowNodeFromClassType(classType, 0);
+      const result = validateWorkflowExecution(
+        {
+          ...baseline,
+          graph: { ...baseline.graph, nodes: { ...baseline.graph.nodes, added: { ...node, id: 'added' } } },
+        },
+        { activeScenePrompt: null, activeSceneNegativePrompt: null, generationDraft: null, availableModels: [] },
+      );
+      expect(
+        result.issues.filter((issue) => issue.code === 'unsupported-node').map((issue) => issue.message),
+      ).toEqual([]);
+    }
   });
 
   it('labels its controls with words, keeping the svg for the edges only', () => {

@@ -3,6 +3,7 @@ import type {
   WorkflowRuntimeState,
   WorkflowStepRecord,
   WorkflowGraph,
+  WorkflowGraphInput,
   WorkflowGraphNode,
   WorkflowGraphEdge,
   WorkflowRecord,
@@ -18,22 +19,58 @@ const baselineWorkflowSteps: WorkflowStepRecord[] = [
   { id: 'save', label: 'Save', detail: 'Capture accepted output to Boards and Gallery.', state: 'pending' },
 ];
 
-const baselineWorkflowGraph: WorkflowGraph = {
-  nodes: {
-    prompt: { id: 'prompt', classType: 'CLIPTextEncode', label: 'Prompt Encode', position: { x: 40, y: 120 }, inputs: { text: { kind: 'literal', value: '' } }, metadata: { state: 'ready', description: 'Encode prompt text for generation.' } },
-    model: { id: 'model', classType: 'CheckpointLoaderSimple', label: 'Model Loader', position: { x: 40, y: 300 }, inputs: { ckpt_name: { kind: 'literal', value: 'flux-dev.safetensors' } }, metadata: { state: 'ready', description: 'Load a model checkpoint.' } },
-    sampler: { id: 'sampler', classType: 'KSampler', label: 'Sampler', position: { x: 360, y: 200 }, inputs: { positive: { kind: 'link', nodeId: 'prompt', output: 'CONDITIONING' }, model: { kind: 'link', nodeId: 'model', output: 'MODEL' }, seed: { kind: 'literal', value: 1 }, steps: { kind: 'literal', value: 25 }, cfg: { kind: 'literal', value: 7.5 } }, metadata: { state: 'pending', description: 'Queue the image generation run.' } },
-    preview: { id: 'preview', classType: 'PreviewImage', label: 'Preview', position: { x: 620, y: 120 }, inputs: { images: { kind: 'link', nodeId: 'sampler', output: 'IMAGE' } }, metadata: { state: 'pending', description: 'Preview generated output.' } },
-    save: { id: 'save', classType: 'SaveImage', label: 'Save Output', position: { x: 620, y: 300 }, inputs: { images: { kind: 'link', nodeId: 'sampler', output: 'IMAGE' }, filename_prefix: { kind: 'literal', value: 'vision-studio' } }, metadata: { state: 'pending', description: 'Save accepted output.' } },
-  },
-  edges: [
-    { id: 'edge-prompt-sampler-positive', sourceNodeId: 'prompt', sourceOutput: 'CONDITIONING', targetNodeId: 'sampler', targetInput: 'positive' },
-    { id: 'edge-model-sampler-model', sourceNodeId: 'model', sourceOutput: 'MODEL', targetNodeId: 'sampler', targetInput: 'model' },
-    { id: 'edge-sampler-preview-images', sourceNodeId: 'sampler', sourceOutput: 'IMAGE', targetNodeId: 'preview', targetInput: 'images' },
-    { id: 'edge-sampler-save-images', sourceNodeId: 'sampler', sourceOutput: 'IMAGE', targetNodeId: 'save', targetInput: 'images' },
-  ],
-  viewport: { x: 0, y: 0, zoom: 1 },
-};
+type WorkflowSettings = WorkflowRecord['settings'];
+
+function link(nodeId: string, output: string): WorkflowGraphInput {
+  return { kind: 'link', nodeId, output };
+}
+
+function literal(value: string | number): WorkflowGraphInput {
+  return { kind: 'literal', value };
+}
+
+/**
+ * A built-in text-to-image graph in ComfyUI's own shape, so Export and Run on
+ * ComfyUI send a prompt ComfyUI accepts: every required input is present and
+ * every link names a real output slot (the image comes from VAE Decode, not
+ * from the sampler, whose only output is a latent). The local engine reads the
+ * same graph: prompt texts (empty falls back to the scene, then the draft),
+ * the checkpoint, the Empty Latent size, and the sampler's seed, steps and CFG.
+ * Its sampler comes from the Generate settings; sampler_name, scheduler and
+ * denoise are for ComfyUI.
+ */
+function buildBuiltInGraph(settings: WorkflowSettings): WorkflowGraph {
+  const nodes: Record<string, WorkflowGraphNode> = {
+    model: { id: 'model', classType: 'CheckpointLoaderSimple', label: 'Model Loader', position: { x: 40, y: 200 }, inputs: { ckpt_name: literal('flux-dev.safetensors') }, metadata: { state: 'ready', description: 'Load a model checkpoint.' } },
+    prompt: { id: 'prompt', classType: 'CLIPTextEncode', label: 'Prompt Encode', position: { x: 300, y: 40 }, inputs: { text: literal(''), clip: link('model', 'CLIP') }, metadata: { state: 'ready', description: 'Encode prompt text for generation.' } },
+    negative: { id: 'negative', classType: 'CLIPTextEncode', label: 'Negative Encode', position: { x: 300, y: 180 }, inputs: { text: literal(''), clip: link('model', 'CLIP') }, metadata: { state: 'ready', description: 'Encode the negative prompt.' } },
+    latent: { id: 'latent', classType: 'EmptyLatentImage', label: 'Empty Latent', position: { x: 300, y: 320 }, inputs: { width: literal(settings.width), height: literal(settings.height), batch_size: literal(1) }, metadata: { state: 'ready', description: 'Set the size of the generated image.' } },
+    sampler: { id: 'sampler', classType: 'KSampler', label: 'Sampler', position: { x: 560, y: 180 }, inputs: { model: link('model', 'MODEL'), positive: link('prompt', 'CONDITIONING'), negative: link('negative', 'CONDITIONING'), latent_image: link('latent', 'LATENT'), seed: literal(1), steps: literal(settings.steps), cfg: literal(settings.cfgScale), sampler_name: literal('euler_ancestral'), scheduler: literal('normal'), denoise: literal(1) }, metadata: { state: 'pending', description: 'Queue the image generation run.' } },
+    decode: { id: 'decode', classType: 'VAEDecode', label: 'VAE Decode', position: { x: 820, y: 180 }, inputs: { samples: link('sampler', 'LATENT'), vae: link('model', 'VAE') }, metadata: { state: 'pending', description: 'Decode the sampled latent into an image.' } },
+    preview: { id: 'preview', classType: 'PreviewImage', label: 'Preview', position: { x: 1080, y: 100 }, inputs: { images: link('decode', 'IMAGE') }, metadata: { state: 'pending', description: 'Preview generated output.' } },
+    save: { id: 'save', classType: 'SaveImage', label: 'Save Output', position: { x: 1080, y: 280 }, inputs: { images: link('decode', 'IMAGE'), filename_prefix: literal('vision-studio') }, metadata: { state: 'pending', description: 'Save accepted output.' } },
+  };
+
+  // One edge per link input, so the drawn connections are exactly the links.
+  const edges: WorkflowGraphEdge[] = Object.values(nodes).flatMap((node) =>
+    Object.entries(node.inputs).flatMap(([targetInput, input]) =>
+      input.kind === 'link'
+        ? [{
+            id: `edge-${input.nodeId}-${node.id}-${targetInput}`,
+            sourceNodeId: input.nodeId,
+            sourceOutput: input.output,
+            targetNodeId: node.id,
+            targetInput,
+          }]
+        : [],
+    ),
+  );
+
+  return { nodes, edges, viewport: { x: 0, y: 0, zoom: 1 } };
+}
+
+const BASELINE_SETTINGS: WorkflowSettings = { width: 1024, height: 1024, steps: 25, cfgScale: 7.5 };
+const STORYBOARD_SETTINGS: WorkflowSettings = { width: 1280, height: 720, steps: 30, cfgScale: 7 };
 
 export const DEFAULT_WORKFLOWS: WorkflowRecord[] = [
   {
@@ -45,10 +82,10 @@ export const DEFAULT_WORKFLOWS: WorkflowRecord[] = [
     notes: 'Use this path before branching accepted output into Viewer, Boards, or Gallery.',
     profile: 'Balanced image run',
     summary: '1024 x 1024, 25 steps, CFG 7.5',
-    settings: { width: 1024, height: 1024, steps: 25, cfgScale: 7.5 },
+    settings: BASELINE_SETTINGS,
     inputs: ['Prompt', 'References'],
     steps: baselineWorkflowSteps,
-    graph: baselineWorkflowGraph,
+    graph: buildBuiltInGraph(BASELINE_SETTINGS),
     runOutputSummary: null,
     runHistory: [],
   },
@@ -61,10 +98,10 @@ export const DEFAULT_WORKFLOWS: WorkflowRecord[] = [
     notes: 'Use this path when a single board frame needs continuity before review.',
     profile: 'Scene continuity run',
     summary: '1280 x 720, 30 steps, CFG 7',
-    settings: { width: 1280, height: 720, steps: 30, cfgScale: 7 },
+    settings: STORYBOARD_SETTINGS,
     inputs: ['Scene prompt', 'Character references'],
     steps: baselineWorkflowSteps.map((step) => ({ ...step })),
-    graph: baselineWorkflowGraph,
+    graph: buildBuiltInGraph(STORYBOARD_SETTINGS),
     runOutputSummary: null,
     runHistory: [],
   },

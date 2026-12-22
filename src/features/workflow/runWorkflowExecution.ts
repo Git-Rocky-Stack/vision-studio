@@ -3,19 +3,11 @@ import type { StoreApi, UseBoundStore } from 'zustand';
 import type { AppState } from '@/store/appStore.types';
 import { useAppStore } from '@/store/appStore';
 import type { JobStatus, GenerationParams, UserAccountsSnapshot } from '@/types/electron';
-import {
-  getActiveUserAccount,
-  isHostedStillImageRoute,
-  resolveStillImageRoute,
-} from '@/features/accounts/providerRouting';
-import type { WorkflowExecutionIssue, WorkflowExecutionSummary, WorkflowGenerationRequest } from '@/types/workflow';
-import {
-  OPENROUTER_LORA_UNSUPPORTED_MESSAGE,
-  resolveHuggingFaceLoraAdapter,
-  type HostedLoraRecordLike,
-} from '../../../shared/hostedLoraRouting';
-import { resolveWorkflowGenerationRequest } from './resolveWorkflowGenerationRequest';
-import { validateWorkflowExecution } from './validateWorkflowExecution';
+import type { WorkflowExecutionSummary } from '@/types/workflow';
+import type { RunGraphResult } from '../../../shared/ipcTypes';
+import { getActiveUserAccount, resolveStillImageRoute } from '@/features/accounts/providerRouting';
+import { buildWorkflowExecutionContext, checkWorkflowExecution } from './checkWorkflowExecution';
+import { exportWorkflowGraphToComfyPrompt, type ComfyPrompt } from './comfyExport';
 import { delay as delayWithAbort, watchJob } from '@/features/jobs/watchJob';
 
 type WorkflowStore = UseBoundStore<StoreApi<AppState>>;
@@ -95,83 +87,161 @@ export async function runWorkflowExecution({
   const stillImageRoute = resolveStillImageRoute(getActiveUserAccount(accountSnapshot));
 
   const context = buildWorkflowExecutionContext(state);
-  const validation = validateWorkflowExecution(workflow, context);
-  const routedValidation = applyWorkflowExecutionRoute({
-    issues: validation.issues,
-    summary: validation.summary,
+  // The same check Validate runs, so Run never refuses something Validate passed.
+  const check = checkWorkflowExecution(workflow, context, {
     stillImageRoute,
     backendConnected: state.systemInfo.backendConnected,
-    availableModels: state.availableModels,
   });
 
   state.setWorkflowRuntimeState(workflowId, {
-    issues: routedValidation.issues,
-    lastResolvedRequest: routedValidation.summary,
+    issues: check.issues,
+    lastResolvedRequest: check.summary,
     lastFailureMessage: null,
   });
 
-  if (routedValidation.issues.some((issue) => issue.severity === 'error') || !routedValidation.summary) {
+  if (!check.request) {
     state.setWorkflowStatus(workflowId, 'ready');
     return;
   }
+  const scheduler = context.generationDraft?.scheduler ?? state.advancedGeneration.scheduler;
+  const request = { ...check.request, ...(scheduler ? { scheduler } : {}) };
+  const summary = check.summary;
 
-  const resolution = resolveWorkflowGenerationRequest(workflow, context);
-  const routedResolution = applyWorkflowExecutionRoute({
-    issues: resolution.issues,
-    request: resolution.request,
-    summary: resolution.summary,
-    stillImageRoute,
-    backendConnected: state.systemInfo.backendConnected,
-    availableModels: state.availableModels,
+  await followWorkflowRun({
+    workflowId,
+    electron,
+    store,
+    pollIntervalMs,
+    signal,
+    queuedSummary: 'Queued workflow run.',
+    completionBody: summary?.prompt.slice(0, 120) || 'Workflow completed successfully.',
+    lastResolvedRequest: summary,
+    submit: async () => {
+      const submitResult = await electron.generation.generateImage(request);
+      if (!submitResult.success || !submitResult.jobId) {
+        throw new Error(submitResult.error || 'Workflow execution failed to start.');
+      }
+      return { jobId: submitResult.jobId, params: request };
+    },
   });
+}
 
-  if (!routedResolution.request || routedResolution.issues.some((issue) => issue.severity === 'error')) {
+interface RunWorkflowOnComfyOptions extends Omit<RunWorkflowExecutionOptions, 'electron'> {
+  electron?: WorkflowExecutionElectronApi & {
+    workflow: {
+      runGraph: (params: { graph: ComfyPrompt; generationType: 'image' }) => Promise<RunGraphResult>;
+    };
+  };
+}
+
+/**
+ * Run the workflow's graph as-is on the connected ComfyUI server. The backend
+ * answers with a job id on the same job manager as a local run, so the run is
+ * followed, recorded in the run history and opened in Viewer exactly like a
+ * local run (runWorkflowExecution).
+ */
+export async function runWorkflowOnComfy({
+  workflowId,
+  electron = window.electron,
+  store = useAppStore,
+  pollIntervalMs = 500,
+  signal,
+}: RunWorkflowOnComfyOptions) {
+  const state = store.getState();
+  const workflow = state.workflowRecords.find((entry) => entry.id === workflowId);
+  if (!workflow) {
+    return;
+  }
+  if (signal?.aborted) {
     state.setWorkflowRuntimeState(workflowId, {
-      issues: routedResolution.issues,
-      lastResolvedRequest: routedResolution.summary,
+      activeJobId: null,
+      lastFailureMessage: 'Workflow execution was cancelled.',
     });
-    state.setWorkflowStatus(workflowId, 'ready');
     return;
   }
 
+  let graph: ComfyPrompt;
+  try {
+    graph = exportWorkflowGraphToComfyPrompt(workflow.graph);
+  } catch (error) {
+    state.setWorkflowRuntimeState(workflowId, {
+      lastFailureMessage: error instanceof Error ? error.message : 'The graph could not be exported for ComfyUI.',
+    });
+    return;
+  }
+
+  await followWorkflowRun({
+    workflowId,
+    electron,
+    store,
+    pollIntervalMs,
+    signal,
+    queuedSummary: 'Queued ComfyUI run.',
+    completionBody: 'The ComfyUI run finished.',
+    submit: async () => {
+      const submitResult = await electron.workflow.runGraph({ graph, generationType: 'image' });
+      if (!submitResult.success) {
+        throw new Error(submitResult.error || 'ComfyUI did not accept the graph.');
+      }
+      return { jobId: submitResult.job_id, params: { engine: 'comfyui' } };
+    },
+  });
+}
+
+/**
+ * Submit one workflow job and follow it to the end: the run is queued in the
+ * run history, its job is watched, and a finished run lands its output in the
+ * asset library and Viewer. Every failure is recorded on the run and shown.
+ */
+async function followWorkflowRun({
+  workflowId,
+  electron,
+  store,
+  pollIntervalMs,
+  signal,
+  queuedSummary,
+  completionBody,
+  lastResolvedRequest,
+  submit,
+}: {
+  workflowId: string;
+  electron: WorkflowExecutionElectronApi;
+  store: WorkflowStore;
+  pollIntervalMs: number;
+  signal?: AbortSignal;
+  queuedSummary: string;
+  completionBody: string;
+  lastResolvedRequest?: WorkflowExecutionSummary | null;
+  submit: () => Promise<{ jobId: string; params: object }>;
+}) {
+  const state = store.getState();
   const runId = `run-${crypto.randomUUID()}`;
   state.setWorkflowStatus(workflowId, 'running');
   state.setWorkflowRuntimeState(workflowId, {
     activeJobId: null,
     lastRunId: runId,
     lastFailureMessage: null,
-    lastResolvedRequest: routedResolution.summary,
+    lastResolvedRequest,
   });
   state.recordWorkflowRun(workflowId, {
     id: runId,
     status: 'queued',
-    summary: 'Queued workflow run.',
+    summary: queuedSummary,
   });
 
   try {
     const appSettings = await electron.settings.get();
     const userDataPath = await electron.app.getPath('userData');
     const outputRoot = resolveOutputRoot(appSettings.defaultOutputPath, userDataPath);
-    const scheduler = context.generationDraft?.scheduler ?? state.advancedGeneration.scheduler;
 
-    const submitResult = await electron.generation.generateImage({
-      ...routedResolution.request,
-      ...(scheduler ? { scheduler } : {}),
-    });
-
-    if (!submitResult.success || !submitResult.jobId) {
-      throw new Error(submitResult.error || 'Workflow execution failed to start.');
-    }
-
-    const jobId = submitResult.jobId;
+    const { jobId, params: jobParams } = await submit();
     state.addJob({
       id: jobId,
       type: 'image',
       status: 'pending',
       progress: 0,
       params: {
-        ...routedResolution.request,
-        ...(scheduler ? { scheduler } : {}),
+        ...jobParams,
         output_root: outputRoot,
         workflowId,
         source: 'workflow',
@@ -237,7 +307,7 @@ export async function runWorkflowExecution({
       await electron.notifications
         .notify('generation_complete', {
           title: 'Workflow Ready',
-          body: routedResolution.summary?.prompt.slice(0, 120) || 'Workflow completed successfully.',
+          body: completionBody,
         })
         .catch(() => undefined);
 
@@ -297,18 +367,6 @@ export async function runWorkflowExecution({
   }
 }
 
-function buildWorkflowExecutionContext(state: AppState) {
-  const activeProject = state.projects.find((project) => project.id === state.activeProjectId);
-  const activeScene = activeProject?.scenes.find((scene) => scene.id === state.activeSceneId);
-
-  return {
-    activeScenePrompt: activeScene?.prompt ?? null,
-    activeSceneNegativePrompt: activeScene?.negativePrompt ?? null,
-    generationDraft: state.generationDraft,
-    availableModels: state.availableModels,
-  };
-}
-
 export function resolveOutputRoot(defaultOutputPath: string, userDataPath: string) {
   return (defaultOutputPath || `${userDataPath.replace(/\\/g, '/')}/outputs`).replace(/\\/g, '/');
 }
@@ -335,106 +393,3 @@ export function buildCompletionSummary(status: JobStatus) {
 
 /** Abort-aware delay; kept here for the modules that import it from this file. */
 export const delay = delayWithAbort;
-
-function applyWorkflowExecutionRoute({
-  issues,
-  request,
-  summary,
-  stillImageRoute,
-  backendConnected,
-  availableModels,
-}: {
-  issues: WorkflowExecutionIssue[];
-  request?: WorkflowGenerationRequest | null;
-  summary?: WorkflowExecutionSummary | null;
-  stillImageRoute: ReturnType<typeof resolveStillImageRoute>;
-  backendConnected: boolean;
-  availableModels: HostedLoraRecordLike[];
-}) {
-  let nextIssues = [...issues];
-  let nextRequest = request ?? null;
-  let nextSummary = summary ?? null;
-
-  // Only local routes need the backend. Hosted routes (OpenRouter, HuggingFace)
-  // run off-device, so a backend-offline state must not block them.
-  const hostedRoute = isHostedStillImageRoute(stillImageRoute);
-
-  if (!backendConnected && !hostedRoute) {
-    nextIssues = appendWorkflowIssue(nextIssues, {
-      severity: 'error',
-      code: 'backend-unavailable',
-      message: 'The AI backend is not running.',
-    });
-  }
-
-  if (hostedRoute) {
-    if (nextRequest?.loras?.length) {
-      if (stillImageRoute.provider === 'openrouter') {
-        // #42: OpenRouter's documented image API has no adapter key - the
-        // LoRA decline is permanent (M6 gate).
-        nextIssues = appendWorkflowIssue(nextIssues, {
-          severity: 'error',
-          code: 'provider-config',
-          message: OPENROUTER_LORA_UNSUPPORTED_MESSAGE,
-        });
-      } else {
-        // #42: HuggingFace runs the narrow adapter-by-model-id slice -
-        // exactly one flux Hub-hosted LoRA at strength 1.0 - and everything
-        // else declines with the specific unmet condition.
-        const decision = resolveHuggingFaceLoraAdapter(nextRequest.loras, availableModels);
-        if (decision.ok) {
-          nextRequest = {
-            ...nextRequest,
-            __huggingFaceLoraAdapter: decision.adapterRepoId,
-          };
-        } else {
-          nextIssues = appendWorkflowIssue(nextIssues, {
-            severity: 'error',
-            code: 'provider-config',
-            message: decision.reason,
-          });
-        }
-      }
-    }
-    if (stillImageRoute.error) {
-      // Misconfigured hosted route: surface the config error instead of
-      // letting an unresolved/local model id reach the hosted dispatcher.
-      nextIssues = appendWorkflowIssue(nextIssues, {
-        severity: 'error',
-        code: 'provider-config',
-        message: stillImageRoute.error,
-      });
-    } else if (stillImageRoute.model) {
-      // Override the request model with the account's hosted model so the main
-      // handler does not forward a local checkpoint id into the hosted route.
-      if (nextRequest) {
-        nextRequest = {
-          ...nextRequest,
-          model: stillImageRoute.model,
-        };
-      }
-      if (nextSummary) {
-        nextSummary = {
-          ...nextSummary,
-          model: stillImageRoute.model,
-        };
-      }
-    }
-  }
-
-  return {
-    issues: nextIssues,
-    request: nextRequest,
-    summary: nextSummary,
-  };
-}
-
-function appendWorkflowIssue(issues: WorkflowExecutionIssue[], issue: WorkflowExecutionIssue) {
-  const exists = issues.some(
-    (entry) =>
-      entry.code === issue.code &&
-      entry.message === issue.message &&
-      entry.nodeId === issue.nodeId,
-  );
-  return exists ? issues : [...issues, issue];
-}

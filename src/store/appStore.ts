@@ -65,7 +65,8 @@ import { generationInitialState, createGenerationActions } from './slices/genera
 import { modelsInitialState, createModelsActions } from './slices/modelsSlice';
 import { provisioningInitialState, createProvisioningActions } from './slices/provisioningSlice';
 import { projectInitialState, createProjectActions } from './slices/projectSlice';
-import { workflowInitialState, createWorkflowActions } from './slices/workflowSlice';
+import { DEFAULT_WORKFLOWS, workflowInitialState, createWorkflowActions } from './slices/workflowSlice';
+import type { WorkflowGraph, WorkflowRecord } from '@/types/workflow';
 import {
   promptStudioInitialState,
   createPromptStudioActions,
@@ -915,6 +916,8 @@ export const PERSISTED_SOURCE_KEYS = [
   'activeTimelineClipId',
   'activeTimelineRetakeRangeId',
   'activeTimelineRetakeTakeId',
+  'workflowRecords',
+  'activeWorkflowId',
 ] as const satisfies readonly (keyof AppState)[];
 
 /**
@@ -980,6 +983,78 @@ export function mergePersistedPipelines(
   return [...builtIns, ...user];
 }
 
+/**
+ * A stored workflow. A built-in whose nodes and edges are still the shipped
+ * ones stores `graph: null` (and only its viewport), so it loads from the
+ * shipped code and a fix to a built-in graph reaches every install. Once the
+ * user changes its nodes or edges, the whole graph is stored and kept.
+ */
+type StoredWorkflowRecord = Omit<WorkflowRecord, 'graph'> & {
+  graph: WorkflowGraph | null;
+  viewport?: WorkflowGraph['viewport'];
+};
+
+const SHIPPED_WORKFLOWS = new Map(DEFAULT_WORKFLOWS.map((workflow) => [workflow.id, workflow]));
+
+function hasShippedGraph(workflow: WorkflowRecord): boolean {
+  const shipped = SHIPPED_WORKFLOWS.get(workflow.id);
+  return (
+    shipped !== undefined &&
+    JSON.stringify(workflow.graph.nodes) === JSON.stringify(shipped.graph.nodes) &&
+    JSON.stringify(workflow.graph.edges) === JSON.stringify(shipped.graph.edges)
+  );
+}
+
+function toStoredWorkflows(workflows: WorkflowRecord[]): StoredWorkflowRecord[] {
+  return workflows.map((workflow) =>
+    hasShippedGraph(workflow) ? { ...workflow, graph: null, viewport: workflow.graph.viewport } : workflow,
+  );
+}
+
+/**
+ * Restores stored workflows over the shipped built-ins. A built-in keeps its
+ * shipped name, settings and description, and takes the stored graph (when the
+ * user edited it), viewport, run history and last output. A run the restart cut
+ * off is settled: a running workflow loads as ready, a queued or running run as
+ * failed. A shipped built-in missing from storage (new in this release) is added.
+ */
+export function restoreStoredWorkflows(stored: unknown[], shipped: WorkflowRecord[]): WorkflowRecord[] {
+  const storedById = new Map<string, StoredWorkflowRecord>();
+  for (const entry of stored) {
+    const record = entry as StoredWorkflowRecord | null;
+    if (record && typeof record === 'object' && typeof record.id === 'string') storedById.set(record.id, record);
+  }
+  const settle = (workflow: WorkflowRecord): WorkflowRecord => ({
+    ...workflow,
+    status: workflow.status === 'running' ? 'ready' : workflow.status,
+    runHistory: (Array.isArray(workflow.runHistory) ? workflow.runHistory : []).map((run) =>
+      run.status === 'queued' || run.status === 'running'
+        ? { ...run, status: 'failed' as const, summary: INTERRUPTED_GENERATION_MESSAGE }
+        : run,
+    ),
+  });
+  const builtIns = shipped.map((builtIn) => {
+    const saved = storedById.get(builtIn.id);
+    if (!saved) return builtIn;
+    const graph =
+      saved.graph && typeof saved.graph === 'object' && saved.graph.nodes
+        ? saved.graph
+        : { ...structuredClone(builtIn.graph), viewport: saved.viewport ?? builtIn.graph.viewport };
+    return settle({
+      ...builtIn,
+      graph,
+      status: saved.status ?? builtIn.status,
+      runOutputSummary: saved.runOutputSummary ?? null,
+      runHistory: saved.runHistory,
+    });
+  });
+  const shippedIds = new Set(shipped.map((workflow) => workflow.id));
+  const userWorkflows = [...storedById.values()]
+    .filter((workflow) => !shippedIds.has(workflow.id) && workflow.graph && typeof workflow.graph === 'object')
+    .map((workflow) => settle(workflow as WorkflowRecord));
+  return [...builtIns, ...userWorkflows];
+}
+
 export function buildPersistedAppState(state: AppState) {
   const iterationGraph = capIterationGraphForPersist(state.iterationNodes, state.iterationBranches, {
     keepIds: [state.activeIterationId],
@@ -1030,6 +1105,9 @@ export function buildPersistedAppState(state: AppState) {
     activeTimelineClipId: state.activeTimelineClipId,
     activeTimelineRetakeRangeId: state.activeTimelineRetakeRangeId,
     activeTimelineRetakeTakeId: state.activeTimelineRetakeTakeId,
+    // Runtime state (workflowRuntimeById: issues, the active job) is not stored.
+    workflowRecords: toStoredWorkflows(state.workflowRecords),
+    activeWorkflowId: state.activeWorkflowId,
   };
 }
 
@@ -1217,6 +1295,15 @@ export const useAppStore = create<AppState>()(
                 : undefined,
             ),
           };
+        }
+        if (Array.isArray(persisted.workflowRecords)) {
+          const workflows = restoreStoredWorkflows(persisted.workflowRecords, currentState.workflowRecords);
+          (persisted as Record<string, unknown>).workflowRecords = workflows;
+          (persisted as Record<string, unknown>).activeWorkflowId = workflows.some(
+            (workflow) => workflow.id === persisted.activeWorkflowId,
+          )
+            ? persisted.activeWorkflowId
+            : workflows[0]?.id ?? currentState.activeWorkflowId;
         }
         if (Array.isArray(persisted.pipelines)) {
           (persisted as Record<string, unknown>).pipelines = mergePersistedPipelines(
