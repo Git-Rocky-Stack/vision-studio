@@ -23,6 +23,7 @@ import type {
 } from '@/types/timeline';
 import type { Scene } from '@/types/project';
 import { fieldClass } from '@/components/ui/field';
+import { formatTimecode } from '@/features/timeline/timecode';
 
 /** Shared fallback, so a project-less timeline keeps a stable scenes reference. */
 const EMPTY_SCENES: Scene[] = [];
@@ -63,24 +64,6 @@ interface TimelineRetakeDraftRange {
   clipId: string;
   startMs: number | null;
   endMs: number | null;
-}
-
-function formatTimecode(timeMs: number, fps = 24) {
-  const totalSeconds = Math.max(0, timeMs / 1000);
-  const hrs = Math.floor(totalSeconds / 3600);
-  const mins = Math.floor((totalSeconds % 3600) / 60);
-  const secs = Math.floor(totalSeconds % 60);
-  const frames = Math.floor((totalSeconds % 1) * fps);
-
-  if (hrs > 0) {
-    return `${hrs}:${mins.toString().padStart(2, '0')}:${secs
-      .toString()
-      .padStart(2, '0')}:${frames.toString().padStart(2, '0')}`;
-  }
-
-  return `${mins.toString().padStart(2, '0')}:${secs
-    .toString()
-    .padStart(2, '0')}:${frames.toString().padStart(2, '0')}`;
 }
 
 function formatSecondsLabel(timeMs: number) {

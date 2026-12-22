@@ -12,6 +12,7 @@ import { exportTimelineSequence, type TimelineExportStatusPatch } from '@/featur
 import { DialogCloseButton } from '@/components/ui/DialogCloseButton';
 import { useDialogFocus } from '@/hooks/useDialogFocus';
 import { formatDimensions } from '@/utils/formatUtils';
+import { formatFullTimecode } from '@/features/timeline/timecode';
 
 interface TimelineExportDialogProps {
   open: boolean;
@@ -36,18 +37,6 @@ const INITIAL_EXPORT_STATE: ExportUiState = {
   errorMessage: null,
   outputPath: null,
 };
-
-function formatTimecode(timeMs: number, fps = 24) {
-  const totalSeconds = Math.max(0, timeMs / 1000);
-  const hrs = Math.floor(totalSeconds / 3600);
-  const mins = Math.floor((totalSeconds % 3600) / 60);
-  const secs = Math.floor(totalSeconds % 60);
-  const frames = Math.floor((totalSeconds % 1) * fps);
-
-  return `${hrs.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}:${secs
-    .toString()
-    .padStart(2, '0')}:${frames.toString().padStart(2, '0')}`;
-}
 
 function formatDurationLabel(durationMs: number) {
   const seconds = durationMs / 1000;
@@ -289,7 +278,7 @@ export function TimelineExportDialog({
               />
               <SummaryCard
                 label="Range"
-                value={`${formatTimecode(playRange.startMs, effectiveFps)} to ${formatTimecode(playRange.endMs, effectiveFps)}`}
+                value={`${formatFullTimecode(playRange.startMs, effectiveFps)} to ${formatFullTimecode(playRange.endMs, effectiveFps)}`}
                 detail={formatDurationLabel(playRange.durationMs)}
               />
               <SummaryCard

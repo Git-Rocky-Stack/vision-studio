@@ -8,27 +8,10 @@ import { resolveMediaSourceUrl } from '@/components/ui/MediaPreview';
 import { TimelineRetakeCompare } from '@/components/timeline/TimelineRetakeCompare';
 import { useAppStore } from '@/store/appStore';
 import { cn } from '@/utils/cn';
+import { formatTimecode } from '@/features/timeline/timecode';
 
 interface TimelinePlaybackPreviewProps {
   className?: string;
-}
-
-function formatTimecode(timeMs: number, fps = 24) {
-  const totalSeconds = Math.max(0, timeMs / 1000);
-  const hrs = Math.floor(totalSeconds / 3600);
-  const mins = Math.floor((totalSeconds % 3600) / 60);
-  const secs = Math.floor(totalSeconds % 60);
-  const frames = Math.floor((totalSeconds % 1) * fps);
-
-  if (hrs > 0) {
-    return `${hrs}:${mins.toString().padStart(2, '0')}:${secs
-      .toString()
-      .padStart(2, '0')}:${frames.toString().padStart(2, '0')}`;
-  }
-
-  return `${mins.toString().padStart(2, '0')}:${secs
-    .toString()
-    .padStart(2, '0')}:${frames.toString().padStart(2, '0')}`;
 }
 
 function findById<T extends { id: string }>(items: T[], id: string | null | undefined) {

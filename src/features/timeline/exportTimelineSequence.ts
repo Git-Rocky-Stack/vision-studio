@@ -7,6 +7,7 @@ import type { TimelineCompositionIssue, TimelineCompositionIssueCode, TimelineSe
 import { watchJob, type WatchJobOptions } from '@/features/jobs/watchJob';
 
 import { resolveSequenceComposition, resolveTimelinePlayRange } from './sequenceComposition';
+import { formatFullTimecode } from './timecode';
 
 type TimelineStore = UseBoundStore<StoreApi<AppState>>;
 
@@ -356,19 +357,7 @@ function formatBlockingIssueMessage(
   timeMs: number,
   fps: number,
 ) {
-  return `${issue.message} (${formatTimecode(timeMs, fps)})`;
-}
-
-function formatTimecode(timeMs: number, fps: number) {
-  const totalSeconds = Math.max(0, timeMs / 1000);
-  const hrs = Math.floor(totalSeconds / 3600);
-  const mins = Math.floor((totalSeconds % 3600) / 60);
-  const secs = Math.floor(totalSeconds % 60);
-  const frames = Math.floor((totalSeconds % 1) * fps);
-
-  return `${hrs.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}:${secs
-    .toString()
-    .padStart(2, '0')}:${frames.toString().padStart(2, '0')}`;
+  return `${issue.message} (${formatFullTimecode(timeMs, fps)})`;
 }
 
 function ensureMp4Extension(path: string) {
