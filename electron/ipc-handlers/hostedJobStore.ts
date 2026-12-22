@@ -41,6 +41,8 @@ export type HostedJobStore<J extends HostedJob> = {
   patch(jobId: string, patch: Partial<J>): J | null;
   /** Abort and mark cancelled; false when the job is unknown. */
   cancel(jobId: string): boolean;
+  /** Jobs not yet completed, failed or cancelled (the quit guard counts them). */
+  countActive(): number;
 };
 
 export type HostedJobStoreOptions = {
@@ -102,6 +104,13 @@ export function createHostedJobStore<J extends HostedJob>({
       return job;
     },
     patch,
+    countActive() {
+      let active = 0;
+      for (const job of jobs.values()) {
+        if (!isTerminalJobStatus(job.status)) active += 1;
+      }
+      return active;
+    },
     cancel(jobId) {
       const current = jobs.get(jobId);
       if (!current) {

@@ -192,6 +192,19 @@ function dispatchHuggingFaceVideoJob(jobId: string, params: Record<string, unkno
   });
 }
 
+/**
+ * Hosted (OpenRouter / Hugging Face) jobs still running in this process. They
+ * never reach the Python backend's job store, so the quit guard adds them to
+ * the backend's own count.
+ */
+export function countActiveHostedJobs(): number {
+  return (
+    openRouterImageJobStore.countActive() +
+    huggingFaceImageJobStore.countActive() +
+    huggingFaceVideoJobStore.countActive()
+  );
+}
+
 export function setupGenerationHandlers(window: BrowserWindow) {
   mainWindow = window;
   if (!quitHookRegistered) {

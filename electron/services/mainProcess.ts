@@ -23,6 +23,7 @@ import { registerMainIpcHandlers } from './mainIpc';
 import { registerContentSecurityPolicy } from './contentSecurityPolicy';
 import {
   configureGenerationHandlerServices,
+  countActiveHostedJobs,
   kickBackendWebSocket,
   setupGenerationHandlers,
 } from '../ipc-handlers/generation';
@@ -221,15 +222,16 @@ export async function createMainProcessServices({
   }
 
   /**
-   * Closing the window or quitting stops the backend, which cancels every
-   * running generation. Ask first when there are any. A failed job query
+   * Closing the window or quitting stops the backend and aborts hosted
+   * (OpenRouter / Hugging Face) calls, which cancels every running
+   * generation. Ask first when there are any. A failed backend job query
    * counts as none: a broken backend must never block closing.
    */
   async function confirmDiscardActiveJobs(): Promise<boolean> {
     if (jobDiscardConfirmed) {
       return true;
     }
-    const active = await backend.countActiveJobs();
+    const active = (await backend.countActiveJobs()) + countActiveHostedJobs();
     if (active === 0) {
       return true;
     }
@@ -239,7 +241,7 @@ export async function createMainProcessServices({
       message: active === 1
         ? '1 generation is still running.'
         : `${active} generations are still running.`,
-      detail: 'Closing Vision Studio stops the AI backend and cancels them.',
+      detail: 'Closing Vision Studio cancels them.',
       buttons: ['Keep Working', 'Close Anyway'],
       defaultId: 0,
       cancelId: 0,
@@ -257,8 +259,10 @@ export async function createMainProcessServices({
     dirname,
     devServerUrl,
     blockReloadShortcuts: app.isPackaged,
-    // Nothing to lose unless our verified backend may be running jobs.
-    canCloseImmediately: () => jobDiscardConfirmed || !backend.isReady(),
+    // Nothing to lose unless our verified backend or a hosted call may be
+    // running jobs.
+    canCloseImmediately: () =>
+      jobDiscardConfirmed || (!backend.isReady() && countActiveHostedJobs() === 0),
     confirmClose: confirmDiscardActiveJobs,
     onRendererCrashLoop: (details) => {
       void showMessageBox({

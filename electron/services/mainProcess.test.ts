@@ -4,6 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+const hostedJobs = vi.hoisted(() => ({ active: 0 }));
+
 const backendFake = vi.hoisted(() => ({
   start: null as unknown as ReturnType<typeof vi.fn>,
   stop: null as unknown as ReturnType<typeof vi.fn>,
@@ -40,6 +42,7 @@ vi.mock('electron-store', () => ({
 
 vi.mock('../ipc-handlers/generation', () => ({
   configureGenerationHandlerServices: () => undefined,
+  countActiveHostedJobs: () => hostedJobs.active,
   kickBackendWebSocket: () => undefined,
   setupGenerationHandlers: () => undefined,
 }));
@@ -136,6 +139,7 @@ beforeEach(() => {
   backendFake.isRunning = vi.fn(() => false);
   backendFake.isReady = vi.fn(() => false);
   backendFake.countActiveJobs = vi.fn(async () => 0);
+  hostedJobs.active = 0;
   backendFake.getLastFailure = vi.fn(() => null);
   backendFake.getBundledBackendPath = vi.fn(() => null);
   delete process.env.VISION_STUDIO_SKIP_BACKEND;
@@ -195,6 +199,20 @@ describe('createMainProcessServices', () => {
       expect(backendFake.stop).not.toHaveBeenCalled();
     });
 
+    it('counts hosted generations, which the backend never sees', async () => {
+      backendFake.countActiveJobs = vi.fn(async () => 1);
+      hostedJobs.active = 2;
+      const { services, dialog } = await createServices();
+      await services.start();
+      dialog.showMessageBox.mockResolvedValueOnce({ response: 0, checkboxChecked: false });
+
+      await expect(services.prepareToQuit()).resolves.toBe(false);
+      expect(dialog.showMessageBox).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ message: '3 generations are still running.' }),
+      );
+    });
+
     it('quits after Close Anyway', async () => {
       backendFake.countActiveJobs = vi.fn(async () => 1);
       const { services, dialog } = await createServices();
@@ -218,6 +236,23 @@ describe('createMainProcessServices', () => {
   });
 
   describe('closing the window (L10)', () => {
+    it('confirms a hosted generation even while the backend is down', async () => {
+      backendFake.isReady = vi.fn(() => false);
+      hostedJobs.active = 1;
+      const { services, dialog } = await createServices();
+      await services.start();
+      const window = FakeWindow.instances[0];
+
+      dialog.showMessageBox.mockResolvedValueOnce({ response: 0, checkboxChecked: false });
+      window.close();
+      await vi.waitFor(() => expect(dialog.showMessageBox).toHaveBeenCalledOnce());
+      expect(dialog.showMessageBox).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ message: '1 generation is still running.' }),
+      );
+      expect(window.isDestroyed()).toBe(false);
+    });
+
     it('confirms before closing while the backend runs generations, and asks only once per window', async () => {
       backendFake.isReady = vi.fn(() => true);
       backendFake.countActiveJobs = vi.fn(async () => 1);

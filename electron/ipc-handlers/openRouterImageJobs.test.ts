@@ -34,6 +34,18 @@ describe('createOpenRouterImageJobStore', () => {
     expect(b.get('openrouter-image-shared-1')).toBeNull();
   });
 
+  it('counts only jobs that have not finished', () => {
+    const store = createOpenRouterImageJobStore({ emit: vi.fn() });
+    store.set(makeJob({ job_id: 'a', status: 'pending' }));
+    store.set(makeJob({ job_id: 'b', status: 'processing' }));
+    store.set(makeJob({ job_id: 'c', status: 'completed' }));
+    store.set(makeJob({ job_id: 'd', status: 'failed' }));
+    expect(store.countActive()).toBe(2);
+
+    store.cancel('a');
+    expect(store.countActive()).toBe(1);
+  });
+
   describe('set / get', () => {
     it('stores a job and returns it from get', () => {
       const store = createOpenRouterImageJobStore({ emit: vi.fn() });
