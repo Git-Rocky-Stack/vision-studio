@@ -812,6 +812,23 @@ describe('appStore', () => {
     });
   });
 
+  describe('updateScene', () => {
+    it('keeps metadata updates and stamps the modified time', () => {
+      const project = useAppStore.getState().createProject('Metadata target');
+      const scene = useAppStore.getState().addScene(project.id, { name: 'Scene 1' });
+
+      useAppStore.getState().updateScene(project.id, scene.id, {
+        metadata: { ...scene.metadata, duration: 1000, notes: 'hold on the door' },
+      });
+
+      const stored = useAppStore.getState().projects.find((item) => item.id === project.id)?.scenes[0];
+      expect(stored?.metadata.duration).toBe(1000);
+      expect(stored?.metadata.notes).toBe('hold on the door');
+      expect(stored?.metadata.created).toBe(scene.metadata.created);
+      expect(typeof stored?.metadata.modified).toBe('string');
+    });
+  });
+
   describe('addScene', () => {
     it('creates projects with no attached timeline sequence by default', () => {
       const project = useAppStore.getState().createProject('Timeline target');

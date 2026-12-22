@@ -692,7 +692,9 @@ export function createProjectActions(set: AppSet, _get: AppGet) {
         return {
           ...p,
           scenes: p.scenes.map((s) =>
-            s.id === sceneId ? { ...s, ...updates, metadata: { ...s.metadata, modified: new Date().toISOString() } } : s
+            s.id === sceneId
+              ? { ...s, ...updates, metadata: { ...s.metadata, ...updates.metadata, modified: new Date().toISOString() } }
+              : s
           ),
           modified: new Date().toISOString(),
         };
