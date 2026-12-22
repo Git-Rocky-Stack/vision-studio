@@ -58,6 +58,40 @@ RECONNECT_BACKOFF_MAX_SECONDS = 60.0
 # of waiting on a connect that just failed.
 ON_DEMAND_RETRY_SECONDS = 10.0
 
+class ComfyPromptFailed(RuntimeError):
+    """ComfyUI finished the prompt without the outputs the job needs: a node
+    raised (history ``status_str == "error"``), or the run completed with no
+    output of the requested kinds."""
+
+
+def history_failure(history: Dict, prompt_id: str) -> Optional[str]:
+    """Why a prompt that has no outputs will never get any, or None while it
+    may still be running. ComfyUI writes the history entry only when the
+    prompt finishes, with ``status.status_str`` "success" or "error" and the
+    node's exception in ``status.messages``."""
+    entry = history.get(prompt_id)
+    if not isinstance(entry, dict):
+        return None
+    status = entry.get("status")
+    if not isinstance(status, dict):
+        return None
+    if status.get("status_str") == "error":
+        for message in status.get("messages") or []:
+            if (
+                isinstance(message, (list, tuple))
+                and len(message) == 2
+                and message[0] == "execution_error"
+                and isinstance(message[1], dict)
+            ):
+                node = message[1].get("node_type") or message[1].get("node_id") or "a node"
+                detail = str(message[1].get("exception_message") or "").strip()
+                return f"ComfyUI failed in {node}: {detail}" if detail else f"ComfyUI failed in {node}."
+        return "ComfyUI reported an error running the workflow."
+    if status.get("completed") is True:
+        return "ComfyUI finished the workflow without producing an output."
+    return None
+
+
 # Job progress band owned by the ComfyUI run: the caller reports ~10% once the
 # prompt is queued, and 95% once outputs are found; sampling fills the middle.
 PROGRESS_FLOOR = 15.0
@@ -431,6 +465,11 @@ class ComfyUIClient:
                     if progress_callback:
                         progress_callback(95.0)
                     return outputs
+                # A failed or empty run never gains outputs: report it now
+                # instead of polling until the timeout.
+                failure = history_failure(history, prompt_id)
+                if failure is not None:
+                    raise ComfyPromptFailed(failure)
 
                 if asyncio.get_running_loop().time() - start > timeout_seconds:
                     # Stop the prompt before giving up on it: left alone it keeps
