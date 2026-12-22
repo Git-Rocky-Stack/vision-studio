@@ -140,11 +140,7 @@ const defaultAccountsSnapshot: UserAccountsSnapshot = {
   accounts: [],
 };
 
-/** How often the queue is re-polled while at least one download is in flight. */
-const DOWNLOAD_POLL_INTERVAL_MS = 2500;
-/** Download states that are still progressing and warrant continued polling. */
-const ACTIVE_DOWNLOAD_STATUSES = new Set<DownloadStatus>(['queued', 'downloading', 'verifying']);
-/** Download states that end the lifecycle - no further polling is needed. */
+/** Download states that end the lifecycle and release the row's spinner. */
 const TERMINAL_DOWNLOAD_STATUSES = new Set<DownloadStatus>(['ready', 'error', 'cancelled']);
 
 function errorMessage(error: unknown): string {
@@ -229,7 +225,6 @@ export function SettingsPanel() {
     clearBatchResults,
     setAvailableModels,
     setSystemInfo,
-    refreshDownloads,
     taggingMode,
     setTaggingMode,
   } = useAppStore(useShallow((s) => ({
@@ -241,7 +236,6 @@ export function SettingsPanel() {
     clearBatchResults: s.clearBatchResults,
     setAvailableModels: s.setAvailableModels,
     setSystemInfo: s.setSystemInfo,
-    refreshDownloads: s.refreshDownloads,
     taggingMode: s.taggingMode,
     setTaggingMode: s.setTaggingMode,
   })));
@@ -414,30 +408,17 @@ export function SettingsPanel() {
     }
   };
 
-  // Drive the live download queue from the store slice: poll while any job is
-  // in flight. The catalog refresh and the "Model Ready" notification for a
-  // finished download live in the app-level useModelReadyNotifications hook
-  // (#J11), so they fire wherever the download finishes, not only here.
+  // The app-level useModelReadyNotifications hook (#J11) polls the download
+  // queue while any job is in flight, wherever the user is, and owns the
+  // catalog refresh and "Model Ready" notification. Here only the clicked
+  // row's spinner is released once its download reaches a terminal state.
   useEffect(() => {
-    // Release the per-row spinner once the clicked model reaches a terminal state.
-    if (activeModelId) {
-      const activeJob = downloads[activeModelId];
-      if (activeJob && TERMINAL_DOWNLOAD_STATUSES.has(activeJob.status)) {
-        setActiveModelId(null);
-      }
+    if (!activeModelId) return;
+    const activeJob = downloads[activeModelId];
+    if (activeJob && TERMINAL_DOWNLOAD_STATUSES.has(activeJob.status)) {
+      setActiveModelId(null);
     }
-
-    const hasActiveDownload = Object.values(downloads).some((job) =>
-      ACTIVE_DOWNLOAD_STATUSES.has(job.status),
-    );
-    if (!hasActiveDownload) {
-      return;
-    }
-    const timer = setTimeout(() => {
-      void refreshDownloads();
-    }, DOWNLOAD_POLL_INTERVAL_MS);
-    return () => clearTimeout(timer);
-  }, [downloads, activeModelId, refreshDownloads]);
+  }, [downloads, activeModelId]);
 
   // The rename field shows the active account's saved name: reset it on an
   // account switch and after a rename is saved.

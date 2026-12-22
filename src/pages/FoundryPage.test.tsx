@@ -124,7 +124,9 @@ describe('FoundryPage', () => {
     expect(loadHardwareProfile).toHaveBeenCalledTimes(1);
   });
 
-  it('polls the download queue while a job is in flight', () => {
+  it('leaves download polling to the app-level watcher, even with a job in flight', () => {
+    // useModelReadyNotifications polls the queue for the whole session; a
+    // second page-level poller would double the requests while Foundry is open.
     vi.useFakeTimers();
     const refreshDownloads = vi.fn();
     useAppStore.setState({
@@ -136,33 +138,12 @@ describe('FoundryPage', () => {
     } as never);
 
     render(<FoundryPage />);
-    // One immediate call from the mount warm-up.
-    expect(refreshDownloads).toHaveBeenCalledTimes(1);
-
-    act(() => {
-      vi.advanceTimersByTime(2500);
-    });
-    expect(refreshDownloads).toHaveBeenCalledTimes(2);
-  });
-
-  it('does not poll when no download is active', () => {
-    vi.useFakeTimers();
-    const refreshDownloads = vi.fn();
-    useAppStore.setState({
-      loadModels: vi.fn(),
-      refreshDownloads,
-      loadLibraryRoots: vi.fn(),
-      loadHardwareProfile: vi.fn(),
-      downloads: { m1: makeJob({ status: 'ready' }) },
-    } as never);
-
-    render(<FoundryPage />);
     expect(refreshDownloads).toHaveBeenCalledTimes(1);
 
     act(() => {
       vi.advanceTimersByTime(5000);
     });
-    // Still just the mount call - no polling for a terminal job.
+    // Still just the mount warm-up call.
     expect(refreshDownloads).toHaveBeenCalledTimes(1);
   });
 });

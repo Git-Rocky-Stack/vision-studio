@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/appStore';
 import { SEGMENT_GROUP_CLASS, segmentClass } from '@/components/ui/segment';
-import type { DownloadStatus } from '@/types/model';
 import { FoundryHeaderBar } from '@/components/foundry/FoundryHeaderBar';
 import { ProvisioningCard } from '@/components/foundry/ProvisioningCard';
 import { DiscoverSection } from '@/components/foundry/DiscoverSection';
@@ -16,20 +15,6 @@ const SECTIONS: { id: FoundrySection; label: string }[] = [
   { id: 'library', label: 'Library' },
   { id: 'hardware', label: 'Hardware' },
 ];
-
-const DOWNLOAD_POLL_INTERVAL_MS = 2500;
-
-/**
- * A download is "in flight" while it is queued, transferring, or being verified;
- * paused and terminal jobs (ready/error/cancelled) need no polling because the
- * next status change is user-driven and re-triggers the queue effect via state.
- * Mirrors the SettingsPanel poller so both surfaces agree on liveness.
- */
-const ACTIVE_DOWNLOAD_STATUSES = new Set<DownloadStatus>([
-  'queued',
-  'downloading',
-  'verifying',
-]);
 
 /**
  * Model Foundry - top-level surface for discovering, acquiring, and managing
@@ -64,16 +49,14 @@ export function FoundryPage() {
     tabRefs.current[next]?.focus();
   };
 
-  const { loadModels, refreshDownloads, loadLibraryRoots, loadHardwareProfile, downloads } =
-    useAppStore(
-      useShallow((s) => ({
-        loadModels: s.loadModels,
-        refreshDownloads: s.refreshDownloads,
-        loadLibraryRoots: s.loadLibraryRoots,
-        loadHardwareProfile: s.loadHardwareProfile,
-        downloads: s.downloads,
-      })),
-    );
+  const { loadModels, refreshDownloads, loadLibraryRoots, loadHardwareProfile } = useAppStore(
+    useShallow((s) => ({
+      loadModels: s.loadModels,
+      refreshDownloads: s.refreshDownloads,
+      loadLibraryRoots: s.loadLibraryRoots,
+      loadHardwareProfile: s.loadHardwareProfile,
+    })),
+  );
 
   // Warm every Foundry data source once when the surface opens. Each action is
   // local-first (swallows backend hiccups), so a cold backend simply yields
@@ -84,20 +67,6 @@ export function FoundryPage() {
     void loadLibraryRoots();
     void loadHardwareProfile();
   }, [loadModels, refreshDownloads, loadLibraryRoots, loadHardwareProfile]);
-
-  // Poll the download queue while any job is in flight. The effect re-arms each
-  // time `downloads` changes, so it naturally stops once every job reaches a
-  // terminal/paused state.
-  useEffect(() => {
-    const hasActiveDownload = Object.values(downloads).some((job) =>
-      ACTIVE_DOWNLOAD_STATUSES.has(job.status),
-    );
-    if (!hasActiveDownload) return;
-    const timer = setTimeout(() => {
-      void refreshDownloads();
-    }, DOWNLOAD_POLL_INTERVAL_MS);
-    return () => clearTimeout(timer);
-  }, [downloads, refreshDownloads]);
 
   return (
     <div className="h-full overflow-y-auto bg-surface p-6">
