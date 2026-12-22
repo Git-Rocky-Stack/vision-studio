@@ -112,6 +112,33 @@ describe('LayerPanel keyboard access', () => {
     expect(screen.queryByRole('textbox', { name: 'Rename Alpha' })).toBeNull();
   });
 
+  it('moves a layer down and up the stack with the arrow keys on its Move handle', () => {
+    render(<LayerPanel />);
+    const alpha = seedTextLayer('Alpha');
+    const beta = seedTextLayer('Beta');
+    const order = () => useAppStore.getState().editLayers.map((l) => l.id);
+    expect(order()).toEqual([alpha.id, beta.id]);
+
+    fireEvent.keyDown(screen.getByRole('button', { name: /^Reorder Alpha/ }), { key: 'ArrowDown' });
+    expect(order()).toEqual([beta.id, alpha.id]);
+
+    fireEvent.keyDown(screen.getByRole('button', { name: /^Reorder Alpha/ }), { key: 'ArrowUp' });
+    expect(order()).toEqual([alpha.id, beta.id]);
+  });
+
+  // The handle's own Arrow Up / Down handler replaces dnd-kit's keyboard
+  // listener, so the KeyboardSensor could never start a drag; the handle
+  // still pointed screen readers at dnd-kit's "press the space bar to pick
+  // up" instructions, which do nothing here.
+  it('describes the Move handle by the keys that move it, not a keyboard drag it cannot start', () => {
+    render(<LayerPanel />);
+    seedTextLayer('Alpha');
+
+    const handle = screen.getByRole('button', { name: /^Reorder Alpha/ });
+    expect(handle).not.toHaveAccessibleDescription(/space/i);
+    expect(handle).toHaveAccessibleDescription(/Arrow Up or Arrow Down/);
+  });
+
   it('labels the blend-mode select for its layer', () => {
     render(<LayerPanel />);
     const layer = seedTextLayer('Alpha');

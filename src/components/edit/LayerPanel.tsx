@@ -7,7 +7,6 @@ import { Button } from '@/components/ui/Button';
 import {
   DndContext,
   closestCenter,
-  KeyboardSensor,
   PointerSensor,
   useSensor,
   useSensors,
@@ -15,7 +14,6 @@ import {
 } from '@dnd-kit/core';
 import {
   SortableContext,
-  sortableKeyboardCoordinates,
   useSortable,
   verticalListSortingStrategy,
   arrayMove,
@@ -38,6 +36,9 @@ const BLEND_MODES = [
 ];
 
 /* --- Sortable Layer Row -------------------------------- */
+
+/** How the Move handle reorders, read to screen readers as its description. */
+const LAYER_REORDER_INSTRUCTIONS = 'Press Arrow Up or Arrow Down to move the layer, or drag it with a pointer.';
 
 /** A word control on a layer row: the compact control-label recipe. */
 const ROW_WORD =
@@ -182,7 +183,7 @@ function SortableLayerRow({
         {...attributes}
         {...listeners}
         onKeyDown={handleReorderKeyDown}
-        aria-label={`Reorder ${layer.name}. Use Arrow Up or Arrow Down to move the layer.`}
+        aria-label={`Reorder ${layer.name}`}
         aria-keyshortcuts="ArrowUp ArrowDown"
         className={cn(ROW_WORD, 'cursor-grab text-text-muted active:cursor-grabbing')}
       >
@@ -361,11 +362,11 @@ export function LayerPanel() {
     setFocusLayerId(layer.id);
   };
 
+  // Pointer drags only. The keyboard moves a layer one step per Arrow Up /
+  // Down on its Move handle (handleReorderKeyDown), which replaces dnd-kit's
+  // keyboard listener, so a KeyboardSensor here could never start a drag.
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
-    useSensor(KeyboardSensor, {
-      coordinateGetter: sortableKeyboardCoordinates,
-    })
   );
 
   const handleDragEnd = (event: DragEndEvent) => {
@@ -487,6 +488,9 @@ export function LayerPanel() {
             sensors={sensors}
             collisionDetection={closestCenter}
             onDragEnd={handleDragEnd}
+            // The handle's description: dnd-kit's default tells screen readers
+            // to pick the item up with Space, which this list does not do.
+            accessibility={{ screenReaderInstructions: { draggable: LAYER_REORDER_INSTRUCTIONS } }}
           >
             <SortableContext
               items={editLayers.map((l) => l.id)}

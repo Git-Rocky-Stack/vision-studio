@@ -3,6 +3,7 @@ import { render, screen, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ProjectDropdown } from './ProjectDropdown';
 import { useAppStore } from '@/store/appStore';
+import { isWorkspaceShortcutBlocked } from '@/utils/modalGuard';
 
 // Mock the store
 vi.mock('@/store/appStore', () => ({
@@ -155,6 +156,29 @@ describe('ProjectDropdown', () => {
       expect(screen.getByRole('dialog', { name: /project list/i })).toBeInTheDocument();
       await user.click(screen.getByText('Product Demo'));
       expect(screen.queryByRole('dialog', { name: /project list/i })).not.toBeInTheDocument();
+    });
+
+    // The menu's Escape used to reach the window unclaimed, so the review
+    // dock drawer (and any other workspace Escape) closed with it.
+    it('claims the Escape that closes the menu, so the workspace behind ignores it', async () => {
+      const user = userEvent.setup();
+      const workspaceEscape = vi.fn();
+      const onWindowKeyDown = (event: KeyboardEvent) => {
+        if (event.key === 'Escape' && !isWorkspaceShortcutBlocked(event)) workspaceEscape();
+      };
+      window.addEventListener('keydown', onWindowKeyDown);
+      try {
+        render(<ProjectDropdown />);
+        await user.click(screen.getByRole('button', { name: /select project/i }));
+        expect(screen.getByRole('dialog', { name: /project list/i })).toBeInTheDocument();
+
+        await user.keyboard('{Escape}');
+
+        expect(screen.queryByRole('dialog', { name: /project list/i })).not.toBeInTheDocument();
+        expect(workspaceEscape).not.toHaveBeenCalled();
+      } finally {
+        window.removeEventListener('keydown', onWindowKeyDown);
+      }
     });
   });
 

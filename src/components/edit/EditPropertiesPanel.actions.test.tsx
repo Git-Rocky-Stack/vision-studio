@@ -5,6 +5,7 @@ import { useAppStore } from '@/store/appStore';
 import { TEXT_LAYER_DEFAULT_STYLE, createTextLayer } from '@/features/edit/textLayers';
 import { EXPORT_BRIDGE_MISSING_MESSAGE, registerEditFlattener } from '@/features/edit/exportEdit';
 import { REGION_STYLE_PROMPT_MESSAGE } from '@/features/edit/regionLockGeneration';
+import { isWorkspaceShortcutBlocked } from '@/utils/modalGuard';
 import { EditPropertiesPanel } from './EditPropertiesPanel';
 
 function addText(text: string) {
@@ -54,6 +55,29 @@ describe('EditPropertiesPanel actions', () => {
 
     expect(useAppStore.getState().editLayers).toHaveLength(1);
     expect(useAppStore.getState().editHistoryIndex).toBe(1);
+  });
+
+  // The popover's Escape used to reach the window unclaimed, so the review
+  // dock drawer (and any other workspace Escape) closed with it.
+  it('claims the Escape that closes the history popover, so the workspace behind ignores it', () => {
+    const workspaceEscape = vi.fn();
+    const onWindowKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !isWorkspaceShortcutBlocked(event)) workspaceEscape();
+    };
+    window.addEventListener('keydown', onWindowKeyDown);
+    try {
+      addText('one');
+      render(<EditPropertiesPanel />);
+      fireEvent.click(screen.getByRole('button', { name: 'Edit history' }));
+      const dialog = screen.getByRole('dialog', { name: 'Edit history' });
+
+      fireEvent.keyDown(dialog, { key: 'Escape' });
+
+      expect(screen.queryByRole('dialog', { name: 'Edit history' })).toBeNull();
+      expect(workspaceEscape).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener('keydown', onWindowKeyDown);
+    }
   });
 
   it('toggles the Before/After compare', () => {

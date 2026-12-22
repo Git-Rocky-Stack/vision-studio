@@ -30,47 +30,48 @@ export const CharacterRefCard = memo(function CharacterRefCard({
 }: CharacterRefCardProps) {
   const [isHovered, setIsHovered] = useState(false);
 
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      onClick();
-    }
-  };
-
+  // The card is not itself a control: a full-bleed select button sits behind
+  // the content and the Delete and feature buttons are its siblings, so no
+  // interactive element is nested in another (a role="button" card holding
+  // buttons was invalid, and its Enter / Space handler ran for keys pressed on
+  // those buttons). The content lets pointer events through to the select
+  // button; only the inner buttons take them back.
   return (
     <motion.div
       data-testid="character-ref-card"
-      aria-label={`${character.name}, ${sceneCount} scene${sceneCount !== 1 ? 's' : ''}`}
-      // A toggle button: selection is aria-pressed, as on SceneCard.
-      aria-pressed={isSelected}
-      onClick={onClick}
-      onKeyDown={handleKeyDown}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
       onFocus={() => setIsHovered(true)}
       onBlur={() => setIsHovered(false)}
-      tabIndex={0}
-      role="button"
       layout
       initial={false}
       animate={{ scale: isSelected ? 1.01 : 1 }}
       transition={{ duration: 0.15 }}
       className={cn(
-        'group flex items-center gap-3 p-2.5 rounded-md border cursor-pointer select-none',
+        'group relative flex items-center gap-3 p-2.5 rounded-md border cursor-pointer select-none',
         'transition duration-200',
         'bg-elevated border-border hover:border-accent-primary/40',
         isSelected && 'ring-2 ring-accent-primary bg-accent-primary-muted/10 border-accent-primary/60'
       )}
     >
+      <button
+        type="button"
+        onClick={onClick}
+        aria-label={`${character.name}, ${sceneCount} scene${sceneCount !== 1 ? 's' : ''}`}
+        // A toggle button: selection is aria-pressed, as on SceneCard.
+        aria-pressed={isSelected}
+        className="absolute inset-0 h-full w-full cursor-pointer rounded-md"
+      />
+
       {/* Color indicator */}
       <div
-        className="w-1 h-10 rounded-full flex-shrink-0"
+        className="pointer-events-none relative w-1 h-10 rounded-full flex-shrink-0"
         style={{ backgroundColor: character.color }}
         aria-hidden="true"
       />
 
       {/* Avatar: the first face image, or an empty slot until there is one. */}
-      <div className="relative w-8 h-8 rounded-full overflow-hidden flex-shrink-0 bg-void border border-border">
+      <div className="pointer-events-none relative w-8 h-8 rounded-full overflow-hidden flex-shrink-0 bg-void border border-border">
         {character.faceImages.length > 0 ? (
           <img
             src={character.faceImages[0]}
@@ -88,7 +89,7 @@ export const CharacterRefCard = memo(function CharacterRefCard({
       </div>
 
       {/* Content */}
-      <div className="flex-1 min-w-0">
+      <div className="pointer-events-none relative flex-1 min-w-0">
         <div className="flex items-center justify-between gap-1">
           <h4 className="type-section truncate leading-tight" title={character.name}>
             {character.name}
@@ -130,7 +131,7 @@ export const CharacterRefCard = memo(function CharacterRefCard({
                 aria-label={`${FEATURE_LABELS[feature]} ${isLocked ? 'locked' : 'unlocked'}`}
                 aria-pressed={isLocked}
                 title={`${isLocked ? 'Unlock' : 'Lock'} ${FEATURE_LABELS[feature].toLowerCase()}`}
-                className={segmentClass(isLocked, 'px-1.5')}
+                className={segmentClass(isLocked, 'pointer-events-auto px-1.5')}
               >
                 {FEATURE_LABELS[feature]}
               </button>

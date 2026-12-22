@@ -260,7 +260,7 @@ describe('CharacterRefCard', () => {
           onClick={onClick}
         />
       );
-      await user.click(screen.getByTestId('character-ref-card'));
+      await user.click(screen.getByRole('button', { name: 'Captain Nova, 0 scenes' }));
       expect(onClick).toHaveBeenCalledTimes(1);
     });
 
@@ -275,7 +275,7 @@ describe('CharacterRefCard', () => {
           onClick={onClick}
         />
       );
-      screen.getByTestId('character-ref-card').focus();
+      screen.getByRole('button', { name: 'Captain Nova, 0 scenes' }).focus();
       await user.keyboard('{Enter}');
       expect(onClick).toHaveBeenCalledTimes(1);
     });
@@ -329,8 +329,67 @@ describe('CharacterRefCard', () => {
     });
   });
 
+  // The card used to be a role="button" holding the Delete and feature
+  // buttons: nested controls are invalid, and its Enter / Space handler ran
+  // for keys pressed on the inner buttons, selecting the card instead.
+  describe('no nested controls', () => {
+    const INTERACTIVE = 'button, [role="button"], a[href], input, select, textarea, [tabindex]';
+
+    function renderFull(overrides: { onClick?: () => void; onDelete?: () => void; onToggleFeature?: () => void } = {}) {
+      const handlers = {
+        onClick: overrides.onClick ?? vi.fn(),
+        onDelete: overrides.onDelete ?? vi.fn(),
+        onToggleFeature: overrides.onToggleFeature ?? vi.fn(),
+      };
+      render(
+        <CharacterRefCard character={mockCharacter} isSelected={false} sceneCount={3} {...handlers} />
+      );
+      return handlers;
+    }
+
+    it('nests no interactive element inside another', () => {
+      renderFull();
+      const card = screen.getByTestId('character-ref-card');
+      const controls = [card, ...Array.from(card.querySelectorAll<HTMLElement>(INTERACTIVE))].filter((el) =>
+        el.matches(INTERACTIVE)
+      );
+      expect(controls.length).toBeGreaterThan(0);
+      for (const control of controls) {
+        expect(control.querySelector(INTERACTIVE)).toBeNull();
+      }
+    });
+
+    it('deletes with Enter on the Delete button without selecting the card', async () => {
+      const user = userEvent.setup();
+      const { onClick, onDelete } = renderFull();
+      screen.getByRole('button', { name: /delete captain nova/i }).focus();
+      await user.keyboard('{Enter}');
+      expect(onDelete).toHaveBeenCalledTimes(1);
+      expect(onClick).not.toHaveBeenCalled();
+    });
+
+    it('toggles a feature with Space without selecting the card', async () => {
+      const user = userEvent.setup();
+      const { onClick, onToggleFeature } = renderFull();
+      screen.getByLabelText('Style unlocked').focus();
+      await user.keyboard(' ');
+      expect(onToggleFeature).toHaveBeenCalledWith('style');
+      expect(onClick).not.toHaveBeenCalled();
+    });
+
+    it('selects the card from its own button with Enter and Space', async () => {
+      const user = userEvent.setup();
+      const { onClick } = renderFull();
+      const select = screen.getByRole('button', { name: 'Captain Nova, 3 scenes' });
+      select.focus();
+      await user.keyboard('{Enter}');
+      await user.keyboard(' ');
+      expect(onClick).toHaveBeenCalledTimes(2);
+    });
+  });
+
   describe('accessibility', () => {
-    it('card has aria-label with character name and scene count', () => {
+    it('card select button has aria-label with character name and scene count', () => {
       render(
         <CharacterRefCard
           character={mockCharacter}
@@ -339,10 +398,7 @@ describe('CharacterRefCard', () => {
           onClick={vi.fn()}
         />
       );
-      expect(screen.getByTestId('character-ref-card')).toHaveAttribute(
-        'aria-label',
-        'Captain Nova, 3 scenes'
-      );
+      expect(screen.getByRole('button', { name: 'Captain Nova, 3 scenes' })).toBeInTheDocument();
     });
 
     it('has aria-pressed true when selected', () => {
@@ -354,7 +410,7 @@ describe('CharacterRefCard', () => {
           onClick={vi.fn()}
         />
       );
-      expect(screen.getByTestId('character-ref-card')).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByRole('button', { name: 'Captain Nova, 0 scenes' })).toHaveAttribute('aria-pressed', 'true');
     });
 
     it('has aria-pressed false when not selected', () => {
@@ -366,7 +422,7 @@ describe('CharacterRefCard', () => {
           onClick={vi.fn()}
         />
       );
-      expect(screen.getByTestId('character-ref-card')).toHaveAttribute('aria-pressed', 'false');
+      expect(screen.getByRole('button', { name: 'Captain Nova, 0 scenes' })).toHaveAttribute('aria-pressed', 'false');
     });
 
     it('feature buttons have proper aria-pressed state', () => {

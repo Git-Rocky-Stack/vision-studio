@@ -63,6 +63,10 @@ export const ProjectDropdown = memo(function ProjectDropdown() {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && isOpen && !deleteTargetId && !renamingId) {
+        // The menu owns this Escape; claim it so workspace handlers behind it
+        // (the review dock drawer) do not also act on it.
+        e.preventDefault();
+        e.stopPropagation();
         setIsOpen(false);
       }
     };

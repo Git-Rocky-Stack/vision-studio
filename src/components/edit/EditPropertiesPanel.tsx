@@ -264,7 +264,12 @@ export function EditPropertiesPanel() {
     const onKeyDown = (event: KeyboardEvent) => {
       // Escape over an open dialog belongs to the dialog, not this popover.
       if (isWorkspaceShortcutBlocked(event)) return;
-      if (event.key === 'Escape') setShowHistory(false);
+      if (event.key !== 'Escape') return;
+      // The popover owns this Escape; claim it so workspace handlers behind
+      // it (the review dock drawer) do not also act on it.
+      event.preventDefault();
+      event.stopPropagation();
+      setShowHistory(false);
     };
     document.addEventListener('mousedown', onPointerDown);
     document.addEventListener('keydown', onKeyDown);

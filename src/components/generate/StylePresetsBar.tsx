@@ -70,7 +70,12 @@ export function StylePresetsBar({ activePresets, onTogglePreset }: StylePresetsB
       if (popoverRef.current && !popoverRef.current.contains(event.target as Node)) setIsAdding(false);
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setIsAdding(false);
+      if (event.key !== 'Escape') return;
+      // The popover owns this Escape; claim it so workspace handlers behind
+      // it (the review dock drawer) do not also act on it.
+      event.preventDefault();
+      event.stopPropagation();
+      setIsAdding(false);
     };
     document.addEventListener('mousedown', onPointerDown);
     document.addEventListener('keydown', onKeyDown);

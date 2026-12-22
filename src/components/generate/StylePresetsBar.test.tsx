@@ -1,7 +1,9 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useAppStore } from '@/store/appStore';
+import { isWorkspaceShortcutBlocked } from '@/utils/modalGuard';
 import { CUSTOM_STYLE_COLOR, StylePresetsBar } from './StylePresetsBar';
 
 describe('StylePresetsBar', () => {
@@ -31,6 +33,29 @@ describe('StylePresetsBar', () => {
     // The new style shows in an expanded Custom group and toggles like any other.
     fireEvent.click(screen.getByRole('button', { name: 'Style: Moody neon' }));
     expect(onToggle).toHaveBeenCalledWith(custom[0].id, 'neon lighting, wet streets');
+  });
+
+  // The popover's Escape used to reach the window unclaimed, so the review
+  // dock drawer (and any other workspace Escape) closed with it.
+  it('claims the Escape that closes the add popover, so the workspace behind ignores it', async () => {
+    const user = userEvent.setup();
+    const workspaceEscape = vi.fn();
+    const onWindowKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !isWorkspaceShortcutBlocked(event)) workspaceEscape();
+    };
+    window.addEventListener('keydown', onWindowKeyDown);
+    try {
+      render(<StylePresetsBar activePresets={[]} onTogglePreset={vi.fn()} />);
+      await user.click(screen.getByRole('button', { name: 'Add style preset' }));
+      expect(screen.getByRole('textbox', { name: 'Name' })).toHaveFocus();
+
+      await user.keyboard('{Escape}');
+
+      expect(screen.queryByRole('dialog', { name: 'New style' })).toBeNull();
+      expect(workspaceEscape).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener('keydown', onWindowKeyDown);
+    }
   });
 
   it('refuses an empty or duplicate style with a reason', () => {

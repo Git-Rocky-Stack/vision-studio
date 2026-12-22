@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useAppStore } from '@/store/appStore';
+import { StylePresetsBar } from '@/components/generate/StylePresetsBar';
 
 import { DockviewLayout } from './DockviewLayout';
 
@@ -264,6 +265,29 @@ describe('DockviewLayout', () => {
       }
 
       expect(screen.getByTestId('right-dock')).not.toHaveClass('hidden');
+    });
+
+    // One Escape in the add-style popover used to close the popover and the
+    // drawer together: the popover's handler did not claim the key.
+    it('stays open when Escape closes a popover in the workspace', async () => {
+      const user = userEvent.setup();
+      render(
+        <>
+          <DockviewLayout />
+          <StylePresetsBar activePresets={[]} onTogglePreset={vi.fn()} />
+        </>,
+      );
+
+      await user.click(screen.getByRole('button', { name: 'Show review dock' }));
+      await user.click(screen.getByRole('button', { name: 'Add style preset' }));
+      await user.keyboard('{Escape}');
+
+      expect(screen.queryByRole('dialog', { name: 'New style' })).toBeNull();
+      expect(screen.getByTestId('right-dock')).not.toHaveClass('hidden');
+
+      // The next Escape, with nothing else open, is the drawer's.
+      await user.keyboard('{Escape}');
+      expect(screen.getByTestId('right-dock')).toHaveClass('hidden');
     });
 
     it('floats the review dock on the overlay elevation token', async () => {
