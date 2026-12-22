@@ -259,6 +259,9 @@ class DownloadManager:
         # for a hub download, (None, path) for a streamed one. Kept across a
         # pause or an error (both resume); dropped on cancel or ready.
         self._partials: Dict[str, Set[Tuple[Optional[str], str]]] = {}
+        # Ids whose task holds a download slot. A queued job is not in here,
+        # so pause and cancel can withdraw it before it fetches anything.
+        self._running: Set[str] = set()
         self._semaphore = asyncio.Semaphore(self._concurrency)
         # Reference-counted guard for the precise-mode Xet global so concurrent
         # downloads can't clobber each other's restore (see _xet_toggle).
@@ -326,9 +329,15 @@ class DownloadManager:
         return list(self._jobs.values())
 
     def pause(self, model_id: str) -> Optional[DownloadJob]:
-        """Cooperatively pause: signal cancel, keep partials for resume."""
+        """Cooperatively pause: signal cancel, keep partials for resume.
+
+        A job still waiting for a slot is withdrawn and paused at once.
+        """
         job = self._jobs.get(model_id)
         if job is None or job.status not in {"queued", "downloading"}:
+            return job
+        if job.status == "queued" and self._withdraw_queued(model_id):
+            job.status = "paused"
             return job
         self._intent[model_id] = "pause"
         event = self._cancel_events.get(model_id)
@@ -349,11 +358,19 @@ class DownloadManager:
         return self.enqueue(model_id, token=token)
 
     def cancel(self, model_id: str) -> Optional[DownloadJob]:
-        """Stop the job; partials are cleaned in _handle_cancellation."""
+        """Stop the job; partials are cleaned in _handle_cancellation.
+
+        A job still waiting for a slot is withdrawn and cancelled at once,
+        with any partials an earlier, paused run of it left.
+        """
         job = self._jobs.get(model_id)
         if job is None:
             return None
         if job.status not in {"queued", "downloading", "paused"}:
+            return job
+        if job.status == "queued" and self._withdraw_queued(model_id):
+            self._delete_partials(model_id)
+            job.status = "cancelled"
             return job
         self._intent[model_id] = "cancel"
         event = self._cancel_events.get(model_id)
@@ -384,7 +401,25 @@ class DownloadManager:
     # -- worker (filled in by later tasks) ---------------------------------
     async def _run_job(self, model_id: str, token: Optional[str]) -> None:
         async with self._semaphore:
-            await self._execute(model_id, token)
+            self._running.add(model_id)
+            try:
+                await self._execute(model_id, token)
+            finally:
+                self._running.discard(model_id)
+
+    def _withdraw_queued(self, model_id: str) -> bool:
+        """Drop a job's task while it still waits for a download slot.
+
+        Nothing was fetched yet, so the task can simply be cancelled. Returns
+        False once the task holds a slot: its work runs in a worker thread
+        that a task cancel cannot stop, so it stops at its next chunk instead.
+        """
+        task = self._tasks.get(model_id)
+        if task is None or task.done() or model_id in self._running:
+            return False
+        task.cancel()
+        self._cleanup_task(model_id)
+        return True
 
     async def _execute(self, model_id: str, token: Optional[str]) -> None:
         job = self._jobs[model_id]

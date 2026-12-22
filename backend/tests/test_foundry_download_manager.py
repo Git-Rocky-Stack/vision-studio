@@ -102,6 +102,68 @@ class DownloadManagerEnqueueTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("sd-1-5", running)
 
 
+class DownloadManagerQueuedControlTests(unittest.IsolatedAsyncioTestCase):
+    """Pause and cancel reach a job still waiting for a download slot."""
+
+    async def _one_slot_busy(self):
+        manager = make_manager(concurrency=1)
+        started = []
+        release = asyncio.Event()
+        self.addCleanup(release.set)
+
+        async def _busy(model_id, token):
+            started.append(model_id)
+            await release.wait()
+
+        return manager, started, release, _busy
+
+    async def test_cancelling_a_queued_job_withdraws_it_before_it_starts(self):
+        manager, started, release, busy = await self._one_slot_busy()
+        with mock.patch.object(manager, "_execute", new=busy):
+            manager.enqueue("flux-dev")
+            manager.enqueue("sdxl-base")
+            await asyncio.sleep(0.05)
+
+            job = manager.cancel("sdxl-base")
+
+            self.assertEqual(job.status, "cancelled")
+            release.set()
+            await _drain(manager)
+        self.assertEqual(started, ["flux-dev"])
+
+    async def test_pausing_a_queued_job_holds_it_until_resumed(self):
+        manager, started, release, busy = await self._one_slot_busy()
+        with mock.patch.object(manager, "_execute", new=busy):
+            manager.enqueue("flux-dev")
+            manager.enqueue("sdxl-base")
+            await asyncio.sleep(0.05)
+
+            self.assertEqual(manager.pause("sdxl-base").status, "paused")
+            release.set()
+            await _drain(manager)
+            self.assertEqual(started, ["flux-dev"])
+
+            self.assertEqual(manager.resume("sdxl-base").status, "queued")
+            await _drain(manager)
+        self.assertEqual(started, ["flux-dev", "sdxl-base"])
+
+    async def test_a_job_holding_a_slot_is_paused_cooperatively_not_withdrawn(self):
+        manager, started, release, busy = await self._one_slot_busy()
+        with mock.patch.object(manager, "_execute", new=busy):
+            manager.enqueue("flux-dev")
+            await asyncio.sleep(0.05)
+            task = manager._tasks["flux-dev"]
+
+            job = manager.pause("flux-dev")
+
+            self.assertEqual(job.status, "queued")  # until its next chunk
+            self.assertEqual(manager._intent["flux-dev"], "pause")
+            self.assertTrue(manager._cancel_events["flux-dev"].is_set())
+            self.assertFalse(task.cancelled())
+            release.set()
+            await _drain(manager)
+
+
 class DownloadManagerHappyPathTests(unittest.IsolatedAsyncioTestCase):
     async def test_single_file_download_drives_progress_and_reaches_ready(self):
         models_dir = tempfile.mkdtemp()
