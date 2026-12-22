@@ -200,12 +200,11 @@ class DownloadManagerPauseTests(unittest.IsolatedAsyncioTestCase):
         paused = threading.Event()
         self.addCleanup(started.set)
         self.addCleanup(paused.set)
+        partials = []
 
         def fake_download(*, local_dir, filename, tqdm_class, **_):
-            os.makedirs(local_dir, exist_ok=True)
-            # Leave a .incomplete partial like the library does on interruption.
-            with open(os.path.join(local_dir, filename + ".incomplete"), "w") as handle:
-                handle.write("partial")
+            # Leave a partial where the library does on interruption.
+            partials.append(_hub_partial(local_dir, filename))
             bar = tqdm_class(total=1000)
             started.set()
             bar.update(100)        # first chunk ok (cancel not yet signalled)
@@ -224,11 +223,8 @@ class DownloadManagerPauseTests(unittest.IsolatedAsyncioTestCase):
 
         job = manager._jobs["flux-dev"]
         self.assertEqual(job.status, "paused")
-        # The .incomplete partial is preserved for resume (NOT deleted).
-        target = os.path.join(models_dir, "checkpoints")
-        self.assertTrue(
-            any(name.endswith(".incomplete") for name in os.listdir(target))
-        )
+        # The partial is preserved for resume (NOT deleted).
+        self.assertTrue(os.path.exists(partials[0]))
 
 
 class DownloadManagerResumeTests(unittest.IsolatedAsyncioTestCase):
@@ -264,7 +260,7 @@ class DownloadManagerResumeTests(unittest.IsolatedAsyncioTestCase):
 
 
 class DownloadManagerCancelTests(unittest.IsolatedAsyncioTestCase):
-    async def test_cancel_deletes_partials_and_sets_cancelled(self):
+    async def test_cancel_deletes_its_partials_and_sets_cancelled(self):
         models_dir = tempfile.mkdtemp()
         manager = make_manager(models_dir=models_dir)
         paths = [_path_info("flux1-dev.safetensors", 1000)]
@@ -272,11 +268,17 @@ class DownloadManagerCancelTests(unittest.IsolatedAsyncioTestCase):
         cancelled = threading.Event()
         self.addCleanup(started.set)
         self.addCleanup(cancelled.set)
+        # Another download's partials share the checkpoints folder: a hub
+        # partial of a different file, and a streamed (civitai) partial.
+        shared = os.path.join(models_dir, "checkpoints")
+        neighbour_hub = _hub_partial(shared, "sd_xl_base_1.0.safetensors")
+        neighbour_stream = os.path.join(shared, "civitai-123.safetensors.incomplete")
+        with open(neighbour_stream, "w") as handle:
+            handle.write("partial")
+        partials = []
 
         def fake_download(*, local_dir, filename, tqdm_class, **_):
-            os.makedirs(local_dir, exist_ok=True)
-            with open(os.path.join(local_dir, filename + ".incomplete"), "w") as handle:
-                handle.write("partial")
+            partials.append(_hub_partial(local_dir, filename))
             bar = tqdm_class(total=1000)
             started.set()
             bar.update(100)        # first chunk ok (cancel not yet signalled)
@@ -295,10 +297,43 @@ class DownloadManagerCancelTests(unittest.IsolatedAsyncioTestCase):
 
         job = manager._jobs["flux-dev"]
         self.assertEqual(job.status, "cancelled")
-        target = os.path.join(models_dir, "checkpoints")
-        self.assertFalse(
-            any(name.endswith(".incomplete") for name in os.listdir(target))
-        )
+        self.assertFalse(os.path.exists(partials[0]))
+        self.assertTrue(os.path.exists(neighbour_hub))
+        self.assertTrue(os.path.exists(neighbour_stream))
+
+    async def test_cancelling_a_paused_job_deletes_the_partials_its_run_left(self):
+        models_dir = tempfile.mkdtemp()
+        manager = make_manager(models_dir=models_dir)
+        paths = [_path_info("flux1-dev.safetensors", 1000)]
+        started = threading.Event()
+        paused = threading.Event()
+        self.addCleanup(started.set)
+        self.addCleanup(paused.set)
+        partials = []
+
+        def fake_download(*, local_dir, filename, tqdm_class, **_):
+            partials.append(_hub_partial(local_dir, filename))
+            bar = tqdm_class(total=1000)
+            started.set()
+            bar.update(100)
+            paused.wait()
+            bar.update(100)
+            return os.path.join(local_dir, filename)
+
+        with mock.patch.object(dm_module.huggingface_hub, "get_paths_info", return_value=paths), \
+             mock.patch("shutil.disk_usage", return_value=_disk(free=10 ** 12)), \
+             mock.patch.object(dm_module.huggingface_hub, "hf_hub_download", side_effect=fake_download):
+            manager.enqueue("flux-dev")
+            await asyncio.to_thread(started.wait)
+            manager.pause("flux-dev")
+            paused.set()
+            await _drain(manager)
+
+        self.assertTrue(os.path.exists(partials[0]))
+        manager.cancel("flux-dev")
+
+        self.assertEqual(manager._jobs["flux-dev"].status, "cancelled")
+        self.assertFalse(os.path.exists(partials[0]))
 
     async def test_get_record_status_is_none_after_cancel(self):
         manager = make_manager()
@@ -534,6 +569,15 @@ class DownloadFileFilterTests(unittest.TestCase):
         filenames, _total, _dir = self._resolve(consent_lookup=broken)
         self.assertNotIn("bonus.ckpt", filenames)
         self.assertNotIn("unet/extra_state.bin", filenames)
+
+
+def _hub_partial(local_dir: str, filename: str, etag: str = "0123abcd") -> str:
+    """Write a partial where huggingface_hub keeps it in local_dir mode."""
+    from huggingface_hub._local_folder import get_local_download_paths
+
+    path = get_local_download_paths(pathlib.Path(local_dir), filename).incomplete_path(etag)
+    path.write_text("partial")
+    return str(path)
 
 
 async def _drain(manager: DownloadManager):

@@ -36,7 +36,8 @@ import shutil
 import threading
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from typing import Callable, Dict, List, Literal, Optional
+from pathlib import Path
+from typing import Callable, Dict, List, Literal, Optional, Set, Tuple
 from urllib.parse import quote, urljoin, urlparse
 
 import huggingface_hub
@@ -157,6 +158,37 @@ def pinned_relative_paths(snapshots: List[Dict]) -> List[str]:
     return paths
 
 
+_HUB_ETAG_PROBE = "vs-etag-probe"
+
+
+def _hub_partials(local_dir: str, filename: str) -> List[str]:
+    """huggingface_hub's own partials of ``filename`` downloaded into ``local_dir``.
+
+    With ``local_dir`` the library keeps a partial under
+    ``.cache/huggingface/download/`` as ``<name>.<etag>.incomplete``, where the
+    name part depends on the library version. The name is read from the
+    library's own path helper (with a probe etag), so an upgrade that renames
+    partials cannot strand them on disk.
+    """
+    if not os.path.isdir(os.path.join(local_dir, ".cache", "huggingface", "download")):
+        return []  # nothing started here, and the helper would create folders
+    try:
+        from huggingface_hub._local_folder import get_local_download_paths
+    except ImportError:
+        logger.warning("huggingface_hub moved its local-dir paths; partials stay on disk")
+        return []
+    probe = get_local_download_paths(Path(local_dir), filename).incomplete_path(_HUB_ETAG_PROBE)
+    prefix = probe.name[: -len(f"{_HUB_ETAG_PROBE}.incomplete")]
+    folder = probe.parent
+    if not folder.is_dir():
+        return []
+    return [
+        str(folder / name)
+        for name in os.listdir(folder)
+        if name.startswith(prefix) and name.endswith(".incomplete")
+    ]
+
+
 def _direct_filename(model_id: str, record: dict) -> str:
     """Deterministic on-disk name for a direct-URL single-file artifact.
 
@@ -221,6 +253,12 @@ class DownloadManager:
         self._sinks: Dict[str, ProgressSink] = {}
         self._cancel_events: Dict[str, threading.Event] = {}
         self._intent: Dict[str, str] = {}  # model_id -> none | pause | cancel
+        # The partials each job may leave, noted as it starts each file so a
+        # cancel removes exactly its own (checkpoints/ and the other single-
+        # file folders are shared by every download). (local_dir, repo path)
+        # for a hub download, (None, path) for a streamed one. Kept across a
+        # pause or an error (both resume); dropped on cancel or ready.
+        self._partials: Dict[str, Set[Tuple[Optional[str], str]]] = {}
         self._semaphore = asyncio.Semaphore(self._concurrency)
         # Reference-counted guard for the precise-mode Xet global so concurrent
         # downloads can't clobber each other's restore (see _xet_toggle).
@@ -323,9 +361,7 @@ class DownloadManager:
             event.set()
         if job.status == "paused":
             # No running task to trip the cancel event - clean up directly.
-            record = self.get_record(model_id)
-            if record is not None:
-                self._delete_partials(self._target_dir(record))
+            self._delete_partials(model_id)
             job.status = "cancelled"
         return job
 
@@ -372,6 +408,7 @@ class DownloadManager:
                 await asyncio.to_thread(self._download_direct, model_id, record, token)
                 job.status = "verifying"
                 self._verify([_direct_filename(model_id, record)], self._target_dir(record))
+                self._partials.pop(model_id, None)
                 job.progress = 1.0
                 job.speed = 0.0
                 job.eta = 0.0
@@ -387,13 +424,14 @@ class DownloadManager:
             # (the mirror path its own sha256 + atomic replace); the repo-level
             # verify is the presence of every target file.
             self._verify(filenames, self._target_dir(record))
+            self._partials.pop(model_id, None)
 
             job.progress = 1.0
             job.speed = 0.0
             job.eta = 0.0
             job.status = "ready"
         except DownloadCancelledError:
-            self._handle_cancellation(model_id, target_dir=self._target_dir(record))
+            self._handle_cancellation(model_id)
         except DiskSpaceError as exc:
             job.status = "error"
             job.error = str(exc)
@@ -439,6 +477,7 @@ class DownloadManager:
         self._sinks[model_id] = sink
 
         for filename in filenames:
+            self._note_partial(model_id, filename, local_dir=target_dir)
             await asyncio.to_thread(
                 self._download_file, repo_id, filename, target_dir, token, sink, revision
             )
@@ -476,6 +515,7 @@ class DownloadManager:
             subdir = (snapshot.get("subdir") or "").strip("/")
             dest_dir = os.path.join(target_dir, *subdir.split("/")) if subdir else target_dir
             for pinned in snapshot.get("files") or []:
+                self._note_partial(model_id, pinned["path"], local_dir=dest_dir)
                 await asyncio.to_thread(
                     self._download_file, snapshot["repo_id"], pinned["path"], dest_dir,
                     token, sink, snapshot["revision"],
@@ -602,6 +642,7 @@ class DownloadManager:
             target = os.path.join(target_dir, *name.split("/"))
             os.makedirs(os.path.dirname(target), exist_ok=True)
             incomplete = target + ".incomplete"
+            self._note_partial(model_id, incomplete)
 
             response = requests.get(
                 url, stream=True, timeout=_CIVITAI_TIMEOUT, allow_redirects=False
@@ -786,6 +827,7 @@ class DownloadManager:
         target_dir = self._target_dir(record)
         target = os.path.join(target_dir, _direct_filename(model_id, record))
         incomplete = target + ".incomplete"
+        self._note_partial(model_id, incomplete)
 
         response = self._direct_get(requests, url, token)
         hasher = hashlib.sha256()
@@ -913,21 +955,28 @@ class DownloadManager:
                     huggingface_hub.constants.HF_HUB_DISABLE_XET = self._xet_saved
 
     # -- lifecycle handlers (cancel/pause fleshed out in Tasks 6-8) --------
-    def _handle_cancellation(self, model_id: str, target_dir: str) -> None:
+    def _handle_cancellation(self, model_id: str) -> None:
         job = self._jobs[model_id]
         if self._intent.get(model_id) == "pause":
             job.status = "paused"  # KEEP .incomplete partials for resume
         else:
-            self._delete_partials(target_dir)
+            self._delete_partials(model_id)
             job.status = "cancelled"
 
-    def _delete_partials(self, target_dir: str) -> None:
-        if not os.path.isdir(target_dir):
-            return
-        for name in os.listdir(target_dir):
-            if name.endswith(".incomplete"):
+    def _note_partial(self, model_id: str, location: str, local_dir: Optional[str] = None) -> None:
+        """Remember a file this job is about to write (see ``_partials``).
+
+        Called from worker threads too: setdefault and set.add are atomic.
+        """
+        self._partials.setdefault(model_id, set()).add((local_dir, location))
+
+    def _delete_partials(self, model_id: str) -> None:
+        """Remove this job's partials and never another job's."""
+        for local_dir, location in self._partials.pop(model_id, set()):
+            paths = [location] if local_dir is None else _hub_partials(local_dir, location)
+            for path in paths:
                 try:
-                    os.remove(os.path.join(target_dir, name))
+                    os.remove(path)
                 except OSError:
                     pass
 
