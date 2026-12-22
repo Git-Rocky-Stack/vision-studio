@@ -388,6 +388,67 @@ class TimelineExportCancelTests(unittest.TestCase):
         self.assertFalse(self.output.exists())
 
 
+class TimelineExportAudioTests(unittest.TestCase):
+    """B9: the pre-mux video never takes a name the user's files could have."""
+
+    def setUp(self):
+        self.manager = JobManager()
+        patcher = mock.patch.object(main, "job_manager", self.manager)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.tmp = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: shutil.rmtree(self.tmp, ignore_errors=True))
+        self.output = self.tmp / "export.mp4"
+        self.request = main.TimelineExportRequest.model_construct(
+            sequence_name="t", width=64, height=64, fps=24,
+            output_path=str(self.output), frames=[object()], audio_layers=[object()])
+
+    def test_a_users_file_named_like_the_old_silent_intermediate_is_untouched(self):
+        mine = self.tmp / "export-silent.mp4"
+        mine.write_bytes(b"the user's own video")
+        self.manager.add_job(_job("exp-a", job_type="video"))
+        silent_paths = []
+
+        def fake_export(export_request, output_path_override=None, progress_callback=None):
+            silent_paths.append(output_path_override)
+            pathlib.Path(output_path_override).write_bytes(b"silent")
+            return {"video": output_path_override}
+
+        def fake_mux(video_path, output_path, **kwargs):
+            pathlib.Path(output_path).write_bytes(pathlib.Path(video_path).read_bytes() + b"+audio")
+
+        with mock.patch.object(main, "export_timeline_video_file", fake_export), \
+                mock.patch.object(main, "mux_timeline_audio_file", fake_mux):
+            main.process_timeline_export("exp-a", self.request)
+
+        self.assertEqual(self.manager.get_job("exp-a").status, JobStatus.COMPLETED)
+        self.assertEqual(mine.read_bytes(), b"the user's own video")
+        self.assertEqual(self.output.read_bytes(), b"silent+audio")
+        self.assertNotEqual(pathlib.Path(silent_paths[0]).name, "export-silent.mp4")
+        self.assertEqual(pathlib.Path(silent_paths[0]).parent, self.output.parent)
+        self.assertFalse(pathlib.Path(silent_paths[0]).exists(), "the pre-mux file was left behind")
+
+    def test_a_failed_mux_removes_the_pre_mux_file(self):
+        self.manager.add_job(_job("exp-f", job_type="video"))
+        silent_paths = []
+
+        def fake_export(export_request, output_path_override=None, progress_callback=None):
+            silent_paths.append(output_path_override)
+            pathlib.Path(output_path_override).write_bytes(b"silent")
+            return {"video": output_path_override}
+
+        def failing_mux(**kwargs):
+            raise RuntimeError("ffmpeg could not mux the audio")
+
+        with mock.patch.object(main, "export_timeline_video_file", fake_export), \
+                mock.patch.object(main, "mux_timeline_audio_file", failing_mux):
+            main.process_timeline_export("exp-f", self.request)
+
+        self.assertEqual(self.manager.get_job("exp-f").status, JobStatus.FAILED)
+        self.assertFalse(pathlib.Path(silent_paths[0]).exists())
+        self.assertEqual(sorted(p.name for p in self.tmp.iterdir()), [])
+
+
 class EditJobCancelTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         import api.edit as edit_api

@@ -55,6 +55,7 @@ import hashlib
 import hmac
 import json
 import os
+import tempfile
 import re
 import secrets
 import subprocess
@@ -1631,11 +1632,17 @@ def process_timeline_export(job_id: str, export_request: TimelineExportRequest):
             return
         output_path = normalize_local_path(export_request.output_path)
         output_before = _file_signature(output_path)
-        silent_video_path = (
-            output_path
-            if not export_request.audio_layers
-            else normalize_local_path(f"{Path(output_path).with_suffix('')}-silent.mp4")
-        )
+        if export_request.audio_layers:
+            # The pre-mux video gets a unique name the export owns, beside the
+            # destination (same volume): a fixed "<name>-silent.mp4" would
+            # overwrite, then delete, a file the user already had there.
+            target = Path(output_path)
+            handle, temp_path = tempfile.mkstemp(
+                prefix=f".{target.stem}-", suffix=".silent.mp4", dir=str(target.parent))
+            os.close(handle)
+            silent_video_path = normalize_local_path(temp_path)
+        else:
+            silent_video_path = output_path
         result = export_timeline_video_file(
             export_request,
             output_path_override=silent_video_path,
