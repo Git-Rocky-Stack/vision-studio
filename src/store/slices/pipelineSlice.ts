@@ -68,9 +68,9 @@ function builtInPresets(): PipelineDefinition[] {
     {
       id: 'builtin-style-transfer',
       name: 'Style Transfer',
-      description: 'Apply artistic style to image',
+      description: 'Repaint the image in the Van Gogh style with the selected image model',
       steps: [
-        { id: 's1', type: 'style-transfer', label: 'Style Transfer', params: { style: 'artistic' }, enabled: true },
+        { id: 's1', type: 'style-transfer', label: 'Style Transfer', params: { style: 'van-gogh' }, enabled: true },
       ],
       isBuiltIn: true,
       created: t,

@@ -2,10 +2,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useAppStore } from '@/store/appStore';
 import type { PipelineStep } from '@/types/pipeline';
+import { resampleLanczos3 } from './lanczos';
 import {
   applyPixelStep,
   cropResizeFrame,
   createPixelStepRunner,
+  LANCZOS_MAX_EDGE,
+  runPixelStep,
   type PixelStepIo,
 } from './pixelSteps';
 
@@ -121,6 +124,49 @@ describe('applyPixelStep', () => {
   });
 });
 
+describe('runPixelStep', () => {
+  it('upscales a Lanczos step by its scale with the Lanczos-3 resampler', () => {
+    const pixels = image(3, 2, (x, y) => [x * 80, y * 120, 200]);
+    const out = runPixelStep(step('upscale', { model: 'lanczos', scale: 2 }), { pixels, width: 3, height: 2 });
+    expect(out.width).toBe(6);
+    expect(out.height).toBe(4);
+    expect(out.pixels).toEqual(resampleLanczos3(pixels, 3, 2, 6, 4));
+
+    const four = runPixelStep(step('upscale', { model: 'Lanczos', scale: 4 }), { pixels, width: 3, height: 2 });
+    expect([four.width, four.height]).toEqual([12, 8]);
+  });
+
+  it('refuses a Lanczos upscale past the long-edge limit, before resampling', () => {
+    const width = LANCZOS_MAX_EDGE / 2 + 1;
+    const pixels = new Uint8ClampedArray(width * 4);
+    expect(() => runPixelStep(step('upscale', { model: 'lanczos', scale: 2 }), { pixels, width, height: 1 })).toThrow(
+      `This image is too large for a Lanczos upscale: ${width}x1 at 2x would be ${width * 2}x2 px, and the limit is ${LANCZOS_MAX_EDGE} px on the long edge. Choose 2x, or crop or resize the image first.`,
+    );
+  });
+
+  it('never resamples an upscale set to a Real-ESRGAN model', () => {
+    const pixels = image(2, 2, () => [1, 2, 3]);
+    expect(() => runPixelStep(step('upscale', { model: 'general', scale: 2 }), { pixels, width: 2, height: 2 })).toThrow(
+      /Real-ESRGAN/,
+    );
+  });
+
+  it('runs a stored step that has no params with its defaults', () => {
+    const pixels = image(9, 9, (x, y) => (x === 4 && y === 4 ? [255, 255, 255] : [0, 0, 0]));
+    const bare = { type: 'blur' as const, params: undefined as unknown as Record<string, unknown> };
+    const out = runPixelStep(bare, { pixels, width: 9, height: 9 });
+    expect(out.pixels[(4 * 9 + 4) * 4]).toBeLessThan(255); // the default radius 5 blur ran
+    expect(cropResizeFrame(100, 100, undefined as unknown as Record<string, unknown>)).toMatchObject({ width: 1024 });
+  });
+
+  it('applies the in-place steps and keeps the size', () => {
+    const pixels = image(2, 2, () => [100, 100, 100]);
+    const out = runPixelStep(step('color-correct', { brightness: 50 }), { pixels, width: 2, height: 2 });
+    expect([out.width, out.height]).toEqual([2, 2]);
+    expect(out.pixels[0]).toBe(150);
+  });
+});
+
 describe('built-in pixel pipelines', () => {
   beforeEach(() => {
     useAppStore.setState(useAppStore.getInitialState(), true);
@@ -219,6 +265,39 @@ describe('createPixelStepRunner', () => {
     await run(step('crop-resize', { width: 64, height: 64 }), 'C:/assets/src.png', new AbortController().signal);
 
     expect(io.encodePng).toHaveBeenCalledWith(expect.any(Uint8ClampedArray), 64, 64);
+  });
+
+  it('saves a Lanczos upscale at the scaled size', async () => {
+    const io = fakeIo(5, 3);
+    const saveDataUrl = vi.fn(async () => ({
+      success: true,
+      file: {
+        originalPath: 'x',
+        importedPath: 'C:/assets/up.png',
+        name: 'up.png',
+        type: 'image' as const,
+        importedAt: '2026-12-21T00:00:00.000Z',
+      },
+    }));
+    const run = createPixelStepRunner({ io, assetsApi: { saveDataUrl }, store: useAppStore });
+
+    const result = await run(step('upscale', { model: 'lanczos', scale: 4 }), 'C:/assets/src.png', new AbortController().signal);
+
+    expect(result).toEqual({ ok: true });
+    expect(io.encodePng).toHaveBeenCalledWith(expect.any(Uint8ClampedArray), 20, 12);
+    expect(useAppStore.getState().currentImageAssetPath).toBe('C:/assets/up.png');
+  });
+
+  it('puts a too-large Lanczos upscale on the step, saving nothing', async () => {
+    const io = fakeIo(LANCZOS_MAX_EDGE, 2);
+    const saveDataUrl = vi.fn();
+    const run = createPixelStepRunner({ io, assetsApi: { saveDataUrl }, store: useAppStore });
+
+    const result = await run(step('upscale', { model: 'lanczos', scale: 2 }), 'C:/assets/src.png', new AbortController().signal);
+
+    expect(result.ok).toBe(false);
+    expect(result.error).toMatch(/^This image is too large for a Lanczos upscale/);
+    expect(saveDataUrl).not.toHaveBeenCalled();
   });
 
   it('fails with an honest message when the image cannot be saved', async () => {

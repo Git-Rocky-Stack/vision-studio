@@ -6,6 +6,10 @@ import { DisclosureState } from '@/components/ui/DisclosureState';
 import { motion, AnimatePresence } from 'framer-motion';
 import type { PipelineStep } from '@/types/pipeline';
 import { fieldClass } from '@/components/ui/field';
+import { STYLE_TRANSFER_PRESETS } from '@/features/edit/styleTransferPresets';
+import { LANCZOS_MAX_EDGE } from '@/features/pipeline/pixelMath';
+import { unsupportedStepMessage } from '@/features/pipeline/runPipelineExecution';
+import { normalizeStepParams, UPSCALE_MODEL_OPTIONS } from '@/features/pipeline/stepParams';
 
 /** A text or number field inside the step settings: a sans value in a well. */
 const FIELD_CLASS = fieldClass('md', 'w-full');
@@ -24,7 +28,8 @@ function SelectInput({
 }: {
   label: string;
   value: string;
-  options: string[];
+  /** A plain string is both the stored value and its label. */
+  options: readonly (string | { value: string; label: string })[];
   onChange: (v: string) => void;
 }) {
   const id = useId();
@@ -32,9 +37,12 @@ function SelectInput({
     <div>
       <label htmlFor={id} className="mono-label mb-1 block text-text-body">{label}</label>
       <select id={id} value={value} onChange={(e) => onChange(e.target.value)} className={FIELD_CLASS}>
-        {options.map((opt) => (
-          <option key={opt} value={opt}>{opt}</option>
-        ))}
+        {options.map((opt) => {
+          const { value: optionValue, label: optionLabel } = typeof opt === 'string' ? { value: opt, label: opt } : opt;
+          return (
+            <option key={optionValue} value={optionValue}>{optionLabel}</option>
+          );
+        })}
       </select>
     </div>
   );
@@ -47,7 +55,9 @@ export const PipelineNodeConfig = memo(function PipelineNodeConfig({
 }: PipelineNodeConfigProps) {
   const [isOpen, setIsOpen] = useState(true);
   const fieldId = useId();
-  const p = step.params;
+  // What a run of this step will do (stepParams.ts): options saved by older
+  // builds that never ran show as what runs instead, and an edit saves that.
+  const p = normalizeStepParams(step);
 
   function setParam(key: string, value: unknown) {
     onUpdate({ ...p, [key]: value });
@@ -89,10 +99,27 @@ export const PipelineNodeConfig = memo(function PipelineNodeConfig({
                   />
                   <SelectInput
                     label="Model"
-                    value={String(p.model ?? 'Real-ESRGAN')}
-                    options={['Real-ESRGAN', 'SwinIR', 'Lanczos']}
-                    onChange={(v) => setParam('model', v)}
+                    value={String(p.model)}
+                    options={UPSCALE_MODEL_OPTIONS}
+                    onChange={(v) => onUpdate({ ...p, model: v, face_enhance: v === 'lanczos' ? false : p.face_enhance })}
                   />
+                  {p.model === 'lanczos' ? (
+                    <p className="type-caption">
+                      A plain resample on this computer, with no AI model, up to {LANCZOS_MAX_EDGE} px on the long edge.
+                    </p>
+                  ) : (
+                    <div className="flex items-center justify-between">
+                      <label htmlFor={`${fieldId}-face-enhance`} className="mono-label text-text-body">
+                        Face enhance
+                      </label>
+                      <Switch
+                        id={`${fieldId}-face-enhance`}
+                        checked={p.face_enhance === true}
+                        onChange={(checked) => setParam('face_enhance', checked)}
+                        label="Face enhance"
+                      />
+                    </div>
+                  )}
                 </>
               )}
 
@@ -133,22 +160,14 @@ export const PipelineNodeConfig = memo(function PipelineNodeConfig({
 
               {/* Face Restore */}
               {step.type === 'face-restore' && (
-                <>
-                  <SelectInput
-                    label="Model"
-                    value={String(p.model ?? 'GFPGAN')}
-                    options={['GFPGAN', 'CodeFormer']}
-                    onChange={(v) => setParam('model', v)}
-                  />
-                  <Slider
-                    label="Strength"
-                    value={Number(p.strength ?? 0.8)}
-                    min={0}
-                    max={1}
-                    step={0.05}
-                    onChange={(v) => setParam('strength', v)}
-                  />
-                </>
+                <Slider
+                  label="Strength"
+                  value={Number(p.strength)}
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  onChange={(v) => setParam('strength', v)}
+                />
               )}
 
               {/* Color Correct */}
@@ -191,36 +210,44 @@ export const PipelineNodeConfig = memo(function PipelineNodeConfig({
 
               {/* Background Remove */}
               {step.type === 'background-remove' && (
-                <SelectInput
-                  label="Model"
-                  value={String(p.model ?? 'RMBG')}
-                  options={['RMBG', 'SAM']}
-                  onChange={(v) => setParam('model', v)}
+                <Slider
+                  label="Edge refinement"
+                  value={Number(p.edge_refinement)}
+                  min={0}
+                  max={100}
+                  step={1}
+                  onChange={(v) => setParam('edge_refinement', v)}
                 />
               )}
 
               {/* Style Transfer */}
               {step.type === 'style-transfer' && (
                 <>
+                  <SelectInput
+                    label="Style"
+                    value={String(p.style)}
+                    options={STYLE_TRANSFER_PRESETS.map((preset) => ({ value: preset.id, label: preset.name }))}
+                    onChange={(v) => setParam('style', v)}
+                  />
+                  <div>
+                    <label htmlFor={`${fieldId}-description`} className="mono-label mb-1 block text-text-body">Description</label>
+                    <input
+                      id={`${fieldId}-description`}
+                      type="text"
+                      value={String(p.prompt)}
+                      onChange={(e) => setParam('prompt', e.target.value)}
+                      placeholder="Optional"
+                      className={FIELD_CLASS}
+                    />
+                  </div>
                   <Slider
                     label="Strength"
-                    value={Number(p.strength ?? 0.8)}
+                    value={Number(p.strength)}
                     min={0}
                     max={1}
                     step={0.05}
                     onChange={(v) => setParam('strength', v)}
                   />
-                  <div>
-                    <label htmlFor={`${fieldId}-reference`} className="mono-label mb-1 block text-text-body">Reference Image</label>
-                    <input
-                      id={`${fieldId}-reference`}
-                      type="text"
-                      value={String(p.referencePath ?? '')}
-                      onChange={(e) => setParam('referencePath', e.target.value)}
-                      placeholder="Path or URL"
-                      className={FIELD_CLASS}
-                    />
-                  </div>
                 </>
               )}
 
@@ -282,20 +309,8 @@ export const PipelineNodeConfig = memo(function PipelineNodeConfig({
                 </>
               )}
 
-              {/* Custom */}
-              {step.type === 'custom' && (
-                <div>
-                  <label htmlFor={`${fieldId}-endpoint`} className="mono-label mb-1 block text-text-body">Endpoint URL</label>
-                  <input
-                    id={`${fieldId}-endpoint`}
-                    type="text"
-                    value={String(p.endpoint ?? '')}
-                    onChange={(e) => setParam('endpoint', e.target.value)}
-                    placeholder="https://"
-                    className={FIELD_CLASS}
-                  />
-                </div>
-              )}
+              {/* Custom: saved by an earlier build; it has no operation, so no settings. */}
+              {step.type === 'custom' && <p className="type-caption">{unsupportedStepMessage('custom')}</p>}
 
               {/* Enable toggle at bottom */}
               <div className="flex items-center justify-between border-t border-border pt-3">

@@ -13,6 +13,7 @@ import type { EditOperation } from '@/features/edit/runEditTool';
 import type { GuidedEditOperation } from '@/features/edit/runGuidedEditTool';
 import { motion, AnimatePresence } from 'framer-motion';
 import { fieldClass } from '@/components/ui/field';
+import { STYLE_TRANSFER_PRESETS } from '@/features/edit/styleTransferPresets';
 
 interface AITool {
   id: string;
@@ -28,15 +29,6 @@ const AI_TOOLS: AITool[] = [
   { id: 'face-enhance', name: 'Face Enhancement', description: 'Restore facial detail with GFPGAN.' },
   { id: 'object-removal', name: 'Object Removal', description: 'Paint over an object to repaint it from its surroundings.' },
   { id: 'outpaint', name: 'AI Expand', description: 'Extend the canvas past its edges.' },
-];
-
-const STYLE_PRESETS = [
-  { id: 'van-gogh', name: 'Van Gogh', modifier: 'in the style of Vincent van Gogh, swirling impasto brushstrokes, post-impressionist oil painting' },
-  { id: 'monet', name: 'Monet', modifier: 'in the style of Claude Monet, impressionist oil painting, soft dappled light, plein air' },
-  { id: 'ukiyo-e', name: 'Ukiyo-e', modifier: 'ukiyo-e woodblock print, flat colors, bold outlines, Edo period Japanese art' },
-  { id: 'comic', name: 'Comic', modifier: 'comic book art, bold ink lines, halftone dots, dynamic composition' },
-  { id: 'watercolor', name: 'Watercolor', modifier: 'watercolor painting, soft washes, flowing pigment, paper texture' },
-  { id: 'pencil', name: 'Pencil Sketch', modifier: 'pencil sketch, graphite drawing, cross-hatching, detailed shading' },
 ];
 
 /** Prose inputs in the tool cards: sans body text, never a size utility. */
@@ -123,7 +115,7 @@ export function AIToolsPanel() {
     const guidedOperation = GUIDED_OPERATION_BY_TOOL[toolId];
     if (guidedOperation) {
       if (guidedOperation === 'style-transfer') {
-        const preset = STYLE_PRESETS.find((style) => style.id === stylePreset);
+        const preset = STYLE_TRANSFER_PRESETS.find((style) => style.id === stylePreset);
         void runGuided('style-transfer', {
           source_path: currentImageAssetPath,
           styleModifier: preset?.modifier ?? '',
@@ -434,7 +426,7 @@ export function AIToolsPanel() {
                     {tool.id === 'style-transfer' && (
                       <>
                         <div className="grid grid-cols-2 gap-1" role="group" aria-label="Style preset">
-                          {STYLE_PRESETS.map((style) => (
+                          {STYLE_TRANSFER_PRESETS.map((style) => (
                             <button
                               key={style.id}
                               type="button"

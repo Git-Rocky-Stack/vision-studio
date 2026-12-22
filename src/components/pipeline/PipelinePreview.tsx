@@ -140,7 +140,10 @@ export const PipelinePreview = memo(function PipelinePreview({
       {/* Step status text */}
       {activeStep && (
         <p className="type-caption">
-          {activeStep.status === 'complete' && `Step ${stepNumber} complete`}
+          {activeStep.status === 'complete' &&
+            (activeStep.notice
+              ? `Step ${stepNumber} complete. ${activeStep.notice}`
+              : `Step ${stepNumber} complete`)}
           {activeStep.status === 'running' && `Step ${stepNumber} processing`}
           {activeStep.status === 'pending' && `Step ${stepNumber} pending`}
           {activeStep.status === 'skipped' && `Step ${stepNumber} skipped (disabled)`}

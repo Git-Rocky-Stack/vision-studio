@@ -1,23 +1,27 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { unsupportedStepMessage } from '@/features/pipeline/runPipelineExecution';
 import type { PipelineExecution } from '@/types/pipeline';
 
 import { PipelinePreview } from './PipelinePreview';
 
+/** An execution record as pipelineSlice.runPipeline creates it and startPipelineRun updates it. */
 function makeExecution(overrides: Partial<PipelineExecution> = {}): PipelineExecution {
   return {
     id: 'exec-1',
     pipelineId: 'p1',
+    sourceImageId: 'C:/assets/a.png',
     status: 'complete',
-    startedAt: 0,
+    currentStepIndex: 1,
     stepResults: [
       { stepId: 's1', status: 'complete', output: 'file:///a.png' },
-      { stepId: 's2', status: 'running', output: null },
-      { stepId: 's3', status: 'pending', output: null },
+      { stepId: 's2', status: 'running' },
+      { stepId: 's3', status: 'pending' },
     ],
+    created: '2026-12-21T00:00:00.000Z',
     ...overrides,
-  } as PipelineExecution;
+  };
 }
 
 describe('PipelinePreview step markers', () => {
@@ -85,6 +89,21 @@ describe('PipelinePreview step markers', () => {
     expect(first).toHaveTextContent('1');
   });
 
+  it('says what a completed step reported, such as no faces found', () => {
+    render(
+      <PipelinePreview
+        execution={makeExecution({
+          stepResults: [
+            { stepId: 's1', status: 'complete', output: 'file:///a.png', notice: 'No faces detected - the image is unchanged.' },
+          ],
+        })}
+        stepIndex={0}
+      />,
+    );
+
+    expect(screen.getByText('Step 1 complete. No faces detected - the image is unchanged.')).toBeInTheDocument();
+  });
+
   it('shows a word-only empty state before any run', () => {
     const { container } = render(<PipelinePreview execution={null} stepIndex={null} />);
     expect(screen.getByText('No preview')).toBeInTheDocument();
@@ -100,13 +119,25 @@ describe('PipelinePreview step markers', () => {
   });
 
   it('shows the execution error and the cancelled state', () => {
+    // The refusal startPipelineRun records for a saved Custom step: on the
+    // execution, and on the step it names. Every other step type runs.
+    const refusal = unsupportedStepMessage('custom');
     const { rerender } = render(
       <PipelinePreview
-        execution={makeExecution({ status: 'error', error: 'Denoise steps have no backend operation yet.' })}
+        execution={makeExecution({
+          status: 'error',
+          error: refusal,
+          stepResults: [
+            { stepId: 's1', status: 'pending' },
+            { stepId: 's2', status: 'pending' },
+            { stepId: 's3', status: 'error', error: refusal },
+          ],
+        })}
         stepIndex={2}
       />,
     );
-    expect(screen.getByRole('alert')).toHaveTextContent('Denoise steps have no backend operation yet.');
+    expect(screen.getByRole('alert')).toHaveTextContent(refusal);
+    expect(screen.getByText(`Error: ${refusal}`)).toBeInTheDocument();
 
     rerender(<PipelinePreview execution={makeExecution({ status: 'cancelled' })} stepIndex={2} />);
     expect(screen.getByText('Pipeline cancelled')).toBeInTheDocument();

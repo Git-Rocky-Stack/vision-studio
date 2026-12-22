@@ -1,4 +1,5 @@
 import { describe, expect, it, beforeEach } from 'vitest';
+import { findStyleTransferPreset } from '@/features/edit/styleTransferPresets';
 import { useAppStore } from '@/store/appStore';
 
 function resetStore() {
@@ -22,6 +23,12 @@ describe('PipelineStore', () => {
     expect(names).toContain('Background Remove');
     expect(names).toContain('Style Transfer');
     expect(names).toContain('HDR Enhance');
+  });
+
+  it('built-in Style Transfer names a style preset the step settings offer', () => {
+    const builtIn = useAppStore.getState().pipelines.find((p) => p.id === 'builtin-style-transfer')!;
+    const style = builtIn.steps[0].params.style;
+    expect(findStyleTransferPreset(style)?.id).toBe(style);
   });
 
   it('createPipeline adds a user pipeline', () => {

@@ -61,6 +61,8 @@ export interface StepExecutionResult {
   status: StepExecutionStatus;
   output?: string;
   error?: string;
+  /** What a completed step reported, e.g. Face Restore finding no faces. */
+  notice?: string;
 }
 
 /** A running or completed pipeline execution against a source image. */

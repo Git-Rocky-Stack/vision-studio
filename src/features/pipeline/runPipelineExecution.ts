@@ -2,16 +2,24 @@ import { useAppStore } from '@/store/appStore';
 import { runEditTool, type EditToolResult } from '@/features/edit/runEditTool';
 import { runGuidedEditTool } from '@/features/edit/runGuidedEditTool';
 import type { PipelineDefinition, PipelineStep, PipelineStepType } from '@/types/pipeline';
+import { findStyleTransferPreset } from '@/features/edit/styleTransferPresets';
 import { createPixelStepRunner } from './pixelSteps';
+import {
+  normalizeBackgroundRemoveParams,
+  normalizeFaceRestoreParams,
+  normalizeStyleTransferParams,
+  normalizeUpscaleParams,
+} from './stepParams';
 
 /**
  * Pipeline executor. A pipeline runs its enabled steps in order on one
  * image, and each step's output becomes the next step's input. AI steps
- * (upscale, face restore, background remove, style transfer) are real jobs
- * on the existing edit bridge (the same /api/v1/edit and guided-pass jobs the
- * AI Tools panel submits). Colour correct, denoise, sharpen, blur and
- * crop/resize run on the Edit canvas's own pixel pipeline (pixelSteps.ts).
- * Every finished frame lands on the Edit canvas exactly like an AI-tool result.
+ * (a Real-ESRGAN upscale, face restore, background remove, style transfer)
+ * are real jobs on the existing edit bridge (the same /api/v1/edit and
+ * guided-pass jobs the AI Tools panel submits). Colour correct, denoise,
+ * sharpen, blur, crop/resize and a Lanczos upscale are pixel steps
+ * (pixelSteps.ts), run in a worker where the renderer has one. Every finished
+ * frame lands on the Edit canvas exactly like an AI-tool result.
  *
  * Custom steps have no operation, so the palette does not offer them, and a
  * saved pipeline with one enabled is refused before anything runs, with a
@@ -38,52 +46,64 @@ export function unsupportedStepMessage(type: PipelineStepType): string {
   return `${STEP_LABELS[type] ?? type} steps cannot run in Vision Studio, so this pipeline cannot run. Remove the step or turn it off.`;
 }
 
-function numberParam(value: unknown, fallback: number): number {
-  return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+export interface StepRunnerDeps {
+  editTool?: typeof runEditTool;
+  guidedTool?: typeof runGuidedEditTool;
+  pixelStep?: StepRunner;
 }
 
-const pixelStep: StepRunner = createPixelStepRunner();
+/**
+ * The runner for each runnable step type (the jobs it calls are injectable
+ * for tests). Every runner reads its step through stepParams.ts, the same
+ * reading the step settings panel shows, so a run does what the panel says.
+ */
+export function createStepRunners({
+  editTool = runEditTool,
+  guidedTool = runGuidedEditTool,
+  pixelStep = createPixelStepRunner(),
+}: StepRunnerDeps = {}): Partial<Record<PipelineStepType, StepRunner>> {
+  return {
+    upscale: (step, source_path, signal) => {
+      const { scale, model, face_enhance } = normalizeUpscaleParams(step.params);
+      // Lanczos is a plain resample, run on this machine like the other pixel steps.
+      if (model === 'lanczos') return pixelStep(step, source_path, signal);
+      return editTool('upscale', { source_path, scale, model, face_enhance }, { signal });
+    },
+    'face-restore': (step, source_path, signal) =>
+      editTool(
+        'restore-faces',
+        // The backend takes 0 to 100 whole numbers (FaceRestoreRequest).
+        { source_path, strength: Math.round(normalizeFaceRestoreParams(step.params).strength * 100) },
+        { signal },
+      ),
+    'background-remove': (step, source_path, signal) =>
+      editTool(
+        'remove-background',
+        { source_path, edge_refinement: normalizeBackgroundRemoveParams(step.params).edge_refinement },
+        { signal },
+      ),
+    'style-transfer': (step, source_path, signal) => {
+      const { style, prompt, strength } = normalizeStyleTransferParams(step.params);
+      return guidedTool(
+        'style-transfer',
+        {
+          source_path,
+          styleModifier: findStyleTransferPreset(style)?.modifier ?? '',
+          prompt,
+          styleStrength: Math.round(strength * 100),
+        },
+        { signal },
+      );
+    },
+    'color-correct': pixelStep,
+    denoise: pixelStep,
+    sharpen: pixelStep,
+    blur: pixelStep,
+    'crop-resize': pixelStep,
+  };
+}
 
-export const STEP_RUNNERS: Partial<Record<PipelineStepType, StepRunner>> = {
-  upscale: (step, source_path, signal) =>
-    runEditTool(
-      'upscale',
-      { source_path, scale: numberParam(step.params.scale, 4) <= 2 ? 2 : 4 },
-      { signal },
-    ),
-  'face-restore': (step, source_path, signal) =>
-    runEditTool(
-      'restore-faces',
-      { source_path, strength: Math.max(0, Math.min(1, numberParam(step.params.strength, 0.8))) },
-      { signal },
-    ),
-  'background-remove': (step, source_path, signal) =>
-    runEditTool(
-      'remove-background',
-      {
-        source_path,
-        ...(typeof step.params.edge_refinement === 'number' ? { edge_refinement: step.params.edge_refinement } : {}),
-      },
-      { signal },
-    ),
-  'style-transfer': (step, source_path, signal) =>
-    runGuidedEditTool(
-      'style-transfer',
-      {
-        source_path,
-        styleModifier: typeof step.params.style === 'string' ? step.params.style : undefined,
-        prompt: typeof step.params.prompt === 'string' ? step.params.prompt : undefined,
-        styleStrength:
-          typeof step.params.strength === 'number' ? Math.round(step.params.strength * 100) : undefined,
-      },
-      { signal },
-    ),
-  'color-correct': pixelStep,
-  denoise: pixelStep,
-  sharpen: pixelStep,
-  blur: pixelStep,
-  'crop-resize': pixelStep,
-};
+export const STEP_RUNNERS = createStepRunners();
 
 /** The step types a pipeline can run, in palette order. The palette offers only these. */
 export const RUNNABLE_STEP_TYPES = Object.keys(STEP_RUNNERS) as PipelineStepType[];
@@ -180,6 +200,7 @@ export async function startPipelineRun(
       state().updatePipelineStepResult(executionId, step.id, {
         status: 'complete',
         output: landed.currentImage ?? undefined,
+        ...(result.notice ? { notice: result.notice } : {}),
       });
     }
 
