@@ -1043,18 +1043,11 @@ export function createMediaTimelineActions(set: AppSet, get: AppGet) {
         const removedClipIds = new Set(track.clipIds);
         let nextProjects = state.projects;
         const removedClips = state.timelineClips.filter((item) => removedClipIds.has(item.id));
+        // Each removal reads the scene from nextProjects, so two clips from
+        // one scene both leave it (reading state.projects put the first back).
         for (const clip of removedClips) {
           if (clip.sceneId) {
-            const scene = state.projects
-              .flatMap((project) => project.scenes)
-              .find((item) => item.id === clip.sceneId);
-            if (scene) {
-              nextProjects = updateSceneClipIds(
-                nextProjects,
-                clip.sceneId,
-                scene.timelineClipIds.filter((clipId) => clipId !== clip.id),
-              );
-            }
+            nextProjects = removeSceneClipId(nextProjects, clip.sceneId, clip.id);
           }
         }
 

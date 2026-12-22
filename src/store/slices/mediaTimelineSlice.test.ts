@@ -93,6 +93,35 @@ describe('MediaTimelineStore', () => {
     expect(nextState.activeTimelineClipId).toBe(clip?.id ?? null);
   });
 
+  it('deleting a track drops every one of its clips from their scene', () => {
+    const state = useAppStore.getState();
+    const project = state.createProject('Track Board');
+    const scene = state.addScene(project.id, { name: 'Scene 1' });
+    const sequence = state.ensureTimelineSequenceForProject(project.id)!;
+    const keptTrackId = useAppStore.getState().timelineTracks.find((item) => item.sequenceId === sequence.id)!.id;
+    const doomedTrack = useAppStore.getState().createTimelineTrack(sequence.id, { kind: 'video', name: 'B Roll' })!;
+    const place = (trackId: string, startMs: number) =>
+      useAppStore.getState().createTimelineClip({
+        trackId,
+        mediaAssetId: 'media-1',
+        sceneId: scene.id,
+        startMs,
+        durationMs: 1000,
+        label: `clip at ${startMs}`,
+      })!;
+    const kept = place(keptTrackId, 0);
+    place(doomedTrack.id, 0);
+    place(doomedTrack.id, 2000);
+
+    useAppStore.getState().deleteTimelineTrack(doomedTrack.id);
+
+    const storedScene = useAppStore
+      .getState()
+      .projects.find((item) => item.id === project.id)!
+      .scenes.find((item) => item.id === scene.id)!;
+    expect(storedScene.timelineClipIds).toEqual([kept.id]);
+  });
+
   it('upserts clip generation bindings and attaches them to clips', () => {
     const state = useAppStore.getState();
     const project = state.createProject('Bindings Board');
