@@ -1550,6 +1550,50 @@ We only get one pass at this.
       expect(useAppStore.getState().activeTimelineClipId).not.toBe(duplicate!.id);
     });
 
+    it('a split gives each half the beat markers and retakes that start in it', () => {
+      const state = useAppStore.getState();
+      const project = state.createProject('Split Markers');
+      const sequence = state.ensureTimelineSequenceForProject(project.id)!;
+      const track = useAppStore.getState().timelineTracks.find((item) => item.sequenceId === sequence.id)!;
+      const clip = state.createTimelineClip({
+        trackId: track.id,
+        mediaAssetId: 'split-media',
+        startMs: 0,
+        durationMs: 4000,
+        label: 'Beat Clip',
+      })!;
+      const marker = (id: string, relativeStartMs: number) => ({
+        id, sourceBeatId: id, label: id, promptSeed: '', notes: '', relativeStartMs, durationMs: 500, elementIds: [],
+      });
+      useAppStore.getState().updateTimelineClip(clip.id, {
+        storyboardBeatMarkers: [marker('beat-early', 500), marker('beat-late', 3000)],
+      });
+      const addRange = (startMs: number, endMs: number) => {
+        const range = useAppStore.getState().createTimelineClipRetakeRange(clip.id, { startMs, endMs })!;
+        const take = useAppStore.getState().createClipRetakeTake({ clipId: clip.id, retakeRangeId: range.id })!;
+        return { range, take };
+      };
+      const early = addRange(100, 700);
+      const straddling = addRange(1800, 2200);
+      const late = addRange(2500, 3000);
+
+      const split = useAppStore.getState().splitTimelineClip(clip.id, 2000)!;
+
+      const next = useAppStore.getState();
+      const left = next.timelineClips.find((item) => item.id === split.leftClipId)!;
+      const right = next.timelineClips.find((item) => item.id === split.rightClipId)!;
+      expect(left.storyboardBeatMarkers.map((item) => [item.id, item.relativeStartMs])).toEqual([['beat-early', 500]]);
+      expect(right.storyboardBeatMarkers.map((item) => [item.id, item.relativeStartMs])).toEqual([['beat-late', 1000]]);
+      expect(left.retakeRanges.map((range) => [range.id, range.startMs, range.endMs])).toEqual([[early.range.id, 100, 700]]);
+      expect(right.retakeRanges.map((range) => [range.id, range.startMs, range.endMs])).toEqual([[late.range.id, 500, 1000]]);
+      expect(right.retakeRanges[0].candidateTakeIds).toEqual([late.take.id]);
+      expect(next.clipRetakeTakes.map((take) => [take.id, take.clipId])).toEqual([
+        [early.take.id, left.id],
+        [late.take.id, right.id],
+      ]);
+      expect(next.clipRetakeTakes.some((take) => take.id === straddling.take.id)).toBe(false);
+    });
+
     it('refuses to delete or move a clip off a locked track', () => {
       const { primaryTrack, altTrack, clipA } = seedTimelineClips();
       useAppStore.getState().updateTimelineTrack(primaryTrack.id, { locked: true });

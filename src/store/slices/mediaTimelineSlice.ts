@@ -1557,16 +1557,42 @@ export function createMediaTimelineActions(set: AppSet, get: AppGet) {
       const now = new Date().toISOString();
       const trailingClipId = crypto.randomUUID();
 
+      // Beat markers and retake ranges sit relative to the clip's start. Each
+      // goes to the half it starts in, shifted to the trailing half's start
+      // there. A retake range that straddles the cut fits neither half and is
+      // dropped with its takes; every other take follows its range.
+      const leadingMarkers = currentClip.storyboardBeatMarkers.filter(
+        (marker) => marker.relativeStartMs < relativeSplitMs,
+      );
+      const trailingMarkers = currentClip.storyboardBeatMarkers
+        .filter((marker) => marker.relativeStartMs >= relativeSplitMs)
+        .map((marker) => ({ ...marker, relativeStartMs: marker.relativeStartMs - relativeSplitMs }));
+      const leadingRanges = currentClip.retakeRanges.filter((range) => range.endMs <= relativeSplitMs);
+      const trailingRanges = currentClip.retakeRanges
+        .filter((range) => range.startMs >= relativeSplitMs)
+        .map((range) => ({
+          ...range,
+          clipId: trailingClipId,
+          startMs: range.startMs - relativeSplitMs,
+          endMs: range.endMs - relativeSplitMs,
+          updatedAt: now,
+        }));
+      const leadingRangeIds = new Set(leadingRanges.map((range) => range.id));
+      const trailingRangeIds = new Set(trailingRanges.map((range) => range.id));
+
       set((currentState) => {
-        const nextClipRetakeTakes = currentState.clipRetakeTakes.filter(
-          (take) => take.clipId !== currentClip.id,
-        );
+        const nextClipRetakeTakes = currentState.clipRetakeTakes.flatMap((take) => {
+          if (take.clipId !== currentClip.id || leadingRangeIds.has(take.retakeRangeId)) return [take];
+          if (trailingRangeIds.has(take.retakeRangeId)) return [{ ...take, clipId: trailingClipId }];
+          return [];
+        });
         const updatedLeadingClip: TimelineClip = {
           ...currentClip,
           durationMs: relativeSplitMs,
           sourceOutMs: currentClip.sourceInMs + relativeSplitMs,
           transitionOut: null,
-          retakeRanges: [],
+          storyboardBeatMarkers: leadingMarkers,
+          retakeRanges: leadingRanges,
           updatedAt: now,
         };
         const trailingClip: TimelineClip = {
@@ -1578,7 +1604,8 @@ export function createMediaTimelineActions(set: AppSet, get: AppGet) {
           sourceOutMs: currentClip.sourceOutMs,
           transitionIn: null,
           generationBindingId: null,
-          retakeRanges: [],
+          storyboardBeatMarkers: trailingMarkers,
+          retakeRanges: trailingRanges,
           createdAt: now,
           updatedAt: now,
         };
