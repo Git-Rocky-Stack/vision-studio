@@ -169,7 +169,12 @@ export function AssetsPanel() {
       }
 
       const result = await window.electron.assets.importFiles(sourcePaths);
-      if (!result.success || !result.files?.length) {
+      if (!result.success) {
+        reportActionError(result.error ? `Import failed: ${result.error}` : 'Import failed.');
+        return;
+      }
+      if (!result.files?.length) {
+        reportActionError('Nothing was imported. Choose image, video or audio files.');
         return;
       }
 
@@ -180,6 +185,8 @@ export function AssetsPanel() {
       for (const importedFile of result.files) {
         upsertMediaAsset(createMediaAssetFromImportedFile(importedFile));
       }
+    } catch (error) {
+      reportActionError(`Import failed: ${error instanceof Error ? error.message : String(error)}`);
     } finally {
       setIsImporting(false);
     }
@@ -199,6 +206,10 @@ export function AssetsPanel() {
         negativePrompt: asset.negativePrompt,
         model: asset.model,
       });
+    } catch (error) {
+      reportActionError(
+        `Could not extract a frame from "${asset.name}": ${error instanceof Error ? error.message : String(error)}`,
+      );
     } finally {
       setExtractingAssetId((current) => (current === asset.id ? null : current));
     }

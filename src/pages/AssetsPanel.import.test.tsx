@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useAppStore } from '@/store/appStore';
+import { useNoticeStore } from '@/features/notices';
 
 import { AssetsPanel } from './AssetsPanel';
 
@@ -40,6 +41,7 @@ describe('AssetsPanel import', () => {
     resetStore();
     selectMediaFilesMock.mockReset();
     importFilesMock.mockReset();
+    useNoticeStore.getState().clear();
     installElectronMock();
   });
 
@@ -113,5 +115,51 @@ describe('AssetsPanel import', () => {
       'media::C:/vision-studio-output/imports/clip.mp4',
       'media::C:/vision-studio-output/imports/score.wav',
     ]);
+  });
+  it('says why an import was refused instead of doing nothing', async () => {
+    selectMediaFilesMock.mockResolvedValue(['//server/share/hero.png']);
+    importFilesMock.mockResolvedValue({ success: false, error: 'Network (UNC) paths cannot be imported.' });
+    const user = userEvent.setup();
+    render(<AssetsPanel />);
+
+    await user.click(screen.getByRole('button', { name: 'Import' }));
+
+    await waitFor(() =>
+      expect(useNoticeStore.getState().notices[0]?.message).toBe(
+        'Import failed: Network (UNC) paths cannot be imported.',
+      ),
+    );
+    expect(useAppStore.getState().assetLibrary).toHaveLength(0);
+  });
+
+  it('says when none of the chosen files could be imported', async () => {
+    selectMediaFilesMock.mockResolvedValue(['C:/Users/User/notes.txt']);
+    importFilesMock.mockResolvedValue({ success: true, files: [] });
+    const user = userEvent.setup();
+    render(<AssetsPanel />);
+
+    await user.click(screen.getByRole('button', { name: 'Import' }));
+
+    await waitFor(() =>
+      expect(useNoticeStore.getState().notices[0]?.message).toBe(
+        'Nothing was imported. Choose image, video or audio files.',
+      ),
+    );
+  });
+
+  it('reports a rejected import call and frees the Import button', async () => {
+    selectMediaFilesMock.mockResolvedValue(['C:/Users/User/Pictures/hero.png']);
+    importFilesMock.mockRejectedValue(new Error('The main process refused the call.'));
+    const user = userEvent.setup();
+    render(<AssetsPanel />);
+
+    await user.click(screen.getByRole('button', { name: 'Import' }));
+
+    await waitFor(() =>
+      expect(useNoticeStore.getState().notices[0]?.message).toBe(
+        'Import failed: The main process refused the call.',
+      ),
+    );
+    expect(screen.getByRole('button', { name: 'Import' })).toBeEnabled();
   });
 });

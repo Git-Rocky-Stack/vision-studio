@@ -53,6 +53,29 @@ describe('AssetsPanel row actions', () => {
     await waitFor(() => expect(useNoticeStore.getState().notices[0]?.message).toBe('Export failed: EACCES'));
   });
 
+  it('reports a failed frame extraction instead of failing silently', async () => {
+    useAppStore.setState({
+      assetLibrary: [
+        { ...asset, id: 'asset-video', name: 'clip.mp4', type: 'video', path: 'C:/out/clip.mp4' } as AssetRecord,
+      ],
+    });
+    vi.stubGlobal('electron', {
+      generation: {
+        extractVideoFrame: vi.fn().mockResolvedValue({ success: false, error: 'The video could not be read.' }),
+      },
+    });
+    render(<AssetsPanel />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Extract frame to edit' }));
+
+    await waitFor(() =>
+      expect(useNoticeStore.getState().notices[0]?.message).toBe(
+        'Could not extract a frame from "clip.mp4": The video could not be read.',
+      ),
+    );
+    expect(screen.getByRole('button', { name: 'Extract frame to edit' })).toBeEnabled();
+  });
+
   it('adds an asset to a collection without toggling its selection', () => {
     const collection = useAppStore.getState().createCollection({ name: 'Picks', type: 'manual' });
     render(<AssetsPanel />);
