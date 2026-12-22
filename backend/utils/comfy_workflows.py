@@ -5,7 +5,7 @@ Helpers for building and parsing ComfyUI workflows.
 from __future__ import annotations
 
 import random
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 
 def _normalize_seed(seed: int | None) -> int:
@@ -14,15 +14,73 @@ def _normalize_seed(seed: int | None) -> int:
     return seed
 
 
-def _normalize_scheduler(scheduler: str) -> tuple[str, str]:
-    value = scheduler.strip().lower()
-    if value in {"euler", "euler a"}:
-        return ("euler" if value == "euler" else "euler_ancestral", "normal")
-    if "karras" in value:
-        return ("dpmpp_2m", "karras")
-    if "ddim" in value:
-        return ("ddim", "normal")
-    return ("dpmpp_2m", "normal")
+# Every scheduler the request schema accepts (utils.direct_generator
+# SUPPORTED_SCHEDULERS, normalized: strip + lower-case), as ComfyUI's KSampler
+# (sampler_name, scheduler). Exact: a name with no entry is not sent there.
+COMFY_SAMPLERS: Dict[str, Tuple[str, str]] = {
+    "euler": ("euler", "normal"),
+    "euler a": ("euler_ancestral", "normal"),
+    "euler_a": ("euler_ancestral", "normal"),
+    "euler ancestral": ("euler_ancestral", "normal"),
+    "dpm++ 2m": ("dpmpp_2m", "normal"),
+    "dpm++ 2m karras": ("dpmpp_2m", "karras"),
+    "dpm++ sde": ("dpmpp_sde", "normal"),
+    "dpm++ sde karras": ("dpmpp_sde", "karras"),
+    "ddim": ("ddim", "normal"),
+    "unipc": ("uni_pc", "normal"),
+}
+
+
+class ComfyUnsupportedRequest(ValueError):
+    """The fixed ComfyUI workflow cannot run this request as asked (model,
+    sampler or LoRAs). Raised before anything is queued, so the job can run
+    on the built-in engine instead of silently running something else."""
+
+
+def comfy_sampler_for(scheduler: str) -> Optional[Tuple[str, str]]:
+    return COMFY_SAMPLERS.get(str(scheduler or "").strip().lower())
+
+
+def comfy_checkpoint_for(model: str) -> Optional[str]:
+    """The ComfyUI checkpoint file for a Vision Studio model id, or None when
+    there is no known equivalent (a custom or imported checkpoint)."""
+    value = str(model or "").lower()
+    if "flux" in value and "fill" in value:
+        return "flux1-fill-dev.safetensors"
+    if "flux" in value and "schnell" in value:
+        return "flux1-schnell.safetensors"
+    if "flux" in value and "dev" in value:
+        return "flux1-dev.safetensors"
+    if "sd3.5" in value and "large" in value:
+        return "sd3.5_large.safetensors"
+    if "sd3.5" in value and "medium" in value:
+        return "sd3.5_medium.safetensors"
+    if "sdxl" in value:
+        return "sdxl_base.safetensors"
+    if "sd-1-5" in value or "stable-diffusion-v1-5" in value:
+        return "v1-5-pruned-emaonly.safetensors"
+    return None
+
+
+def comfy_image_unsupported_reason(model: str, scheduler: str, has_loras: bool) -> Optional[str]:
+    """Why the ComfyUI image workflow cannot run this request, or None."""
+    if has_loras:
+        return "LoRAs run on the built-in engine only."
+    if comfy_checkpoint_for(model) is None:
+        return f"ComfyUI has no checkpoint mapped for model '{model}'."
+    if comfy_sampler_for(scheduler) is None:
+        return f"ComfyUI has no sampler mapped for scheduler '{scheduler}'."
+    return None
+
+
+def comfy_video_unsupported_reason(model: str, has_loras: bool) -> Optional[str]:
+    """Why the ComfyUI video workflow (Stable Video Diffusion only) cannot run
+    this request, or None."""
+    if has_loras:
+        return "Video LoRAs run on the built-in engine only."
+    if "svd" not in str(model or "").lower():
+        return f"ComfyUI runs Stable Video Diffusion only, not '{model}'."
+    return None
 
 
 def build_image_workflow(
@@ -37,23 +95,14 @@ def build_image_workflow(
     seed: int | None,
     file_prefix: str = "vision_studio",
 ) -> Tuple[Dict[str, Dict], int]:
+    checkpoint_name = comfy_checkpoint_for(model)
+    sampler = comfy_sampler_for(scheduler)
+    if checkpoint_name is None or sampler is None:
+        raise ComfyUnsupportedRequest(
+            comfy_image_unsupported_reason(model, scheduler, has_loras=False) or "Unsupported request."
+        )
+    sampler_name, scheduler_name = sampler
     normalized_seed = _normalize_seed(seed)
-    sampler_name, scheduler_name = _normalize_scheduler(scheduler)
-    normalized_model = model.lower()
-
-    checkpoint_name = "flux1-dev.safetensors"
-    if "fill" in normalized_model and "flux" in normalized_model:
-        checkpoint_name = "flux1-fill-dev.safetensors"
-    elif "schnell" in normalized_model:
-        checkpoint_name = "flux1-schnell.safetensors"
-    elif "sd3.5" in normalized_model and "large" in normalized_model:
-        checkpoint_name = "sd3.5_large.safetensors"
-    elif "sd3.5" in normalized_model and "medium" in normalized_model:
-        checkpoint_name = "sd3.5_medium.safetensors"
-    elif "sdxl" in normalized_model:
-        checkpoint_name = "sdxl_base.safetensors"
-    elif "sd-1-5" in normalized_model or "stable-diffusion-v1-5" in normalized_model:
-        checkpoint_name = "v1-5-pruned-emaonly.safetensors"
 
     workflow = {
         "1": {
@@ -142,6 +191,9 @@ def build_video_workflow(
     under "gifs"/"videos" - the dispatch extractor collects all three (S8).
     The exact video family is plan-time-tunable against the user's installed nodes.
     """
+    reason = comfy_video_unsupported_reason(model, has_loras=False)
+    if reason is not None:
+        raise ComfyUnsupportedRequest(reason)
     normalized_seed = _normalize_seed(seed)
 
     workflow = {

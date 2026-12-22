@@ -192,6 +192,64 @@ class ProcessImageCancelTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(should_cancel())
 
 
+class ComfyRequestFitTests(unittest.IsolatedAsyncioTestCase):
+    """B1: ComfyUI gets only what its fixed workflow can honour."""
+
+    async def asyncSetUp(self):
+        self.manager = JobManager()
+        patcher = mock.patch.object(main, "job_manager", self.manager)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.queued = []
+        test = self
+
+        class FakeComfy:
+            connected = True
+
+            async def queue_prompt(self, workflow, extra_data=None):
+                test.queued.append(workflow)
+                return "prompt-1"
+
+            async def wait_for_prompt_completion(self, prompt_id, **kwargs):
+                return []
+
+        comfy = mock.patch.object(main, "comfy_client", FakeComfy())
+        comfy.start()
+        self.addCleanup(comfy.stop)
+
+    async def test_a_lora_request_is_refused_before_anything_is_queued(self):
+        request = main.ImageGenerationRequest(
+            prompt="x", loras=[{"id": "detail-lora", "weight": 0.7}])
+        with self.assertRaises(main.ComfyQueueError):
+            await main.generate_with_comfyui("job-lora", request)
+        self.assertEqual(self.queued, [])
+
+    async def test_an_unmapped_model_runs_on_the_built_in_engine(self):
+        self.manager.add_job(_job("job-custom"))
+        direct_calls = []
+
+        async def fake_direct(job_id, request):
+            direct_calls.append(request.model)
+            return {"images": [], "seed": 1}
+
+        with mock.patch.object(main, "generate_direct", fake_direct), \
+                mock.patch.object(main, "direct_generator", object()), \
+                mock.patch.object(main, "OUTPUT_DIR", tempfile.mkdtemp()):
+            await main.process_image_generation(
+                "job-custom", main.ImageGenerationRequest(prompt="x", model="my-custom-checkpoint"))
+
+        self.assertEqual(self.queued, [])
+        self.assertEqual(direct_calls, ["my-custom-checkpoint"])
+        self.assertEqual(self.manager.get_job("job-custom").status, JobStatus.COMPLETED)
+
+    async def test_a_non_svd_image_to_video_job_is_not_uploaded_to_comfyui(self):
+        request = main.VideoGenerationRequest(prompt="x", model="ltx-video", image_path="frame.png")
+        with mock.patch.object(main.comfy_client, "upload_image", create=True) as upload:
+            with self.assertRaises(main.ComfyQueueError):
+                await main.generate_video_with_comfyui("vid-ltx", request)
+        upload.assert_not_called()
+
+
 class ProcessVideoCancelTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.manager = JobManager()

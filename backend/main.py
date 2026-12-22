@@ -80,7 +80,12 @@ from slowapi.errors import RateLimitExceeded
 from version import APP_VERSION
 from utils.job_manager import JobManager, JobStatus, GenerationJob, GenerationCancelled
 from utils.logging_config import setup_logging, get_logger
-from utils.comfy_workflows import build_image_workflow, build_video_workflow
+from utils.comfy_workflows import (
+    build_image_workflow,
+    build_video_workflow,
+    comfy_image_unsupported_reason,
+    comfy_video_unsupported_reason,
+)
 from utils.direct_video_generator import DirectVideoGenerator
 from utils.model_manager import ModelManager
 from utils.direct_generator import DirectGenerator, ModelLoadRefusedError, is_supported_scheduler
@@ -2158,6 +2163,12 @@ async def generate_with_comfyui(job_id: str, request: ImageGenerationRequest) ->
     """Generate image using ComfyUI"""
     if not comfy_client:
         raise RuntimeError("ComfyUI client is not available")
+    # The fixed workflow has no LoRA nodes and a fixed checkpoint map: a
+    # request it cannot honour runs on the built-in engine instead of
+    # running a different model or dropping the LoRAs (nothing is queued).
+    unsupported = comfy_image_unsupported_reason(request.model, request.scheduler, bool(request.loras))
+    if unsupported is not None:
+        raise ComfyQueueError(unsupported)
 
     workflow, resolved_seed = build_image_workflow(
         model=request.model,
@@ -2230,6 +2241,11 @@ async def generate_video_with_comfyui(job_id: str, request: VideoGenerationReque
     """Generate video using a connected ComfyUI server (flat request path)."""
     if not comfy_client:
         raise RuntimeError("ComfyUI client is not available")
+    # ComfyUI runs one fixed SVD workflow: any other model, or LoRAs, runs on
+    # the built-in engine (nothing is uploaded or queued).
+    unsupported = comfy_video_unsupported_reason(request.model, bool(request.loras))
+    if unsupported is not None:
+        raise ComfyQueueError(unsupported)
 
     try:
         image_filename = ""
