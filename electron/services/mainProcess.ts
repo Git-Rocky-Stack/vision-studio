@@ -341,7 +341,7 @@ export async function createMainProcessServices({
     // Before the window or backend exist, so no download can go out without them.
     await downloadTokens.restore();
     registerContentSecurityPolicy(session.defaultSession);
-    installSessionPermissionPolicy(session.defaultSession, { devServerUrl, logger });
+    installSessionPermissionPolicy(session.defaultSession, { logger });
     if (Menu) {
       installApplicationMenu({
         Menu,

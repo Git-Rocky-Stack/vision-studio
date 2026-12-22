@@ -10,7 +10,6 @@ import {
   hardenWebContents,
   installSessionPermissionPolicy,
   isPermissionAllowed,
-  isTrustedRendererUrl,
   resolveRendererLoadTarget,
 } from './mainWindow';
 
@@ -156,24 +155,25 @@ describe('mainWindow service helpers', () => {
 });
 
 describe('renderer security policy (L7)', () => {
-  it('trusts only the packaged file:// renderer and the dev server origin', () => {
-    expect(isTrustedRendererUrl('file:///C:/Program%20Files/Vision%20Studio/resources/app.asar/dist/index.html')).toBe(true);
-    expect(isTrustedRendererUrl('file://')).toBe(true);
-    expect(isTrustedRendererUrl('http://localhost:5173/#/generate', 'http://localhost:5173')).toBe(true);
-    expect(isTrustedRendererUrl('http://localhost:5173/')).toBe(false);
-    expect(isTrustedRendererUrl('https://evil.example/', 'http://localhost:5173')).toBe(false);
-    expect(isTrustedRendererUrl(undefined)).toBe(false);
-    expect(isTrustedRendererUrl('not a url')).toBe(false);
-  });
+  const location = { rendererEntryFile: '/app/dist/index.html', platform: 'linux' as const };
 
   it('allows clipboard writes and notifications, and nothing else', () => {
-    const app = 'file:///app/dist/index.html';
-    expect(isPermissionAllowed('clipboard-sanitized-write', app)).toBe(true);
-    expect(isPermissionAllowed('notifications', app)).toBe(true);
+    const app = 'file:///app/dist/index.html#/studio';
+    expect(isPermissionAllowed('clipboard-sanitized-write', app, location)).toBe(true);
+    expect(isPermissionAllowed('notifications', app, location)).toBe(true);
     for (const permission of ['media', 'geolocation', 'clipboard-read', 'hid', 'serial', 'usb', 'fileSystem', 'openExternal', 'midi']) {
-      expect(isPermissionAllowed(permission, app)).toBe(false);
+      expect(isPermissionAllowed(permission, app, location)).toBe(false);
     }
-    expect(isPermissionAllowed('notifications', 'https://evil.example/')).toBe(false);
+    expect(isPermissionAllowed('notifications', 'https://evil.example/', location)).toBe(false);
+    expect(isPermissionAllowed('notifications', undefined, location)).toBe(false);
+  });
+
+  it('judges the renderer by the IPC sender rule: only the app entry file or the dev origin', () => {
+    expect(isPermissionAllowed('notifications', 'file:///tmp/downloaded.html', location)).toBe(false);
+    expect(isPermissionAllowed('notifications', 'file://', location)).toBe(false);
+    const dev = { devServerUrl: 'http://localhost:5173' };
+    expect(isPermissionAllowed('notifications', 'http://localhost:5173/#/generate', dev)).toBe(true);
+    expect(isPermissionAllowed('notifications', 'http://127.0.0.1:5173/', dev)).toBe(false);
   });
 
   it('installs both a request and a check handler that deny by default', () => {
@@ -188,7 +188,7 @@ describe('renderer security policy (L7)', () => {
           checkHandler = handler;
         },
       } as never,
-      { logger },
+      { location, logger },
     );
 
     const contents = { getURL: () => 'file:///app/dist/index.html' };
@@ -198,6 +198,9 @@ describe('renderer security policy (L7)', () => {
     expect(answers).toEqual([false, true]);
 
     expect(checkHandler!(contents, 'notifications', 'file://', { requestingUrl: 'file:///app/dist/index.html' })).toBe(true);
+    // Only the bare origin in the check: the page's own URL decides.
+    expect(checkHandler!(contents, 'notifications', 'file://', {})).toBe(true);
+    expect(checkHandler!(null, 'notifications', 'file://', {})).toBe(false);
     expect(checkHandler!(contents, 'geolocation', 'file://', {})).toBe(false);
   });
 

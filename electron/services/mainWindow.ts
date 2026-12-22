@@ -6,6 +6,11 @@ import type {
   Session,
   WebContents,
 } from 'electron';
+import {
+  getTrustedRendererLocation,
+  isTrustedRendererUrl,
+  type TrustedRendererLocation,
+} from '../ipc-handlers/ipcSenderPolicy';
 import { isBlockedPackagedShortcut } from './applicationMenu';
 
 type BrowserWindowConstructor = new (options: BrowserWindowConstructorOptions) => BrowserWindowInstance;
@@ -100,24 +105,22 @@ export const ALLOWED_RENDERER_PERMISSIONS: ReadonlySet<string> = new Set([
   'notifications',
 ]);
 
-/** The app's own renderer: the packaged file:// bundle or, in development, the Vite origin. */
-export function isTrustedRendererUrl(url: string | undefined, devServerUrl?: string): boolean {
-  if (!url) {
-    return false;
-  }
-  try {
-    const parsed = new URL(url);
-    if (parsed.protocol === 'file:') {
-      return true;
-    }
-    return Boolean(devServerUrl) && parsed.origin === new URL(devServerUrl!).origin;
-  } catch {
-    return false;
-  }
-}
-
-export function isPermissionAllowed(permission: string, requestingUrl: string | undefined, devServerUrl?: string) {
-  return ALLOWED_RENDERER_PERMISSIONS.has(permission) && isTrustedRendererUrl(requestingUrl, devServerUrl);
+/**
+ * A permission is granted only to the app's own renderer, judged by the same
+ * rule (and the same pinned location) as IPC senders: the packaged entry
+ * file, or the dev server origin in development. Any other file:// page is
+ * not the app.
+ */
+export function isPermissionAllowed(
+  permission: string,
+  requestingUrl: string | undefined,
+  location: TrustedRendererLocation,
+) {
+  return (
+    ALLOWED_RENDERER_PERMISSIONS.has(permission) &&
+    Boolean(requestingUrl) &&
+    isTrustedRendererUrl(requestingUrl!, location)
+  );
 }
 
 /**
@@ -127,19 +130,28 @@ export function isPermissionAllowed(permission: string, requestingUrl: string | 
  */
 export function installSessionPermissionPolicy(
   session: Pick<Session, 'setPermissionRequestHandler' | 'setPermissionCheckHandler'>,
-  { devServerUrl, logger = console }: { devServerUrl?: string; logger?: Logger } = {},
+  {
+    location = getTrustedRendererLocation(),
+    logger = console,
+  }: { location?: TrustedRendererLocation; logger?: Logger } = {},
 ): void {
   session.setPermissionRequestHandler((webContents, permission, callback, details) => {
     const requestingUrl = details?.requestingUrl || webContents?.getURL();
-    const allowed = isPermissionAllowed(permission, requestingUrl, devServerUrl);
+    const allowed = isPermissionAllowed(permission, requestingUrl, location);
     if (!allowed) {
       logger.warn(`[security] Denied renderer permission request: ${permission}`);
     }
     callback(allowed);
   });
 
-  session.setPermissionCheckHandler((_webContents, permission, requestingOrigin, details) =>
-    isPermissionAllowed(permission, details?.requestingUrl || requestingOrigin, devServerUrl),
+  // A bare origin ("file://") cannot name the app's entry file: prefer the
+  // frame's full URL, then the page's.
+  session.setPermissionCheckHandler((webContents, permission, requestingOrigin, details) =>
+    isPermissionAllowed(
+      permission,
+      details?.requestingUrl || webContents?.getURL() || requestingOrigin,
+      location,
+    ),
   );
 }
 
