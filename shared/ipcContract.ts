@@ -250,15 +250,24 @@ export const timelineExportRequestSchema = z.looseObject({
   audio_layers: z.array(timelineAudioLayerSchema).max(256),
 });
 
-export const batchRequestSchema = z.looseObject({
-  prompts: z.array(promptText).min(1).max(500),
-  negative_prompt: promptText.optional(),
-  width: nonNegative,
-  height: nonNegative,
-  steps: nonNegative,
-  cfg_scale: finite,
-  model: z.string().max(MAX_ID_CHARS).optional(),
-});
+export const batchRequestSchema = z
+  .looseObject({
+    prompts: z.array(promptText).min(1).max(500),
+    negative_prompt: promptText.optional(),
+    width: nonNegative,
+    height: nonNegative,
+    steps: nonNegative,
+    cfg_scale: finite,
+    model: z.string().max(MAX_ID_CHARS).optional(),
+    /** One seed for every prompt. */
+    seed: finite.optional(),
+    /** One seed per prompt, in prompt order; wins over `seed`. */
+    seeds: z.array(finite).max(500).optional(),
+  })
+  .refine((request) => request.seeds === undefined || request.seeds.length === request.prompts.length, {
+    message: 'seeds must have one entry per prompt',
+    path: ['seeds'],
+  });
 
 const retrievalSourceSchema = z.enum(['prompt-history', 'assets', 'knowledge-base']);
 const augmentSchema = z.strictObject({

@@ -237,6 +237,77 @@ describe('contract enforcement on generation channels', () => {
     await expect(invoke('generation:get-status', 'job-1')).rejects.toThrow(/not running/);
   });
 
+  it('rejects the Foundry list channels on a backend failure instead of resolving an empty list', async () => {
+    harness.get.mockRejectedValue(refused());
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      for (const channel of [
+        'models:list',
+        'models:downloads:list',
+        'models:libraries:list',
+        'models:libraries:detect',
+      ]) {
+        await expect(invoke(channel), channel).rejects.toThrow(/not running/);
+      }
+    } finally {
+      consoleError.mockRestore();
+    }
+  });
+
+  it('queues a local batch in one backend request, each prompt keeping its own seed', async () => {
+    harness.post.mockResolvedValue({ data: { job_ids: ['j1', 'j2', 'j3'] } });
+    const result = await invoke('generation:batch', {
+      prompts: ['a', '  ', 'b', 'c'],
+      seeds: [10, 11, 12, 13],
+      width: 512,
+      height: 512,
+      steps: 4,
+      cfg_scale: 7,
+    });
+
+    expect(result).toEqual({ success: true, jobIds: ['j1', 'j2', 'j3'] });
+    expect(harness.post).toHaveBeenCalledTimes(1);
+    const [url, body] = harness.post.mock.calls[0];
+    expect(url).toBe('http://127.0.0.1:8000/api/generate/image/batch');
+    // The blank prompt is dropped without sliding its seed onto the next one.
+    expect(body.requests).toEqual([
+      { width: 512, height: 512, steps: 4, cfg_scale: 7, seed: 10, prompt: 'a' },
+      { width: 512, height: 512, steps: 4, cfg_scale: 7, seed: 12, prompt: 'b' },
+      { width: 512, height: 512, steps: 4, cfg_scale: 7, seed: 13, prompt: 'c' },
+    ]);
+  });
+
+  it('refuses a batch whose seeds do not line up with its prompts', async () => {
+    await expect(
+      invoke('generation:batch', { prompts: ['a', 'b'], seeds: [1], width: 1, height: 1, steps: 1, cfg_scale: 1 }),
+    ).rejects.toMatchObject({ code: 'INVALID_REQUEST' });
+    expect(harness.post).not.toHaveBeenCalled();
+  });
+
+  it('reports a refused batch as one failure with no job ids', async () => {
+    harness.post.mockRejectedValue(
+      Object.assign(new Error('Request failed with status code 422'), {
+        isAxiosError: true,
+        response: { status: 422, data: { detail: 'Prompt 2: Unknown scheduler' } },
+      }),
+    );
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const result = await invoke('generation:batch', {
+        prompts: ['a', 'b'],
+        width: 1,
+        height: 1,
+        steps: 1,
+        cfg_scale: 1,
+      });
+      expect(result.success).toBe(false);
+      expect(result).not.toHaveProperty('jobIds');
+      expect(harness.post).toHaveBeenCalledTimes(1);
+    } finally {
+      consoleError.mockRestore();
+    }
+  });
+
   it('submits a model download once, and rejects on failure (S6)', async () => {
     harness.post.mockRejectedValue(Object.assign(new Error('timeout of 30000ms exceeded'), { code: 'ECONNABORTED' }));
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);

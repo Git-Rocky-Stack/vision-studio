@@ -795,6 +795,23 @@ class JobResponse(BaseModel):
     message: str
 
 
+# Matches the desktop shell's batch prompt cap (shared/ipcContract.ts).
+MAX_BATCH_IMAGE_REQUESTS = 500
+
+
+class ImageBatchGenerationRequest(BaseModel):
+    requests: List[ImageGenerationRequest] = Field(
+        ..., min_length=1, max_length=MAX_BATCH_IMAGE_REQUESTS,
+        description="One image request per prompt, queued in order",
+    )
+
+
+class BatchJobResponse(BaseModel):
+    job_ids: List[str]
+    status: str
+    message: str
+
+
 class JobStatusResponse(BaseModel):
     job_id: str
     status: str
@@ -1792,57 +1809,12 @@ async def export_timeline(
 
 # ============= Image Generation =============
 
-@app.post("/api/generate/image", response_model=JobResponse, tags=["Generation"])
-@limiter.limit("10/minute")
-async def generate_image(
-    request: Request,
-    gen_request: ImageGenerationRequest,
-    background_tasks: BackgroundTasks
-):
-    """
-    Start an AI image generation job.
+async def _preflight_image_request(gen_request: ImageGenerationRequest) -> ImageGenerationRequest:
+    """Validate one image request before a job exists.
 
-    Creates a new generation job and returns immediately. The job runs asynchronously
-    in the background. Use `GET /api/jobs/{job_id}` to poll for progress and results,
-    or connect to `ws://localhost:8000/ws` for real-time updates.
-
-    ### Request Body
-    - `prompt`: Text description of the image to generate (required)
-    - `negative_prompt`: Elements to exclude from the image (default: "")
-    - `width`: Image width in pixels (256-2048, default: 1024)
-    - `height`: Image height in pixels (256-2048, default: 1024)
-    - `steps`: Sampling iterations (1-100, default: 25)
-    - `cfg_scale`: Classifier-free guidance scale (1-30, default: 7.5)
-    - `seed`: Random seed for reproducibility (-1 for random, default: -1)
-    - `model`: Model ID to use (default: "flux-dev")
-    - `scheduler`: Sampling scheduler (default: "euler")
-
-    ### Response
-    - `job_id`: Unique identifier for the generation job
-    - `status`: Initial status ("pending")
-    - `message`: Human-readable status message
-
-    ### Models Available
-    - `flux-dev`: FLUX.1 dev model (highest quality)
-    - `sd3.5-large`: Stable Diffusion 3.5 Large (high quality, lower VRAM)
-    - `flux-fill`: FLUX.1 Fill dev (inpainting/outpainting)
-    - `sd3.5-medium`: Stable Diffusion 3.5 Medium (balanced quality and VRAM)
-    - `flux-schnell`: FLUX.1 schnell (fast generation)
-    - `sd-1.5`: Stable Diffusion 1.5 (lightweight)
-
-    ### Example
-    ```json
-    {
-      "prompt": "a serene mountain landscape at sunset, golden hour lighting",
-      "negative_prompt": "blurry, low quality",
-      "width": 1024,
-      "height": 1024,
-      "steps": 30,
-      "cfg_scale": 7.5,
-      "seed": -1,
-      "model": "flux-dev"
-    }
-    ```
+    Returns the request with its guided media paths resolved, or raises the
+    HTTPException the route reports. Shared by the single and batch routes so
+    a batch refuses exactly what a single request would.
     """
     # B6: every guided source image must live inside the allowed media roots;
     # the request carries the resolved paths from here on.
@@ -1973,7 +1945,11 @@ async def generate_image(
                     reclaimable_bytes=reclaimable)
                 if refusal:
                     raise HTTPException(status_code=422, detail=refusal)
+    return gen_request
 
+
+def _queue_image_job(gen_request: ImageGenerationRequest, background_tasks: BackgroundTasks) -> str:
+    """Create a pending image job for a pre-flighted request and schedule it."""
     job_id = str(uuid.uuid4())
 
     # Create job
@@ -1994,11 +1970,100 @@ async def generate_image(
         job_id,
         gen_request
     )
+    return job_id
+
+
+@app.post("/api/generate/image", response_model=JobResponse, tags=["Generation"])
+@limiter.limit("10/minute")
+async def generate_image(
+    request: Request,
+    gen_request: ImageGenerationRequest,
+    background_tasks: BackgroundTasks
+):
+    """
+    Start an AI image generation job.
+
+    Creates a new generation job and returns immediately. The job runs asynchronously
+    in the background. Use `GET /api/jobs/{job_id}` to poll for progress and results,
+    or connect to `ws://localhost:8000/ws` for real-time updates.
+
+    ### Request Body
+    - `prompt`: Text description of the image to generate (required)
+    - `negative_prompt`: Elements to exclude from the image (default: "")
+    - `width`: Image width in pixels (256-2048, default: 1024)
+    - `height`: Image height in pixels (256-2048, default: 1024)
+    - `steps`: Sampling iterations (1-100, default: 25)
+    - `cfg_scale`: Classifier-free guidance scale (1-30, default: 7.5)
+    - `seed`: Random seed for reproducibility (-1 for random, default: -1)
+    - `model`: Model ID to use (default: "flux-dev")
+    - `scheduler`: Sampling scheduler (default: "euler")
+
+    ### Response
+    - `job_id`: Unique identifier for the generation job
+    - `status`: Initial status ("pending")
+    - `message`: Human-readable status message
+
+    ### Models Available
+    - `flux-dev`: FLUX.1 dev model (highest quality)
+    - `sd3.5-large`: Stable Diffusion 3.5 Large (high quality, lower VRAM)
+    - `flux-fill`: FLUX.1 Fill dev (inpainting/outpainting)
+    - `sd3.5-medium`: Stable Diffusion 3.5 Medium (balanced quality and VRAM)
+    - `flux-schnell`: FLUX.1 schnell (fast generation)
+    - `sd-1.5`: Stable Diffusion 1.5 (lightweight)
+
+    ### Example
+    ```json
+    {
+      "prompt": "a serene mountain landscape at sunset, golden hour lighting",
+      "negative_prompt": "blurry, low quality",
+      "width": 1024,
+      "height": 1024,
+      "steps": 30,
+      "cfg_scale": 7.5,
+      "seed": -1,
+      "model": "flux-dev"
+    }
+    ```
+    """
+    gen_request = await _preflight_image_request(gen_request)
+    job_id = _queue_image_job(gen_request, background_tasks)
 
     return JobResponse(
         job_id=job_id,
         status="pending",
         message="Image generation job started"
+    )
+
+
+@app.post("/api/generate/image/batch", response_model=BatchJobResponse, tags=["Generation"])
+@limiter.limit("10/minute")
+async def generate_image_batch(
+    request: Request,
+    batch: ImageBatchGenerationRequest,
+    background_tasks: BackgroundTasks,
+):
+    """
+    Start several image generation jobs in one call.
+
+    A batch is one request, so the per-route rate limit counts it once rather
+    than once per prompt. Every item is pre-flighted before any job exists:
+    a refusal names the item and queues nothing, so the caller never holds a
+    half-submitted batch. Jobs run in order, one after another.
+    """
+    prepared = []
+    for index, item in enumerate(batch.requests):
+        try:
+            prepared.append(await _preflight_image_request(item))
+        except HTTPException as exc:
+            raise HTTPException(
+                status_code=exc.status_code,
+                detail=f"Prompt {index + 1}: {exc.detail}",
+            )
+    job_ids = [_queue_image_job(item, background_tasks) for item in prepared]
+    return BatchJobResponse(
+        job_ids=job_ids,
+        status="pending",
+        message=f"{len(job_ids)} image generation jobs started",
     )
 
 

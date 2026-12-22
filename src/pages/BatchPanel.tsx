@@ -402,47 +402,32 @@ export function BatchPromptQueue() {
   };
 
   /**
-   * Submits the batch. The 'random' and 'fixed' strategies are one bridge
-   * call (one seed for every prompt, or none and the backend draws per
-   * prompt); 'increment' needs a seed per prompt, so it submits prompt by
-   * prompt in queue order.
+   * Submits the batch as one bridge call, which the backend queues all or
+   * none. 'random' sends no seed (the backend draws one per prompt), 'fixed'
+   * one seed for every prompt, and 'increment' one seed per prompt in queue
+   * order.
    */
   const submitPrompts = async (
     entries: BatchQueuePrompt[],
     baseParams: Omit<BatchParams, 'prompts'>,
-  ): Promise<{ jobIds: string[]; seeds: (number | undefined)[]; error?: string }> => {
-    if (seedStrategy.mode !== 'increment') {
-      const seed = seedStrategy.mode === 'fixed' ? resolveBatchSeeds(seedStrategy, 1)[0] : undefined;
-      // `seed` rides the existing generation:batch params, which the main
-      // process spreads into every per-prompt request.
-      const params: BatchParams & { seed?: number } = {
-        prompts: entries.map((entry) => entry.prompt),
-        ...baseParams,
-        ...(seed !== undefined ? { seed } : {}),
-      };
-      const result = await window.electron.generation.batch(params);
-      if (!result.success || !result.jobIds) {
-        return { jobIds: [], seeds: [], error: result.error || 'Batch generation failed.' };
-      }
-      return { jobIds: result.jobIds, seeds: result.jobIds.map(() => seed) };
+  ): Promise<{ jobIds: string[]; seeds: (number | undefined)[] } | { error: string }> => {
+    const prompts = entries.map((entry) => entry.prompt);
+    let seedParams: Pick<BatchParams, 'seed' | 'seeds'> = {};
+    let seeds: (number | undefined)[] = entries.map(() => undefined);
+    if (seedStrategy.mode === 'fixed') {
+      const [seed] = resolveBatchSeeds(seedStrategy, 1);
+      seedParams = { seed };
+      seeds = entries.map(() => seed);
+    } else if (seedStrategy.mode === 'increment') {
+      const perPrompt = resolveBatchSeeds(seedStrategy, entries.length);
+      seedParams = { seeds: perPrompt };
+      seeds = perPrompt;
     }
-
-    const seeds = resolveBatchSeeds(seedStrategy, entries.length);
-    const jobIds: string[] = [];
-    for (let index = 0; index < entries.length; index += 1) {
-      const params: BatchParams & { seed?: number } = {
-        prompts: [entries[index].prompt],
-        ...baseParams,
-        seed: seeds[index],
-      };
-      const result = await window.electron.generation.batch(params);
-      const jobId = result.success ? result.jobIds?.[0] : undefined;
-      if (!jobId) {
-        return { jobIds, seeds, error: result.error || 'Batch generation failed.' };
-      }
-      jobIds.push(jobId);
+    const result = await window.electron.generation.batch({ prompts, ...baseParams, ...seedParams });
+    if (!result.success || !result.jobIds || result.jobIds.length !== entries.length) {
+      return { error: result.error || 'Batch generation failed.' };
     }
-    return { jobIds, seeds };
+    return { jobIds: result.jobIds, seeds };
   };
 
   const handleStartBatch = async () => {
@@ -537,20 +522,13 @@ export function BatchPromptQueue() {
         model: submittedModel,
       });
 
-      if (submission.jobIds.length === 0) {
-        setBatchNotice({ tone: 'error', message: submission.error ?? 'Batch generation failed.' });
+      if ('error' in submission) {
+        setBatchNotice({ tone: 'error', message: submission.error });
         return;
-      }
-      if (submission.error) {
-        setBatchNotice({
-          tone: 'error',
-          message: `Submitted ${submission.jobIds.length} of ${formatCount(validPrompts.length, 'prompt')}; the rest stopped: ${submission.error}`,
-        });
       }
 
       const batchId = crypto.randomUUID();
-      const submitted = validPrompts.slice(0, submission.jobIds.length);
-      submitted.forEach((entry, index) => {
+      validPrompts.forEach((entry, index) => {
         updateBatchQueuePrompt(entry.id, {
           status: 'generating',
           jobId: submission.jobIds[index],
@@ -560,7 +538,7 @@ export function BatchPromptQueue() {
       addBatchJob({
         id: batchId,
         name: `Batch ${new Date().toLocaleTimeString()}`,
-        prompts: submitted.map((entry) => entry.prompt),
+        prompts: validPrompts.map((entry) => entry.prompt),
         jobIds: submission.jobIds,
         currentIndex: 0,
         completedJobs: [],
@@ -570,7 +548,7 @@ export function BatchPromptQueue() {
       });
       setActiveBatchId(batchId);
 
-      submitted.forEach((entry, index) => {
+      validPrompts.forEach((entry, index) => {
         const seed = submission.seeds[index];
         void appJobWatcher.track({
           jobId: submission.jobIds[index],

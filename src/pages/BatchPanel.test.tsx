@@ -390,24 +390,36 @@ describe('BatchPromptQueue', () => {
       });
     });
 
-    it('increment seed strategy submits each prompt with its own consecutive seed', async () => {
+    it('increment seed strategy submits one batch with a consecutive seed per prompt', async () => {
       fillPrompts(['a', 'b', 'c']);
       useAppStore.getState().setBatchSeedStrategy({ mode: 'increment', baseSeed: 100 });
-      let next = 0;
-      window.electron.generation.batch = vi.fn(async () => ({ success: true, jobIds: [`j${++next}`] }));
+      window.electron.generation.batch = vi.fn().mockResolvedValue({ success: true, jobIds: ['j1', 'j2', 'j3'] });
       render(<BatchPromptQueue />);
       fireEvent.click(screen.getByRole('button', { name: /Start Batch/i }));
-      await waitFor(() => expect(window.electron.generation.batch).toHaveBeenCalledTimes(3));
-      const calls = vi.mocked(window.electron.generation.batch).mock.calls.map(([params]) => [
-        params.prompts,
-        (params as { seed?: number }).seed,
-      ]);
-      expect(calls).toEqual([
-        [['a'], 100],
-        [['b'], 101],
-        [['c'], 102],
-      ]);
-      await waitFor(() => expect(useAppStore.getState().batchJobs.at(-1)?.jobIds).toEqual(['j1', 'j2', 'j3']));
+      await waitFor(() => expect(window.electron.generation.batch).toHaveBeenCalledTimes(1));
+      expect(window.electron.generation.batch).toHaveBeenCalledWith(
+        expect.objectContaining({ prompts: ['a', 'b', 'c'], seeds: [100, 101, 102] }),
+      );
+      await waitFor(() => {
+        expect(useAppStore.getState().batchQueue.map((card) => [card.jobId, card.seed])).toEqual([
+          ['j1', 100],
+          ['j2', 101],
+          ['j3', 102],
+        ]);
+      });
+      expect(useAppStore.getState().batchJobs.at(-1)?.jobIds).toEqual(['j1', 'j2', 'j3']);
+    });
+
+    it('marks nothing as generating when the backend refuses the batch', async () => {
+      fillPrompts(['a', 'b']);
+      window.electron.generation.batch = vi
+        .fn()
+        .mockResolvedValue({ success: false, error: 'Batch generation failed' });
+      render(<BatchPromptQueue />);
+      fireEvent.click(screen.getByRole('button', { name: /Start Batch/i }));
+      expect(await screen.findByText('Batch generation failed')).toBeInTheDocument();
+      expect(useAppStore.getState().batchQueue.map((card) => card.jobId)).toEqual([undefined, undefined]);
+      expect(useAppStore.getState().activeBatchId).toBeNull();
     });
 
     it('random seed strategy keeps the single batch call and lets the backend draw seeds', async () => {

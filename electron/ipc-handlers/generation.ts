@@ -17,7 +17,6 @@ import type { createOpenRouterService } from '../services/openRouter';
 import type { createHuggingFaceInferenceService } from '../services/huggingfaceInference';
 import type { createOutputRootService } from '../services/outputRoots';
 import type { createUserAccountsService } from '../services/userAccounts';
-import { submitBatch } from './submitBatch';
 import { toOpenRouterRendererMessage } from './openRouterError';
 import { buildPromptContext } from '../services/promptAugmentation';
 import { createRetrievalClient } from '../services/retrievalClient';
@@ -65,7 +64,6 @@ const retrievalClient = createRetrievalClient({ baseUrl: BACKEND_URL, authHeader
 // K2: the session token travels in the upgrade request's header, never in the
 // URL (a query string lands in proxy, crash and access logs).
 const WS_URL = 'ws://127.0.0.1:8000/ws';
-const BATCH_SUBMISSION_CONCURRENCY = 4;
 
 let ws: WebSocket | null = null;
 let mainWindow: BrowserWindow | null = null;
@@ -803,16 +801,21 @@ on('generation:export-timeline-sequence', async (_event, params) => {
 });
 
 on('generation:batch', async (_event, params) => {
-  const prompts = params.prompts.map((prompt) => prompt.trim()).filter(Boolean);
+  // Pair each prompt with its seed before dropping blanks so a per-prompt
+  // seed never slides onto the next prompt.
+  const items = params.prompts
+    .map((prompt, index) => ({ prompt: prompt.trim(), seed: params.seeds?.[index] ?? params.seed }))
+    .filter((item) => item.prompt);
 
-  if (prompts.length === 0) {
+  if (items.length === 0) {
     return {
       success: false,
       error: 'Add at least one prompt before starting a batch.',
     };
   }
 
-  const { prompts: _prompts, ...baseParams } = params;
+  const { prompts: _prompts, seeds: _seeds, seed: _seed, ...baseParams } = params;
+  const withSeed = (seed: number | undefined) => (seed === undefined ? {} : { seed });
 
   const activeAccount = userAccountsService?.getActiveAccount();
   if (activeAccount?.preferences.imageGenerationProvider === 'openrouter') {
@@ -845,10 +848,11 @@ on('generation:batch', async (_event, params) => {
       };
     }
 
-    const jobIds = prompts.map((prompt) => {
+    const jobIds = items.map(({ prompt, seed }) => {
       const jobId = `${OPENROUTER_JOB_PREFIX}-${crypto.randomUUID()}`;
       const jobParams = {
         ...baseParams,
+        ...withSeed(seed),
         prompt,
         model: requestedModel,
       };
@@ -908,10 +912,11 @@ on('generation:batch', async (_event, params) => {
       };
     }
 
-    const jobIds = prompts.map((prompt) => {
+    const jobIds = items.map(({ prompt, seed }) => {
       const jobId = `${HUGGINGFACE_JOB_PREFIX}-${crypto.randomUUID()}`;
       const jobParams = {
         ...baseParams,
+        ...withSeed(seed),
         prompt,
         model: requestedModel,
       };
@@ -936,29 +941,26 @@ on('generation:batch', async (_event, params) => {
     };
   }
 
+  // One request for the whole batch: the backend pre-flights every prompt
+  // and queues all or none, and its rate limit counts the batch once. Sent
+  // prompt by prompt, a batch over the per-minute limit failed part-way and
+  // stranded the jobs already queued.
   try {
-    const jobIds = await submitBatch(
-      prompts,
-      async (prompt: string) => {
-        const response = await requestBackend(() =>
-          backendHttp.post(
-            `${BACKEND_URL}/api/generate/image`,
-            {
-              ...baseParams,
-              prompt,
-            },
-            { headers: verifiedAuthHeaders() },
-          ),
-          SUBMIT_ONCE,
-        );
-        return response.data.job_id as string;
-      },
-      { concurrency: BATCH_SUBMISSION_CONCURRENCY },
+    const response = await requestBackend(() =>
+      backendHttp.post(
+        `${BACKEND_URL}/api/generate/image/batch`,
+        { requests: items.map(({ prompt, seed }) => ({ ...baseParams, ...withSeed(seed), prompt })) },
+        { headers: verifiedAuthHeaders() },
+      ),
+      SUBMIT_ONCE,
     );
-
+    const jobIds = (response.data as { job_ids?: unknown }).job_ids;
+    if (!Array.isArray(jobIds) || jobIds.length !== items.length) {
+      return { success: false, error: 'The backend did not queue every prompt in the batch.' };
+    }
     return {
       success: true,
-      jobIds,
+      jobIds: jobIds as string[],
     };
   } catch (error) {
     console.error('Batch generation error:', describeBackendError(error));
@@ -1099,7 +1101,7 @@ on('models:list', async () => {
     return response.data;
   } catch (error) {
     console.error('List models error:', describeBackendError(error));
-    return [];
+    throw backendFailure(error, 'Could not list models');
   }
 });
 
@@ -1171,7 +1173,7 @@ on('models:downloads:list', async () => {
     return response.data;
   } catch (error) {
     console.error('List downloads error:', describeBackendError(error));
-    return [];
+    throw backendFailure(error, 'Could not list downloads');
   }
 });
 
@@ -1324,7 +1326,7 @@ on('models:libraries:list', async () => {
     return response.data;
   } catch (error) {
     console.error('List library roots error:', describeBackendError(error));
-    return [];
+    throw backendFailure(error, 'Could not list library roots');
   }
 });
 
@@ -1407,7 +1409,7 @@ on('models:libraries:detect', async () => {
     return response.data;
   } catch (error) {
     console.error('Detect library roots error:', describeBackendError(error));
-    return [];
+    throw backendFailure(error, 'Could not detect library roots');
   }
 });
 
