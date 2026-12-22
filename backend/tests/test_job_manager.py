@@ -217,6 +217,43 @@ class JobManagerSerializationTests(unittest.TestCase):
         self.assertIsNone(d["completed_at"])
 
 
+class JobManagerPersistenceEncodingTests(unittest.TestCase):
+    """B10: params are encoded once per params object, not on every tick."""
+
+    class RecordingStore:
+        def __init__(self):
+            self.rows = []
+
+        def save(self, row):
+            self.rows.append(row)
+
+    def test_progress_updates_reuse_the_encoded_params(self):
+        import json
+        from unittest import mock
+
+        from utils import job_manager as job_manager_module
+
+        store = self.RecordingStore()
+        manager = JobManager()
+        manager._store = store
+        job = GenerationJob(id="job-1", type="image", status=JobStatus.PENDING,
+                            params={"prompt": "sunset", "mask": list(range(100))},
+                            output_dir="/tmp/outputs/job-1")
+        with mock.patch.object(job_manager_module, "encode_params",
+                               wraps=job_manager_module.encode_params) as encode:
+            manager.add_job(job)
+            for step in range(20):
+                manager.update_job("job-1", progress=float(step))
+            self.assertEqual(encode.call_count, 1)
+
+            manager.update_job("job-1", params={"prompt": "dawn"})
+            self.assertEqual(encode.call_count, 2)
+
+        self.assertEqual(json.loads(store.rows[0]["params"])["prompt"], "sunset")
+        self.assertEqual(json.loads(store.rows[-1]["params"]), {"prompt": "dawn"})
+        self.assertEqual(len(store.rows), 22)
+
+
 class JobManagerConcurrencyTests(unittest.TestCase):
     """Basic thread-safety smoke tests."""
 

@@ -17,7 +17,7 @@ from enum import Enum
 from threading import Lock
 from typing import Any, Dict, List, Optional
 
-from utils.job_store import JobStore, serialize_row
+from utils.job_store import JobStore, encode_params, serialize_row
 from utils.timeutil import utc_now
 
 logger = logging.getLogger(__name__)
@@ -84,6 +84,11 @@ class GenerationJob:
     error: Optional[str] = None
     created_at: datetime = field(default_factory=utc_now)
     completed_at: Optional[datetime] = None
+    # params encoded once: every progress tick persists a snapshot, and params
+    # (prompts, masks, guided layers) rarely change after the job is queued.
+    # Keyed on the params object, so update_job(params=...) re-encodes.
+    _params_json: Optional[str] = field(default=None, init=False, repr=False, compare=False)
+    _params_encoded_from: Any = field(default=None, init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         self.created_at = as_utc(self.created_at)
@@ -104,6 +109,12 @@ class GenerationJob:
             "completed_at": completed_at.isoformat() if completed_at else None,
         }
 
+    def encoded_params(self) -> str:
+        if self._params_json is None or self._params_encoded_from is not self.params:
+            self._params_json = encode_params(self.params)
+            self._params_encoded_from = self.params
+        return self._params_json
+
     def to_row(self) -> Dict[str, Any]:
         """Snapshot for JobStore (taken under the manager lock)."""
         return serialize_row(
@@ -111,7 +122,7 @@ class GenerationJob:
             job_type=self.type,
             status=self.status.value,
             progress=self.progress,
-            params=self.params,
+            params_json=self.encoded_params(),
             result=self.result,
             error=self.error,
             output_dir=self.output_dir,

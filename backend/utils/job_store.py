@@ -223,13 +223,18 @@ class JobStore:
         return loaded
 
 
+def encode_params(params: Optional[Dict[str, Any]]) -> str:
+    """A job's params as the stored JSON text ("{}" when empty)."""
+    return _to_json(params) or "{}"
+
+
 def serialize_row(
     *,
     job_id: str,
     job_type: str,
     status: str,
     progress: float,
-    params: Dict[str, Any],
+    params_json: str,
     result: Optional[Dict[str, Any]],
     error: Optional[str],
     output_dir: str,
@@ -237,13 +242,15 @@ def serialize_row(
     completed_at: Optional[datetime],
     updated_at: datetime,
 ) -> Dict[str, Any]:
-    """Build the parameter mapping _UPSERT_SQL expects."""
+    """Build the parameter mapping _UPSERT_SQL expects. ``params_json`` is
+    the already-encoded params (``encode_params``): jobs cache it, since a
+    snapshot is written on every progress update."""
     return {
         "id": job_id,
         "type": job_type,
         "status": status,
         "progress": float(progress),
-        "params": _to_json(params) or "{}",
+        "params": params_json,
         "result": _to_json(result),
         "error": error,
         "output_dir": output_dir,
@@ -253,4 +260,4 @@ def serialize_row(
     }
 
 
-__all__ = ["JobStore", "serialize_row"]
+__all__ = ["JobStore", "encode_params", "serialize_row"]
