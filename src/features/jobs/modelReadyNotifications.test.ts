@@ -35,12 +35,18 @@ function job(modelId: string, status: DownloadJob['status']): DownloadJob {
 describe('startModelReadyNotifications (#J11)', () => {
   let notify: ReturnType<typeof vi.fn<(type: string, payload: { title: string; body: string }) => Promise<{ success: boolean }>>>;
 
+  // Every watcher a test starts, stopped after the test whether or not its
+  // assertions passed: a failure before stop() must not leave a subscription
+  // (and its poll timer) running into the next test.
+  const stops: Array<() => void> = [];
+
   beforeEach(() => {
     vi.useFakeTimers();
     useAppStore.setState(useAppStore.getInitialState());
     notify = vi.fn().mockResolvedValue({ success: true });
   });
   afterEach(() => {
+    for (const stop of stops.splice(0)) stop();
     vi.useRealTimers();
   });
 
@@ -57,12 +63,13 @@ describe('startModelReadyNotifications (#J11)', () => {
       electron: () => ({ notifications: { notify } }),
       pollIntervalMs: 1000,
     });
+    stops.push(stop);
     return { stop, loadModels, refreshDownloads };
   }
 
   it('notifies once when a download finishes, wherever the user is', async () => {
     useAppStore.setState({ downloads: { 'sdxl-base': job('sdxl-base', 'downloading') } });
-    const { stop, loadModels } = start();
+    const { loadModels } = start();
 
     useAppStore.setState({ downloads: { 'sdxl-base': job('sdxl-base', 'ready') } });
     await vi.advanceTimersByTimeAsync(0);
@@ -76,20 +83,18 @@ describe('startModelReadyNotifications (#J11)', () => {
       title: 'Model Ready',
       body: 'SDXL Base is installed and ready to use.',
     });
-    stop();
   });
 
   it('does not announce a download that was already ready when first seen', async () => {
     useAppStore.setState({ downloads: { 'sdxl-base': job('sdxl-base', 'ready') } });
-    const { stop } = start();
+    start();
     await vi.advanceTimersByTimeAsync(0);
     expect(notify).not.toHaveBeenCalled();
-    stop();
   });
 
   it('polls the queue only while a download is in flight', async () => {
     useAppStore.setState({ downloads: { a: job('a', 'downloading') } });
-    const { stop, refreshDownloads } = start();
+    const { refreshDownloads } = start();
     await vi.advanceTimersByTimeAsync(3500);
     expect(refreshDownloads).toHaveBeenCalledTimes(3);
 
@@ -97,7 +102,6 @@ describe('startModelReadyNotifications (#J11)', () => {
     const calls = refreshDownloads.mock.calls.length;
     await vi.advanceTimersByTimeAsync(5000);
     expect(refreshDownloads.mock.calls.length).toBeLessThanOrEqual(calls + 1);
-    stop();
   });
 
   it('refreshes the catalog when a provisioned model finishes, with no download list loaded', async () => {
@@ -108,7 +112,7 @@ describe('startModelReadyNotifications (#J11)', () => {
       downloads: {},
       provisionStatus: provisioning([provisionRow('sdxl-base', 'downloading')]),
     });
-    const { stop, loadModels } = start();
+    const { loadModels } = start();
 
     useAppStore.setState({ provisionStatus: provisioning([provisionRow('sdxl-base', 'ready')]) });
     await vi.advanceTimersByTimeAsync(0);
@@ -118,16 +122,14 @@ describe('startModelReadyNotifications (#J11)', () => {
     useAppStore.setState({ provisionStatus: provisioning([provisionRow('sdxl-base', 'ready')]) });
     await vi.advanceTimersByTimeAsync(0);
     expect(loadModels).toHaveBeenCalledTimes(1);
-    stop();
   });
 
   it('does not refresh for a provisioned model already ready when first seen', async () => {
     useAppStore.setState({ provisionStatus: provisioning([provisionRow('sdxl-base', 'ready')]) });
-    const { stop, loadModels } = start();
+    const { loadModels } = start();
     useAppStore.setState({ provisionStatus: provisioning([provisionRow('sdxl-base', 'ready')]) });
     await vi.advanceTimersByTimeAsync(0);
     expect(loadModels).not.toHaveBeenCalled();
-    stop();
   });
 
   it('stops polling and notifying after teardown', async () => {
@@ -138,5 +140,22 @@ describe('startModelReadyNotifications (#J11)', () => {
     await vi.advanceTimersByTimeAsync(5000);
     expect(refreshDownloads).not.toHaveBeenCalled();
     expect(notify).not.toHaveBeenCalled();
+  });
+
+  // A test that fails between start() and stop() must not leave its watcher
+  // subscribed: it would announce, poll and reload for every later test.
+  describe('teardown when a test ends early', () => {
+    it('leaves a watcher running, as an assertion failing before stop() would', () => {
+      start();
+    });
+
+    it('starts the next test with no watcher left over', async () => {
+      const loadModels = vi.fn(async () => undefined);
+      useAppStore.setState({ loadModels, downloads: { a: job('a', 'downloading') } });
+      useAppStore.setState({ downloads: { a: job('a', 'ready') } });
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(loadModels).not.toHaveBeenCalled();
+      expect(notify).not.toHaveBeenCalled();
+    });
   });
 });
