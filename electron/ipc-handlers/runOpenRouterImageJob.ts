@@ -105,6 +105,11 @@ export async function runOpenRouterImageJob(
   }
 
   const apiKey = await userAccounts.getOpenRouterApiKey(activeAccount.id);
+  // A cancel that landed while the key was read ends the job here, before
+  // any provider call (the store keeps a cancelled job cancelled).
+  if (store.get(jobId)?.status === 'cancelled') {
+    return;
+  }
   const model =
     (validated.model && validated.model.trim()) ||
     activeAccount.preferences.openRouterImageModel.trim();

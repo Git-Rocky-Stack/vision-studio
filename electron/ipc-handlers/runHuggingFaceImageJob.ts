@@ -107,6 +107,11 @@ export async function runHuggingFaceImageJob(
   try {
     const account = userAccounts.getAccount(accountId);
     const token = await userAccounts.getHuggingFaceToken(accountId);
+    // A cancel that landed while the token was read ends the job here,
+    // before any provider call (the store keeps a cancelled job cancelled).
+    if (store.get(jobId)?.status === 'cancelled') {
+      return;
+    }
     if (!account || !account.huggingFace.tokenStored || !token) {
       failJob(store, jobId, 'HuggingFace is selected, but no token is stored for the active account.');
       return;

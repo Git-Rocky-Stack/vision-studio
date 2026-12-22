@@ -192,7 +192,7 @@ describe('runOpenRouterImageJob', () => {
       expect(job?.result?.provider).toBe('openrouter');
       expect(job?.result?.seed).toBe(42);
       expect(job?.result?.model).toBe('google/gemini-2.5-flash-image');
-      // AbortController is cleared on completion so list-jobs payload is serializable.
+      // AbortController is cleared on completion so the status payload is serializable.
       expect(job?.abortController).toBeUndefined();
     });
 
@@ -256,6 +256,20 @@ describe('runOpenRouterImageJob', () => {
   });
 
   describe('cancellation checkpoints', () => {
+    it('before the provider call: a cancel during the key read never reaches OpenRouter', async () => {
+      const h = setupHarness({ outputDirectory: tempRoot });
+      h.userAccounts.getOpenRouterApiKey = vi.fn(async () => {
+        h.store.cancel('openrouter-image-cancel-early');
+        return 'sk-test';
+      });
+      h.seedJob('openrouter-image-cancel-early');
+
+      await runOpenRouterImageJob('openrouter-image-cancel-early', baseParams(), h.deps);
+
+      expect(h.openRouter.generateImage).not.toHaveBeenCalled();
+      expect(h.store.get('openrouter-image-cancel-early')?.status).toBe('cancelled');
+    });
+
     it('between API response and disk write: bails without completing or writing', async () => {
       const h = setupHarness({
         outputDirectory: tempRoot,

@@ -30,7 +30,6 @@ import {
   OPENROUTER_IMAGE_UNSUPPORTED_MESSAGE,
   OPENROUTER_JOB_PREFIX,
   hasUnsupportedOpenRouterImageInputs,
-  isTerminalJobStatus,
 } from './openRouterImageRouting';
 import { createOpenRouterImageJobStore } from './openRouterImageJobs';
 import { suggestNegativePromptFromHeuristics } from './negativePromptHeuristics';
@@ -1004,75 +1003,16 @@ on('generation:get-status', async (_event, jobId) => {
 on('generation:cancel', async (_event, jobId) => {
   const provider = routedJobProvider(jobId);
   if (provider === 'openrouter') {
-    const currentJob = openRouterImageJobStore.get(jobId);
-    if (!currentJob) {
-      return {
-        success: false,
-        error: 'OpenRouter generation job not found.',
-      };
-    }
-
-    if (!isTerminalJobStatus(currentJob.status)) {
-      currentJob.abortController?.abort();
-      openRouterImageJobStore.patch(jobId, {
-        status: 'cancelled',
-        progress: currentJob.progress,
-        completed_at: new Date().toISOString(),
-        abortController: undefined,
-      });
-    }
-
-    return {
-      success: true,
-    };
+    return openRouterImageJobStore.cancel(jobId)
+      ? { success: true }
+      : { success: false, error: 'OpenRouter generation job not found.' };
   }
 
   if (provider === 'huggingface') {
-    if (isHuggingFaceVideoJobId(jobId)) {
-      const currentJob = huggingFaceVideoJobStore.get(jobId);
-      if (!currentJob) {
-        return {
-          success: false,
-          error: 'HuggingFace generation job not found.',
-        };
-      }
-
-      if (!isTerminalJobStatus(currentJob.status)) {
-        currentJob.abortController?.abort();
-        huggingFaceVideoJobStore.patch(jobId, {
-          status: 'cancelled',
-          progress: currentJob.progress,
-          completed_at: new Date().toISOString(),
-          abortController: undefined,
-        });
-      }
-
-      return {
-        success: true,
-      };
-    }
-
-    const currentJob = huggingFaceImageJobStore.get(jobId);
-    if (!currentJob) {
-      return {
-        success: false,
-        error: 'HuggingFace generation job not found.',
-      };
-    }
-
-    if (!isTerminalJobStatus(currentJob.status)) {
-      currentJob.abortController?.abort();
-      huggingFaceImageJobStore.patch(jobId, {
-        status: 'cancelled',
-        progress: currentJob.progress,
-        completed_at: new Date().toISOString(),
-        abortController: undefined,
-      });
-    }
-
-    return {
-      success: true,
-    };
+    const store = isHuggingFaceVideoJobId(jobId) ? huggingFaceVideoJobStore : huggingFaceImageJobStore;
+    return store.cancel(jobId)
+      ? { success: true }
+      : { success: false, error: 'HuggingFace generation job not found.' };
   }
 
   try {

@@ -618,26 +618,6 @@ export function createUserAccountsService({
     return readSecret(accountId, 'huggingFaceToken');
   }
 
-  function markHuggingFaceVerified(
-    accountId: string,
-    details: { label?: string | null },
-  ): Promise<UserAccountsSnapshot> {
-    return serialize(() => {
-      const state = readState();
-      const account = resolveAccount(state, accountId);
-      return writeAccount(state, {
-        ...account,
-        updatedAt: new Date().toISOString(),
-        huggingFace: {
-          ...account.huggingFace,
-          tokenStored: true,
-          keyLabel: details.label?.trim() || account.huggingFace.keyLabel,
-          lastValidatedAt: new Date().toISOString(),
-        },
-      });
-    });
-  }
-
   return {
     listAccounts,
     createAccount,
@@ -653,7 +633,6 @@ export function createUserAccountsService({
     setHuggingFaceToken,
     clearHuggingFaceToken,
     getHuggingFaceToken,
-    markHuggingFaceVerified,
   };
 }
 

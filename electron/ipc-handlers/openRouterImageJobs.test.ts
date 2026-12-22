@@ -7,7 +7,7 @@ import {
 
 // Background: the OpenRouter still-image path keeps an in-process Map of
 // jobs (separate from the Python backend's job store) so the IPC layer
-// can resolve get-status, cancel, and list-jobs immediately without a
+// can resolve get-status and cancel immediately without a
 // network round-trip. Every mutation also broadcasts a renderer progress
 // event so the UI can stream a job's lifecycle without polling.
 //
@@ -137,25 +137,47 @@ describe('createOpenRouterImageJobStore', () => {
     });
   });
 
-  describe('values', () => {
-    it('returns every stored job as an array of snapshots without abortController', () => {
-      const store = createOpenRouterImageJobStore({ emit: vi.fn() });
-      const a = makeJob({ job_id: 'openrouter-image-a', abortController: new AbortController() });
-      const b = makeJob({ job_id: 'openrouter-image-b' });
-      store.set(a);
-      store.set(b);
+  describe('finished jobs are final', () => {
+    it.each(['completed', 'failed', 'cancelled'] as const)('ignores a patch to a %s job', (status) => {
+      const emit = vi.fn();
+      const store = createOpenRouterImageJobStore({ emit });
+      store.set(makeJob({ status, progress: 100 }));
+      emit.mockClear();
 
-      const all = store.values();
-      expect(all).toHaveLength(2);
-      for (const snapshot of all) {
-        expect(snapshot).not.toHaveProperty('abortController');
-      }
-      expect(all.map((j) => j.job_id).sort()).toEqual(['openrouter-image-a', 'openrouter-image-b']);
+      const result = store.patch('openrouter-image-test-1', { status: 'processing', progress: 12 });
+
+      expect(result?.status).toBe(status);
+      expect(store.get('openrouter-image-test-1')?.progress).toBe(100);
+      expect(emit).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('cancel', () => {
+    it('aborts the in-flight request and marks the job cancelled', () => {
+      const store = createOpenRouterImageJobStore({ emit: vi.fn() });
+      const abortController = new AbortController();
+      store.set(makeJob({ status: 'processing', progress: 40, abortController }));
+
+      expect(store.cancel('openrouter-image-test-1')).toBe(true);
+
+      expect(abortController.signal.aborted).toBe(true);
+      const job = store.get('openrouter-image-test-1');
+      expect(job?.status).toBe('cancelled');
+      expect(job?.progress).toBe(40);
+      expect(job?.completed_at).toBeTruthy();
+      expect(job?.abortController).toBeUndefined();
     });
 
-    it('returns an empty array on a fresh store', () => {
+    it('leaves a finished job as it was and still reports it found', () => {
       const store = createOpenRouterImageJobStore({ emit: vi.fn() });
-      expect(store.values()).toEqual([]);
+      store.set(makeJob({ status: 'completed', progress: 100 }));
+      expect(store.cancel('openrouter-image-test-1')).toBe(true);
+      expect(store.get('openrouter-image-test-1')?.status).toBe('completed');
+    });
+
+    it('reports an unknown job', () => {
+      const store = createOpenRouterImageJobStore({ emit: vi.fn() });
+      expect(store.cancel('missing')).toBe(false);
     });
   });
 });

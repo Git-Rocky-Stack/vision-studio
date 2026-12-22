@@ -70,6 +70,20 @@ describe('runHuggingFaceVideoJob cancellation', () => {
     store.patch(jobId, { status: 'cancelled', completed_at: new Date().toISOString() });
   }
 
+  it('never calls the provider when the cancel lands while the token is read', async () => {
+    const h = setup();
+    h.store.set({ job_id: jobId, status: 'pending', progress: 0, type: 'video', created_at: new Date().toISOString() });
+    h.userAccounts.getHuggingFaceToken = vi.fn(async () => {
+      h.store.cancel(jobId);
+      return 'hf_token';
+    });
+
+    await runHuggingFaceVideoJob(jobId, params, h.deps);
+
+    expect(h.huggingFace.generateVideo).not.toHaveBeenCalled();
+    expect(h.store.get(jobId)?.status).toBe('cancelled');
+  });
+
   it('keeps a job cancelled while the request was in flight cancelled, not completed', async () => {
     const h = setup();
     h.store.set({ job_id: jobId, status: 'pending', progress: 0, type: 'video', created_at: new Date().toISOString() });

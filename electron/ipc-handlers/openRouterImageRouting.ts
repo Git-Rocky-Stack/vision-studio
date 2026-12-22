@@ -5,8 +5,8 @@ import { toOpenRouterRendererMessage } from './openRouterError';
  *
  * - `OPENROUTER_JOB_PREFIX` is the documented prefix every OpenRouter
  *   image job id starts with. Used to discriminate locally-tracked jobs
- *   from backend-tracked ones in `generation:get-status`,
- *   `generation:cancel`, and `generation:list-jobs`.
+ *   from backend-tracked ones in `generation:get-status`
+ *   and `generation:cancel`.
  *
  * - `hasUnsupportedOpenRouterImageInputs` enforces the current OpenRouter
  *   envelope: prompt-only generations only. ControlNet, reference images,

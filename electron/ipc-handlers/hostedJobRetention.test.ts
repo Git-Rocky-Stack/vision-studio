@@ -47,9 +47,4 @@ describe.each([
     expect(store.get('fresh')).not.toBeNull();
     expect(store.get('running')).not.toBeNull();
   });
-
-  it('never lists a stale finished job', () => {
-    const store = seed();
-    expect(store.values().map((job) => job.job_id).sort()).toEqual(['fresh', 'running']);
-  });
 });
