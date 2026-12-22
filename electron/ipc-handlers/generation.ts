@@ -1029,10 +1029,13 @@ on('generation:cancel', async (_event, jobId) => {
   }
 
   try {
-    const response = await requestBackend(() =>
+    // The backend answers 200 with only a message, both when it cancels the
+    // job and when the job had already finished: either way nothing is left
+    // running, which is what the renderer asked for.
+    await requestBackend(() =>
       backendHttp.post(`${BACKEND_URL}/api/jobs/${segment(jobId)}/cancel`, undefined, { headers: verifiedAuthHeaders() }),
     );
-    return response.data;
+    return { success: true };
   } catch (error) {
     console.error('Cancel job error:', describeBackendError(error));
     return {

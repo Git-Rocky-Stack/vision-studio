@@ -472,6 +472,37 @@ describe('generation:enhance-prompt (Local route)', () => {
   });
 });
 
+describe('generation:cancel (Local route)', () => {
+  beforeEach(() => {
+    harness.post.mockReset();
+    harness.get.mockReset();
+  });
+
+  it('answers with the SuccessResult the contract types, not the bare backend body', async () => {
+    harness.post.mockResolvedValue({ data: { message: 'Job cancelled' } });
+
+    const result = await invoke('generation:cancel', 'job-1');
+
+    expect(harness.post.mock.calls[0][0]).toBe('http://127.0.0.1:8000/api/jobs/job-1/cancel');
+    expect(result).toEqual({ success: true });
+  });
+
+  it('counts a job that already finished as nothing left to cancel', async () => {
+    harness.post.mockResolvedValue({ data: { message: 'Job is already completed' } });
+
+    expect(await invoke('generation:cancel', 'job-1')).toEqual({ success: true });
+  });
+
+  it('reports a backend failure as success false', async () => {
+    harness.post.mockRejectedValue(refused());
+
+    const result = await invoke('generation:cancel', 'job-1');
+
+    expect(result.success).toBe(false);
+    expect(typeof result.error).toBe('string');
+  });
+});
+
 describe('app shutdown', () => {
   it('closes the socket and cancels reconnects on will-quit', () => {
     vi.useFakeTimers();

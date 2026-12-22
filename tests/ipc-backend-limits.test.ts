@@ -1,0 +1,84 @@
+import { readFileSync } from 'fs';
+import path from 'path';
+import { describe, expect, it } from 'vitest';
+
+import { IPC_CONTRACT } from '../shared/ipcContract';
+
+/**
+ * The IPC contract must not admit what the backend refuses. A request the
+ * contract accepts but the backend rejects comes back as a bare 422, and some
+ * handlers report that as something else (a search 422 reads as "offline").
+ * Each bound here is read from the backend source, so raising or lowering it
+ * there fails this test until the contract follows.
+ */
+
+const repoRoot = path.resolve(__dirname, '..');
+const mainPy = readFileSync(path.join(repoRoot, 'backend/main.py'), 'utf8');
+const foundrySchemasPy = readFileSync(path.join(repoRoot, 'backend/foundry/schemas.py'), 'utf8');
+
+function backendNumber(source: string, pattern: RegExp, label: string): number {
+  const match = pattern.exec(source);
+  if (!match) throw new Error(`backend bound not found: ${label}`);
+  return Number(match[1]);
+}
+
+const accepts = (channel: keyof typeof IPC_CONTRACT, args: unknown[]) =>
+  IPC_CONTRACT[channel].request.safeParse(args).success;
+
+describe('IPC limits match the backend', () => {
+  it('models:search caps the query and page as GET /api/models/search does', () => {
+    const maxQuery = backendNumber(mainPy, /\bq: str = Query\("", max_length=(\d+)\)/, 'search q max_length');
+    const maxPage = backendNumber(mainPy, /\bpage: int = Query\(1, ge=1, le=(\d+)\)/, 'search page le');
+
+    expect(accepts('models:search', ['a'.repeat(maxQuery), 'hf', maxPage, false])).toBe(true);
+    expect(accepts('models:search', ['a'.repeat(maxQuery + 1), 'hf', 1, false])).toBe(false);
+    expect(accepts('models:search', ['cat', 'hf', maxPage + 1, false])).toBe(false);
+  });
+
+  it('provision:start caps model ids as ProvisionStartRequest does', () => {
+    const maxIds = backendNumber(
+      foundrySchemasPy,
+      /model_ids: Optional\[List\[str\]\] = Field\(default=None, max_length=(\d+)\)/,
+      'ProvisionStartRequest.model_ids max_length',
+    );
+    const ids = (n: number) => Array.from({ length: n }, (_, i) => `model-${i}`);
+
+    expect(accepts('provision:start', [{ modelIds: ids(maxIds) }])).toBe(true);
+    expect(accepts('provision:start', [{ modelIds: ids(maxIds + 1) }])).toBe(false);
+  });
+
+  it('generation:export-timeline-sequence caps layers as TimelineExportRequest does', () => {
+    const maxFrames = backendNumber(mainPy, /frames: List\[TimelineExportFrameRequest\] = Field\(min_length=1, max_length=(\d+)\)/, 'frames max_length');
+    const maxLayers = backendNumber(mainPy, /^MAX_TIMELINE_LAYERS_PER_FRAME = (\d+)$/m, 'MAX_TIMELINE_LAYERS_PER_FRAME');
+    const maxAudio = backendNumber(mainPy, /^MAX_TIMELINE_AUDIO_LAYERS = (\d+)$/m, 'MAX_TIMELINE_AUDIO_LAYERS');
+
+    const layer = { source_path: 'C:/clip.png', media_type: 'image', source_time_ms: 0, opacity: 1 };
+    const audio = {
+      source_path: 'C:/track.wav',
+      source_time_ms: 0,
+      timeline_offset_ms: 0,
+      duration_ms: 1000,
+      clip_offset_ms: 0,
+      clip_duration_ms: 1000,
+      gain: 1,
+      fade_in_ms: 0,
+      fade_out_ms: 0,
+    };
+    const request = (frames: number, layers: number, audioLayers: number) => ({
+      sequence_name: 'sequence',
+      width: 512,
+      height: 512,
+      fps: 24,
+      output_path: 'C:/out.mp4',
+      frames: Array.from({ length: frames }, () => ({ time_ms: 0, layers: Array.from({ length: layers }, () => layer) })),
+      audio_layers: Array.from({ length: audioLayers }, () => audio),
+    });
+
+    expect(accepts('generation:export-timeline-sequence', [request(1, maxLayers, maxAudio)])).toBe(true);
+    expect(accepts('generation:export-timeline-sequence', [request(maxFrames, 1, 0)])).toBe(true);
+    expect(accepts('generation:export-timeline-sequence', [request(1, maxLayers + 1, 0)])).toBe(false);
+    expect(accepts('generation:export-timeline-sequence', [request(1, 1, maxAudio + 1)])).toBe(false);
+    expect(accepts('generation:export-timeline-sequence', [request(maxFrames + 1, 1, 0)])).toBe(false);
+    expect(accepts('generation:export-timeline-sequence', [request(0, 1, 0)])).toBe(false);
+  });
+});

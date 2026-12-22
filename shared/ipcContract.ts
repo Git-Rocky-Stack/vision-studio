@@ -241,13 +241,18 @@ export const timelineExportRequestSchema = z.looseObject({
   height: nonNegative,
   fps: nonNegative,
   output_path: pathArg,
-  frames: z.array(
-    z.looseObject({
-      time_ms: nonNegative,
-      layers: z.array(timelineLayerSchema).max(256),
-    }),
-  ),
-  audio_layers: z.array(timelineAudioLayerSchema).max(256),
+  // The bounds are the backend's (TimelineExportRequest in backend/main.py);
+  // tests/ipc-backend-limits.test.ts keeps them in step.
+  frames: z
+    .array(
+      z.looseObject({
+        time_ms: nonNegative,
+        layers: z.array(timelineLayerSchema).max(64),
+      }),
+    )
+    .min(1)
+    .max(24_000),
+  audio_layers: z.array(timelineAudioLayerSchema).max(128),
 });
 
 export const batchRequestSchema = z
@@ -523,7 +528,8 @@ export const IPC_CONTRACT = {
   'models:libraries:remove': channel<{ removed: boolean; records_dropped: number }>()(z.tuple([idArg])),
   'models:libraries:detect': channel<DetectedRoot[]>()(none),
   'models:search': channel<SearchResponse>()(
-    z.tuple([z.string().max(512), z.enum(['hf', 'civitai']), z.number().int().min(1).max(10_000), z.boolean()]),
+    // Query and page bounds are GET /api/models/search's (tests/ipc-backend-limits.test.ts).
+    z.tuple([z.string().max(256), z.enum(['hf', 'civitai']), z.number().int().min(1).max(50), z.boolean()]),
   ),
   'models:consent': channel<SuccessResult & { [key: string]: unknown }>()(
     z.tuple([idArg, z.enum(['pickle', 'trust_remote_code']), z.boolean()]),
@@ -534,7 +540,8 @@ export const IPC_CONTRACT = {
   // #34 installer PR2/PR3: first-run auto-provisioning (K3 subset start)
   'provision:status': channel<ProvisionStatusSnapshot | BridgeFailure>()(none),
   'provision:start': channel<ProvisionStatusSnapshot | BridgeFailure>()(
-    z.tuple([z.strictObject({ modelIds: z.array(idArg).min(1).max(500).optional() }).optional()]),
+    // At most 256 ids, as ProvisionStartRequest allows (tests/ipc-backend-limits.test.ts).
+    z.tuple([z.strictObject({ modelIds: z.array(idArg).min(1).max(256).optional() }).optional()]),
   ),
   'provision:pause': channel<ProvisionStatusSnapshot | BridgeFailure>()(none),
   'provision:resume': channel<ProvisionStatusSnapshot | BridgeFailure>()(none),
