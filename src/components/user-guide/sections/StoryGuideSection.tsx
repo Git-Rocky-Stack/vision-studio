@@ -48,7 +48,7 @@ export function StoryGuideSection() {
           {
             title: 'Pick transitions and order scenes',
             description:
-              'Drag a scene by its Move handle, or use Up and Down on the card, to reorder. Click the transition indicator between cards to open the transition picker: choose Cut, Fade, Dissolve, Wipe Left, Wipe Right, or Zoom, set a Duration from 0.1 to 5 seconds (a cut is instant), and choose Done. Wipe and Zoom are not supported by timeline playback or MP4 export yet, and a sequence that uses them cannot be exported.',
+              'Drag a scene by its Move handle, or use Up and Down on the card, to reorder. Click the transition indicator between cards to open the transition picker: choose Cut, Fade, Dissolve, Wipe Left, Wipe Right, or Zoom, set a Duration from 0.1 to 5 seconds (a cut is instant), and choose Done. Wipe Left reveals the next scene from the right edge and Wipe Right from the left edge; Zoom enlarges the outgoing scene as it fades into the next. Every transition plays in the timeline preview and is rendered into the MP4 export.',
           },
           {
             title: 'Send to timeline',

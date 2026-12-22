@@ -11,6 +11,7 @@ import { CanvasGuideSection } from './sections/CanvasGuideSection';
 import { AssetsGuideSection } from './sections/AssetsGuideSection';
 import { TimelineGuideSection } from './sections/TimelineGuideSection';
 import { StoryGuideSection } from './sections/StoryGuideSection';
+import { WorkflowsGuideSection } from './sections/WorkflowsGuideSection';
 import { SHORTCUT_GROUPS } from '@/components/ui/KeyboardShortcuts';
 
 afterEach(cleanup);
@@ -234,13 +235,46 @@ describe('User Guide accuracy', () => {
     const text = textOf(<TimelineGuideSection />);
     expect(text).toMatch(/A track you no longer need can be deleted/);
     expect(text).toMatch(/sequence frame rate \(FPS\) can be edited/);
-    // Timeline.tsx takes Space for play/pause inside the timeline, so only Enter selects a track.
-    expect(text).toMatch(/focus it and press Enter,/);
-    expect(text).not.toMatch(/press Enter or\s+Space/);
+    // Timeline.tsx leaves Space to a focused control (ownsNavigationKeys), so a
+    // focused track header takes Enter or Space like any button.
+    expect(text).toMatch(/focus it and press Enter or Space,/);
+    expect(text).not.toMatch(/Space plays or pauses inside the timeline/);
     expect(text).toMatch(/Onion skin/);
     // keyframes is not in PERSISTED_SOURCE_KEYS (appStore.ts), so they do not survive a restart.
     expect(text).toMatch(/Layer keyframes are not saved yet/);
     expect(text).not.toMatch(/Layer keyframes are saved with your work/);
+  });
+
+  it('describes Wipe and Zoom as working transitions (sequenceComposition.ts supports them)', () => {
+    const story = textOf(<StoryGuideSection />);
+    expect(story).not.toMatch(/Wipe and Zoom are not supported/);
+    expect(story).toMatch(/Wipe Left reveals the next scene from the right edge/);
+    const timeline = textOf(<TimelineGuideSection />);
+    expect(timeline).not.toMatch(/Wipe or Zoom transition, stops the export/);
+  });
+
+  it('says a deleted asset leaves its collections (generationSlice prunes them)', () => {
+    expect(textOf(<AssetsGuideSection />)).toMatch(/removes the file from disk and takes it out of every collection/);
+  });
+
+  it('describes workflows and pipelines as they run and save', () => {
+    const text = textOf(<WorkflowsGuideSection />);
+    // appStore.ts persists workflowRecords (restoreStoredWorkflows).
+    expect(text).not.toMatch(/Workflows are not saved between sessions/);
+    expect(text).toMatch(/come back after a restart/);
+    // runWorkflowOnComfy records and lands the result like a local run.
+    expect(text).toMatch(/A ComfyUI run is recorded under Run Output/);
+    // LOCAL_EXECUTABLE_NODES (nodeDefaults.ts) runs Empty Latent and VAE Decode.
+    expect(text).not.toMatch(/Empty\s+Latent, VAE Decode, and VAE Loader can be added/);
+    expect(text).toMatch(/VAE Loader is not offered/);
+    // checkWorkflowExecution.ts is shared by Validate and Run.
+    expect(text).not.toMatch(/LoRA limits are checked\s+when you run, not when you validate/);
+    // pixelSteps.ts runs the five pixel steps; Custom is not offered.
+    expect(text).not.toMatch(/no backend operation yet/);
+    expect(text).toMatch(/A Custom step saved by an earlier version cannot run/);
+    // pipelineSlice.ts refuses edits to built-ins; the button is Duplicate.
+    expect(text).not.toMatch(/Choose Copy/);
+    expect(text).toMatch(/Built-in pipelines are read-only/);
   });
 
   it('lists only timeline keys Timeline.tsx handles', () => {
@@ -248,7 +282,7 @@ describe('User Guide accuracy', () => {
     expect(text).not.toMatch(/J\/K\/L/);
     expect(text).not.toMatch(/Shift\+I/);
     expect(text).not.toMatch(/typically I and O/);
-    expect(text).toMatch(/Space plays or pauses/);
+    expect(text).toMatch(/Space plays or pauses, unless a button or other control has focus/);
     expect(text).toMatch(/Left and Right seek 250 ms; hold Shift to seek 1 second/);
     expect(text).toMatch(/Alt\+Left or Alt\+Right nudges it one frame/);
     expect(text).toMatch(/S splits it at the playhead, Ctrl\/Cmd\+D duplicates it/);

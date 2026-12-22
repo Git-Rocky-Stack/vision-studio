@@ -54,7 +54,7 @@ export function AssetsGuideSection() {
           {
             title: 'Open, export, or delete',
             description:
-              'In Grid view, hover or focus a tile to show its buttons; in List view they are always shown: Favorite, Open (selects it in the Viewer on the Generate tab; not for audio), Extract frame (video only; opens a still on the Canvas tab), Export, Add to collection, and Delete. Click tiles to select several, then use Export in the selection bar to copy them to a folder. Delete always asks first, then removes the file from disk.',
+              'In Grid view, hover or focus a tile to show its buttons; in List view they are always shown: Favorite, Open (selects it in the Viewer on the Generate tab; not for audio), Extract frame (video only; opens a still on the Canvas tab), Export, Add to collection, and Delete. Click tiles to select several, then use Export in the selection bar to copy them to a folder. Delete always asks first, then removes the file from disk and takes it out of every collection.',
           },
         ]}
       />

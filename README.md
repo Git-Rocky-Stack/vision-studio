@@ -20,7 +20,7 @@ A professional AI-powered desktop application for image and video generation. No
 
 ![The Model Foundry, showing the local model library with installed count and remaining disk, and a Hugging Face / CivitAI search tab](docs/images/foundry.png)
 
-**Model Foundry** - search Hugging Face and CivitAI, then acquire straight into your local library. Per-result tier, security badges and license, with pickle and `trust_remote_code` hits gated behind explicit consent.
+**Model Foundry** - search Hugging Face and CivitAI, then acquire straight into your local library. Per-result tier, security badges and license, with pickle hits gated behind explicit consent and `trust_remote_code` hits refused outright.
 
 </td>
 <td width="50%">
@@ -74,7 +74,7 @@ A professional AI-powered desktop application for image and video generation. No
 - **Iteration Tree** - every render is a node; fork one to reload its prompt, model, sampler, steps, CFG and seed into the generator (re-roll draws a new seed), and record the new run as its child, with a settings diff against the parent
 - **Prompt Tagging** - assets are tagged deterministically from the prompt you actually wrote (style, subject, colour, mood), on generation or on demand
 - **LoRA, End to End** - install LoRAs through the Model Foundry, then stack them with per-LoRA weights in generation and in the workflow graph's `LoraLoader` node. Hosted routing is deliberately narrower than local: HuggingFace serves one FLUX LoRA per generation at weight 1.0, and OpenRouter has no LoRA contract at all - the app tells you which, rather than silently dropping the LoRA
-- **Model Foundry** - search Hugging Face and CivitAI, then acquire straight into your local library: per-result tier, security badges, license, and live download status, with pickle and `trust_remote_code` hits gated behind an explicit consent step
+- **Model Foundry** - search Hugging Face and CivitAI, then acquire straight into your local library: per-result tier, security badges, license, and live download status, with pickle hits gated behind an explicit consent step and `trust_remote_code` hits refused, since the app never runs repository code
 - **Workflow Graph** - import ComfyUI API-format graphs and run them on the built-in engine; a graph with a single KSampler becomes a normal generation with its prompt, model, steps, CFG, seed and LoRAs
 - **Provider Routing** - every route starts on Local; bring your own OpenRouter or Hugging Face key (BYOK) to route prompt tools and still images, or video through Hugging Face, per account. A job too large for your GPU asks before it switches route
 - **AI Director** - retrieval-augmented context drawn from your own prompt history and assets, sent with prompt tools routed to OpenRouter or Hugging Face

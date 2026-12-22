@@ -220,6 +220,8 @@ vision-studio/
 
 Persistence is opt-in per field (see `appStore.ts` `buildPersistedAppState`, memoized by `createMemoizedPartialize`) and capped - e.g. `promptHistory.slice(0, 50)`, `assetLibrary.slice(0, 500)`. This keeps the persisted payload bounded as users iterate on prompts.
 
+Built-ins always load from the shipped code, so a fix to one reaches every install: `mergePersistedPipelines` restores the read-only built-in pipelines from `pipelineSlice` (a built-in an older build saved with edits is kept as the user's "(edited)" copy), and a built-in workflow stores its graph only once the user changes its nodes or edges (`restoreStoredWorkflows`). Workflow runtime state (`workflowRuntimeById`) is not persisted, and a run the restart cut off loads as failed. Canvas edit layers and their animation keyframes are a per-session edit and are not persisted.
+
 Writes are debounced (since 3.5.0). The persist middleware's storage is `createDebouncedJSONStorage` (`src/store/debouncedPersistStorage.ts`): it keeps only the latest value per key and writes it once, `DEFAULT_PERSIST_DEBOUNCE_MS` (400 ms) after the last update, instead of re-serializing the whole partialized state on every `set()`. Pending writes are flushed on `pagehide`, `beforeunload` and `visibilitychange` to hidden, and the storage's own `flush()` writes immediately; a read straight after a write sees the pending value. The browser storage underneath is whatever `getPersistStorage` in `appStore.ts` returns: IndexedDB (database `vision-studio`, object store `persist`, `src/store/indexedDbStorage.ts`) wherever it exists, which moves a legacy `localStorage` copy across on first read, else `localStorage`, else memory (node and jsdom test runs). With IndexedDB hydration is asynchronous, so `main.tsx` waits on `whenAppStoreHydrated()` before the first render.
 
 ### 3.3 Renderer ↔ main contract
@@ -503,7 +505,7 @@ Same shape as image, but:
 
 `POST /api/timeline/export` is a different beast. The renderer resolves which clips contribute to which output frames, then submits the **fully resolved** frame stream + audio plan. The backend:
 
-1. Renders each frame as an RGB PIL image (compositing layers via `Image.alpha_composite`, fitting via `Image.thumbnail`, applying per-layer opacity).
+1. Renders each frame as an RGB PIL image (compositing layers via `Image.alpha_composite`, fitting via `Image.thumbnail`, applying per-layer opacity, and the wipe and zoom transitions as a per-layer horizontal reveal (`inset_left` / `inset_right`) and a centred scale (`scale`)).
 2. Encodes the frame stream into an MP4 via `imageio.get_writer(output_path, fps=...)`.
 3. If `audio_layers` is non-empty, writes the frames to an intermediate temp file beside the destination (`tempfile.mkstemp`, named `.<stem>-XXXX.silent.mp4`, so it cannot clobber an existing file), then runs `ffmpeg` (via `imageio_ffmpeg.get_ffmpeg_exe()`) with a generated `-filter_complex` graph that:
    - `atrim`s each source by `source_time_ms` + `duration_ms`,
@@ -788,7 +790,7 @@ parallel jobs, all required:
 | Lockfile | `package-lock.json` matches `package.json` under npm 10, and a fresh resolution succeeds | `:91`, `:99` |
 | Dependency Audit (shipped) | `npm run audit:prod` | `:123` |
 | Frontend Tests | `npx vitest run` | `:140` |
-| Backend Tests | `pip-audit` of the locked backend runtime (`backend/requirements/runtime-linux.txt`), then `python -m pytest` | `:177`, `:189` |
+| Backend Tests | `pip-audit` of every platform's runtime and dev locks plus the PyPI torch lock (`backend/requirements/`), then `python -m pytest` | `:182`, `:199` |
 
 > The TypeScript job ran `npx tsc --noEmit` until v3.4.0. `tsconfig.json` is a
 > solution file (`"files": []` plus `references`), and TypeScript only follows

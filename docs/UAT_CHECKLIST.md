@@ -76,7 +76,7 @@ Run on a machine (or user account) that has never had Vision Studio installed.
 | FR-10 | Without a Hugging Face token, let SD 3.5 Large download | Row fails with a gated message and shows **Accept license** | | | | | |
 | FR-11 | Save a Hugging Face token in the Foundry header, accept the licence via **Accept license**, then **Retry failed** | SD 3.5 Large and Medium download and verify | | | | | |
 | FR-12 | **Cancel setup** > **Stop downloads** | Confirmation shown first; downloads stop; installed models remain | | | | | |
-| FR-13 | Complete the set | Card reads **All 34 models installed**; **Verify and repair** completes without errors | | | | | |
+| FR-13 | Complete the set | Card reads **All 33 models installed** (the AI Director embedder installs with the set but is not counted); **Verify and repair** completes without errors | | | | | |
 | FR-14 | Confirm FLUX.1 [dev], FLUX Fill, LTX Video and the OpenPose annotator are **not** in the set | They are absent from the setup list; features needing them say the model is missing | | | | | |
 | FR-15 | Fresh profile: **Install core** *(new in this release)* | Only the core subset downloads, with its size shown before you start; the Foundry **Model library** card then offers **Install remaining** for the rest | | | | | |
 | FR-16 | Fresh profile: **Custom**; pick two models *(new in this release)* | Only the chosen models download; the size shown matches the selection | | | | | |

@@ -207,6 +207,9 @@ type ExportTimelineParams = {
       media_type: 'image' | 'video';
       source_time_ms: number;
       opacity: number;            // 0..1
+      inset_left?: number;        // 0..1, wipe: width hidden from the left edge
+      inset_right?: number;       // 0..1, wipe: width hidden from the right edge
+      scale?: number;             // 1..4, zoom about the frame centre
     }>;
   }>;
   audio_layers: Array<{          // at most 128
@@ -823,12 +826,13 @@ Snapshot of every download job (queue + progress). Returns `DownloadJob[]`:
 
 #### `GET /api/models/provision/status` - `tags=[Models]`, limit `60/min`
 
-Snapshot of the first-run starter set (provisioned on the user's machine, never shipped in the installer). Returns `ProvisionStatus`: `{ schema_version, overall_progress, total_bytes, present_bytes, remaining_bytes, speed, eta, total_count, ready_count, active_count, error_count, complete, attribution, tiers: { core: <aggregate>, extended: <aggregate> }, reverify: { state, checked_bytes, total_bytes, corrupt, error }, models: [{ id, name, license, attribution, approx_bytes, size_bytes, tier, format, gated, status, progress, error, gate_url }] }`.
+Snapshot of the first-run starter set (provisioned on the user's machine, never shipped in the installer). Returns `ProvisionStatus`: `{ schema_version, overall_progress, total_bytes, present_bytes, remaining_bytes, speed, eta, total_count, ready_count, active_count, error_count, complete, attribution, tiers: { core: <aggregate>, extended: <aggregate> }, reverify: { state, checked_bytes, total_bytes, corrupt, error }, models: [{ id, name, license, attribution, approx_bytes, size_bytes, tier, format, gated, status, progress, error, gate_url, manifest_only }] }`.
 
 - `tier` - `core` or `extended`. The **core** tier (18.8 GB / 17.5 GiB, closed over companions) is the smallest set that makes every surface work: `sd-1-5` + `sd-vae-ft-mse` (fast image), `sdxl-base` + `sdxl-vae` (quality image), `animatediff` (text-to-video), `edit-u2net` (background), `edit-realesrgan-x4plus` (upscale), `edit-gfpgan-v14` + `edit-face-detection` + `edit-face-parsing` (face restore), and `embedder-all-minilm-l6-v2` (AI Director semantic retrieval). Everything else is `extended`.
 - `size_bytes` - the exact pinned footprint (sum of the manifest's per-file sizes); `approx_bytes` is the legacy catalog estimate.
 - `tiers` - the same byte-weighted aggregate per tier, so a first-run screen can show "core ready" independently of the extended set.
 - `reverify` - progress of the background integrity re-hash (`state` ∈ `idle | running | done | error`).
+- `manifest_only` - `true` for a runtime artifact that installs with the set but is never listed in the Model Library (the AI Director embedder); the app leaves it out of its model counts. `total_count` still counts it.
 
 Every Hugging Face entry in the manifest is pinned to a 40-hex commit with its exact file list and per-file size + sha256 (Hub LFS metadata; a few non-LFS SD 3.5 config/tokenizer files that the Hub does not expose to anonymous metadata calls carry their git blob id instead). Downloads fetch at the pinned commit and hash every file; a mismatch deletes the file and fails the model as corrupt. Direct-URL entries are sha256-verified as before.
 
@@ -842,7 +846,7 @@ Pickle-format members of the curated set are granted pickle consent automaticall
 
 #### `POST /api/models/provision/{action}` - `tags=[Models]`, limit `30/min`
 
-`action` ∈ `pause | resume | cancel | reverify`, applied to the whole set; returns `ProvisionStatus`. `resume` re-runs `start`; `reverify` starts a **background** re-hash (off the event loop) of every present file - direct-URL and pinned Hugging Face entries alike - against the manifest sha256, deletes any corrupt copy and re-fetches it; it returns at once, and `reverify` in the status reports progress and the corrupt ids. `404` for any other action.
+`action` ∈ `pause | resume | cancel | reverify`; returns `ProvisionStatus`. `resume` restarts only the paused and failed jobs, so a model the user left out (no job) or cancelled is never queued; installing more is an explicit `start`. `reverify` starts a **background** re-hash (off the event loop) of the installed models only - direct-URL and pinned Hugging Face entries alike - against the manifest pins, deletes any corrupt copy and re-fetches it; a model that is not installed is never queued. It returns at once, and `reverify` in the status reports progress and the corrupt ids. `404` for any other action.
 
 #### `GET /api/models/{model_id}` - `tags=[Models]`, limit `60/min`
 

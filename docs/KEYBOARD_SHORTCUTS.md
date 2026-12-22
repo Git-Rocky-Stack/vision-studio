@@ -175,12 +175,14 @@ timeline. The handler listens on the whole window. It skips text fields, selects
 editable text; ignores Ctrl/Cmd chords other than Ctrl/Cmd+D; and, outside the
 timeline itself, leaves Space, Home/End and the arrow keys to a focused button,
 link, slider, tab, menu or resize handle (so Space still presses a focused
-button there). Inside the timeline the transport keys win: Space plays or
-pauses even when a timeline button has focus, so use Enter to press it.
+button there). Inside the timeline, Home/End and the arrows still seek, but
+Space stays with a focused control: it presses a focused timeline button or
+switch (a clip block, a track header, Mute, Loop) and plays or pauses only when
+the timeline itself, or nothing, has focus.
 
 | Keys | Action | Where it is active | Source file |
 |------|--------|--------------------|-------------|
-| Space | Play or pause | Timeline shown | `src/components/layout/Timeline.tsx` |
+| Space | Play or pause | Timeline shown, no button or other control focused | `src/components/layout/Timeline.tsx` |
 | Home | Jump to the start of the play range (or 0) | Timeline shown | `src/components/layout/Timeline.tsx` |
 | End | Jump to the end of the play range (or the sequence) | Timeline shown | `src/components/layout/Timeline.tsx` |
 | Arrow Left / Arrow Right | Seek 250 ms back or forward | Timeline shown | `src/components/layout/Timeline.tsx` |
@@ -194,7 +196,7 @@ pauses even when a timeline button has focus, so use Enter to press it.
 | Home / End | Jump to the start or end of the sequence | Focus on the time ruler | `src/components/layout/Timeline.tsx` |
 | Esc | Cancel the running export; while no export is running, close the export dialog | Export MP4 dialog open | `src/components/timeline/TimelineExportDialog.tsx` |
 | Enter or Space | Select a frame | Focus on a filmstrip frame (Animation mode) | `src/components/timeline/FrameFilmstrip.tsx` |
-| Enter | Select the track (Space plays or pauses instead) | Focus on a track header | `src/components/layout/Timeline.tsx` |
+| Enter or Space | Select the track | Focus on a track header | `src/components/layout/Timeline.tsx` |
 
 The play range buttons (Range In, Out and Clear) and the retake range controls
 are buttons with no keyboard shortcut.

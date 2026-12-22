@@ -299,7 +299,7 @@
     "/api/models/provision/{action}": {
       "post": {
         "tags": ["Models"],
-        "summary": "Pause, resume, cancel or reverify the whole starter set (resume re-runs start; reverify starts a background re-hash of every present file - direct-URL and pinned HF - and re-fetches corrupt copies; progress in status.reverify)",
+        "summary": "Pause, resume, cancel or reverify the starter set (resume restarts only paused and failed jobs, never a model the user left out; reverify starts a background re-hash of the installed models only - direct-URL and pinned HF - and re-fetches corrupt copies, never queueing a missing one; progress in status.reverify)",
         "operationId": "controlProvisioning",
         "parameters": [
           { "in": "path", "name": "action", "required": true, "schema": { "type": "string", "enum": ["pause", "resume", "cancel", "reverify"] } },
@@ -1198,7 +1198,8 @@
           "status": { "type": "string" },
           "progress": { "type": "number", "default": 0 },
           "error": { "type": "string", "nullable": true },
-          "gate_url": { "type": "string", "nullable": true }
+          "gate_url": { "type": "string", "nullable": true },
+          "manifest_only": { "type": "boolean", "default": false, "description": "Installs with the set but is never listed in the Model Library (the AI Director embedder); left out of the app's model counts" }
         }
       },
       "ProvisionAggregate": {
@@ -1303,7 +1304,10 @@
           "source_path": { "type": "string", "minLength": 1, "maxLength": 4096, "description": "Must resolve inside the allowed media roots (400 otherwise)" },
           "media_type": { "type": "string", "enum": ["image", "video"] },
           "source_time_ms": { "type": "integer", "minimum": 0, "default": 0 },
-          "opacity": { "type": "number", "minimum": 0, "maximum": 1, "default": 1 }
+          "opacity": { "type": "number", "minimum": 0, "maximum": 1, "default": 1 },
+          "inset_left": { "type": "number", "minimum": 0, "maximum": 1, "default": 0, "description": "Wipe: fraction of the frame width hidden from the left edge" },
+          "inset_right": { "type": "number", "minimum": 0, "maximum": 1, "default": 0, "description": "Wipe: fraction of the frame width hidden from the right edge" },
+          "scale": { "type": "number", "minimum": 1, "maximum": 4, "default": 1, "description": "Zoom: scale about the frame centre" }
         }
       },
       "TimelineExportFrame": {

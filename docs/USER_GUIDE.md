@@ -84,7 +84,9 @@ engine has reported what is installed. It offers three choices:
 
 - **Install core** - a smaller core subset of the set below. You can add the
   rest later from the Foundry (see [Coming back later](#coming-back-later)).
-- **Install everything** - all 34 models.
+- **Install everything** - the whole set below. The screen counts 33 models: the
+  AI Director's text embedder installs with the set but is not listed in the
+  Model Library, so it is left out of the counts.
 - **Custom** - pick the models yourself.
 
 The screen also names the GPU the engine found. An NVIDIA card older than this
@@ -92,7 +94,7 @@ build supports reads **Unsupported GPU, runs on CPU** with the card's name.
 
 ### What the first-run set contains
 
-The set is 34 models, about 247 GB in total, every one installed from its pinned
+The set is 34 entries (33 library models plus the AI Director's text embedder), about 247 GB in total, every one installed from its pinned
 upstream source and checked against its recorded hash before use:
 
 - **Image:** Stable Diffusion 1.5, Stable Diffusion XL (base and refiner),
@@ -208,11 +210,12 @@ card shows:
   **Remote code** (both run code on your machine when the model loads), **Gated**
   (licence acceptance needed) and **NSFW**.
 
-Acquiring a **Pickle** or **Remote code** model opens a consent dialog first
-("Pickle checkpoint - security risk" or "Runs repository code"). The download
-only starts if you choose **I understand, continue**; your choice is recorded in
-the consent log. Only continue for publishers you trust, and prefer a
-safetensors build when there is one.
+Acquiring a **Pickle** model opens a consent dialog first ("Pickle checkpoint -
+security risk"). The download only starts if you choose **I understand,
+continue**; your choice is recorded in the consent log. Only continue for
+publishers you trust, and prefer a safetensors build when there is one. A
+**Remote code** model has no Acquire button: Vision Studio never runs code from a
+model's repository, so the card marks it **Unsupported** and says why.
 
 On CivitAI, **Show mature (NSFW) results** is off by default and resets every
 launch.
@@ -569,9 +572,12 @@ runs as a normal generation, with its prompt, model, steps, CFG, seed and LoRAs.
 
 **Workflows > Pipelines** builds reusable chains of post-processing steps for an
 existing image - the built-ins are Upscale 4x, Face Restore, Denoise Clean,
-Background Remove, Style Transfer and HDR Enhance. **Add Step**, then save or
-duplicate the pipeline. Run one from the Canvas right-click menu, under
-**Refine**.
+Background Remove, Style Transfer and HDR Enhance. Built-ins are read-only:
+**Duplicate** one to get an editable copy, then **Add Step** and change its
+steps there. Run one from the Canvas right-click menu, under **Refine**.
+
+Workflows, including imported graphs, graph edits and run history, are saved as
+you work and come back after a restart.
 
 ### Assets and Collections
 

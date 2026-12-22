@@ -34,7 +34,7 @@ export function WorkflowsGuideSection() {
           {
             title: 'Pick a workflow',
             description:
-              'The Workflow Library lists the built-in workflows (Image generation baseline and Storyboard frame) plus any graph you import. Click one to load its node graph. A graph imported from ComfyUI JSON is added to the library as a new workflow. Workflows are not saved between sessions yet: graph edits, imported graphs, and run history reset when the app restarts, so keep the exported ComfyUI JSON for anything you want to reuse.',
+              'The Workflow Library lists the built-in workflows (Image generation baseline and Storyboard frame) plus any graph you import. Click one to load its node graph. A graph imported from ComfyUI JSON is added to the library as a new workflow. Workflows are saved as you work: imported graphs, graph edits, the pan and zoom of each graph, and run history come back after a restart. A run the restart cut off is marked failed.',
           },
           {
             title: 'Edit the node graph',
@@ -54,7 +54,7 @@ export function WorkflowsGuideSection() {
           {
             title: 'Export, import, or run on ComfyUI',
             description:
-              'Export ComfyUI JSON shows the graph in ComfyUI API format. Paste an API-format prompt into the Import box and choose Import graph to bring one in; the import report lists unsupported nodes and unresolved models. Run on ComfyUI is enabled only for graphs that pass the safety check.',
+              'Export ComfyUI JSON shows the graph in ComfyUI API format. Paste an API-format prompt into the Import box and choose Import graph to bring one in; the import report lists unsupported nodes and unresolved models. Run on ComfyUI is enabled only for graphs that pass the safety check, and sends the graph with the values stored in its nodes. A ComfyUI run is recorded under Run Output and its result is added to Assets, like a local run.',
           },
         ]}
       />
@@ -72,10 +72,11 @@ export function WorkflowsGuideSection() {
           items={[
             <span>
               <strong>Invalid or unsupported graphs</strong>: a graph that cannot be read, or a
-              node type workflow execution does not support yet. Run workflow accepts Prompt
-              Encode, Model Loader, Sampler, LoRA Loader, Preview, and Save Output nodes. Empty
-              Latent, VAE Decode, and VAE Loader can be added and exported to ComfyUI, but they
-              block Run workflow.
+              node type workflow execution does not support. Run workflow accepts Prompt Encode,
+              Model Loader, Sampler, LoRA Loader, Empty Latent, VAE Decode, Preview, and Save
+              Output nodes; the node picker offers exactly these. An Empty Latent linked to the
+              Sampler sets the image size, and its batch size must be 1. VAE Loader is not
+              offered; an imported one is kept for ComfyUI export but blocks Run workflow.
             </span>,
             <span>
               <strong>Sampler wiring</strong>: the graph needs exactly one Sampler (KSampler)
@@ -84,8 +85,8 @@ export function WorkflowsGuideSection() {
             </span>,
             <span>
               <strong>Route problems</strong>: an offline backend on the Local route, or a hosted
-              route that is missing its key or model. On a hosted route, LoRA limits are checked
-              when you run, not when you validate.
+              route that is missing its key or model. On a hosted route, Validate also reports the
+              LoRA limits Run would refuse, from the same check.
             </span>,
             <span>
               <strong>Resolved preview</strong>: the model, size, steps, CFG, and prompt that will
@@ -124,19 +125,20 @@ export function WorkflowsGuideSection() {
             <span>
               <strong>Pipelines</strong> (the Pipelines mode of the Workflows tab) are reusable
               refinement chains that run on the image open on the Canvas tab. Each step works on
-              the output of the step before it, and the result lands back on the Canvas. Four step
-              types run today: Upscale, Face Restore, Background Remove, and Style Transfer.
-              Denoise, Sharpen, Color Correct, Blur, Crop / Resize, and Custom can be added but
-              have no backend operation yet, so a pipeline with any of them enabled will not run.
+              the output of the step before it, and the result lands back on the Canvas. Every step
+              type in the palette runs: Upscale, Face Restore, Background Remove, and Style
+              Transfer through the edit engine, and Denoise, Sharpen, Color Correct, Blur, and
+              Crop / Resize on the image itself. A Custom step saved by an earlier version cannot
+              run: remove it or turn it off.
             </span>,
             <span>
               The two compose: a workflow can produce an asset that a pipeline then refines once
               you open that asset on the Canvas.
             </span>,
             <span>
-              Choose Copy to duplicate a pipeline before changing its order or parameters.
-              Built-in pipelines cannot be renamed or deleted, but step changes made to a built-in
-              are saved to it, so copy it first to keep the original.
+              Built-in pipelines are read-only. Choose Duplicate to make your own copy, which
+              opens ready to change its steps, order, and parameters. A built-in you changed in
+              an earlier version is kept as your own copy, named with (edited).
             </span>,
           ]}
         />

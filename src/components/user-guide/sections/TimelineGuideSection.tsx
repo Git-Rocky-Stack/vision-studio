@@ -41,7 +41,7 @@ export function TimelineGuideSection() {
           {
             title: 'Navigate with the keyboard and transport',
             description:
-              'Space plays or pauses. Home and End jump to the start and end of the play range (or the sequence). Left and Right seek 250 ms; hold Shift to seek 1 second. The transport buttons are Start, Back, Play, Stop, Next, and End; Back and Next step one frame. Loop and speed (0.5, 1, or 2 times) are set in the Storyboard mode bar and apply to all timeline playback.',
+              'Space plays or pauses, unless a button or other control has focus, which Space then presses. Home and End jump to the start and end of the play range (or the sequence). Left and Right seek 250 ms; hold Shift to seek 1 second. The transport buttons are Start, Back, Play, Stop, Next, and End; Back and Next step one frame. Loop and speed (0.5, 1, or 2 times) are set in the Storyboard mode bar and apply to all timeline playback.',
           },
           {
             title: 'Set an in/out range',
@@ -61,7 +61,7 @@ export function TimelineGuideSection() {
           {
             title: 'Export when ready',
             description:
-              'Use Export MP4 in the tool row; it is enabled once the sequence has a clip. The dialog summarizes the scope, range, and frame size before encoding. A clip whose media is missing, or a Wipe or Zoom transition, stops the export with a message naming the problem. A successful export offers Open MP4 and Show In Folder; Show In Folder works for files saved in your managed output folder or in Desktop, Documents, Downloads, Pictures, or Videos.',
+              'Use Export MP4 in the tool row; it is enabled once the sequence has a clip. The dialog summarizes the scope, range, and frame size before encoding. A clip whose media is missing, or a transition with no adjacent clip to blend with, stops the export with a message naming the problem. A successful export offers Open MP4 and Show In Folder; Show In Folder works for files saved in your managed output folder or in Desktop, Documents, Downloads, Pictures, or Videos.',
           },
         ]}
       />
@@ -71,8 +71,8 @@ export function TimelineGuideSection() {
           items={[
             <span>
               Add track in the Tracks pane creates a new track of the same type (video, audio, or
-              image) as the media picked there. Click a track header, or focus it and press Enter,
-              to select the track; Space plays or pauses inside the timeline. Header buttons mute
+              image) as the media picked there. Click a track header, or focus it and press Enter or Space,
+              to select the track. Header buttons mute
               video and audio tracks, solo audio tracks, and hide or lock any track. Muting a video
               track takes its picture out of preview and export, the same as Hide. A track you no
               longer need can be deleted once it is unlocked; its clips go with it after you

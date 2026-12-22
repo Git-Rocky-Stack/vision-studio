@@ -57,8 +57,9 @@ If you would rather use GitHub, open a
 - Remote code execution, privilege escalation, or path traversal in the
   Electron main process, the preload IPC bridge, or the Python backend
 - A renderer reaching capabilities the preload bridge is not supposed to expose
-- Bypassing the **model consent gate** - anything that lets a pickle-format or
-  `trust_remote_code` model load without the explicit consent step
+- Bypassing the **model consent gate** - anything that lets a pickle-format
+  model load without the explicit consent step, or lets a model that needs
+  `trust_remote_code` download or load at all
 - Bypassing **update signature verification**, or getting the updater to
   install an artifact from an unintended origin
 - Disclosure of stored secrets: BYOK provider keys, Hugging Face or CivitAI
