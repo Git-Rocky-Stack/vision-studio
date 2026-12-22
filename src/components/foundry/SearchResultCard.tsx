@@ -178,7 +178,6 @@ export function SearchResultCard({ result }: SearchResultCardProps) {
 
       <ConsentDialog
         open={consentOpen}
-        kind={consentKind ?? 'pickle'}
         modelName={result.name}
         onConfirm={confirmConsent}
         onCancel={() => setConsentOpen(false)}

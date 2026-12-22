@@ -11,7 +11,6 @@ describe('ConsentDialog', () => {
     render(
       <ConsentDialog
         open
-        kind="pickle"
         modelName="Risky Model"
         onConfirm={onConfirm}
         onCancel={vi.fn()}
@@ -22,17 +21,12 @@ describe('ConsentDialog', () => {
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 
-  it('explains the trust_remote_code (runs repo code) risk', () => {
-    render(
-      <ConsentDialog
-        open
-        kind="trust_remote_code"
-        modelName="Risky Model"
-        onConfirm={vi.fn()}
-        onCancel={vi.fn()}
-      />,
-    );
-    expect(screen.getByText(/runs python code/i)).toBeInTheDocument();
+  it('is the pickle warning only: remote code is refused, never consented to', () => {
+    // Models that need trust_remote_code show as Unsupported and the backend
+    // refuses such a grant, so the dialog has no second kind to explain.
+    render(<ConsentDialog open modelName="Risky Model" onConfirm={vi.fn()} onCancel={vi.fn()} />);
+    expect(screen.getByRole('dialog')).toHaveTextContent(/pickle checkpoint/i);
+    expect(screen.queryByText(/repository code|python code|trust_remote_code/i)).toBeNull();
   });
 
   it('invokes onCancel from the cancel control', () => {
@@ -40,7 +34,6 @@ describe('ConsentDialog', () => {
     render(
       <ConsentDialog
         open
-        kind="pickle"
         modelName="Risky Model"
         onConfirm={vi.fn()}
         onCancel={onCancel}
@@ -54,7 +47,6 @@ describe('ConsentDialog', () => {
     render(
       <ConsentDialog
         open={false}
-        kind="pickle"
         modelName="Risky Model"
         onConfirm={vi.fn()}
         onCancel={vi.fn()}

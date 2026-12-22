@@ -68,6 +68,30 @@ class ConsentApiTests(unittest.TestCase):
         self.assertEqual(revoked.status_code, 200)
         self.assertFalse(revoked.json()["pickle"])
 
+    def test_trust_remote_code_grant_is_refused_with_a_code(self):
+        # U3: no loader runs repo-authored code and no consent changes that,
+        # so the route refuses the grant itself through the refusal contract
+        # (the app words remote-code-unsupported) and records nothing.
+        response = self.client.post(
+            "/api/models/consent",
+            json={"model_id": "m-test", "kind": "trust_remote_code", "granted": True},
+        )
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(
+            response.json()["detail"]["error_code"], "remote-code-unsupported"
+        )
+        self.assertFalse(main.consent_store.get("m-test")["trust_remote_code"])
+        self.assertEqual(main.consent_store.audit(), [])
+
+    def test_a_legacy_trust_remote_code_grant_can_still_be_revoked(self):
+        main.consent_store.grant("m-test", "trust_remote_code")
+        response = self.client.post(
+            "/api/models/consent",
+            json={"model_id": "m-test", "kind": "trust_remote_code", "granted": False},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.json()["trust_remote_code"])
+
     def test_unknown_kind_is_400(self):
         response = self.client.post(
             "/api/models/consent",
@@ -112,10 +136,9 @@ class ConsentApiTests(unittest.TestCase):
         enq.assert_called_once()
 
     def test_trust_remote_code_download_stays_refused_even_with_consent(self):
-        self.client.post(
-            "/api/models/consent",
-            json={"model_id": "m-test", "kind": "trust_remote_code", "granted": True},
-        )
+        # A grant recorded before the route refused them (consents.json from an
+        # older build) still unlocks nothing.
+        main.consent_store.grant("m-test", "trust_remote_code")
         with mock.patch.object(
             main.model_registry,
             "get_record",

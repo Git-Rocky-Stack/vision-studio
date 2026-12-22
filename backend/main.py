@@ -2881,8 +2881,16 @@ async def set_consent(request: Request, body: ConsentRequestSchema):
     """Grant/revoke per-model consent. Deliberate, logged; deny is the default.
 
     Declared BEFORE the dynamic /api/models/{model_id} route so the literal
-    'consent' path is not captured as a model id.
+    'consent' path is not captured as a model id. A trust_remote_code grant
+    is refused (422 remote-code-unsupported): no loader runs repo code and no
+    consent changes that (U3). Revoking an older grant stays allowed.
     """
+    if body.granted and body.kind == "trust_remote_code":
+        logger.warning("Refused a trust_remote_code consent grant: remote code is never run.")
+        raise refusal(
+            422, "remote-code-unsupported",
+            "Remote code is never run, so trust_remote_code consent cannot be granted.",
+        )
     try:
         if body.granted:
             consent_store.grant(body.model_id, body.kind)
