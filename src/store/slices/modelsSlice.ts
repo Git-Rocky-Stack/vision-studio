@@ -26,7 +26,7 @@ export const modelsInitialState = {
   // Hub search (M4). Transient browse state - none of it is persisted
   // (the appStore partialize allowlist excludes the whole group).
   searchResults: [] as SearchResult[],
-  searchStatus: 'idle' as 'idle' | 'loading' | 'ready' | 'offline',
+  searchStatus: 'idle' as 'idle' | 'loading' | 'ready' | 'offline' | 'failed',
   searchQuery: '',
   searchSource: 'hf' as SearchSource,
   searchPage: 1,
@@ -202,9 +202,11 @@ export function createModelsActions(set: AppSet, get: AppGet) {
           page,
           nsfw,
         )) as SearchResponse;
+        // A warning without offline means the hub answered with an error or
+        // the search itself failed: not a connection problem, not "no results".
         set({
           searchResults: response.results ?? [],
-          searchStatus: response.offline ? 'offline' : 'ready',
+          searchStatus: response.offline ? 'offline' : response.warning ? 'failed' : 'ready',
           searchWarning: response.warning ?? null,
         });
       } catch {

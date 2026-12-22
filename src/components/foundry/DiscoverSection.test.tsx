@@ -98,6 +98,17 @@ describe('DiscoverSection', () => {
     expect(screen.getByText(/no network/i)).toBeInTheDocument();
   });
 
+  it('says the search failed, not that there were no results, when the hub refuses it', () => {
+    useAppStore.setState({
+      searchStatus: 'failed',
+      searchResults: [],
+      searchWarning: 'Search failed: the hub answered HTTP 401. Check the access token in Settings.',
+    } as never);
+    render(<DiscoverSection />);
+    expect(screen.getByRole('alert')).toHaveTextContent('HTTP 401');
+    expect(screen.queryByText(/no results/i)).not.toBeInTheDocument();
+  });
+
   it('lists result names when the search is ready', () => {
     useAppStore.setState({
       searchStatus: 'ready',

@@ -2804,6 +2804,59 @@ async def set_consent(request: Request, body: ConsentRequestSchema):
 _hub_search_cache = hub_search.HubSearchCache()
 
 
+def _network_error_types() -> tuple:
+    """Exception types that mean "could not reach the hub" (offline), as
+    opposed to the hub answering with an error or a bug in the search code."""
+    import socket
+    import urllib.error
+
+    types: List[type] = [ConnectionError, TimeoutError, socket.gaierror, urllib.error.URLError]
+    try:
+        import requests
+
+        types += [requests.exceptions.ConnectionError, requests.exceptions.Timeout]
+    except ImportError:  # pragma: no cover - requests is a runtime dependency
+        pass
+    try:
+        import httpx
+
+        types.append(httpx.TransportError)
+    except ImportError:
+        pass
+    try:
+        from huggingface_hub.errors import OfflineModeIsEnabled
+
+        types.append(OfflineModeIsEnabled)
+    except ImportError:
+        pass
+    return tuple(types)
+
+
+_NETWORK_ERROR_TYPES = _network_error_types()
+
+
+def _exception_chain(exc: BaseException):
+    seen = set()
+    current: Optional[BaseException] = exc
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        yield current
+        current = current.__cause__ or current.__context__
+
+
+def _is_network_failure(exc: BaseException) -> bool:
+    return any(isinstance(item, _NETWORK_ERROR_TYPES) for item in _exception_chain(exc))
+
+
+def _http_status_of(exc: BaseException) -> Optional[int]:
+    """The HTTP status a hub answered with (requests / httpx / hf_hub errors)."""
+    for item in _exception_chain(exc):
+        status = getattr(getattr(item, "response", None), "status_code", None)
+        if isinstance(status, int):
+            return status
+    return None
+
+
 @app.get("/api/models/search", response_model=SearchResponseSchema, tags=["Models"])
 @limiter.limit("30/minute")
 async def search_models(
@@ -2859,9 +2912,27 @@ async def search_models(
                 ),
             )
     except Exception as exc:
+        # Messages may carry URLs or token fragments: only the type name (and
+        # an HTTP status) reaches the response; the log keeps the detail.
+        if _is_network_failure(exc):
+            logger.info("Model search (%s) is offline: %s", source, type(exc).__name__)
+            return SearchResponseSchema(
+                source=source, query=q, page=page, results=[],
+                offline=True, warning=f"search unavailable: {type(exc).__name__}",
+            )
+        status = _http_status_of(exc)
+        if status is not None:
+            logger.warning("Model search (%s) was refused by the hub: HTTP %s", source, status)
+            warning = f"Search failed: the hub answered HTTP {status}."
+            if status in (401, 403):
+                warning += " Check the access token in Settings."
+            elif status == 429:
+                warning += " Too many searches; wait a minute and try again."
+        else:
+            logger.exception("Model search (%s) failed", source)
+            warning = f"Search failed ({type(exc).__name__}). See the backend log for details."
         return SearchResponseSchema(
-            source=source, query=q, page=page, results=[],
-            offline=True, warning=f"search unavailable: {type(exc).__name__}",
+            source=source, query=q, page=page, results=[], offline=False, warning=warning,
         )
     model_registry.register_transient([_search_result_to_record(r) for r in results])
     return SearchResponseSchema(

@@ -397,7 +397,8 @@ export interface AppState {
   detectedRoots: DetectedRoot[];
   // Hub search (M4) - transient, never persisted
   searchResults: SearchResult[];
-  searchStatus: 'idle' | 'loading' | 'ready' | 'offline';
+  /** 'offline': the hub could not be reached; 'failed': it was reached but the search failed. */
+  searchStatus: 'idle' | 'loading' | 'ready' | 'offline' | 'failed';
   searchQuery: string;
   searchSource: SearchSource;
   searchPage: number;

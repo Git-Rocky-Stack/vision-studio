@@ -144,6 +144,19 @@ describe('modelsSlice hub search actions', () => {
     expect(state.searchWarning).toBeNull();
   });
 
+  it('searchModels marks a reachable hub that refused the search as failed, not offline', async () => {
+    const search = vi.fn().mockResolvedValue(
+      makeSearchResponse({ results: [], offline: false, warning: 'Search failed: the hub answered HTTP 429.' }),
+    );
+    mockModelsApi({ search });
+
+    await useAppStore.getState().searchModels('sdxl', 'hf');
+
+    const state = useAppStore.getState();
+    expect(state.searchStatus).toBe('failed');
+    expect(state.searchWarning).toBe('Search failed: the hub answered HTTP 429.');
+  });
+
   it('searchModels transitions loading -> offline with the warning surfaced', async () => {
     const search = vi.fn().mockResolvedValue(
       makeSearchResponse({ results: [], offline: true, warning: 'Model search failed' }),

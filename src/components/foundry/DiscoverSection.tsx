@@ -127,6 +127,16 @@ export function DiscoverSection() {
         </div>
       )}
 
+      {searchStatus === 'failed' && (
+        <div
+          role="alert"
+          className="flex items-center gap-2 rounded-md border border-status-error/40 bg-status-error/5 px-3 py-2 text-status-error"
+        >
+          <Led color="rec" />
+          <span>{searchWarning ?? 'Search failed. Try again.'}</span>
+        </div>
+      )}
+
       {isLoading && (
         <div className="space-y-3">
           <BusyIndicator label={`Searching ${sourceLabel}`} />

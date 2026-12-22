@@ -93,6 +93,37 @@ class SearchApiTests(unittest.TestCase):
         # URLs or token fragments); only the type name is surfaced.
         self.assertNotIn("dns down", body["warning"])
 
+    def _search_failing_with(self, error):
+        with mock.patch.object(main.hub_search, "search_hf", side_effect=error):
+            response = self.client.get("/api/models/search", params={"q": "sdxl"})
+        self.assertEqual(response.status_code, 200)
+        return response.json()
+
+    def test_a_requests_timeout_is_offline(self):
+        import requests
+
+        body = self._search_failing_with(requests.exceptions.ConnectTimeout("connect timed out"))
+        self.assertTrue(body["offline"])
+
+    def test_a_hub_refusal_is_not_reported_as_offline(self):
+        import requests
+
+        refusal = requests.exceptions.HTTPError("401 for url https://huggingface.co/api?token=secret")
+        refusal.response = mock.Mock(status_code=401)
+        body = self._search_failing_with(refusal)
+        self.assertFalse(body["offline"])
+        self.assertEqual(body["results"], [])
+        self.assertIn("HTTP 401", body["warning"])
+        self.assertIn("access token", body["warning"])
+        self.assertNotIn("secret", body["warning"])
+
+    def test_a_search_bug_is_logged_and_not_reported_as_offline(self):
+        with self.assertLogs("main", level="ERROR") as logs:
+            body = self._search_failing_with(KeyError("siblings"))
+        self.assertFalse(body["offline"])
+        self.assertIn("KeyError", body["warning"])
+        self.assertTrue(any("Model search (hf) failed" in line for line in logs.output))
+
     def test_unknown_source_is_400(self):
         response = self.client.get("/api/models/search", params={"q": "x", "source": "ebay"})
         self.assertEqual(response.status_code, 400)
