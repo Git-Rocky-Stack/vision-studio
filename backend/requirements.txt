@@ -1,9 +1,10 @@
 # Vision Studio backend - server dependencies (loose floors).
 #
-# This file is for development and the lightweight CI test environment: it
-# installs the HTTP server and media stack WITHOUT the multi-GB generation
-# stack (torch, diffusers, ...), whose code paths are import-guarded and
-# skip in tests. Test tooling lives in requirements-dev.txt.
+# This file is for a lightweight development environment: it installs the
+# HTTP server and media stack WITHOUT the multi-GB generation stack (torch,
+# diffusers, ...), whose code paths are import-guarded and skip in tests.
+# Test tooling lives in requirements-dev.txt. CI installs the hash-locked
+# equivalent, requirements/dev-linux.txt, instead of either file.
 #
 # The release bundle never installs from this file. It installs the exact,
 # hash-locked set in requirements/runtime-<platform>.txt and

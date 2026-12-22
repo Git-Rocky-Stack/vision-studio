@@ -81,7 +81,7 @@ A professional AI-powered desktop application for image and video generation. No
 - **GPU Acceleration** - per-optimization Performance panel (SDPA, channels-last, torch.compile, attention slicing, int8/fp8 quantization, and TensorRT - bundled on Windows/Linux, enabled per model family once that family passes the TensorRT correctness sweep) tuned to your hardware
 - **Batch Generation** - queue a list of prompts at once, one job per prompt, with one-click prompt variations
 - **Project Templates** - eight starting points (YouTube thumbnail, TikTok/Reels, Instagram post, stories, cinematic wide, product showcase, AI portrait, and 4K wallpaper) that set the model, prompt scaffold, steps and CFG for a new project
-- **Private by Default** - generation runs on your machine and every route starts on Local; no telemetry or analytics. The app goes online for model searches and downloads you start, an automatic update check, and any cloud route you configure
+- **Private by Default** - generation runs on your machine and every route starts on Local; no telemetry or analytics. The app goes online for model searches and downloads you start, an automatic update check (Windows and Linux; the macOS updater is off), and any cloud route you configure
 
 ## Quick Start (End Users)
 
@@ -152,8 +152,9 @@ npm run package:win    # macOS/Linux are built in CI (PyInstaller can't cross-co
 Use your system Python installation:
 
 ```bash
-# Windows - one step: the pinned PyTorch, requirements.txt and the generation
-# stack, using the release build's own install steps (needs Python 3.12)
+# Windows - one step: the pinned PyTorch, the hash-locked runtime (server and
+# generation stack) and, with an NVIDIA GPU, TensorRT, using the release
+# build's own install steps (needs Python 3.12)
 setup-python.bat
 
 # Linux (NVIDIA) - the same hash-locked wheels the release bundles
@@ -179,12 +180,16 @@ npm run dev
 `npm run dev` starts the engine with `backend/venv`'s Python whenever that
 venv exists, so the venv does not have to be activated in the shell that runs
 it. To use a different interpreter, set `VISION_STUDIO_PYTHON` to its absolute
-path (UNC paths are refused); the app has no Python-path setting.
+path (UNC paths are refused); the app has no Python-path setting. A backend
+bundle built by `npm run build:backend` (in `backend/dist/` or
+`resources/backend/`) takes precedence over both: while one exists,
+`npm run dev` runs it and ignores `VISION_STUDIO_PYTHON`.
 
-`requirements.txt` holds the server and test dependencies only. The second
-`pip install` is the generation stack the release build bundles
-(`BUNDLED_RUNTIME_PACKAGES` in [`build-backend.cjs`](build-backend.cjs));
-without it the backend starts but cannot generate. On Windows,
+The runtime lock (the second `pip install`) is everything the release build
+bundles besides torch: the server and the generation stack
+(`BUNDLED_RUNTIME_PACKAGES` in [`build-backend.cjs`](build-backend.cjs)).
+`backend/requirements.txt` holds only the server dependencies, as loose floors;
+a backend installed from it alone starts but cannot generate. On Windows,
 `setup-python.bat` runs
 [`scripts/setup-dev-backend.cjs`](scripts/setup-dev-backend.cjs), which calls
 those same `build-backend.cjs` steps and finishes with the import check the
@@ -197,16 +202,20 @@ Vision Studio can hand work to a ComfyUI server you already run:
 1. Install [ComfyUI](https://github.com/comfyanonymous/ComfyUI) separately and start it
 2. Start Vision Studio. At startup the backend connects to `http://127.0.0.1:8188`,
    or to the address in the `COMFYUI_URL` environment variable (no `.env` file is read)
-3. While connected, plain image jobs and image-to-video jobs run on ComfyUI;
-   text-to-video jobs, and image jobs with ControlNet, reference, inpaint or other
-   canvas layers, stay on the built-in engine
+3. While connected, plain image jobs and Stable Video Diffusion image-to-video
+   jobs run on ComfyUI; text-to-video jobs, other video models, jobs with LoRAs,
+   and image jobs with ControlNet, reference, inpaint or other canvas layers stay
+   on the built-in engine
 
-The hand-off uses fixed checkpoint file names (for example `flux1-dev.safetensors`)
-and does not pass LoRAs. Every image-to-video job becomes ComfyUI's SVD-XT
-workflow (14 frames), which does not receive the model, prompt or duration.
-(Versions before 3.5.0 also sent text-to-video jobs there, where they failed for want
-of an input image.) Start Vision Studio without ComfyUI running to keep every job
-on the built-in engine.
+The hand-off maps each model to a fixed checkpoint file name (for example
+`flux1-dev.safetensors`) and each scheduler to the matching ComfyUI sampler; a
+model or scheduler with no mapping, such as an imported checkpoint, runs on the
+built-in engine instead. An image-to-video job there runs ComfyUI's SVD-XT
+workflow (14 frames), which does not receive the prompt or duration. (In 3.5.0
+and earlier the hand-off ran an unmapped model as FLUX.1 [dev], dropped LoRAs,
+and ran SVD-XT whatever video model was chosen; versions before 3.5.0 also sent
+text-to-video jobs there, where they failed for want of an input image.) Start
+Vision Studio without ComfyUI running to keep every job on the built-in engine.
 
 ## Bundling the Python Backend
 
@@ -242,7 +251,7 @@ vision-studio/
 ├── shared/                # IPC contract (zod) shared by preload and handlers
 │
 ├── src/                   # React frontend
-│   ├── components/       # UI components (22 categories)
+│   ├── components/       # UI components (20 categories)
 │   ├── pages/            # Panel views
 │   ├── features/         # Domain logic per area
 │   ├── store/            # Zustand state (16 slices)
@@ -370,7 +379,7 @@ covers the rest, including where the logs are.
 ### Models not downloading
 - Check internet connection
 - Gated models (FLUX.1 [dev], Stable Diffusion 3.5): accept the license on Hugging Face (the Foundry's **Accept license** link opens it) and paste an access token into the Foundry header. It is saved encrypted and kept across launches, or kept until you quit where the OS offers no encryption (versions before 3.5.0 keep it only until you quit)
-- Or download the files yourself and add their folder with **Add folder** in the Foundry's library roots
+- Or download the files yourself and add their folder with **Add folder** in the Foundry's library roots (a folder on a network share must be mapped to a drive letter first; `\\server\share` paths are refused)
 
 ## Testing
 
@@ -410,7 +419,7 @@ numbers, because they change with nearly every pull request.
 | Layer | Framework | Count it with | What it covers |
 |-------|-----------|---------------|----------------|
 | Unit + Component + Integration | Vitest 5.1 | `npx vitest run` | Pure logic, Zustand store, Electron services, React components, API/workflow contracts, plus repo gates: Carbon Pro tokens, palette discipline, UI glyphs, preload-bridge mount paths, Playwright port, CI type-check, archived-doc provenance, documentation links, shipped dependency overrides, pinned torch stack |
-| E2E + Visual | Playwright 1.65 | `npx playwright test --list` | Electron end-to-end, accessibility (axe-core), performance budgets, and the visual-regression suite (per-platform baselines for Windows and Linux) |
+| E2E + Visual | Playwright 1.66 | `npx playwright test --list` | Electron end-to-end, accessibility (axe-core), performance budgets, and the visual-regression suite (per-platform baselines for Windows and Linux) |
 | Backend | pytest | `cd backend && python -m pytest --collect-only -q` | FastAPI + foundry + services; import-safe collection on CI, real model runs are local |
 | Backend benchmarks (opt-in) | pytest-benchmark | `cd backend && python -m pytest tests/benchmarks -o addopts="" --benchmark-only --collect-only -q` | Excluded from the default run by `backend/pytest.ini`; needs the GPU/model stack |
 

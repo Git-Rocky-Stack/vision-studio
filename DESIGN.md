@@ -13,7 +13,7 @@
 
 - **What this is:** Vision Studio is a professional, local-first AI image and video generation desktop app (Electron). Generation runs on the user's own GPU by default - FLUX.1, Stable Diffusion 3.5, SDXL, SD 1.5, LTX Video, Stable Video Diffusion, AnimateDiff. Hosted generation through OpenRouter or Hugging Face is opt-in and uses the user's own key. No subscription, no usage caps.
 - **Who it's for:** Creators with serious GPU rigs who want a polished, local-first console: the "I run my own ComfyUI but want professional gear" audience.
-- **Project type:** Electron 42 + React 19 + TypeScript + Vite + Tailwind CSS v4. Custom panel layout (`src/components/layout/DockviewLayout.tsx` - the name is historical; the `dockview` library is not a dependency), Konva canvas, Framer Motion, Zustand.
+- **Project type:** Electron 45 + React 19 + TypeScript + Vite + Tailwind CSS v4. Custom panel layout (`src/components/layout/DockviewLayout.tsx` - the name is historical; the `dockview` library is not a dependency), Konva canvas, Framer Motion, Zustand.
 - **Memorable thing:** *"This isn't software. It's professional gear that happens to run on my machine. Built like a CDJ-3000."*
 
 **App vs website (instrument vs showroom):** The website is a marketing surface you glance at; the app is a dense tool you operate for hours. The app inherits the *visual language*: IBM Plex type, mono-UPPERCASE labels, machined edges, hardware depth, mechanical motion, chrome accent: but applies hardware primitives (faceplates, LEDs, LCDs, VU meters) in service of real tool functions, never as decoration. Information density and usability win every tie.
@@ -111,7 +111,7 @@ The app's **canonical token names** are kept (the `carbon-pro-tokens.test.ts` co
 
 ## Spacing
 
-The app's **8-point `--space-*` grid** is retained (4 / 8 / 12 / 16 / 20 / 24 / 32 / 40 / 48 / 64 / 80 / 96). Do **not** introduce `--spacing-*` tokens: Tailwind v4 would generate conflicting spacing utilities and `tailwind-source.test.ts` enforces this. (The website's Fibonacci `--spacing-1..7` cadence is *not* mirrored, for this reason.) Density is **professional compact**.
+The app's **8-point `--space-*` grid** is retained (4 / 8 / 12 / 16 / 20 / 24 / 32 / 40 / 48 / 64 / 80 / 96). Do **not** introduce `--spacing-*` tokens: Tailwind v4 would generate conflicting spacing utilities. No test catches one (`tailwind-source.test.ts` only rejects placeholder arbitrary utilities), so review must. (The website's Fibonacci `--spacing-1..7` cadence is *not* mirrored, for this reason.) Density is **professional compact**.
 
 ---
 
@@ -181,7 +181,7 @@ Workspace navigation is a row of named tabs in the header (Generate, Canvas, Sto
 
 Hardware primitives live in `src/components/hardware/`. Each must do **real work**: drive a parameter, show real state, trigger an action. Cosplay-only primitives are anti-slop.
 
-Ported / available (exported from `src/components/hardware/index.ts`): `MonoLabel`, `Led`, `Lcd` (the segmented-LCD readout), `Faceplate` (draws its own corner bolts through `HexBoltSet`; `HexBolt` is not used on its own anywhere in the app), `ChromeButton`, `RecessedWell`, `PadButton`. Extend from the website's library (`Knob`, `RockerSwitch`, VU meters, `JogWheel`, etc.) as real tool needs arise: port deliberately, wired to actual state.
+Ported / available (exported from `src/components/hardware/index.ts`): `MonoLabel`, `Led`, `Lcd` (the segmented-LCD readout), `Faceplate` (draws its own corner bolts through `HexBoltSet`; `HexBolt` is not used on its own anywhere in the app), `RecessedWell`, `PadButton`. The primary chrome-cap action is `Button` (variant `primary`, size `lg` for the large CTA); `ChromeButton` was folded into it. Extend from the website's library (`Knob`, `RockerSwitch`, VU meters, `JogWheel`, etc.) as real tool needs arise: port deliberately, wired to actual state.
 
 ---
 

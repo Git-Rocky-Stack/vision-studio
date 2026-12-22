@@ -92,7 +92,11 @@ Then set up the Python backend in `backend/venv`. `npm run dev` starts the
 backend with that venv's Python whenever it exists, so it does not have to be
 activated in the shell that runs the app. To run a different interpreter, set
 `VISION_STUDIO_PYTHON` to its absolute path (it must exist; UNC paths are
-refused). There is no Python-path setting in the app.
+refused). There is no Python-path setting in the app. A backend bundle built by
+`npm run build:backend` (in `backend/dist/` or `resources/backend/`) takes
+precedence over both: while one exists, `npm run dev` runs it and ignores
+`VISION_STUDIO_PYTHON` (`resolveBundledBackendPath()` and
+`resolveBackendCommand()` in `electron/services/backendProcess.ts`).
 
 **Any platform, one step** - runs `build-backend.cjs`'s own install steps (the
 pinned PyTorch and the hash-locked runtime from `backend/requirements/`) and
@@ -225,9 +229,9 @@ Approximate sizes, from the release artifacts listed in
 | Command | Description | Output |
 |---------|-------------|--------|
 | `npm run build:backend` | PyInstaller one-folder backend bundle -> `resources/backend/` (roughly 30-60 min) | ~6.1 GB on Windows (incl. ~2.4 GB TensorRT) |
-| `npm run package:win` | nsis-web installer + portable zip | ~1 MB `Setup.exe` stub, ~2.56 GB `.nsis.7z` app package, ~2.6 GB portable zip |
-| `npm run package:mac` | Apple Silicon `.dmg` + `.zip` (CI) | ~527 MB dmg |
-| `npm run package:linux` | x64 `.AppImage` (CI) | ~3.3 GB |
+| `npm run package:win` | nsis-web installer + portable zip | ~1 MB `Setup.exe` stub, ~4.07 GB `.nsis.7z` app package, ~4.44 GB portable zip |
+| `npm run package:mac` | Apple Silicon `.dmg` + `.zip` (CI) | ~615 MB dmg |
+| `npm run package:linux` | x64 `.AppImage` (CI) | ~7.25 GB (with TensorRT) |
 | `npm run package` | electron-builder for the platform you are on | as above |
 
 See [BUNDLING.md](BUNDLING.md) for detailed bundling options.
@@ -306,7 +310,7 @@ the current number for its layer.
 | Layer | Framework | Count it with |
 |-------|-----------|---------------|
 | Frontend (unit + component + integration + repo gates) | Vitest 5.1 | `npx vitest run` (summary line: test files and tests) |
-| E2E | Playwright 1.65 | `npx playwright test --list` |
+| E2E | Playwright 1.66 | `npx playwright test --list` |
 | Backend (unit + integration) | pytest | `cd backend && python -m pytest --collect-only -q` |
 | Backend (benchmark, opt-in) | pytest-benchmark | `cd backend && python -m pytest tests/benchmarks -o addopts="" -o timeout=0 --benchmark-only --collect-only -q` |
 
@@ -339,12 +343,12 @@ npm run typecheck
 - **Explicit return types** - Required for exported functions
 
 ```typescript
-// ✅ Good
+// Good
 export function formatDate(date: Date): string {
   return date.toLocaleDateString();
 }
 
-// ❌ Avoid
+// Avoid
 const formatDate = (date: any) => {
   return date.toString();
 };
@@ -361,7 +365,7 @@ const formatDate = (date: any) => {
   `.mono-label` for UI labels
 
 ```tsx
-// ✅ Good - uses the depth layer and type classes from src/index.css
+// Good: uses the depth layer and type classes from src/index.css
 <div className="raised-panel flex flex-col gap-2 p-4">
   <h2 className="type-section text-text-primary">
     Title
@@ -374,25 +378,31 @@ const formatDate = (date: any) => {
 | Type | File Name | Component Name | Example |
 |------|-----------|----------------|---------|
 | Components | `PascalCase.tsx` | `PascalCase` | `Button.tsx` → `export function Button()` |
-| Utilities | `camelCase.ts` | `camelCase` | `formatDate.ts` → `export function formatDate()` |
-| Constants | `UPPER_CASE.ts` | `UPPER_CASE` | `strings.ts` → `export const BUTTON_LABELS` |
-| Hooks | `useSomething.ts` | `useSomething` | `useToast.ts` → `export function useToast()` |
+| Utilities | `camelCase.ts` | `camelCase` | `formatUtils.ts` → `export function formatBytes()` |
+| Constants | `camelCase.ts` | `UPPER_CASE` | `strings.ts` → `export const UI_STRINGS` |
+| Hooks | `useSomething.ts` | `useSomething` | `useReducedMotion.ts` → `export function useReducedMotion()` |
 
 ### State Management (Zustand)
 
 ```typescript
-// Store pattern (src/store/appStore.ts)
-interface AppState {
-  isLoading: boolean;
-  prompts: Prompt[];
-  setPrompts: (prompts: Prompt[]) => void;
+// One store, built from slices: each src/store/slices/*Slice.ts exports its
+// initial state and an actions factory, and src/store/appStore.ts spreads
+// them all into a single persisted create() call (types in appStore.types.ts).
+export const exampleInitialState = {
+  isLoading: false,
+};
+
+export function createExampleActions(set: AppSet, _get: AppGet) {
+  return {
+    setLoading: (isLoading: boolean) => set({ isLoading }),
+  };
 }
 
-export const useAppStore = create<AppState>((set) => ({
-  isLoading: false,
-  prompts: [],
-  setPrompts: (prompts) => set({ prompts }),
-}));
+// Reading several fields: one selector, wrapped in useShallow
+// (import { useShallow } from 'zustand/react/shallow')
+const { activeTab, setActiveTab } = useAppStore(
+  useShallow((s) => ({ activeTab: s.activeTab, setActiveTab: s.setActiveTab })),
+);
 ```
 
 ### Commit Message Format
@@ -453,13 +463,13 @@ fix(generate): Resolve WebSocket connection timeout
 
 All PRs must pass the [PR Gate](.github/workflows/pr-gate.yml) jobs:
 
-- ✅ **TypeScript** - `npm run typecheck`
-- ✅ **ESLint** - `npm run lint` (zero warnings)
-- ✅ **Production Build** - `npm run build`
-- ✅ **Lockfile** - `package-lock.json` matches `package.json` under npm 10
-- ✅ **Dependency Audit** - `npm run audit:prod`
-- ✅ **Frontend Tests** - `npm test` (all Vitest layers)
-- ✅ **Backend Tests** - `python -m pytest`, plus `pip-audit` on the locked runtime
+- **TypeScript** - `npm run typecheck`
+- **ESLint** - `npm run lint` (zero warnings)
+- **Production Build** - `npm run build`
+- **Lockfile** - `package-lock.json` matches `package.json` under npm 10
+- **Dependency Audit** - `npm run audit:prod`
+- **Frontend Tests** - `npm test` (all Vitest layers)
+- **Backend Tests** - `python -m pytest`, plus `pip-audit` on the locked runtime
 
 E2E is not part of the gate; run `npm run test:e2e` yourself for UI changes.
 The pre-commit hook (lint-staged) runs typecheck, lint and the full Vitest
@@ -513,7 +523,7 @@ If applicable, add screenshots.
 - Node: [e.g., v22.22.2]
 - Python: [e.g., 3.12.8]
 - GPU: [e.g., RTX 4070]
-- App Version: [e.g., 3.4.1]
+- App Version: [e.g., 3.5.0]
 
 **Logs**
 ```
@@ -560,4 +570,4 @@ Mockups, examples, or references.
 - See [BUNDLING.md](BUNDLING.md) for Python bundling details
 - Review existing [issues](https://github.com/Git-Rocky-Stack/vision-studio/issues) for similar problems
 
-Thank you for contributing to Vision Studio! 🎨
+Thank you for contributing to Vision Studio.
