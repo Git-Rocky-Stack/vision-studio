@@ -18,17 +18,21 @@ import os
 import tempfile
 import threading
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Tuple
+from pathlib import Path
+from typing import Any, Dict, Iterable, List, Tuple
 
 from foundry.hf_cache import scan_hf_cache
 from foundry.indexer import artifact_to_record, scan_tree
 from foundry.library_roots import RootsStore
 from foundry.model_record import ModelRecord
 from foundry.registry import ModelRegistry
+from foundry.safetensors_header import detect_diffusers_dir
 
 logger = logging.getLogger(__name__)
 
-_APP_ROOT_ID = "__app__"
+# Records indexed from the app-managed models dir carry this library root id.
+# It is not a removable library root: the app owns those files outright.
+APP_ROOT_ID = "__app__"
 
 # Folders under the app-managed models dir that hold no library models: the
 # Foundry's own state, compiler caches, and the AI Director's text embedder
@@ -36,6 +40,27 @@ _APP_ROOT_ID = "__app__"
 # transformers model that would otherwise be indexed as an unknown
 # safetensors artifact and listed in the model library).
 APP_TREE_EXCLUDED_DIRS = (".foundry", ".cache", "text-embedder")
+
+def app_owned_locations(locations: Iterable[str], models_dir: str) -> List[str]:
+    """The locations of an app-managed record that the app may delete.
+
+    A location qualifies only while it exists strictly inside ``models_dir``,
+    outside the Foundry's own top-level folders. A folder qualifies only while
+    it is still a diffusers pipeline (it holds model_index.json), so a delete
+    can never take a category folder or the models dir itself.
+    """
+    root = Path(models_dir).resolve()
+    owned: List[str] = []
+    for location in locations:
+        path = Path(location).resolve()
+        if path == root or root not in path.parents:
+            continue
+        if path.relative_to(root).parts[0] in APP_TREE_EXCLUDED_DIRS:
+            continue
+        if path.is_file() or (path.is_dir() and detect_diffusers_dir(str(path))):
+            owned.append(str(path))
+    return owned
+
 
 # index_state.json layout. v1 (legacy) was the bare signatures dict; v2 wraps
 # it and adds the last good records per library root so an unmounted root
@@ -204,7 +229,7 @@ class IndexService:
         indexed: List[ModelRecord] = []
 
         # Feed 1: the app-managed tree (closes the M1 flat-file presence TODO).
-        indexed.extend(self._scan_root(_APP_ROOT_ID, self._models_dir, "comfyui", reconciliation))
+        indexed.extend(self._scan_root(APP_ROOT_ID, self._models_dir, "comfyui", reconciliation))
 
         # Feed 2: the HF cache, reconciled by repo_id+revision.
         cache = scan_hf_cache(self._catalog_by_repo())
@@ -239,11 +264,11 @@ class IndexService:
     ) -> List[ModelRecord]:
         artifacts, next_signatures = scan_tree(
             path, layout_hint, root_id, self._signatures.get(root_id, {}),
-            excluded_top_level_dirs=APP_TREE_EXCLUDED_DIRS if root_id == _APP_ROOT_ID else (),
+            excluded_top_level_dirs=APP_TREE_EXCLUDED_DIRS if root_id == APP_ROOT_ID else (),
         )
         self._signatures[root_id] = next_signatures
         records = [artifact_to_record(artifact, reconciliation) for artifact in artifacts]
-        if root_id != _APP_ROOT_ID:
+        if root_id != APP_ROOT_ID:
             self._last_records[root_id] = records
         return records
 

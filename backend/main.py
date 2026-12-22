@@ -131,7 +131,7 @@ from foundry.schemas import (
 from foundry.convert import ConvertUnavailableError, convert_pickle_to_safetensors
 from foundry.download_manager import DownloadManager
 from foundry.library_roots import RootsStore
-from foundry.index_service import IndexService
+from foundry.index_service import APP_ROOT_ID, IndexService, app_owned_locations
 from foundry.provisioning import load_provision_manifest
 from foundry.provision_orchestrator import ProvisionOrchestrator, UnknownProvisionModelsError
 from foundry.download_errors import RemoteCodeUnsupportedError
@@ -3241,8 +3241,10 @@ async def delete_model(request: Request, model_id: str):
     - `model_id`: The unique model identifier
 
     ### Behavior
-    Frees disk space by removing the model files. The model can be re-downloaded later
-    if needed.
+    Frees disk space by removing the model files. A catalog model can be
+    re-downloaded later. A file the app indexed from its own models folder
+    (a download that matched no catalog entry) is removed from that folder.
+    A file in a library folder the user linked is never deleted here.
 
     ### Response
     - `success`: True if model was deleted
@@ -3250,13 +3252,19 @@ async def delete_model(request: Request, model_id: str):
     ### Errors
     - `404`: Model not found or not installed locally
     - `409`: Model is a linked library reference - remove its root instead
+    - `500`: The files could not be removed (for example, another program holds them open)
     """
     record = model_registry.get_record(model_id)
+    owned_locations: List[str] = []
     if record is not None and record.get("source") == "linked":
-        raise HTTPException(
-            status_code=409,
-            detail="This model is a linked library reference - remove its library root instead.",
-        )
+        if record.get("library_root_id") != APP_ROOT_ID:
+            raise HTTPException(
+                status_code=409,
+                detail="This model is a linked library reference - remove its library root instead.",
+            )
+        owned_locations = app_owned_locations(record.get("locations") or [], MODELS_DIR)
+        if not owned_locations:
+            raise HTTPException(status_code=404, detail="Model not found or not installed")
     # A cached pipeline still holds the weights (and, on Windows, open file
     # handles that block the delete): evict it before the files go.
     # Unloading frees GPU memory (gc + empty_cache) and may wait for an
@@ -3267,16 +3275,29 @@ async def delete_model(request: Request, model_id: str):
                 await asyncio.to_thread(generator.unload_model, model_id)
             except Exception as exc:  # noqa: BLE001 - eviction is best-effort
                 logger.warning("Could not evict cached pipeline for %s: %s", model_id, exc)
-    deleted = await model_manager.delete_model(model_id)
-    if not deleted:
+    removal_error: Optional[OSError] = None
+    if owned_locations:
+        # Try every location: one held-open file must not strand the rest.
+        for location in owned_locations:
+            try:
+                await asyncio.to_thread(ModelManager.remove_local_files, location)
+            except OSError as exc:
+                logger.error("Could not remove %s of %s: %s", location, model_id, exc)
+                removal_error = exc
+    elif not await model_manager.delete_model(model_id):
         raise HTTPException(status_code=404, detail="Model not found or not installed")
     # Re-index so the Foundry registry stops reporting the deleted files as
-    # installed. The files are already gone, so a failed scan is not a failed
+    # installed, after a partial removal too. A failed scan is not a failed
     # delete - it is retriable through POST /api/models/scan.
     try:
         await asyncio.to_thread(index_service.scan)
     except Exception as exc:  # noqa: BLE001
         logger.warning("Re-index after deleting %s failed: %s", model_id, exc)
+    if removal_error is not None:
+        raise HTTPException(
+            status_code=500,
+            detail="The model files could not be removed. Close any program using them and try again.",
+        ) from removal_error
     return {"success": True}
 
 

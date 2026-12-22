@@ -1,6 +1,7 @@
 import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { useNoticeStore } from '@/features/notices';
 import { useAppStore } from '@/store/appStore';
 import type { ModelRecord, RuntimePlan } from '@/types/model';
 
@@ -55,7 +56,10 @@ const basePlan: RuntimePlan = {
 };
 
 describe('InstalledModelCard', () => {
-  beforeEach(resetStore);
+  beforeEach(() => {
+    resetStore();
+    useNoticeStore.getState().clear();
+  });
 
   afterEach(() => {
     cleanup();
@@ -71,7 +75,9 @@ describe('InstalledModelCard', () => {
   it('deletes after confirmation and reloads the catalog', async () => {
     const del = vi.fn().mockResolvedValue({ success: true });
     const loadModels = vi.fn();
-    window.electron = { models: { delete: del } } as unknown as typeof window.electron;
+    window.electron = {
+      models: { delete: del },
+    } as unknown as typeof window.electron;
     useAppStore.setState({ loadModels } as never);
     render(<InstalledModelCard model={makeModel()} />);
 
@@ -80,6 +86,77 @@ describe('InstalledModelCard', () => {
 
     await waitFor(() => expect(del).toHaveBeenCalledWith('local:sdxl'));
     await waitFor(() => expect(loadModels).toHaveBeenCalled());
+  });
+
+  it('reports a refused delete and keeps the catalog as it was', async () => {
+    const del = vi.fn().mockResolvedValue({ success: false, error: 'Model delete failed' });
+    const loadModels = vi.fn();
+    window.electron = {
+      models: { delete: del },
+    } as unknown as typeof window.electron;
+    useAppStore.setState({ loadModels } as never);
+    render(<InstalledModelCard model={makeModel()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /remove/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /^delete$/i }));
+
+    await waitFor(() =>
+      expect(useNoticeStore.getState().notices[0]?.message).toBe(
+        'Could not remove "SDXL Base": Model delete failed',
+      ),
+    );
+    expect(loadModels).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: /remove/i })).toBeEnabled();
+  });
+
+  it('reports a delete the bridge rejects', async () => {
+    const del = vi.fn().mockRejectedValue(new Error('bridge closed'));
+    window.electron = {
+      models: { delete: del },
+    } as unknown as typeof window.electron;
+    render(<InstalledModelCard model={makeModel()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /remove/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /^delete$/i }));
+
+    await waitFor(() =>
+      expect(useNoticeStore.getState().notices[0]?.message).toBe(
+        'Could not remove "SDXL Base": bridge closed',
+      ),
+    );
+  });
+
+  it('offers no Remove for a model linked from a user library root', () => {
+    render(
+      <InstalledModelCard model={makeModel({ source: 'linked', library_root_id: 'root-1' })} />,
+    );
+
+    expect(screen.queryByRole('button', { name: /remove/i })).not.toBeInTheDocument();
+    expect(screen.getByText(/Remove that root below to drop it/)).toBeInTheDocument();
+  });
+
+  it('offers Remove for a file the app indexed from its own models folder', () => {
+    render(
+      <InstalledModelCard model={makeModel({ source: 'linked', library_root_id: '__app__' })} />,
+    );
+
+    expect(screen.getByRole('button', { name: /remove/i })).toBeInTheDocument();
+  });
+
+  it('reports a refused conversion', async () => {
+    const convertModel = vi.fn().mockResolvedValue({ success: false, error: 'Conversion failed' });
+    const loadModels = vi.fn();
+    useAppStore.setState({ convertModel, loadModels } as never);
+    render(<InstalledModelCard model={makeModel({ format: 'pickle' })} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /convert/i }));
+
+    await waitFor(() =>
+      expect(useNoticeStore.getState().notices[0]?.message).toBe(
+        'Could not convert "SDXL Base": Conversion failed',
+      ),
+    );
+    expect(loadModels).not.toHaveBeenCalled();
   });
 
   it('converts a pickle model', () => {
@@ -97,9 +174,11 @@ describe('InstalledModelCard', () => {
   });
 
   it('resolves and shows hardware fit on demand', async () => {
-    const resolveRuntime = vi
-      .fn()
-      .mockResolvedValue({ ...basePlan, fit: 'fits', readiness: 'Fits comfortably' });
+    const resolveRuntime = vi.fn().mockResolvedValue({
+      ...basePlan,
+      fit: 'fits',
+      readiness: 'Fits comfortably',
+    });
     useAppStore.setState({ resolveRuntime } as never);
     render(<InstalledModelCard model={makeModel()} />);
 

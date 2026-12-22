@@ -120,7 +120,7 @@ describe('the API reference tracks the implementation it documents', () => {
 
     // Each feed the reference advertises has to be a feed scan() really merges.
     expect(section).toMatch(/app tree/i);
-    expect(scanBody).toContain('_APP_ROOT_ID');
+    expect(scanBody).toContain('APP_ROOT_ID');
     expect(section).toMatch(/HF cache/i);
     expect(scanBody).toContain('scan_hf_cache(');
     expect(section).toMatch(/library root/i);

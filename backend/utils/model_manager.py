@@ -275,7 +275,7 @@ class ModelManager:
         
         try:
             # A multi-GB tree takes seconds to remove; keep it off the event loop.
-            await asyncio.to_thread(self._remove_local_files, model_info.local_path)
+            await asyncio.to_thread(self.remove_local_files, model_info.local_path)
 
             model_info.local_path = None
             model_info.status = "not_downloaded"
@@ -287,7 +287,8 @@ class ModelManager:
             return False
     
     @staticmethod
-    def _remove_local_files(local_path: str) -> None:
+    def remove_local_files(local_path: str) -> None:
+        """Remove one model file or folder; a missing path is already gone."""
         if os.path.exists(local_path):
             if os.path.isdir(local_path):
                 shutil.rmtree(local_path)

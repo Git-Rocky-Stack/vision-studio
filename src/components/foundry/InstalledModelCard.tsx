@@ -2,10 +2,30 @@ import { useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { reportActionError } from '@/features/notices';
 import { useAppStore } from '@/store/appStore';
 import type { ModelRecord, RuntimePlan } from '@/types/model';
 import { SecurityBadges } from './SecurityBadges';
 import { FitChip } from './FitChip';
+
+/** Mirrors backend foundry.index_service.APP_ROOT_ID: files the app itself manages. */
+const APP_LIBRARY_ROOT_ID = '__app__';
+
+/**
+ * A model indexed from a library folder the user linked. Its files belong to
+ * the user, so the backend never deletes them: the folder is removed instead.
+ */
+function isUserLibraryModel(model: ModelRecord): boolean {
+  return (
+    model.source === 'linked' &&
+    Boolean(model.library_root_id) &&
+    model.library_root_id !== APP_LIBRARY_ROOT_ID
+  );
+}
+
+function failureText(error: unknown): string {
+  return error instanceof Error ? error.message : 'unknown error';
+}
 
 interface InstalledModelCardProps {
   model: ModelRecord;
@@ -22,10 +42,12 @@ function MetaChip({ children }: { children: React.ReactNode }) {
 
 /**
  * One installed model with its metadata, security posture, and lifecycle
- * actions. Remove confirms through the shared ConfirmDialog before calling
- * models.delete and reloading the catalog; Convert (offered only for pickle
- * checkpoints) calls convertModel; "Check fit" resolves the runtime plan on
- * demand and renders the shared FitChip so the verdict matches Generate.
+ * actions. Remove (not offered for a model linked from a user library folder)
+ * confirms through the shared ConfirmDialog before calling models.delete and
+ * reloading the catalog; Convert (offered only for pickle checkpoints) calls
+ * convertModel. Either action reports a refusal as a notice. "Check fit"
+ * resolves the runtime plan on demand and renders the shared FitChip so the
+ * verdict matches Generate.
  */
 export function InstalledModelCard({ model }: InstalledModelCardProps) {
   const { convertModel, resolveRuntime, loadModels } = useAppStore(
@@ -46,8 +68,16 @@ export function InstalledModelCard({ model }: InstalledModelCardProps) {
   const confirmDelete = async () => {
     setBusy(true);
     try {
-      await window.electron.models.delete(model.id);
+      const result = await window.electron.models.delete(model.id);
+      if (result?.success === false) {
+        reportActionError(
+          `Could not remove "${model.name}": ${result.error ?? 'the backend refused.'}`,
+        );
+        return;
+      }
       await loadModels();
+    } catch (error) {
+      reportActionError(`Could not remove "${model.name}": ${failureText(error)}`);
     } finally {
       setBusy(false);
       setDeleteOpen(false);
@@ -57,8 +87,15 @@ export function InstalledModelCard({ model }: InstalledModelCardProps) {
   const handleConvert = async () => {
     setConverting(true);
     try {
-      await convertModel(model.id);
+      const result = await convertModel(model.id);
+      if (result?.success === false) {
+        const reason = typeof result.error === 'string' ? result.error : 'the backend refused.';
+        reportActionError(`Could not convert "${model.name}": ${reason}`);
+        return;
+      }
       await loadModels();
+    } catch (error) {
+      reportActionError(`Could not convert "${model.name}": ${failureText(error)}`);
     } finally {
       setConverting(false);
     }
@@ -78,6 +115,7 @@ export function InstalledModelCard({ model }: InstalledModelCardProps) {
   };
 
   const isPickle = model.format === 'pickle';
+  const userLibraryModel = isUserLibraryModel(model);
 
   return (
     <div className="raised-panel flex flex-col gap-3 p-3">
@@ -91,16 +129,24 @@ export function InstalledModelCard({ model }: InstalledModelCardProps) {
             <span className="flex-shrink-0">{model.size}</span>
           </p>
         </div>
-        <button
-          type="button"
-          aria-label="Remove model"
-          disabled={busy}
-          onClick={() => setDeleteOpen(true)}
-          className="mono-label h-7 flex-shrink-0 rounded-md px-2 text-text-body hover:bg-status-error/10 hover:text-status-error disabled:opacity-40"
-        >
-          Remove
-        </button>
+        {!userLibraryModel && (
+          <button
+            type="button"
+            aria-label="Remove model"
+            disabled={busy}
+            onClick={() => setDeleteOpen(true)}
+            className="mono-label h-7 flex-shrink-0 rounded-md px-2 text-text-body hover:bg-status-error/10 hover:text-status-error disabled:opacity-40"
+          >
+            Remove
+          </button>
+        )}
       </div>
+
+      {userLibraryModel && (
+        <p className="type-caption text-text-muted">
+          Linked from one of your library roots. Remove that root below to drop it.
+        </p>
+      )}
 
       <div className="flex flex-wrap items-center gap-1.5">
         <MetaChip>{model.capability}</MetaChip>
@@ -139,7 +185,7 @@ export function InstalledModelCard({ model }: InstalledModelCardProps) {
       <ConfirmDialog
         open={deleteOpen}
         title="Remove model"
-        message={`Remove "${model.name}" from your library? Linked source files are left in place; managed downloads are deleted from disk.`}
+        message={`Remove "${model.name}"? Its files are deleted from disk.`}
         confirmLabel="Delete"
         cancelLabel="Cancel"
         variant="danger"
