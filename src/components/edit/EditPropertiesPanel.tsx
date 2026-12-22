@@ -314,15 +314,28 @@ export function EditPropertiesPanel() {
       return;
     }
 
+    // Only the latest image may set the size: a slow decode of the previous
+    // image must not land after a fast one, and a failed load clears it.
+    let cancelled = false;
     const image = new window.Image();
     image.onload = () => {
+      if (cancelled) return;
       const width = image.naturalWidth || image.width;
       const height = image.naturalHeight || image.height;
       setImageSize({ width, height });
       setCustomWidth(width);
       setCustomHeight(height);
     };
+    image.onerror = () => {
+      if (cancelled) return;
+      setImageSize(null);
+    };
     image.src = currentImage;
+    return () => {
+      cancelled = true;
+      image.onload = null;
+      image.onerror = null;
+    };
   }, [currentImage]);
 
   useEffect(() => {

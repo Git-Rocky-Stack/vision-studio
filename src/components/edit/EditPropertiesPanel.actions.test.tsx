@@ -85,6 +85,38 @@ describe('EditPropertiesPanel actions', () => {
     expect(screen.getByRole('tab', { name: /crop/i })).toHaveAttribute('aria-selected', 'true');
   });
 
+  it('sizes the crop from the latest image, even when an older one loads last', async () => {
+    // Each image loads only when the test says so, in any order.
+    class ControlledImage {
+      width = 0;
+      height = 0;
+      naturalWidth = 0;
+      naturalHeight = 0;
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      set src(_value: string) {
+        pending.push(this);
+      }
+    }
+    const pending: ControlledImage[] = [];
+    vi.stubGlobal('Image', ControlledImage);
+    act(() => useAppStore.getState().setCurrentImage('old.png', 'C:/old.png'));
+    render(<EditPropertiesPanel />);
+    fireEvent.click(screen.getByRole('tab', { name: /crop/i }));
+    act(() => useAppStore.getState().setCurrentImage('new.png', 'C:/new.png'));
+
+    const [oldImage, newImage] = pending;
+    act(() => {
+      Object.assign(newImage, { naturalWidth: 1000, naturalHeight: 500 });
+      newImage.onload?.();
+      Object.assign(oldImage, { naturalWidth: 200, naturalHeight: 100 });
+      oldImage.onload?.();
+    });
+
+    expect(await screen.findByText('1000 x 500 px')).toBeInTheDocument();
+    expect(screen.queryByText('200 x 100 px')).not.toBeInTheDocument();
+  });
+
   it('shows an inline crop error and clears the busy state when the crop fails', async () => {
     const cropImage = vi.fn().mockRejectedValue(new Error('Backend offline'));
     vi.stubGlobal('electron', { generation: { cropImage } });
