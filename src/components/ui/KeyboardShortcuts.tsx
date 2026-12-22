@@ -93,7 +93,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
   },
   {
     title: 'Region Mask',
-    scope: 'Canvas tab (Control/Region) or Story tab canvas, region mode',
+    scope: 'Canvas tab, Control or Region tab open',
     shortcuts: [
       { chords: [['V']], description: 'Select' },
       { chords: [['R']], description: 'Rectangle' },
@@ -108,9 +108,8 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
     shortcuts: [
       {
         chords: [['Up'], ['Down'], ['Left'], ['Right'], ['Home'], ['End']],
-        description: 'Move between workspace tabs (nav rail focused)',
+        description: 'Move between workspace tabs (navigation bar focused)',
       },
-      { chords: [['Left'], ['Right']], description: 'Previous / next result (image preview)' },
     ],
   },
 ];

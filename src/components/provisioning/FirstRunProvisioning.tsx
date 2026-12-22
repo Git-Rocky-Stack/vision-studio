@@ -302,10 +302,10 @@ export function FirstRunProvisioning() {
         <div className="p-8">
         <h2 className="type-section">Install the model library</h2>
         <p className="mt-2 max-w-[65ch] text-text-body">
-          Vision Studio runs entirely on your machine.{' '}
+          Vision Studio generates on your own machine by default.{' '}
           {choices.tiered
-            ? 'Install the core set to start creating with every primary capability, install everything, or pick models yourself.'
-            : 'Install the complete verified model set so every image, video, and edit capability works out of the box, or pick models yourself.'}{' '}
+            ? 'Install the core set (Stable Diffusion 1.5, SDXL, AnimateDiff, and the edit tools) to start creating, install everything, or pick models yourself.'
+            : 'Install the verified model set, or pick models yourself.'}{' '}
           You can keep using the app while models install; each feature unlocks the moment
           its model is ready.
         </p>
@@ -358,12 +358,13 @@ export function FirstRunProvisioning() {
             <h3 className="type-section">What installs, and under which terms</h3>
             <ul className="mt-3 flex flex-col gap-2 type-caption">
               <li>
-                Every file installs from its pinned upstream source and is
-                integrity-verified (SHA-256 / LFS) before use.
+                Every file installs from a pinned source and is checked against its recorded
+                hash before use. If its upstream download fails, Stable Diffusion 1.5 can come
+                from the Vision Studio mirror instead.
               </li>
               {derived.pickle.length > 0 && (
                 <li>
-                  {derived.pickle.length} curated first-party weights (
+                  {derived.pickle.length} curated weights (
                   {derived.pickle.map((m) => m.name).join(', ')}) are pickle-format
                   checkpoints. Vision Studio approves their security consent automatically
                   for exactly this pinned, audited set and records each grant in the
@@ -372,9 +373,10 @@ export function FirstRunProvisioning() {
               )}
               {provisionStatus.attribution && (
                 <li>
-                  Stability AI models install under the Stability AI Community License,
-                  free for individuals and organizations under $1M annual revenue. This
-                  install is marked "{provisionStatus.attribution}".{' '}
+                  Stable Diffusion 3.5, Stable Video Diffusion, and the SD 3.5 ControlNets
+                  install under the Stability AI Community License, free for individuals and
+                  organizations under $1M annual revenue. None of them is in the core set.
+                  While any of them is installed, the app shows "{provisionStatus.attribution}".{' '}
                   <button
                     type="button"
                     onClick={() => openExternal(STABILITY_LICENSE_URL)}
@@ -386,14 +388,14 @@ export function FirstRunProvisioning() {
               )}
               {derived.gated.length > 0 && (
                 <li>
-                  {derived.gated.length} of them ({derived.gated.map((m) => m.name).join(', ')})
-                  are gated upstream and need a free Hugging Face account: add your token at
-                  the top of the Foundry, then accept each model's license when prompted here.
+                  Gated upstream, so they need a free Hugging Face account:{' '}
+                  {derived.gated.map((m) => m.name).join(', ')}. Add your token at the top of
+                  the Foundry, then accept each model's license when prompted here.
                 </li>
               )}
               <li>
-                Full license text for every model and bundled dependency lives in
-                Settings, under About and Licenses.
+                Every model and bundled dependency is listed with its license, and a link to
+                its full text, on the About tab of Settings.
               </li>
             </ul>
           </div>
@@ -432,7 +434,8 @@ export function FirstRunProvisioning() {
             {derived.untracked > 0 && (
               <p className="mt-2 type-caption">
                 {derived.untracked} {derived.untracked === 1 ? 'model' : 'models'} not selected. Add{' '}
-                {derived.untracked === 1 ? 'it' : 'them'} here or from the Foundry anytime.
+                {derived.untracked === 1 ? 'it' : 'them'} here or from the Foundry once no
+                downloads are running or paused.
               </p>
             )}
           </div>
@@ -546,7 +549,7 @@ export function FirstRunProvisioning() {
       <ConfirmDialog
         open={confirmCancel}
         title="Cancel first-run setup?"
-        message="Downloads stop and partially downloaded files are kept for resume. Models already installed stay installed. You can resume anytime from the Foundry."
+        message="Downloads stop and partly downloaded files are deleted. Models already installed stay installed. You can install the rest anytime from the Foundry."
         confirmLabel="Stop downloads"
         cancelLabel="Keep going"
         variant="danger"

@@ -246,15 +246,23 @@ describe('KeyboardShortcuts', () => {
 
     it('scopes each group to the surface whose handler binds it', () => {
       // Timeline mounts only in the Generate tab's Stage view; the preview
-      // Canvas only on the Story tab; mask letters in EditCanvas (Control /
-      // Region) and the Story canvas while region mode is on.
+      // Canvas only on the Story tab; mask letters only in EditCanvas, where
+      // the Control or Region tab turns region mode on (it turns off when the
+      // Canvas tab's Properties panel unmounts, so the Story canvas never
+      // reaches it).
       expect(group('Timeline').scope).toBe('Generate tab, Stage view');
       expect(group('Preview Canvas').scope).toBe('Story tab canvas');
-      expect(group('Region Mask').scope).toBe('Canvas tab (Control/Region) or Story tab canvas, region mode');
+      expect(group('Region Mask').scope).toBe('Canvas tab, Control or Region tab open');
+    });
+
+    it('lists no keys for surfaces the app does not have', () => {
+      const descriptions = SHORTCUT_GROUPS.flatMap((g) => g.shortcuts.map((s) => s.description));
+      expect(descriptions.some((d) => /image preview/i.test(d))).toBe(false);
+      expect(descriptions.some((d) => /nav rail/i.test(d))).toBe(false);
     });
 
     it('lists every key the handlers accept as an alternative', () => {
-      expect(row('Navigation', 'Move between workspace tabs (nav rail focused)').chords).toEqual(
+      expect(row('Navigation', 'Move between workspace tabs (navigation bar focused)').chords).toEqual(
         expect.arrayContaining([['Left'], ['Right']]),
       );
       expect(row('Edit Canvas', 'Pen: remove the last point').chords).toEqual([['Backspace'], ['Delete']]);

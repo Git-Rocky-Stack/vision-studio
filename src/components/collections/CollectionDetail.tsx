@@ -118,7 +118,7 @@ export const CollectionDetail = memo(function CollectionDetail({ collection }: C
           title="This collection is empty"
           description={
             isManual
-              ? 'Use Add to collection on an asset in Assets or in the image preview.'
+              ? 'Use Add to collection on an asset in Assets.'
               : 'No assets match these rules yet. Refresh after generating or analysing more.'
           }
         />

@@ -62,7 +62,7 @@ export function PromptToolbar({ prompt, onRandomize, onEnhance }: PromptToolbarP
       <ToolbarButton label="Enhance" title="AI enhance prompt" onClick={onEnhance} />
       <ToolbarButton
         label={copied ? 'Copied' : 'Copy'}
-        title={copied ? 'Copied!' : 'Copy prompt'}
+        title={copied ? 'Copied' : 'Copy prompt'}
         onClick={handleCopy}
         active={copied}
       />

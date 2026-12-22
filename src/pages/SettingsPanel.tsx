@@ -2084,7 +2084,7 @@ export function SettingsPanel() {
       <ConfirmDialog
         open={deleteAccountTarget !== null}
         title="Remove Account"
-        message="This removes the local account profile and its stored OpenRouter key. Continue?"
+        message="This removes the local account profile and its stored OpenRouter key and Hugging Face token. Continue?"
         confirmLabel="Remove"
         variant="danger"
         onConfirm={() => void confirmDeleteAccount()}

@@ -71,11 +71,12 @@ export interface TierGroup {
 const TIER_COPY: Record<ProvisionTier, { label: string; description: string }> = {
   core: {
     label: 'Core',
-    description: 'Every primary image, video and edit capability works with these.',
+    description: 'Text to image, text to video and the edit tools work with these.',
   },
   extended: {
     label: 'Extended',
-    description: 'Optional extra models and alternates. Add them now or later from the Foundry.',
+    description:
+      'Guided generation (ControlNets and reference images), FLUX, Stable Diffusion 3.5 and image to video. Add them now or later from the Foundry.',
   },
 };
 

@@ -125,7 +125,7 @@ export function CharacterLibrary({ projectId }: CharacterLibraryProps) {
       {importedCharacterElementCount > 0 ? (
         <div className="px-4 pb-2">
           <p className="type-caption">
-            Imported characters are in Elements above. Characters here drive consistency passes.
+            Imported characters are in Elements above.
           </p>
         </div>
       ) : null}

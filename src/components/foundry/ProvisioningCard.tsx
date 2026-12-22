@@ -112,7 +112,7 @@ export function ProvisioningCard() {
             data-testid="provisioning-card-verify"
             onClick={() => void reverifyProvisioning()}
             disabled={provisionBusy || live}
-            title="Re-hash installed weights against the manifest and re-fetch any corrupt file"
+            title="Re-check installed models against their pinned hashes and re-download any that fail. Also starts downloading every model not yet installed."
           >
             Verify and repair
           </Button>

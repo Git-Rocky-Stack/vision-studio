@@ -56,7 +56,7 @@ export const PipelineBuilder = memo(function PipelineBuilder({
   const isRunning = execution?.status === 'running' || execution?.status === 'queued';
   const unsupported = pipelineUnsupportedReason(pipeline);
   const runBlockedReason =
-    unsupported ?? (!currentImageAssetPath ? 'Open an image from Assets on the Edit canvas first.' : null);
+    unsupported ?? (!currentImageAssetPath ? 'Open an image on the Canvas tab first.' : null);
 
   function handleAddStep(type: PipelineStepType) {
     const id = crypto.randomUUID();
@@ -126,7 +126,8 @@ export const PipelineBuilder = memo(function PipelineBuilder({
   return (
     <div className={cn('flex h-full min-h-0 flex-col', className)}>
       {/* Name row: the pipeline name is the panel heading. Built-in pipelines
-          are read-only, so they carry a Built-in label instead of Rename. */}
+          can't be renamed or deleted, so they carry a Built-in label instead
+          of Rename. */}
       <div className="flex min-h-11 items-center gap-2 border-b border-border px-3 py-2">
         {editingName ? (
           <input
