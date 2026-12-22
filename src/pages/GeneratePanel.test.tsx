@@ -622,6 +622,60 @@ describe('GeneratePanel', () => {
     expect(screen.queryByText('Current Run Reference Panel')).not.toBeInTheDocument();
   });
 
+  it('keeps the prompt, mode and LoRA mix when the panel remounts', () => {
+    const { unmount } = render(<GeneratePanel />);
+
+    fireEvent.change(screen.getByTestId('mock-prompt-input'), { target: { value: 'a lake at dawn' } });
+    useAppStore.getState().updateGenerateForm({
+      loraConfigs: [{ id: 'detail-lora', name: 'Detail', triggerWord: '', weight: 0.6, color: '#E6E6E6' }],
+    });
+    useAppStore.getState().updateAdvancedGeneration({ generationType: 'video' });
+
+    unmount();
+    render(<GeneratePanel />);
+
+    expect(screen.getByTestId('mock-prompt-input')).toHaveValue('a lake at dawn');
+    expect(useAppStore.getState().generateForm.loraConfigs).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Use SVD' })).toBeInTheDocument();
+  });
+
+  it('applies a template project once, not over edits on every remount', () => {
+    useAppStore.setState({
+      currentProject: {
+        id: 'template-project',
+        name: 'Poster',
+        path: 'C:/projects/poster',
+        createdAt: new Date('2026-04-23T00:00:00.000Z'),
+        updatedAt: new Date('2026-04-23T00:00:00.000Z'),
+        template: {
+          id: 'poster',
+          name: 'Poster',
+          description: '',
+          category: 'marketing',
+          thumbnail: '',
+          settings: {
+            width: 1024,
+            height: 1024,
+            model: 'sd-1-5',
+            steps: 30,
+            cfgScale: 6,
+            prompt: 'template prompt',
+            negativePrompt: 'template negative',
+          },
+        },
+      },
+    });
+
+    const { unmount } = render(<GeneratePanel />);
+    expect(screen.getByTestId('mock-prompt-input')).toHaveValue('template prompt');
+
+    fireEvent.change(screen.getByTestId('mock-prompt-input'), { target: { value: 'my own prompt' } });
+    unmount();
+    render(<GeneratePanel />);
+
+    expect(screen.getByTestId('mock-prompt-input')).toHaveValue('my own prompt');
+  });
+
   it('shows a preflight warning when Stable Video Diffusion needs a reference image', () => {
     render(<GeneratePanel />);
 

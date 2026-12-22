@@ -29,7 +29,7 @@ import {
   selectLatestRunningJob,
   useTrackedJob,
 } from '@/features/jobs/appJobWatcher';
-import type { ImageGenerationRequestPayload, LoRAConfig } from '@/types/generation';
+import type { ImageGenerationRequestPayload } from '@/types/generation';
 import { toLoraSelections, appendTrigger } from '@/utils/loraPayload';
 import { resolveRoute } from '../../shared/resolveRoute';
 import {
@@ -335,30 +335,52 @@ export function GeneratePanel() {
   // The job record the watcher maintains for this panel's current run.
   const trackedJob = useTrackedJob(genStatus.activeJobId);
 
-  const [imageConfig, setImageConfig] = useState({
-    generationType: 'image' as GenerationType,
-    prompt: '',
-    negativePrompt: '',
-    // #34 PR3: the store mirror is the cross-panel source of truth for the
-    // selected image checkpoint (canvas layer properties read it).
-    model: useAppStore.getState().selectedImageModelId,
-    activeStylePresets: [] as string[],
-    videoModel: 'ltx-video',
-  });
-  const setSelectedImageModelId = useAppStore((s) => s.setSelectedImageModelId);
+  // The form lives in the store, so a tab or sub-mode switch (which unmounts
+  // this panel) keeps the prompt, presets and LoRA mix. The selected image
+  // checkpoint (#34 PR3, read by canvas layer properties) and the still/video
+  // switch are store fields too, so there is one source for each.
+  const {
+    generateForm,
+    updateGenerateForm,
+    generateFormTemplateSource,
+    setGenerateFormTemplateSource,
+    selectedImageModelId,
+    setSelectedImageModelId,
+  } = useAppStore(useShallow(s => ({
+    generateForm: s.generateForm,
+    updateGenerateForm: s.updateGenerateForm,
+    generateFormTemplateSource: s.generateFormTemplateSource,
+    setGenerateFormTemplateSource: s.setGenerateFormTemplateSource,
+    selectedImageModelId: s.selectedImageModelId,
+    setSelectedImageModelId: s.setSelectedImageModelId,
+  })));
+  const imageConfig = useMemo(
+    () => ({
+      generationType: advancedGeneration.generationType as GenerationType,
+      prompt: generateForm.prompt,
+      negativePrompt: generateForm.negativePrompt,
+      model: selectedImageModelId,
+      activeStylePresets: generateForm.activeStylePresets,
+      videoModel: generateForm.videoModel,
+    }),
+    [advancedGeneration.generationType, generateForm, selectedImageModelId],
+  );
   // Stable (store actions only), so effects that apply a template or a draft
   // depend on it without re-running on every render.
   const updateImageConfig = useCallback(
     (patch: Partial<typeof imageConfig>) => {
-      setImageConfig((prev) => ({ ...prev, ...patch }));
-      if (patch.model) {
-        setSelectedImageModelId(patch.model);
+      const { model, generationType, ...formPatch } = patch;
+      if (Object.keys(formPatch).length > 0) {
+        updateGenerateForm(formPatch);
       }
-      if (patch.generationType) {
-        updateAdvancedGeneration({ generationType: patch.generationType });
+      if (model) {
+        setSelectedImageModelId(model);
+      }
+      if (generationType) {
+        updateAdvancedGeneration({ generationType });
       }
     },
-    [setSelectedImageModelId, updateAdvancedGeneration],
+    [setSelectedImageModelId, updateAdvancedGeneration, updateGenerateForm],
   );
 
   // #136: base_architecture of the selected image checkpoint, for LoRA
@@ -398,12 +420,11 @@ export function GeneratePanel() {
     [updateAdvancedGeneration],
   );
 
-  const [refConfig, setRefConfig] = useState({
-    denoisingStrength: 0.75,
-    loraConfigs: [] as LoRAConfig[],
-  });
-  const updateRefConfig = (patch: Partial<typeof refConfig>) =>
-    setRefConfig((prev) => ({ ...prev, ...patch }));
+  const refConfig = {
+    denoisingStrength: generateForm.denoisingStrength,
+    loraConfigs: generateForm.loraConfigs,
+  };
+  const updateRefConfig = (patch: Partial<typeof refConfig>) => updateGenerateForm(patch);
 
   const activeScene = useMemo(
     () => activeProject?.scenes.find((scene) => scene.id === activeSceneId) ?? null,
@@ -555,8 +576,11 @@ export function GeneratePanel() {
     }
   }, [trackedJob]);
 
+  // A template project's settings apply once, when that project is opened:
+  // a remount of this panel must not overwrite the user's edits with them.
   useEffect(() => {
-    if (currentProject?.template) {
+    if (currentProject?.template && currentProject !== generateFormTemplateSource) {
+      setGenerateFormTemplateSource(currentProject);
       const settings = currentProject.template.settings;
       updateImageConfig({
         model: settings.model,
@@ -568,7 +592,13 @@ export function GeneratePanel() {
         cfgScale: settings.cfgScale,
       });
     }
-  }, [currentProject, updateAdvancedGeneration, updateImageConfig]);
+  }, [
+    currentProject,
+    generateFormTemplateSource,
+    setGenerateFormTemplateSource,
+    updateAdvancedGeneration,
+    updateImageConfig,
+  ]);
 
   const syncActiveAccount = useCallback(async () => {
     if (!window.electron?.accounts?.list) {

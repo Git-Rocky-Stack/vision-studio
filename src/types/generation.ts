@@ -71,6 +71,21 @@ export interface GenerationDraft {
   seed: number;
 }
 
+/**
+ * The Generate panel's editable request. It lives in the store, not the
+ * panel, so a tab or sub-mode switch (which unmounts the panel) keeps the
+ * prompt, presets, LoRA mix and video model. The selected image model and the
+ * still/video switch already live in the store and are read from there.
+ */
+export interface GenerateFormState {
+  prompt: string;
+  negativePrompt: string;
+  activeStylePresets: string[];
+  videoModel: string;
+  denoisingStrength: number;
+  loraConfigs: LoRAConfig[];
+}
+
 export interface LoRAConfig {
   id: string;
   name: string;

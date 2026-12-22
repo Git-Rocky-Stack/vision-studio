@@ -113,6 +113,7 @@ import type {
   GenerationQueueItem,
   BatchResult,
   GenerationDraft,
+  GenerateFormState,
 } from '@/types/generation';
 
 import type {
@@ -499,6 +500,10 @@ export interface AppState {
   /** Pen tool: anchors of the path being drawn, in image pixels. Null when idle. */
   editPenDraft: number[] | null;
   generationDraft: GenerationDraft | null;
+  /** The Generate panel's form; session-only, survives a panel remount. */
+  generateForm: GenerateFormState;
+  /** The template project the Generate form last took its settings from. */
+  generateFormTemplateSource: RecentProject | null;
 
   // --- Advanced Generation -------------------------------------------------
   advancedGeneration: {
@@ -881,6 +886,8 @@ export interface AppState {
 
   // Generation draft & advanced generation
   setGenerationDraft: (draft: GenerationDraft | null) => void;
+  updateGenerateForm: (patch: Partial<GenerateFormState>) => void;
+  setGenerateFormTemplateSource: (project: RecentProject | null) => void;
   updateAdvancedGeneration: (patch: Partial<AppState['advancedGeneration']>) => void;
   setLastGuidedNotices: (notices: string[]) => void;
 

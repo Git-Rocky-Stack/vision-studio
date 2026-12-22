@@ -1,10 +1,17 @@
 import type { ProjectTemplate } from '@/types/template';
-import type { PromptHistoryEntry, StylePreset, GenerationQueueItem, BatchResult, GenerationDraft } from '@/types/generation';
+import type {
+  PromptHistoryEntry,
+  StylePreset,
+  GenerationQueueItem,
+  BatchResult,
+  GenerationDraft,
+  GenerateFormState,
+} from '@/types/generation';
 import { BUILT_IN_STYLE_PRESETS } from '@/types/generation';
 import type { AssetJobStatus, AssetRecord, DerivedAssetResult } from '@/types/assets';
 import { createDerivedAssetRecord, upsertAssetsFromJobStatus } from '@/features/assets/assetRecords';
 import { isAssetSyncSuppressed, resolveJobImageThumbnail } from '@/features/jobs/jobOutput';
-import type { AppSet, AppGet, AppState, GenerationJob, BatchJob } from '../appStore.types';
+import type { AppSet, AppGet, AppState, GenerationJob, BatchJob, RecentProject } from '../appStore.types';
 
 export const generationInitialState = {
   activeJobs: [] as GenerationJob[],
@@ -29,6 +36,18 @@ export const generationInitialState = {
   comparisonImages: [] as string[],
   assetLibrary: [] as AssetRecord[],
   generationDraft: null as GenerationDraft | null,
+  // Session-only: the Generate panel's form survives a remount, not a restart.
+  generateForm: {
+    prompt: '',
+    negativePrompt: '',
+    activeStylePresets: [],
+    videoModel: 'ltx-video',
+    denoisingStrength: 0.75,
+    loraConfigs: [],
+  } as GenerateFormState,
+  // The template project whose settings the form last took, so a remount
+  // does not re-apply them over the user's edits.
+  generateFormTemplateSource: null as RecentProject | null,
   // #34 PR4: guided-pass notices from the most recent completed job
   // (session-only - never persisted).
   lastGuidedNotices: [] as string[],
@@ -71,6 +90,10 @@ function shallowEqualRecord<T extends object>(a: T, b: T): boolean {
 
 export function createGenerationActions(set: AppSet, _get: AppGet) {
   return {
+    updateGenerateForm: (patch: Partial<GenerateFormState>) =>
+      set((state) => ({ generateForm: { ...state.generateForm, ...patch } })),
+    setGenerateFormTemplateSource: (project: RecentProject | null) =>
+      set({ generateFormTemplateSource: project }),
     addJob: (job: GenerationJob) => set((state) => ({
       activeJobs: [...state.activeJobs.filter((existing) => existing.id !== job.id), job],
     })),
