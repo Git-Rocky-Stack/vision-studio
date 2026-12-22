@@ -25,9 +25,9 @@ const lock = JSON.parse(readFileSync(resolve(ROOT, 'package-lock.json'), 'utf8')
  * why only `npx npm@11 install` worked.
  *
  * `overrides.vite: "$vite"` pins every vite in the tree to the project's own
- * range, so the vite 8 branch - and the whole chain - never starts. The
- * resolved tree is unchanged (one vite 6, one vitest 4), and npm 10 and npm 11
- * now write byte-identical lockfiles. CI's "Lockfile" job re-resolves from
+ * range, so no second vite resolves and the devtools chain never starts. The
+ * tree holds one vite and one vitest (asserted below), and npm 10 and npm 11
+ * write byte-identical lockfiles. CI's "Lockfile" job re-resolves from
  * scratch on npm 10 and fails if the committed lockfile differs.
  */
 describe('npm lockfile resolution', () => {

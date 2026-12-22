@@ -185,6 +185,13 @@ export default defineConfig({
 });
 ```
 
+> **As built:** `vitest.config.ts` splits the suite into two Vitest projects
+> instead of an environment glob. `unit` runs in the node environment and
+> collects `src/**/*.test.ts`, `electron/**/*.test.ts`, `shared/**/*.test.ts`
+> and `tests/**/*.test.ts` (20 s test timeout); `component` runs in jsdom and
+> collects `src/**/*.test.tsx` and `tests/**/*.test.tsx` (40 s). Both load
+> `tests/setup.ts` and resolve the `@/` alias to `src/`.
+
 **Priority component tests:**
 
 | Component | What to Test | Priority |
@@ -279,6 +286,17 @@ export default defineConfig({
 });
 ```
 
+> **As built:** `playwright.config.ts` uses `testDir: './tests/e2e'`, one
+> worker (Electron specs run serially), one retry, `video: 'on-first-retry'`,
+> a 2% `maxDiffPixelRatio` for screenshots, and `updateSnapshots: 'none'` on
+> CI. Every spec but one launches the built app (`dist-electron/main.mjs`, so
+> run `npm run build` first) through `tests/e2e/fixtures/electron.fixture.ts`,
+> or, in `generate-completion.spec.ts`, a direct `electron.launch`. Only
+> `tests/e2e/performance/performance.spec.ts` drives a plain browser, against
+> `vite preview` on `127.0.0.1:4273`. Each run starts two web servers: the
+> Vite dev server on :5173 and `npm run build && npm run preview:web`.
+> Page objects live in `tests/e2e/pages/`.
+
 **E2E tests (3-5 maximum):**
 
 | Test | Steps | Priority |
@@ -323,6 +341,11 @@ class GeneratePage {
 | Secret scanning | `gitleaks` | Pre-commit |
 | Python type hints | `mypy backend/` | Pre-commit |
 
+> **As built:** the pre-commit hook runs the type-check, ESLint and Vitest
+> (`.lintstagedrc.cjs`); the npm and pip dependency audits run in the PR gate
+> rather than pre-commit (see 5.1). `ts-prune`, `gitleaks` and `mypy` are not
+> set up anywhere in the repository.
+
 ### 4.7 Accessibility Tests
 
 **Automated (axe-core):**
@@ -351,11 +374,22 @@ Not recommended as an immediate priority given the active design iteration phase
 
 | Gate | Tool | Budget | Blocking? |
 |------|------|--------|-----------|
-| TypeScript compiles | `tsc --noEmit` | < 30s | Yes |
-| Unit + component tests pass | `vitest run` | < 30s | Yes |
-| Backend unit tests pass | `python -m pytest tests/` | < 15s | Yes |
-| No lint errors | `eslint` | < 15s | Yes |
+| TypeScript compiles | `npm run typecheck` (`tsc --noEmit` on each tsconfig project) | < 30s | Yes |
+| Unit + component tests pass | `npx vitest run` | < 30s | Yes |
+| Backend unit tests pass | `python -m pytest` (from `backend/`; unit + integration tiers) | < 15s | Yes |
+| No lint errors | `npm run lint` (`--max-warnings=0`) | < 15s | Yes |
 | **Total PR gate** | | **< 2 min** | |
+
+As implemented, [`.github/workflows/pr-gate.yml`](../.github/workflows/pr-gate.yml)
+runs on every pull request to `main` and every push to `main`, as seven
+parallel jobs: **TypeScript** (`npm run typecheck`), **ESLint**
+(`npm run lint`), **Production Build** (`npm run build`), **Lockfile** (the
+lockfile must re-resolve unchanged under npm 10, and a fresh resolution must
+succeed), **Dependency Audit (shipped)** (`npm run audit:prod`), **Frontend
+Tests** (`npx vitest run` with a JUnit report) and **Backend Tests** (pip-audit
+of `backend/requirements/runtime-linux.txt`, then `python -m pytest` with a
+JUnit report). The audit policy is in
+[`dependency-security.md`](dependency-security.md).
 
 ### 5.2 Pre-Release (Deploy Gate)
 
@@ -367,6 +401,16 @@ Not recommended as an immediate priority given the active design iteration phase
 | Accessibility smoke | `axe-core` | < 30s | Yes |
 | Package builds successfully | `npm run build` | < 2 min | Yes |
 | **Total release gate** | | **< 7 min** | |
+
+As implemented, the **Full Test Suite** job of
+[`.github/workflows/release.yml`](../.github/workflows/release.yml) runs on
+`windows-latest` before **Build Windows** may start: `npm run typecheck`,
+`npx vitest run`, `python -m pytest`, `npm run build`, then the whole
+Playwright suite (`npx playwright test`, which includes the accessibility,
+visual and performance specs) with `VISION_STUDIO_SKIP_BACKEND=1`. A manual
+run can skip E2E with the `skip_e2e` input. `release-mac-linux.yml` runs no
+test suite; its gate is a live `/api/health` smoke test of each built backend
+bundle (`generation_available` must be `true`).
 
 ### 5.3 Release Criteria
 
@@ -380,6 +424,12 @@ Not recommended as an immediate priority given the active design iteration phase
 
 ## 6. Implementation Roadmap
 
+The Result column names what each phase delivered. The per-file test counts it
+used to quote were the counts when each phase closed, and every one has grown
+since; count a file today with `npx vitest list <file>`,
+`npx playwright test <file> --list`, or (from `backend/`)
+`python -m pytest <file> --collect-only -q`.
+
 ### Phase 1: Foundation (Week 1-2) -- COMPLETED
 
 | Task | Status | Result |
@@ -387,8 +437,8 @@ Not recommended as an immediate priority given the active design iteration phase
 | Fix backend test imports | Done | `test_server_config.py` and `test_video_service.py` skip gracefully |
 | Install component test deps | Done | `@testing-library/react`, `jsdom`, vitest workspace config |
 | Add `data-testid` attributes | Done | 10+ attributes on critical UI elements |
-| Write 5 new unit tests | Done | appStore (16), colorUtils (6), validation edge cases |
-| Write 3 component tests | Done | Button (7), ErrorBoundary (4), Slider (10) |
+| Write 5 new unit tests | Done | appStore, colorUtils, validation edge cases |
+| Write 3 component tests | Done | Button, ErrorBoundary, Slider |
 | Set up npm test scripts | Done | `test:unit`, `test:component`, `test:all`, `typecheck` |
 
 ### Phase 2: Integration & Contracts (Week 3-4) -- COMPLETED
@@ -396,10 +446,10 @@ Not recommended as an immediate priority given the active design iteration phase
 | Task | Status | Result |
 |------|--------|--------|
 | Install msw | Done | msw@2.12 installed |
-| API contract tests | Done | `tests/integration/api-contracts.test.ts` — 27 tests |
-| Store persistence tests | Done | `tests/integration/store-persistence.test.ts` — 9 tests |
-| Store action workflow tests | Done | `tests/integration/store-actions.test.ts` — 8 tests |
-| Backend JobManager tests | Done | `backend/tests/test_job_manager.py` — 18 tests |
+| API contract tests | Done | `tests/integration/api-contracts.test.ts` |
+| Store persistence tests | Done | `tests/integration/store-persistence.test.ts` |
+| Store action workflow tests | Done | `tests/integration/store-actions.test.ts` |
+| Backend JobManager tests | Done | `backend/tests/test_job_manager.py` |
 | WebSocket contract test | Done | Included in api-contracts.test.ts |
 
 ### Phase 3: E2E & Automation (Week 5-6) -- COMPLETED
@@ -407,20 +457,20 @@ Not recommended as an immediate priority given the active design iteration phase
 | Task | Status | Result |
 |------|--------|--------|
 | Set up Playwright for Electron | Done | `playwright.config.ts`, electron fixture, 3 page objects |
-| Write happy-path E2E test | Done | `tests/e2e/generate-happy-path.spec.ts` — 6 tests |
-| Write batch E2E test | Done | `tests/e2e/batch-flow.spec.ts` — 3 tests |
-| Accessibility smoke test | Done | `tests/e2e/accessibility.spec.ts` — 4 tests (axe-core injection) |
-| Pre-commit hooks | Done | Husky + lint-staged (`vitest related --run` on staged .ts/.tsx) |
-| Backend skip for E2E | Done | `VISION_STUDIO_SKIP_BACKEND` env var in `electron/main.ts` |
-| Known a11y baseline | Done | 3 known violations documented (color-contrast, aria-required-children, nested-interactive) |
+| Write happy-path E2E test | Done | `tests/e2e/generate-happy-path.spec.ts` |
+| Write batch E2E test | Done | `tests/e2e/batch-flow.spec.ts` |
+| Accessibility smoke test | Done | `tests/e2e/accessibility.spec.ts` (axe-core injection) |
+| Pre-commit hooks | Done | Husky + lint-staged. Started as `vitest related --run` on staged .ts/.tsx; `.lintstagedrc.cjs` now runs `npm run typecheck`, `npm run lint` and the full `npm run test` instead |
+| Backend skip for E2E | Done | `VISION_STUDIO_SKIP_BACKEND` env var, now read in `electron/services/backendProcess.ts` |
+| Known a11y baseline | Done | 3 known violations documented (color-contrast, aria-required-children, nested-interactive); since fixed, so `KNOWN_VIOLATIONS` in `tests/e2e/accessibility.spec.ts` is empty |
 
 ### Phase 4: CI/CD (Week 7+) -- COMPLETED
 
 | Task | Status | Result |
 |------|--------|--------|
-| GitHub Actions PR gate | Done | `.github/workflows/pr-gate.yml` — typecheck + frontend tests + backend tests (parallel jobs) |
-| Release workflow | Done | `.github/workflows/release.yml` — full suite + E2E + build Windows/Linux + GitHub Release publish |
-| Test result dashboard | Done | JUnit reporter in CI, status badges in README, test counts in README |
+| GitHub Actions PR gate | Done | `.github/workflows/pr-gate.yml` — started as typecheck + frontend tests + backend tests; now seven parallel jobs (see 5.1) |
+| Release workflow | Done | `.github/workflows/release.yml` — full suite + E2E + signed Windows build + R2 publish + GitHub Release. macOS and Linux moved to `.github/workflows/release-mac-linux.yml` |
+| Test result dashboard | Done | JUnit reporter in CI, workflow status badges in README (the README deliberately quotes no test counts) |
 
 ---
 
@@ -449,22 +499,34 @@ vision-studio/
 │       ├── backend.ts
 │       └── backend.test.ts                # Electron service tests
 ├── tests/
+│   ├── *.test.ts                          # Repo gates (packaging, docs links, version sync, ...)
+│   ├── setup.ts                           # Vitest setup file for both projects
 │   ├── integration/                       # Integration tests
 │   │   ├── api-contracts.test.ts
-│   │   ├── store-persistence.test.ts
-│   │   └── websocket-progress.test.ts
-│   └── mocks/
-│       └── handlers.ts                    # msw request handlers
-├── e2e/                                   # E2E tests (separate dir)
-│   ├── pages/
-│   │   ├── GeneratePage.ts
-│   │   └── BatchPage.ts
-│   ├── generation.spec.ts
-│   └── batch.spec.ts
+│   │   ├── release-signing.test.ts
+│   │   ├── store-actions.test.ts
+│   │   └── store-persistence.test.ts
+│   └── e2e/                               # Playwright E2E tests
+│       ├── fixtures/
+│       │   ├── electron.fixture.ts        # Launches the built app
+│       │   └── mockBackend.ts
+│       ├── pages/
+│       │   ├── generate.page.ts
+│       │   ├── batch.page.ts
+│       │   └── sidebar.page.ts
+│       ├── generate-happy-path.spec.ts
+│       ├── batch-flow.spec.ts
+│       ├── accessibility.spec.ts
+│       ├── performance/performance.spec.ts
+│       ├── visual/visual-regression.spec.ts   # Baselines in visual/snapshots/
+│       └── ...
 ├── backend/
+│   ├── pytest.ini                         # testpaths, markers, timeout, benchmark exclusion
 │   └── tests/                             # Python backend tests
+│       ├── conftest.py                    # Applies the unit / integration / benchmark markers
 │       ├── test_comfy_workflows.py
-│       ├── test_endpoints.py              # API integration tests
+│       ├── test_*_api.py                  # API integration tests (TestClient)
+│       ├── benchmarks/                    # Opt-in model-loading tier
 │       └── ...
 ├── vitest.config.ts
 └── playwright.config.ts
@@ -477,7 +539,7 @@ vision-studio/
 | Unit test files | `*.test.ts` (co-located with source) |
 | Component test files | `*.test.tsx` (co-located with component) |
 | Integration test files | `tests/integration/*.test.ts` |
-| E2E test files | `e2e/*.spec.ts` |
+| E2E test files | `tests/e2e/**/*.spec.ts` |
 | Backend test files | `backend/tests/test_*.py` |
 | Test descriptions | `it('rejects dimensions below minimum threshold')` — behavior, not implementation |
 
@@ -488,17 +550,45 @@ vision-studio/
   "scripts": {
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:unit": "vitest run --reporter=verbose src/features electron/services",
-    "test:component": "vitest run --reporter=verbose src/components",
-    "test:integration": "vitest run --reporter=verbose tests/integration",
-    "test:e2e": "playwright test",
-    "test:all": "vitest run && playwright test",
-    "typecheck": "tsc --noEmit",
-    "lint": "eslint src/ electron/",
-    "precommit": "npm run typecheck && npm run test"
+    "test:unit": "vitest run src/features src/utils src/store electron/services",
+    "test:component": "vitest run src/components",
+    "test:integration": "vitest run tests/integration",
+    "test:all": "vitest run",
+    "lint": "eslint src electron --max-warnings=0",
+    "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.electron.json && tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.tests.json",
+    "test:e2e": "npx playwright test",
+    "test:e2e:headed": "npx playwright test --headed",
+    "test:a11y": "npx playwright test accessibility",
+    "test:visual": "npx playwright test tests/e2e/visual",
+    "test:visual:update": "npx playwright test tests/e2e/visual --update-snapshots",
+    "test:perf": "playwright test tests/e2e/performance"
   }
 }
 ```
+
+The `test:unit`, `test:component` and `test:integration` scripts are path
+filters over the two Vitest projects, not separate configurations: whichever
+project's include pattern matches a file runs it. `test:all` is Vitest only;
+Playwright runs separately. There is no `precommit` script: `.husky/pre-commit`
+runs `npx lint-staged`, and `.lintstagedrc.cjs` runs `npm run typecheck`,
+`npm run lint` and `npm run test` when TypeScript is staged, plus the packaging
+config tests when build resources, installer scripts, builder configs or
+workflows are staged.
+
+Backend tiers come from `backend/pytest.ini` and `backend/tests/conftest.py`,
+which marks every collected test by location: `tests/benchmarks/` is
+`benchmark`, `test_*_api.py` and `test_foundry_*` files are `integration`, and
+everything else is `unit`. From `backend/`:
+
+```bash
+python -m pytest                     # unit + integration (benchmarks excluded by addopts)
+python -m pytest -m unit             # one tier
+python -m pytest -m integration
+python -m pytest tests/benchmarks -o addopts="" -o timeout=0 --benchmark-only   # opt-in; needs the GPU/model stack
+```
+
+`pytest.ini` also sets `--strict-markers`, `xfail_strict = true` and a 120 s
+per-test timeout (`pytest-timeout`, thread method).
 
 ---
 
@@ -538,27 +628,28 @@ vision-studio/
 
 ## 10. Tooling Summary
 
-The status column was rewritten on 2026-11-11 to match the repository; the
-versions are the ones `package-lock.json` and `backend/requirements.txt`
-resolve to today. Every tool the 2026-03-13 plan marked "To install" is in
-place except `vitest-axe`, whose job the Playwright accessibility suite does
-instead.
+The status column was last checked against the repository on 2026-12-21; the
+versions are the ones `package-lock.json` and, for the backend test tools,
+`backend/requirements/dev-linux.txt` resolve to today. Every tool the
+2026-03-13 plan marked "To install" is in place except `vitest-axe`, whose job
+the Playwright accessibility suite does instead.
 
 | Purpose | Tool | Status |
 |---------|------|--------|
-| Unit + component + integration tests (frontend) | Vitest 4.1 | In use - `npm test`; the PR gate's **Frontend Tests** job |
-| Component rendering | @testing-library/react 16, user-event 14, jest-dom 6 | In use |
-| DOM environment | jsdom 28 | In use (Vitest component and integration projects) |
-| HTTP mocking | msw 2 | Installed as a dev dependency; no suite imports it yet |
-| E2E tests | Playwright 1.58 (`@playwright/test`, driving Electron) | In use - `npm run test:e2e`, specs in `tests/e2e/` |
-| Accessibility | axe-core 4.11 via `@axe-core/playwright` | In use - `npm run test:a11y` (axe-core is injected into the Electron page; see `tests/e2e/accessibility.spec.ts`). `vitest-axe` was not adopted |
+| Unit + component + integration tests (frontend) | Vitest 5.1 | In use - `npm test`; the PR gate's **Frontend Tests** job. Two projects in `vitest.config.ts`: `unit` (node) and `component` (jsdom) |
+| Component rendering | @testing-library/react 16, user-event 14, jest-dom 8 | In use |
+| DOM environment | jsdom 31 | In use (the Vitest `component` project; integration tests run in the node `unit` project) |
+| HTTP mocking | msw 3 | Installed as a dev dependency; no suite imports it yet |
+| E2E tests | Playwright 1.66 (`@playwright/test`, driving Electron) | In use - `npm run test:e2e`, specs in `tests/e2e/`; only the performance spec uses a plain browser |
+| Accessibility | axe-core 4.14 | In use - `npm run test:a11y`. `tests/e2e/accessibility.spec.ts` injects `node_modules/axe-core/axe.min.js` into the Electron page, because `@axe-core/playwright`'s `AxeBuilder` needs `context.newPage()`, which Electron does not support; `@axe-core/playwright` is installed but unused. `vitest-axe` was not adopted |
 | Visual regression | Playwright screenshots | In use - `npm run test:visual`, with Windows and Linux baselines |
-| Backend unit + integration tests | pytest + httpx | In use - `cd backend && python -m pytest`; the PR gate's **Backend Tests** job. `unittest discover` is not used: it skips the pytest-style suites |
+| Backend unit + integration tests | pytest 9 + httpx, pytest-timeout | In use - `cd backend && python -m pytest`; the PR gate's **Backend Tests** job. Tiers (`-m unit`, `-m integration`) are applied by `backend/tests/conftest.py`. `unittest discover` is not used: it skips the pytest-style suites |
 | Backend benchmarks | pytest-benchmark | Opt-in; excluded from the default run by `backend/pytest.ini` |
-| Type checking | TypeScript 5.7 (`tsc`) | In use - `npm run typecheck`; the PR gate's **TypeScript** job |
-| Linting | ESLint 10 | In use - `npm run lint` |
-| Pre-commit hooks | Husky 9 + lint-staged 16 | In use - `.husky/pre-commit` runs `npm run typecheck` and `npm run test` for staged TypeScript (`.lintstagedrc.cjs`) |
-| CI/CD | GitHub Actions | In use - `.github/workflows/pr-gate.yml` (type-check, lockfile, shipped-dependency audit, frontend and backend tests on every pull request); release workflows in `release.yml` and `release-mac-linux.yml` |
+| Python dependency audit | pip-audit 2.10.1 | In use - the PR gate's **Backend Tests** job audits `backend/requirements/runtime-linux.txt` (see [`dependency-security.md`](dependency-security.md)) |
+| Type checking | TypeScript 6.0 (`tsc`) | In use - `npm run typecheck`; the PR gate's **TypeScript** job |
+| Linting | ESLint 10 | In use - `npm run lint`; the PR gate's **ESLint** job |
+| Pre-commit hooks | Husky 9 + lint-staged 17 | In use - `.husky/pre-commit` runs `npx lint-staged`; `.lintstagedrc.cjs` runs `npm run typecheck`, `npm run lint` and `npm run test` for staged TypeScript, and the packaging config tests for staged packaging inputs |
+| CI/CD | GitHub Actions | In use - `.github/workflows/pr-gate.yml` (type-check, lint, production build, lockfile, shipped npm audit, frontend tests, and backend tests with pip-audit, on every pull request and push to `main`); release workflows in `release.yml` and `release-mac-linux.yml` |
 
 ---
 

@@ -152,10 +152,11 @@ nsisWeb:
 # Apple Silicon ONLY: PyTorch dropped macOS x64 wheels at 2.3, so an Intel
 # backend bundle cannot be built - an x64 app would ship without its brain.
 # Unsigned-but-runnable: with no Developer ID identity configured,
-# electron-builder ad-hoc signs the bundle (mandatory for arm64 to launch at
-# all); PyInstaller ad-hoc signs the backend binary the same way. Gatekeeper
-# will require right-click-Open on first launch until real signing lands -
-# same honest posture as the unsigned Windows build.
+# electron-builder skips signing, so the afterPack hook
+# (scripts/adhoc-sign-mac.cjs) reseals the bundle with the ad-hoc identity
+# (mandatory for arm64 to launch at all); PyInstaller ad-hoc signs the
+# backend binary itself. Gatekeeper requires right-click-Open on first
+# launch until Developer ID signing and notarization land.
 mac:
   category: public.app-category.graphics-design
   # The bundled PyTorch arm64 wheel is tagged macosx_14_0 (torch 2.14.1): the

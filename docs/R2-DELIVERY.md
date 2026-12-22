@@ -64,6 +64,7 @@ release-workflow publish step.
 
 ```powershell
 npm run build:backend          # PyInstaller backend -> resources/ (heavy-by-design gate)
+node scripts/fetch-preview-decoders.cjs   # taesd preview decoders -> resources/preview-decoders/ (same gate)
 npm run build                  # renderer + main
 npm run package:win:signed     # nsis-web stub + .nsis.7z + latest.yml (release/nsis-web/) + zip (release/)
 npm run release:publish:r2 -- --dry-run   # review the ordered plan (zip)
@@ -71,6 +72,12 @@ npm run release:publish:r2                             # 1) portable zip from re
 npm run release:publish:r2 -- --dir release/nsis-web   # 2) stub + .nsis.7z + latest.yml
 gh release create v<ver> --notes-file <notes>   # notes + pointer, NO >2GB assets
 ```
+
+On a `v*` tag, `release.yml` runs all of this in CI: the `Build Windows` job
+builds, signs, and (when the four `R2_*` secrets exist) runs both publish
+calls; `publish-release` then creates the GitHub Release from
+`docs/release-notes/<tag>.md` with only the stub, feed and blockmaps attached.
+The local sequence above is for a build made outside that workflow.
 
 ### macOS + Linux (CI only - PyInstaller cannot cross-compile)
 
@@ -106,11 +113,15 @@ app package; re-running the script simply overwrites the objects.
 
 ### Unsigned-build posture per platform
 
-- **Windows**: the nsis-web stub runs but SmartScreen warns until Azure
-  Trusted Signing lands.
-- **macOS**: electron-builder ad-hoc signs the bundle when no Developer ID
-  identity is configured (mandatory for arm64 to launch at all; the CI job
-  verifies with `codesign --verify --deep --strict`). Until real signing +
+- **Windows**: release builds are signed through Azure Artifact Signing
+  (formerly Trusted Signing) from 3.5.0 on. While the new identity builds
+  reputation, SmartScreen can still prompt, showing the publisher name;
+  unsigned local builds (`npm run package:win`) show the unknown-publisher
+  warning.
+- **macOS**: with no Developer ID identity configured, electron-builder skips
+  signing, so `scripts/adhoc-sign-mac.cjs` (the `afterPack` hook) reseals the
+  app with the ad-hoc identity (mandatory for arm64 to launch at all; the hook
+  and the CI job both verify with `codesign --verify --deep --strict`). Until real signing +
   notarization land, macOS 15 and later require allowing the app once under
   **System Settings > Privacy & Security** ("Open Anyway"); macOS 14 accepts
   **right-click → Open** (or clear the flag with
@@ -130,7 +141,16 @@ Windows until real signing lands. Order of operations:
 1. Azure Trusted Signing secrets land (`release.yml` already carries the env
    plumbing; `npm run release:signing:check` validates locally).
 2. First **signed** release is published to `win/`.
-3. From then on auto-update is live for every installed copy.
+3. From then on auto-update is live for every installed copy whose
+   `app-update.yml` names the same publisher.
+
+Windows has completed all three: the Azure Artifact Signing secrets are
+configured and 3.5.0 was the first signed release. Installs of 3.5.0 and
+later update from the feed. 3.4.x installs refuse every update, because their
+`app-update.yml` names the old `Vision Studio Team` publisher, so those users
+move to 3.5.0 by downloading the installer once (see
+[code-signing.md](code-signing.md)). The mac feed stays dormant until a
+Developer ID identity and notarization are in place.
 
 Never disable `verifyUpdateCodeSignature` to "make updates work" - that trades
 a delivery inconvenience for an update-hijack surface.
@@ -197,8 +217,9 @@ To put a model on the mirror:
 }
 ```
 
-5. Regenerate the manifest (`backend/venv/Scripts/python.exe -m foundry.provisioning`)
-   and ship through a normal PR.
+5. Regenerate the manifest from `backend/` (`venv/Scripts/python.exe -m foundry.provisioning`;
+   `foundry` is a package under `backend/`, so the module does not resolve from
+   the repository root) and ship through a normal PR.
 
 The build refuses a mirror stanza for anything outside the redistributable
 auto-set (hosting weights **is** redistribution - FLUX-nc and CMU OpenPose can

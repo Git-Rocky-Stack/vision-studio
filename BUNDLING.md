@@ -14,9 +14,10 @@ and leak it on a hard kill). `scripts/assert-native-backend.cjs` runs as
 electron-builder's `beforePack` hook and **aborts the build** unless that folder
 exists, clears a platform-calibrated size floor (0.5 GB on Windows/Linux where
 CUDA is bundled; 0.25 GB on the macOS MPS wheel), and - when packaging for the
-host platform - passes its own `--self-check` (on Windows/Linux with
-`--expect-cuda --expect-tensorrt`). The same gate also requires the Studio
-step-preview decoders (`resources/preview-decoders/`, the taesd family).
+host platform - passes its own `--self-check --expect-preview-decoders` (on
+Windows/Linux also `--expect-cuda --expect-tensorrt`). The same gate also
+requires the Studio step-preview decoders (`resources/preview-decoders/`, the
+taesd family, fetched by `node scripts/fetch-preview-decoders.cjs`).
 
 What the runtime is, per platform:
 
@@ -72,6 +73,25 @@ npm run build:backend      # build-backend.cjs -> resources/backend/VisionStudio
 Time: ~30-60 min for a clean build, dominated by the CUDA torch (~2 GB) and
 TensorRT (~1.9 GB Windows / ~3.7 GB Linux) downloads. Re-resolve the locks with
 `node build-backend.cjs --lock` (needs `uv`) only when deliberately bumping a pin.
+
+### Dependency locks (`backend/requirements/`)
+
+`<platform>` is `windows`, `linux` or `macos`. Every lock is compiled by
+`node build-backend.cjs --lock` with `uv pip compile --generate-hashes
+--python-version 3.12` (`LOCKED_PYTHON_VERSION`); never edit one by hand.
+
+| File | What it holds |
+|------|---------------|
+| `runtime.in` | Hand-reviewed input: everything the bundle ships except torch, with security floors that name their advisories |
+| `overrides.txt` | uv overrides for the `runtime.in` compile (drops the GUI `opencv-python` so only `opencv-python-headless` provides `cv2`) |
+| `torch.in` | Generated from `TORCH_PIN` / `TORCHVISION_PIN` in `build-backend.cjs` (torch 2.14.1, torchvision 0.29.1) |
+| `torch-<platform>-<flavor>.txt` | The torch + torchvision wheels: `cu132` (release) and `cpu` (no-GPU dev setup) on Windows/Linux, `pypi` on macOS |
+| `runtime-<platform>.txt` | `runtime.in` resolved against the torch build that ships on that platform |
+| `tensorrt-<platform>-cu132.txt` | torch-tensorrt 2.14.0 + TensorRT 11.1, minus anything the torch and runtime locks already pin (Windows/Linux only) |
+| `dev-<platform>.txt` | `backend/requirements-dev.txt` (which pulls in `backend/requirements.txt`): the CI test environment, not the bundle |
+
+`backend/requirements.txt` and `backend/requirements-dev.txt` are loose floors
+for development; the release build never installs from them.
 
 ### Reuse when the backend hasn't changed
 

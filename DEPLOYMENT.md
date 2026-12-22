@@ -44,6 +44,9 @@ Intel build would ship without its backend.
       edit by hand (it refuses to compile without that define).
       `tests/version-sync.test.ts` checks the README, `SECURITY.md`, the
       changelog heading and the OpenAPI examples against it
+- [ ] Write the curated release notes in `docs/release-notes/v<ver>.md`: the
+      `Release` workflow's `publish-release` job fails a tag that has none
+      (`.github/workflows/release.yml`, "Require curated release notes")
 - [ ] Only rebuild the backend bundle if `backend/` or `build-backend.cjs` actually
       changed since the last release
       (`git diff <last-release-commit>..HEAD -- backend/ build-backend.cjs`) -
@@ -74,8 +77,12 @@ npm run build                  # Vite -> dist/ + dist-electron/
 
 ```bash
 rm -rf release                 # clear stale artifacts so publish can't re-upload them
+node scripts/fetch-preview-decoders.cjs   # taesd preview decoders -> resources/preview-decoders/ (keeps files already there)
 npm run package:win            # electron-builder (electron-builder.yml)
 ```
+
+The `beforePack` gate refuses to package without the preview decoders as well
+as the backend bundle; CI fetches them the same way before it packages.
 
 Produces, in `release/` and `release/nsis-web/`:
 
@@ -86,8 +93,9 @@ Produces, in `release/` and `release/nsis-web/`:
 | `Vision Studio-<ver>-win.zip` | ~4.44 GB (3.5.0) | portable ZIP (no install) |
 | `latest.yml` | <1 KB | electron-updater feed |
 
-(Sizes from the CUDA 12.1 releases; the CUDA 13.2 + TensorRT backend is 6.06 GB
-uncompressed, 2.36 GB of it TensorRT - see File sizes below.)
+(Sizes are the published 3.5.0 artifacts, the first CUDA 13.2 + TensorRT
+release; that backend is 6.06 GB uncompressed, 2.36 GB of it TensorRT - see
+File sizes below.)
 
 **Why nsis-web, not a single-file NSIS installer:** the ~2.5 GB payload exceeds
 the 32-bit `makensis` mmap ceiling, so a monolithic NSIS `.exe` physically cannot
@@ -138,7 +146,12 @@ node scripts/publish-r2.cjs --dir release --prefix win/          # portable zip
 node scripts/publish-r2.cjs --dir release/nsis-web --prefix win/ # stub + 7z + latest.yml (feed last)
 ```
 
-macOS and Linux are published by the CI job (`--prefix mac/` / `--prefix linux/`).
+On a `v*` tag CI publishes all three platforms when the R2 secrets are present:
+the `Build Windows` job in `release.yml` runs these same two invocations (as
+`npm run release:publish:r2`, then `npm run release:publish:r2 -- --dir release/nsis-web`),
+and `release-mac-linux.yml` publishes macOS and Linux (`--prefix mac/` /
+`--prefix linux/`). Run the commands above yourself only for a Windows package
+you built locally.
 
 After any publish, verify each object is live and complete - HEAD it and confirm
 `Content-Length` matches the local file (catches a silently truncated multi-GB
@@ -150,9 +163,14 @@ curl -sI https://updates.vision-studio-x.com/win/vision-studio-<ver>-x64.nsis.7z
 
 ### GitHub release
 
-The GitHub release is a version marker + notes; only the ~1 MB Windows stub is
-attached (everything else exceeds the 2 GB cap). Point users at the R2 links or
-the download page:
+The GitHub release is a version marker + notes; it carries only the small
+Windows files (everything else exceeds the 2 GB cap). Point users at the R2
+links or the download page. For a `v*` tag the `Release` workflow creates it:
+once `Build Windows` passes, `publish-release` uses `docs/release-notes/<tag>.md`
+as the body (and fails if that file is missing or empty), appends GitHub's
+generated PR list, and attaches the stub `.exe`, the `latest*.yml` feed and
+the `.blockmap` files from the Windows build artifact. To cut one by hand
+instead:
 
 ```bash
 gh release create v<ver> --title "Vision Studio v<ver>" --notes-file notes.md \
@@ -195,7 +213,8 @@ Release signing is gated by `scripts/verify-release-signing.cjs`. Use
 `npm run package:win` for unsigned local builds and `npm run package:win:signed`
 for production (it fails fast unless one signing mode is configured). Modes:
 
-1. **CSC / PFX** - `WIN_CSC_LINK` (or `CSC_LINK`) + `WIN_CSC_KEY_PASSWORD`.
+1. **CSC / PFX** - `WIN_CSC_LINK` (or `CSC_LINK`) + `WIN_CSC_KEY_PASSWORD`
+   (or `CSC_KEY_PASSWORD`).
 2. **Windows certificate store** - `WIN_CSC_SUBJECT_NAME` or `WIN_CSC_SHA1`.
 3. **Azure Artifact Signing** (formerly Trusted Signing; the variable names
    keep the old name) - `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`,
@@ -215,9 +234,9 @@ Set `CSC_LINK`/`CSC_KEY_PASSWORD` (or a Keychain identity) and enable
 
 ## File sizes
 
-Approximate, as last measured on the v3.2.0 builds (CUDA 12.1 torch, no
-TensorRT). The bundled backend dominates every package; check the files on the
-release before quoting them.
+Approximate, as measured on the published v3.5.0 artifacts (CUDA 13.2 torch +
+TensorRT on Windows and Linux). The bundled backend dominates every package;
+check the files on the release before quoting them.
 
 | Platform | Installer / package | Notes |
 |----------|--------------------|-------|
@@ -230,7 +249,8 @@ the TensorRT runtime - **+2.36 GB (Windows) / +4.55 GB (Linux)** installed
 (+1.93 GB / +3.75 GB to download), measured from the TensorRT 11.1 wheels - on
 top of the CUDA 13.2 torch build. A local Windows build of that backend measures
 6.06 GB uncompressed (`resources/backend/`, 5,783 MiB; TensorRT 2,252 MiB of it).
-Re-measure the installers on the first such release and update this table.
+3.5.0 was the first such release, so the table above already includes it;
+re-measure when the backend stack changes again.
 
 ## Debugging production builds
 

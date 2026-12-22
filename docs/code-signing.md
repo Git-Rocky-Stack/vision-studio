@@ -224,8 +224,11 @@ dotnet tool install --global AzureSignTool
 1. **Insert hardware token** into USB port
 2. **Run signing script**:
    ```powershell
-   .\scripts\code-sign.ps1 -FilePath "release\nsis-web\Vision-Studio-<version>-Setup.exe"
+   .\scripts\code-sign.ps1 -FilePath "release\nsis-web\Vision-Studio-<version>-Setup.exe" -CertificateSubject "<certificate subject>"
    ```
+   The script picks the newest Code Signing certificate whose subject matches
+   `-CertificateSubject`, and that parameter still defaults to the pre-3.5.0
+   publisher `Vision Studio Team`, so pass your certificate's subject.
 
 3. **Verify signature**:
    ```powershell
@@ -351,10 +354,11 @@ workflow enforce signing. Never distribute the unsigned dev output.
 
 **Symptoms:**
 ```
-[<timestamp>] [WARNING] WARNING: No EV certificate found matching 'Sharif Elsalaymeh'
+[<timestamp>] [WARNING] WARNING: No EV certificate found matching '<CertificateSubject>'
 ```
 
 **Solutions:**
+- Pass `-CertificateSubject` with your certificate's subject (the default is `Vision Studio Team`)
 - Verify certificate is installed: `certmgr.msc` > Personal > Certificates
 - Check certificate has Code Signing EKU: `1.3.6.1.5.5.7.3.3`
 - Ensure hardware token drivers are installed
@@ -364,7 +368,7 @@ workflow enforce signing. Never distribute the unsigned dev output.
 
 **Symptoms:**
 ```
-[ERROR] signtool.exe not found. Install Windows SDK.
+[<timestamp>] [ERROR] ERROR: signtool.exe not found. Install Windows SDK.
 ```
 
 **Solutions:**
@@ -460,4 +464,4 @@ Get-AuthenticodeSignature "Vision-Studio-<version>-Setup.exe"
 
 ---
 
-*Last Updated: 2026-11-12*
+*Last Updated: 2026-12-21*

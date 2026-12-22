@@ -33,9 +33,10 @@ Every Windows package ships the native PyInstaller backend (PyTorch + CUDA 13.2
 + TensorRT + diffusers) as a **one-folder** bundle in `resources/backend/`
 (`VisionStudio-Backend.exe` plus its `_internal/` folder; it runs in place, it
 does not unpack to `%TEMP%`). `scripts/assert-native-backend.cjs` runs before
-packaging and **aborts** if that bundle is missing or truncated, or if its own
-`--self-check --expect-cuda --expect-tensorrt` fails — there is no
-frontend-only or CPU-only Windows build.
+packaging and **aborts** if that bundle is missing or truncated, if the
+preview decoders in `resources/preview-decoders/` are missing, or if the
+bundle's own `--self-check --expect-preview-decoders --expect-cuda --expect-tensorrt`
+fails — there is no frontend-only or CPU-only Windows build.
 
 The bundled CUDA 13.2 build needs an NVIDIA driver from the R580 branch or
 newer on the user's machine and runs on RTX 20-series / GTX 16-series (Turing)
@@ -61,6 +62,7 @@ git diff <last-release-commit>..HEAD -- backend/ build-backend.cjs    # empty ->
 
 ```powershell
 Remove-Item -Recurse -Force release   # clear stale artifacts
+node scripts/fetch-preview-decoders.cjs   # taesd decoders -> resources/preview-decoders/ (keeps files already there)
 npm run build                          # Vite -> dist/
 npm run package:win                    # electron-builder (electron-builder.yml)
 ```
@@ -102,8 +104,10 @@ and a proper uninstaller (`installer.nsh`). There is no licence step —
 
 ## Publishing to R2
 
-Windows artifacts are split across two directories, so publishing is **two
-invocations**, both into the `win/` prefix, feed last:
+For a `v*` tag, the `Build Windows` job in `release.yml` does this itself when
+the R2 secrets are present; the commands below are for a package built
+locally. Windows artifacts are split across two directories, so publishing is
+**two invocations**, both into the `win/` prefix, feed last:
 
 ```powershell
 node scripts/publish-r2.cjs --dir release --prefix win/           # portable zip
@@ -135,9 +139,11 @@ npm run release:signing:check # validate signing config without packaging
 
 Configure exactly one mode via environment variables:
 
-1. **CSC / PFX** — `WIN_CSC_LINK` (or `CSC_LINK`) + `WIN_CSC_KEY_PASSWORD`.
+1. **CSC / PFX** — `WIN_CSC_LINK` (or `CSC_LINK`) + `WIN_CSC_KEY_PASSWORD`
+   (or `CSC_KEY_PASSWORD`).
 2. **Windows certificate store** — `WIN_CSC_SUBJECT_NAME` (or
-   `WINDOWS_CERTIFICATE_SUBJECT_NAME`) or `WIN_CSC_SHA1`.
+   `WINDOWS_CERTIFICATE_SUBJECT_NAME`) or `WIN_CSC_SHA1` (or
+   `WINDOWS_CERTIFICATE_SHA1`).
 3. **Azure Artifact Signing** (formerly Trusted Signing; the variable names
    keep the old name) — `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`,
    `AZURE_TRUSTED_SIGNING_ENDPOINT`, `AZURE_TRUSTED_SIGNING_ACCOUNT_NAME`,
@@ -163,8 +169,10 @@ too: delete it (`npm run build:backend` does).
 
 **Out of disk space** — a full backend rebuild needs the CUDA torch + TensorRT
 venv (~12 GB) plus the PyInstaller output (twice: `backend/dist/` and the copy
-in `resources/backend/`). Clean with `npm run clean` (build artifacts) or `npm run clean:all`
-(also removes `node_modules` and the backend venv).
+in `resources/backend/`). Clean with `npm run clean` (build artifacts; it
+deletes `resources/` too, so the backend bundle and preview decoders have to be
+rebuilt and re-fetched afterwards) or `npm run clean:all` (also removes
+`node_modules`, the backend venv and `backend/build` / `backend/dist`).
 
 **PyTorch / TensorRT download slow/fails** — `build-backend.cjs` installs torch
 2.14.1+cu132 from `https://download.pytorch.org/whl/cu132` against the hashes in
