@@ -162,10 +162,8 @@ describe('Carbon Pro secondary panels', () => {
     });
     const { container } = render(<BatchPromptQueue />);
 
-    expect(screen.getByRole('button', { name: 'Grid view' })).toHaveClass('vs-segment', 'selected-cap');
-    const sort = screen.getByRole('combobox', { name: 'Sort results' });
-    expect(sort).toHaveDisplayValue('Newest');
-    expect(sort).toHaveClass('recessed-well');
+    expect(screen.getByRole('button', { name: 'Export all' })).toHaveClass('mono-label');
+    expect(screen.getByRole('button', { name: /Start Batch/i })).toHaveClass('btn-chrome');
     expect(container.querySelector(legacyPrimarySelector)).not.toBeInTheDocument();
   });
 

@@ -500,11 +500,6 @@ export interface AppState {
   editPenDraft: number[] | null;
   generationDraft: GenerationDraft | null;
 
-  // --- Batch View State ---------------------------------------------------
-  batchViewMode: 'grid' | 'list' | 'large';
-  batchSortBy: 'created' | 'prompt' | 'status';
-  batchFilterBy: 'all' | 'completed' | 'failed' | 'favorites';
-
   // --- Advanced Generation -------------------------------------------------
   advancedGeneration: {
     generationType: 'image' | 'video';
@@ -946,11 +941,6 @@ export interface AppState {
   addUserTag: (tag: AssetTag) => void;
   removeUserTag: (tagId: string) => void;
   setActiveCollection: (id: string | null) => void;
-
-  // Batch view
-  setBatchViewMode: (mode: AppState['batchViewMode']) => void;
-  setBatchSortBy: (sort: AppState['batchSortBy']) => void;
-  setBatchFilterBy: (filter: AppState['batchFilterBy']) => void;
 
   // Edit mode
   setActiveEditTool: (tool: EditTool) => void;

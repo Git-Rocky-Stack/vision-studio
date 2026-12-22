@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useAppStore } from '@/store/appStore';
 import { appJobWatcher } from '@/features/jobs/appJobWatcher';
+import { useNoticeStore } from '@/features/notices/notices';
 
 import { BatchPromptQueue } from './BatchPanel';
 
@@ -145,51 +146,60 @@ describe('BatchPromptQueue', () => {
     expect(toggle).toHaveTextContent('Hide');
   });
 
-  describe('results filter row', () => {
+  describe('results row', () => {
+    function seedResults() {
+      useAppStore.setState({
+        batchResults: [1, 2].map((n) => ({
+          id: `r${n}`,
+          batchId: 'b1',
+          promptIndex: n - 1,
+          prompt: 'p',
+          imagePath: `http://localhost/r${n}.png`,
+          assetPath: `C:/out/r${n}.png`,
+          seed: n,
+          generationTime: 1,
+          params: {},
+          createdAt: new Date(),
+          isFavorite: false,
+        })),
+      });
+    }
+
     it('is replaced by one caption until the batch has results', () => {
       render(<BatchPromptQueue />);
       expect(screen.queryByTestId('batch-results-toolbar')).not.toBeInTheDocument();
-      expect(screen.getByText('Filter, sort and export appear once the batch has results.')).toBeInTheDocument();
+      expect(screen.getByText('Export and delete appear once the batch has results.')).toBeInTheDocument();
     });
 
-    it('uses the shared segment look for filters and views, with ghost bulk actions', () => {
-      useAppStore.setState({
-        batchResults: [
-          {
-            id: 'r1',
-            batchId: 'b1',
-            promptIndex: 0,
-            prompt: 'p',
-            imagePath: 'http://localhost/r1.png',
-            assetPath: 'C:/out/r1.png',
-            seed: 1,
-            generationTime: 1,
-            params: {},
-            createdAt: new Date(),
-            isFavorite: false,
-          },
-        ],
-      });
+    it('offers only the actions that work, as ghost mono buttons', () => {
+      seedResults();
       render(<BatchPromptQueue />);
 
-      const filters = within(screen.getByRole('group', { name: 'Filter results' }));
-      const all = filters.getByRole('button', { name: 'All' });
-      expect(all).toHaveClass('vs-segment', 'selected-cap');
-      expect(all).toHaveAttribute('aria-pressed', 'true');
-
-      fireEvent.click(filters.getByRole('button', { name: 'Favorites' }));
-      expect(useAppStore.getState().batchFilterBy).toBe('favorites');
-      expect(filters.getByRole('button', { name: 'Favorites' })).toHaveClass('selected-cap');
-
-      const grid = screen.getByRole('button', { name: 'Grid view' });
-      expect(grid).toHaveTextContent('Grid');
-      expect(grid).toHaveClass('vs-segment');
-      fireEvent.click(screen.getByRole('button', { name: 'Large view' }));
-      expect(useAppStore.getState().batchViewMode).toBe('large');
-
+      const toolbar = screen.getByTestId('batch-results-toolbar');
+      expect(within(toolbar).getByText('2 results')).toHaveClass('mono-label');
       expect(screen.getByRole('button', { name: 'Export all' })).toHaveClass('mono-label');
       expect(screen.getByRole('button', { name: 'Delete all' })).toHaveClass('mono-label');
-      expect(screen.getByTestId('batch-results-toolbar').querySelector('svg')).toBeNull();
+      expect(screen.queryByRole('group', { name: 'Filter results' })).not.toBeInTheDocument();
+      expect(toolbar.querySelector('svg')).toBeNull();
+    });
+
+    it('removes the deleted results and reports the ones that could not be deleted', async () => {
+      seedResults();
+      window.electron.assets.delete = vi.fn(async (path: string) => {
+        if (path.endsWith('r2.png')) throw new Error('refused');
+        return { success: true };
+      }) as typeof window.electron.assets.delete;
+      render(<BatchPromptQueue />);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Delete all' }));
+      const dialog = await screen.findByRole('dialog');
+      fireEvent.click(within(dialog).getByRole('button', { name: /Delete/i }));
+
+      await waitFor(() => expect(useAppStore.getState().batchResults.map((result) => result.id)).toEqual(['r2']));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(useNoticeStore.getState().notices.at(-1)?.message).toBe(
+        'Could not delete 1 result. The rest were deleted.',
+      );
     });
   });
 

@@ -42,7 +42,6 @@ function SkeletonCard({ className }: SkeletonProps) {
 /**
  * Grid skeleton - renders a `cols x rows` grid of SkeletonCard
  * elements. Defaults to 2 columns / 2 rows (AssetsPanel default).
- * Use `cols={3}` for the ResultsGrid 3-column grid view.
  *
  * `cols` sets the card count and the default column track. The track is a
  * class, not an inline style, so a caller's responsive `grid-cols-*` classes

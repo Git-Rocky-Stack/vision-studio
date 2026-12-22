@@ -21,9 +21,6 @@ import {
 export const uiInitialState = {
   activeViewerItemId: null as string | null,
   layoutPreferences: createDefaultLayoutPreferences(),
-  batchViewMode: 'grid' as const,
-  batchSortBy: 'created' as const,
-  batchFilterBy: 'all' as const,
   activeTab: 'generate' as const,
   activeSubMode: 'generate' as const,
   centerView: 'canvas' as const,
@@ -107,9 +104,6 @@ export function createUIActions(set: AppSet, _get: AppGet) {
           },
         };
       }),
-    setBatchViewMode: (mode: AppState['batchViewMode']) => set({ batchViewMode: mode }),
-    setBatchSortBy: (sort: AppState['batchSortBy']) => set({ batchSortBy: sort }),
-    setBatchFilterBy: (filter: AppState['batchFilterBy']) => set({ batchFilterBy: filter }),
     setActiveTab: (tab: AppState['activeTab']) => {
       const subModeDefaults: Record<string, AppState['activeSubMode']> = {
         generate: 'generate',

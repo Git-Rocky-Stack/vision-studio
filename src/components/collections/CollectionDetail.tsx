@@ -29,7 +29,7 @@ interface CollectionDetailProps {
  * smart collections are filled by their rules, so they list and refresh.
  *
  * A collection can hold the whole library (hundreds of assets), so the grid is
- * virtualised by row like ResultsGrid: only the rows in view mount an <img>.
+ * virtualised by row: only the rows in view mount an <img>.
  */
 export const CollectionDetail = memo(function CollectionDetail({ collection }: CollectionDetailProps) {
   const { removeAssetFromCollection, setActiveCollection, refreshSmartCollection } = useAppStore(

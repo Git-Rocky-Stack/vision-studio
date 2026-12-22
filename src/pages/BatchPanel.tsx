@@ -25,10 +25,7 @@ import { Button } from '@/components/ui/Button';
 import { DisclosureState } from '@/components/ui/DisclosureState';
 import { SEGMENT_GROUP_CLASS, segmentClass } from '@/components/ui/segment';
 import { Slider } from '@/components/ui/Slider';
-import { ResultsGrid } from '@/components/batch/ResultsGrid';
-import { ImagePreviewModal } from '@/components/shared/ImagePreviewModal';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
-import type { ViewMode, SortBy, FilterBy } from '@/components/batch/ResultsGrid';
 import type { BatchParams, UserAccountSummary } from '@/types/electron';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Led } from '@/components/hardware';
@@ -41,6 +38,7 @@ import {
   parseBatchPromptFile,
 } from '@/features/generation/batchPromptImport';
 import { formatCount, formatDimensions } from '@/utils/formatUtils';
+import { reportActionError, runExport } from '@/features/notices/notices';
 import { fieldClass } from '@/components/ui/field';
 
 const PROMPT_VIRTUALIZE_THRESHOLD = 30;
@@ -74,23 +72,9 @@ function nearestOption(value: number) {
 
 /* -----------------------------------------------------------
    BatchPromptQueue - The batch dock panel. One column: results
-   filter row, prompt list, queue actions, settings summary and
-   the primary action.
+   actions, prompt list, queue actions, settings summary and the
+   primary action. The results themselves show in the Viewer.
    ----------------------------------------------------------- */
-
-const VIEW_MODE_OPTIONS: { value: ViewMode; word: string; label: string }[] = [
-  { value: 'grid', word: 'Grid', label: 'Grid view' },
-  { value: 'list', word: 'List', label: 'List view' },
-  { value: 'large', word: 'Large', label: 'Large view' },
-];
-
-// Short option words: the select shares a 320px dock row with the view
-// segments, and a select is as wide as its longest option.
-const SORT_OPTIONS: { value: SortBy; label: string }[] = [
-  { value: 'created', label: 'Newest' },
-  { value: 'prompt', label: 'Prompt' },
-  { value: 'status', label: 'Status' },
-];
 
 const PROMPT_STATUS: Record<
   Exclude<BatchQueuePrompt['status'], 'pending'>,
@@ -100,13 +84,6 @@ const PROMPT_STATUS: Record<
   completed: { word: 'Completed', led: 'play', text: 'text-status-success' },
   failed: { word: 'Failed', led: 'rec', text: 'text-status-error' },
 };
-
-const FILTER_OPTIONS: { value: FilterBy; label: string }[] = [
-  { value: 'all', label: 'All' },
-  { value: 'completed', label: 'Completed' },
-  { value: 'failed', label: 'Failed' },
-  { value: 'favorites', label: 'Favorites' },
-];
 
 interface PromptCardProps {
   prompt: BatchQueuePrompt;
@@ -224,12 +201,6 @@ export function BatchPromptQueue() {
     addBatchJob,
     systemInfo,
     batchResults,
-    batchViewMode,
-    batchSortBy,
-    batchFilterBy,
-    setBatchViewMode,
-    setBatchSortBy,
-    setBatchFilterBy,
     removeBatchResults,
     removeAssetRecordsByPaths,
     prompts,
@@ -252,12 +223,6 @@ export function BatchPromptQueue() {
       addBatchJob: s.addBatchJob,
       systemInfo: s.systemInfo,
       batchResults: s.batchResults,
-      batchViewMode: s.batchViewMode,
-      batchSortBy: s.batchSortBy,
-      batchFilterBy: s.batchFilterBy,
-      setBatchViewMode: s.setBatchViewMode,
-      setBatchSortBy: s.setBatchSortBy,
-      setBatchFilterBy: s.setBatchFilterBy,
       removeBatchResults: s.removeBatchResults,
       removeAssetRecordsByPaths: s.removeAssetRecordsByPaths,
       prompts: s.batchQueue,
@@ -678,25 +643,37 @@ export function BatchPromptQueue() {
     const destinationDir = await window.electron.dialog.selectFolder();
     if (!destinationDir) return;
 
-    await window.electron.assets.exportMany(assetPaths, destinationDir);
+    await runExport(() => window.electron.assets.exportMany(assetPaths, destinationDir), {
+      successMessage: `Exported ${formatCount(assetPaths.length, 'file')}.`,
+    });
   };
 
+  // Each delete settles on its own: one refused path must not leave the
+  // files already deleted on disk listed as results, or the dialog open.
   const handleBulkDeleteAll = async () => {
+    setShowDeleteConfirm(false);
     const assetPaths = batchResults
       .map((result) => result.assetPath)
       .filter((assetPath): assetPath is string => Boolean(assetPath));
 
-    const deleteResults = await Promise.all(
-      assetPaths.map((assetPath) => window.electron.assets.delete(assetPath))
+    const outcomes = await Promise.allSettled(
+      assetPaths.map((assetPath) => window.electron.assets.delete(assetPath)),
     );
-    const deletedPaths = assetPaths.filter((_, index) => deleteResults[index]?.success);
+    const deletedPaths = assetPaths.filter((_, index) => {
+      const outcome = outcomes[index];
+      return outcome.status === 'fulfilled' && outcome.value?.success;
+    });
     const deletedIds = batchResults
       .filter((result) => result.assetPath && deletedPaths.includes(result.assetPath))
       .map((result) => result.id);
 
     removeBatchResults(deletedIds);
     removeAssetRecordsByPaths(deletedPaths);
-    setShowDeleteConfirm(false);
+
+    const failed = assetPaths.length - deletedPaths.length;
+    if (failed > 0) {
+      reportActionError(`Could not delete ${formatCount(failed, 'result')}. The rest were deleted.`);
+    }
   };
 
   const renderPromptCard = (prompt: BatchQueuePrompt, index: number) => (
@@ -736,79 +713,28 @@ export function BatchPromptQueue() {
         <p className="mt-1 type-caption">One image per prompt, run in queue order.</p>
       </div>
 
-      {/* Results filter row. Every control in it acts on results, so with
-          none yet the group is replaced by one line saying what enables it. */}
+      {/* Results row. Every control in it acts on results, so with none
+          yet it is replaced by one line saying what enables it. */}
       <div className="border-b border-border px-4 pb-3">
         {hasResults ? (
-          <div className="space-y-2" data-testid="batch-results-toolbar">
-            <div className="flex items-center gap-2">
-              <span className="mono-label text-text-muted">
-                {batchResults.length} result{batchResults.length !== 1 ? 's' : ''}
-              </span>
-              <div className="ml-auto flex items-center gap-1">
-                <Button variant="ghost" size="xs" onClick={() => void handleBulkExportAll()}>
-                  Export all
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  onClick={() => setShowDeleteConfirm(true)}
-                  className="text-status-error hover:bg-status-error-muted hover:text-status-error"
-                >
-                  Delete all
-                </Button>
-              </div>
-            </div>
-
-            <div className={SEGMENT_GROUP_CLASS} role="group" aria-label="Filter results">
-              {FILTER_OPTIONS.map((opt) => (
-                <button
-                  key={opt.value}
-                  type="button"
-                  onClick={() => setBatchFilterBy(opt.value)}
-                  aria-pressed={batchFilterBy === opt.value}
-                  className={segmentClass(batchFilterBy === opt.value)}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-
-            <div className="flex items-center gap-2">
-              <div className={SEGMENT_GROUP_CLASS} role="group" aria-label="Result view">
-                {VIEW_MODE_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => setBatchViewMode(opt.value)}
-                    aria-label={opt.label}
-                    aria-pressed={batchViewMode === opt.value}
-                    className={segmentClass(batchViewMode === opt.value)}
-                  >
-                    {opt.word}
-                  </button>
-                ))}
-              </div>
-              <label htmlFor="batch-sort" className="mono-label ml-auto text-text-muted">
-                Sort
-              </label>
-              <select
-                id="batch-sort"
-                aria-label="Sort results"
-                value={batchSortBy}
-                onChange={(e) => setBatchSortBy(e.target.value as SortBy)}
-                className={fieldClass('compact')}
+          <div className="flex items-center gap-2" data-testid="batch-results-toolbar">
+            <span className="mono-label text-text-muted">{formatCount(batchResults.length, 'result')}</span>
+            <div className="ml-auto flex items-center gap-1">
+              <Button variant="ghost" size="xs" onClick={() => void handleBulkExportAll()}>
+                Export all
+              </Button>
+              <Button
+                variant="ghost"
+                size="xs"
+                onClick={() => setShowDeleteConfirm(true)}
+                className="text-status-error hover:bg-status-error-muted hover:text-status-error"
               >
-                {SORT_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
+                Delete all
+              </Button>
             </div>
           </div>
         ) : (
-          <p className="type-caption">Filter, sort and export appear once the batch has results.</p>
+          <p className="type-caption">Export and delete appear once the batch has results.</p>
         )}
       </div>
 
@@ -1204,46 +1130,7 @@ export function BatchPromptQueue() {
 }
 
 /* -----------------------------------------------------------
-   BatchResultsPanel - The left main area in batch mode
-   Wraps ResultsGrid and ImagePreviewModal together
-   ----------------------------------------------------------- */
-
-export function BatchResultsPanel() {
-  const { batchResults, batchViewMode, batchSortBy, batchFilterBy } = useAppStore(
-    useShallow((s) => ({
-      batchResults: s.batchResults,
-      batchViewMode: s.batchViewMode,
-      batchSortBy: s.batchSortBy,
-      batchFilterBy: s.batchFilterBy,
-    }))
-  );
-  const [previewResultId, setPreviewResultId] = useState<string | null>(null);
-
-  const previewResult = previewResultId
-    ? batchResults.find((r) => r.id === previewResultId) ?? null
-    : null;
-
-  return (
-    <>
-      <ResultsGrid
-        onPreviewImage={(id) => setPreviewResultId(id)}
-        viewMode={batchViewMode}
-        sortBy={batchSortBy}
-        filterBy={batchFilterBy}
-      />
-      <ImagePreviewModal
-        result={previewResult}
-        results={batchResults}
-        onClose={() => setPreviewResultId(null)}
-        onNavigate={(id) => setPreviewResultId(id)}
-      />
-    </>
-  );
-}
-
-/* -----------------------------------------------------------
-   BatchPanel - Legacy export for backward compatibility.
-   App.tsx now uses BatchPromptQueue + BatchResultsPanel directly.
+   BatchPanel - The Generate dock's batch sub-mode.
    ----------------------------------------------------------- */
 
 export function BatchPanel() {
