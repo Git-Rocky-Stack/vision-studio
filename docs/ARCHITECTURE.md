@@ -345,7 +345,7 @@ The app is single-instance: a second launch focuses the existing window instead 
 | `isSafeExternalUrl(url)` | Allows `http:` and `https:` only; rejects `mailto:`, `javascript:`, `file:` and custom schemes |
 | `isAllowedStoreKey(key)` | Whitelists `settings`, `recentProjects`, `firstRun`, `modelsDownloaded`. Accounts and managed output roots are not reachable through the generic store API |
 | `resolveSafeExportDestination(dest, allowedRoots)` | Confines export targets to desktop/documents/downloads/pictures/videos (deliberately not the whole home folder) |
-| `toSafeRendererError(error, fallback)` | Strips paths, stack traces, and tokens before returning errors to the renderer |
+| `toSafeRendererError(error, fallback)` | Never forwards backend text: shows the app's copy for an allow-listed refusal code (`refusalCopy.ts`, mirrored by `backend/utils/refusals.py`) and the caller's generic message otherwise |
 
 `outputRoots.ts`:
 
@@ -666,7 +666,7 @@ State is split across **four** stores. Knowing where each lives is essential.
 | Malicious store key write | `isAllowedStoreKey` whitelist |
 | Local user runs another HTTP client against `:8000` | `x-vision-studio-token` per-launch auth (the renderer never holds the token; Main adds it to every backend request). `/outputs/*` is exempt, so any local process can fetch generated media, which is also on disk |
 | OpenRouter key disclosure | Stored encrypted via OS keychain; never returned to the renderer in plaintext |
-| Backend stack traces leaking to renderer | `toSafeRendererError` strips paths/stacks; Pydantic + `HTTPException` deliver structured errors |
+| Backend stack traces leaking to renderer | `toSafeRendererError` forwards no backend text, only app copy for an allow-listed refusal code; tests on both sides keep the code lists equal |
 | FFmpeg shell injection (timeline export) | Audio command built as `argv` array with `subprocess.run(check=True, capture_output=True)` - no shell |
 | Rate-limit-bypassed expensive endpoints | `slowapi` `@limiter.limit` on every `main.py` HTTP route except `/api/health`, and on the edit, batch and comfy routers; the retrieval router is not limited. Limits are per-IP |
 | Migration data loss | Migrations are append-only and version-numbered. A failed migration is logged and skipped, and later ones still run (`db/migrate.py`) |

@@ -8,6 +8,7 @@ import {
   resolveSafeExportDestination,
   toSafeRendererError,
 } from './security';
+import { REFUSAL_COPY } from './refusalCopy';
 
 describe('electron security helpers', () => {
   it('allows only http and https external URLs', () => {
@@ -112,5 +113,45 @@ describe('electron security helpers', () => {
     };
 
     expect(toSafeRendererError(error, 'Image generation failed')).toBe('Image generation failed');
+  });
+});
+
+describe('backend refusal codes', () => {
+  function refusal(detail: unknown, status = 409) {
+    return { message: 'Request failed with status code ' + status, response: { status, data: { detail } } };
+  }
+
+  it('shows the app copy for an allow-listed code and never the backend text', () => {
+    const error = refusal({
+      error_code: 'model-is-library-reference',
+      message: 'C:/Users/User/secret-library/model.safetensors is linked',
+    });
+
+    const shown = toSafeRendererError(error, 'Model delete failed');
+
+    expect(shown).toBe(REFUSAL_COPY.get('model-is-library-reference'));
+    expect(shown).not.toMatch(/secret-library|safetensors/);
+  });
+
+  it('reads a code the backend puts at the top of the body', () => {
+    const error = { response: { status: 429, data: { error_code: 'RATE_LIMITED', error: 'Rate limit exceeded' } } };
+
+    expect(toSafeRendererError(error, 'Image generation failed')).toBe(REFUSAL_COPY.get('RATE_LIMITED'));
+  });
+
+  it('falls back for a code the app has no copy for', () => {
+    const error = refusal({ error_code: 'something-new', message: 'backend words' });
+
+    expect(toSafeRendererError(error, 'Model delete failed')).toBe('Model delete failed');
+  });
+
+  it('falls back for a code that names an object prototype member', () => {
+    for (const code of ['constructor', '__proto__', 'toString', 'hasOwnProperty']) {
+      expect(toSafeRendererError(refusal({ error_code: code }), 'Conversion failed'), code).toBe('Conversion failed');
+    }
+  });
+
+  it('falls back for a code that is not a string', () => {
+    expect(toSafeRendererError(refusal({ error_code: ['RATE_LIMITED'] }), 'Conversion failed')).toBe('Conversion failed');
   });
 });

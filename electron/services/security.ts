@@ -1,4 +1,5 @@
 import { resolveWithinRoots, type ContainmentOptions } from './pathSafety';
+import { REFUSAL_COPY } from './refusalCopy';
 
 const DANGEROUS_EXECUTABLE_NAMES = new Set([
   'cmd',
@@ -105,6 +106,26 @@ export function resolveSafeExportDestination(
   return resolveWithinRoots(destinationPath, allowedRoots, options);
 }
 
+/**
+ * The refusal code on a backend answer: `detail.error_code` for a route's
+ * refusal, or the body's own `error_code` (the rate limiter's 429).
+ */
+function backendRefusalCode(error: unknown): string | null {
+  const data = (error as { response?: { data?: unknown } } | null | undefined)?.response?.data;
+  if (typeof data !== 'object' || data === null) {
+    return null;
+  }
+  const detail = (data as { detail?: unknown }).detail;
+  const nested = typeof detail === 'object' && detail !== null ? (detail as { error_code?: unknown }).error_code : undefined;
+  const code = nested ?? (data as { error_code?: unknown }).error_code;
+  return typeof code === 'string' ? code : null;
+}
+
+/**
+ * The one message a failed backend call may show in the renderer. Backend text
+ * never crosses: a refusal code on the allow-list (refusalCopy.ts) shows the
+ * app's own copy, and anything else shows `fallbackMessage`.
+ */
 export function toSafeRendererError(error: unknown, fallbackMessage = 'Request failed') {
   const code = typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined;
   if (code === 'BACKEND_DOWN') {
@@ -114,5 +135,6 @@ export function toSafeRendererError(error: unknown, fallbackMessage = 'Request f
     return 'The AI backend is still starting (its identity has not been verified yet). Try again in a moment.';
   }
 
-  return fallbackMessage;
+  const refusal = backendRefusalCode(error);
+  return (refusal !== null ? REFUSAL_COPY.get(refusal) : undefined) ?? fallbackMessage;
 }
