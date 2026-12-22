@@ -263,7 +263,7 @@ function assertPromptLength(value: string, label: string) {
 }
 
 export const HUGGINGFACE_GATED_MODEL_MESSAGE =
-  'This HuggingFace model is gated - accept its license on huggingface.co, then try again.';
+  'This HuggingFace model is gated. Accept its license on huggingface.co, then try again.';
 
 /**
  * Whether a 403 body says the model is gated / access-restricted. The body is

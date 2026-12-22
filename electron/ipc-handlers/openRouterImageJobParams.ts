@@ -42,5 +42,5 @@ export function parseOpenRouterImageJobParams(input: unknown): ParseResult<OpenR
   const firstIssue = parsed.error.issues[0];
   const path = firstIssue?.path?.join('.') ?? 'request';
   const detail = firstIssue?.message ?? 'invalid request';
-  return { ok: false, error: `Invalid generation parameters: ${path} -- ${detail}` };
+  return { ok: false, error: `Invalid generation parameters: ${path}: ${detail}` };
 }

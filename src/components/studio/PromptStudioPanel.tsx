@@ -475,7 +475,7 @@ export const PromptStudioPanel = memo(function PromptStudioPanel() {
               </p>
               <ul className="mt-2 space-y-1">
                 {contextProvenance.map((item, index) => (
-                  <li key={index} className="type-caption text-text-body">
+                  <li key={index} className="type-caption truncate text-text-body" title={item.preview}>
                     <span className="data-mono text-text-muted">{item.label}</span> {item.preview}
                   </li>
                 ))}
