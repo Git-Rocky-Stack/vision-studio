@@ -69,6 +69,39 @@ class ConvertTests(unittest.TestCase):
         self.assertTrue(tmp_path.endswith(".converting"))
         replace.assert_called_once_with(tmp_path, "out.safetensors")
 
+    def _convert_with_load(self, load_effect=None, load_value=None):
+        import os
+
+        src = os.path.join("secret-dir", "model.ckpt")
+        torch = MagicMock()
+        if load_effect is not None:
+            torch.load.side_effect = load_effect
+        else:
+            torch.load.return_value = load_value
+        st = MagicMock()
+        with patch.dict(sys.modules, {"torch": torch, "safetensors": MagicMock(torch=st), "safetensors.torch": st}):
+            with self.assertRaises(ValueError) as ctx:
+                convert_pickle_to_safetensors(src, "out.safetensors")
+        st.save_file.assert_not_called()
+        self.assertNotIn("secret-dir", str(ctx.exception))
+        return str(ctx.exception)
+
+    def test_an_unloadable_file_is_a_value_error_naming_only_the_file(self):
+        import pickle
+
+        for error in (
+            pickle.UnpicklingError("Weights only load failed: GLOBAL os.system"),
+            RuntimeError("PytorchStreamReader failed reading zip archive"),
+            EOFError("Ran out of input"),
+        ):
+            with self.subTest(error=type(error).__name__):
+                message = self._convert_with_load(load_effect=error)
+                self.assertIn("model.ckpt", message)
+                self.assertIn(type(error).__name__, message)
+
+    def test_a_checkpoint_that_is_not_a_mapping_has_no_tensors(self):
+        self.assertIn("no tensors", self._convert_with_load(load_value=[1, 2, 3]))
+
 
 if __name__ == "__main__":
     unittest.main()
