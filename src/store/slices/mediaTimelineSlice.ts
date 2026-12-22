@@ -236,7 +236,6 @@ const DEFAULT_VIDEO_CLIP_DURATION_MS = 5000;
 const DEFAULT_AUDIO_CLIP_DURATION_MS = 5000;
 const MIN_TIMELINE_CLIP_DURATION_MS = 120;
 const MIN_TIMELINE_RETAKE_RANGE_DURATION_MS = 120;
-const SNAP_TOLERANCE_MS = 120;
 
 function clamp(value: number, min: number, max: number) {
   return Math.max(min, Math.min(max, value));
@@ -524,16 +523,18 @@ function sortClipsByStart(clips: TimelineClip[]) {
   });
 }
 
-function resolveMediaAssetDuration(mediaAsset: MediaAsset | undefined, clip: TimelineClip) {
-  if (typeof mediaAsset?.durationMs === 'number' && Number.isFinite(mediaAsset.durationMs)) {
-    return mediaAsset.durationMs;
+/**
+ * The longest source window a clip can show, or null when the media has no
+ * length. A still image can hold for any duration, so it has none; capping it
+ * at the clip's own end meant a still could be shortened but never lengthened.
+ */
+function resolveMediaAssetDuration(mediaAsset: MediaAsset | undefined): number | null {
+  if (!mediaAsset || mediaAsset.type === 'image') {
+    return null;
   }
-
-  if (mediaAsset?.type === 'image') {
-    return clip.sourceOutMs;
-  }
-
-  return null;
+  return typeof mediaAsset.durationMs === 'number' && Number.isFinite(mediaAsset.durationMs)
+    ? mediaAsset.durationMs
+    : null;
 }
 
 function sortTrackClipIds(track: TimelineTrack, clips: TimelineClip[]) {
@@ -570,51 +571,19 @@ function syncTrackClipIds(tracks: TimelineTrack[], clips: TimelineClip[]) {
   }));
 }
 
-function collectSnapAnchors(
-  trackId: string,
-  clips: TimelineClip[],
-  excludeClipId: string,
-  sequence: TimelineSequence | null,
-) {
-  const anchors = new Set<number>([
-    0,
-    sequence?.playRange?.startMs ?? 0,
-    sequence?.playRange?.endMs ?? sequence?.durationMs ?? 0,
-  ]);
-
-  for (const clip of clips) {
-    if (clip.trackId !== trackId || clip.id === excludeClipId) {
-      continue;
-    }
-
-    anchors.add(clip.startMs);
-    anchors.add(clip.startMs + clip.durationMs);
-  }
-
-  return [...anchors].filter((value) => Number.isFinite(value));
-}
-
-function snapTimelineValue(
-  value: number,
-  fps: number,
-  anchors: number[],
-  snapToFrames: boolean | undefined,
-) {
+/**
+ * Round a timeline position to the nearest frame (or to the millisecond when
+ * frame snapping is off). Every caller passes a deliberate value: a typed
+ * time, a one-frame nudge or the playhead. Pulling it to a nearby clip edge
+ * used to undo one-frame nudges (a clip at 0 could not move right).
+ */
+function snapTimelineValue(value: number, fps: number, snapToFrames: boolean | undefined) {
   if (snapToFrames === false) {
     return Math.max(0, Math.round(value));
   }
 
   const frameMs = 1000 / Math.max(1, fps);
-  let snapped = Math.round(value / frameMs) * frameMs;
-
-  for (const anchor of anchors) {
-    if (Math.abs(anchor - value) <= SNAP_TOLERANCE_MS) {
-      snapped = anchor;
-      break;
-    }
-  }
-
-  return Math.max(0, Math.round(snapped));
+  return Math.max(0, Math.round(Math.round(value / frameMs) * frameMs));
 }
 
 function buildClipMap(clips: TimelineClip[]) {
@@ -1178,33 +1147,7 @@ export function createMediaTimelineActions(set: AppSet, get: AppGet) {
         MIN_TIMELINE_CLIP_DURATION_MS,
         params.durationMs || mediaAsset?.durationMs || fallbackDuration,
       );
-      const resolvedMediaDuration = mediaAsset
-        ? resolveMediaAssetDuration(mediaAsset, {
-            id: 'preview',
-            trackId: params.trackId,
-            mediaAssetId: params.mediaAssetId,
-            sceneId: params.sceneId ?? null,
-            startMs: Math.max(0, params.startMs),
-            durationMs: requestedDurationMs,
-            sourceInMs,
-            sourceOutMs: sourceInMs + requestedDurationMs,
-            transitionIn: null,
-            transitionOut: null,
-            gain: typeof params.gain === 'number' && Number.isFinite(params.gain) ? params.gain : 1,
-            fadeInMs: typeof params.fadeInMs === 'number' && Number.isFinite(params.fadeInMs) ? params.fadeInMs : 0,
-            fadeOutMs: typeof params.fadeOutMs === 'number' && Number.isFinite(params.fadeOutMs) ? params.fadeOutMs : 0,
-            label: params.label ?? 'Timeline Clip',
-            posterUrl: params.posterUrl ?? null,
-            referenceSetIds: params.referenceSetIds ?? [],
-            generationBindingId: params.generationBindingId ?? null,
-            retakeRanges: [],
-            storyboardDerived,
-            storyboardBeatMarkers,
-            storyboardDerivedAt,
-            createdAt: now,
-            updatedAt: now,
-          })
-        : null;
+      const resolvedMediaDuration = resolveMediaAssetDuration(mediaAsset);
       const requestedSourceOutMs = params.sourceOutMs ?? sourceInMs + requestedDurationMs;
       const maxSourceOutMs = resolvedMediaDuration ?? requestedSourceOutMs;
       const sourceOutMs = clamp(
@@ -1308,6 +1251,7 @@ export function createMediaTimelineActions(set: AppSet, get: AppGet) {
         const nextClip = {
           ...currentClip,
           ...updates,
+          durationMs: nextDurationMs,
           gain:
             typeof updates.gain === 'number' && Number.isFinite(updates.gain)
               ? clamp(updates.gain, 0, 2)
@@ -1356,9 +1300,15 @@ export function createMediaTimelineActions(set: AppSet, get: AppGet) {
                 : (currentClip.storyboardDerivedAt ?? nextClip.updatedAt)
             )
           : null;
-        const nextClips = syncTimelineClipsRetakeRanges(state.timelineClips.map((clip) =>
+        let nextClips = syncTimelineClipsRetakeRanges(state.timelineClips.map((clip) =>
           clip.id === clipId ? nextClip : clip,
         ), state.clipRetakeTakes);
+        // A new length or start (a regenerated clip comes back at its own
+        // duration) pushes later clips on the track along instead of
+        // overlapping them, the same as a move or a trim.
+        if (nextClip.durationMs !== currentClip.durationMs || nextClip.startMs !== currentClip.startMs) {
+          nextClips = reflowTrackClips(currentClip.trackId, nextClips, clipId, nextClip.startMs);
+        }
         const track = state.timelineTracks.find((item) => item.id === currentClip.trackId);
 
         let nextProjects = state.projects;
@@ -1452,7 +1402,6 @@ export function createMediaTimelineActions(set: AppSet, get: AppGet) {
         const desiredStartMs = snapTimelineValue(
           updates.startMs ?? currentClip.startMs,
           targetSequence.fps,
-          collectSnapAnchors(targetTrack.id, state.timelineClips, clipId, targetSequence),
           updates.snapToFrames,
         );
 
@@ -1520,8 +1469,7 @@ export function createMediaTimelineActions(set: AppSet, get: AppGet) {
         }
 
         const mediaAsset = state.mediaAssets.find((item) => item.id === currentClip.mediaAssetId);
-        const mediaDuration = resolveMediaAssetDuration(mediaAsset, currentClip);
-        const anchors = collectSnapAnchors(track.id, state.timelineClips, clipId, sequence);
+        const mediaDuration = resolveMediaAssetDuration(mediaAsset);
         const now = new Date().toISOString();
 
         let nextStartMs = currentClip.startMs;
@@ -1529,12 +1477,7 @@ export function createMediaTimelineActions(set: AppSet, get: AppGet) {
         let sourceOutMs = currentClip.sourceOutMs;
 
         if (typeof updates.startMs === 'number') {
-          const requestedStartMs = snapTimelineValue(
-            updates.startMs,
-            sequence.fps,
-            anchors,
-            updates.snapToFrames,
-          );
+          const requestedStartMs = snapTimelineValue(updates.startMs, sequence.fps, updates.snapToFrames);
           const requestedSourceInMs = currentClip.sourceInMs + (requestedStartMs - currentClip.startMs);
           sourceInMs = clamp(
             requestedSourceInMs,
@@ -1545,12 +1488,7 @@ export function createMediaTimelineActions(set: AppSet, get: AppGet) {
         }
 
         if (typeof updates.endMs === 'number') {
-          const requestedEndMs = snapTimelineValue(
-            updates.endMs,
-            sequence.fps,
-            anchors,
-            updates.snapToFrames,
-          );
+          const requestedEndMs = snapTimelineValue(updates.endMs, sequence.fps, updates.snapToFrames);
           sourceOutMs = sourceInMs + Math.max(
             MIN_TIMELINE_CLIP_DURATION_MS,
             requestedEndMs - nextStartMs,
@@ -1614,12 +1552,7 @@ export function createMediaTimelineActions(set: AppSet, get: AppGet) {
         return null;
       }
 
-      const splitAtMs = snapTimelineValue(
-        splitMs,
-        sequence.fps,
-        collectSnapAnchors(track.id, state.timelineClips, clipId, sequence),
-        true,
-      );
+      const splitAtMs = snapTimelineValue(splitMs, sequence.fps, true);
       const relativeSplitMs = splitAtMs - currentClip.startMs;
       if (
         relativeSplitMs <= MIN_TIMELINE_CLIP_DURATION_MS ||

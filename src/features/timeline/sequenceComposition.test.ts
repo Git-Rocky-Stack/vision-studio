@@ -517,6 +517,44 @@ describe('resolveSequenceComposition', () => {
     ]);
   });
 
+  it('starts a fade in transparent on the clip\'s first frame', () => {
+    const clip = createClip({ transitionIn: { type: 'fade', durationMs: 500 } });
+
+    const atStart = resolveSequenceComposition({
+      sequence: createSequence(),
+      tracks: [createTrack()],
+      clips: [clip],
+      mediaAssets: [createMediaAsset()],
+      timeMs: clip.startMs,
+    });
+    const halfway = resolveSequenceComposition({
+      sequence: createSequence(),
+      tracks: [createTrack()],
+      clips: [clip],
+      mediaAssets: [createMediaAsset()],
+      timeMs: clip.startMs + 250,
+    });
+
+    expect(atStart.transition).toMatchObject({ kind: 'fade', edge: 'in', progress: 0 });
+    expect(atStart.layers).toEqual([expect.objectContaining({ clipId: 'clip-1', opacity: 0 })]);
+    expect(halfway.layers).toEqual([expect.objectContaining({ clipId: 'clip-1', opacity: 0.5 })]);
+  });
+
+  it('leaves a clip fully visible on the frame before its fade out begins', () => {
+    const clip = createClip({ transitionOut: { type: 'fade', durationMs: 500 } });
+
+    const result = resolveSequenceComposition({
+      sequence: createSequence(),
+      tracks: [createTrack()],
+      clips: [clip],
+      mediaAssets: [createMediaAsset()],
+      timeMs: clip.startMs + clip.durationMs - 500,
+    });
+
+    expect(result.transition).toMatchObject({ kind: 'cut' });
+    expect(result.layers).toEqual([expect.objectContaining({ clipId: 'clip-1', opacity: 1 })]);
+  });
+
   it('chooses the top track when multiple visual tracks overlap and reports the issue', () => {
     const sequence = createSequence({
       trackIds: ['track-top', 'track-bottom'],

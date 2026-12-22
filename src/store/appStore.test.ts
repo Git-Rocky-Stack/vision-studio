@@ -1453,6 +1453,60 @@ We only get one pass at this.
       });
     });
 
+    it('moves a clip one frame at a time, even next to the timeline start', () => {
+      const { clipA } = seedTimelineClips();
+      const frameMs = Math.round(1000 / 24);
+      useAppStore.getState().deleteTimelineClip(
+        useAppStore.getState().timelineClips.find((clip) => clip.id !== clipA.id && clip.trackId === clipA.trackId)!.id,
+      );
+
+      useAppStore.getState().moveTimelineClip(clipA.id, { startMs: clipA.startMs + frameMs });
+
+      const moved = useAppStore.getState().timelineClips.find((clip) => clip.id === clipA.id)!;
+      expect(moved.startMs).toBe(frameMs);
+    });
+
+    it('lets a still image clip be lengthened as well as shortened', () => {
+      const { primaryTrack } = seedTimelineClips();
+      const state = useAppStore.getState();
+      state.upsertMediaAsset({
+        id: 'still-media',
+        name: 'Still',
+        type: 'image',
+        source: 'generated',
+        path: '/outputs/still.png',
+        previewUrl: '/outputs/still.png',
+        thumbnailUrl: '/outputs/still.png',
+        posterUrl: '/outputs/still.png',
+        durationMs: 3000,
+        metadata: {},
+        createdAt: '2026-04-22T00:00:00.000Z',
+      });
+      const still = state.createTimelineClip({
+        trackId: primaryTrack.id,
+        mediaAssetId: 'still-media',
+        startMs: 4000,
+        durationMs: 3000,
+        label: 'Still',
+      })!;
+
+      useAppStore.getState().trimTimelineClip(still.id, { endMs: still.startMs + 8000 });
+
+      expect(useAppStore.getState().timelineClips.find((clip) => clip.id === still.id)?.durationMs).toBe(8000);
+    });
+
+    it('pushes later clips along when an update changes a clip\'s length', () => {
+      const { clipA, clipB } = seedTimelineClips();
+
+      useAppStore.getState().updateTimelineClip(clipA.id, { durationMs: 2500, sourceInMs: 0, sourceOutMs: 2500 });
+
+      const state = useAppStore.getState();
+      const updatedA = state.timelineClips.find((clip) => clip.id === clipA.id)!;
+      const pushedB = state.timelineClips.find((clip) => clip.id === clipB.id)!;
+      expect(updatedA.durationMs).toBe(2500);
+      expect(pushedB.startMs).toBe(2500);
+    });
+
     it('splits duplicates and deletes clips while keeping selection valid', () => {
       const state = useAppStore.getState();
       const project = state.createProject('Split Timeline');

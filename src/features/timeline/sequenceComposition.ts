@@ -567,7 +567,12 @@ export function resolveSequenceComposition({
     }
 
     const progress = resolveTransitionProgress(clip, transition, edge, clampedTimeMs);
-    if (progress <= 0 || progress >= 1 && transition.type !== 'fade') {
+    // Progress 0 on an incoming edge is the transition's first frame (a fade
+    // in starts transparent); on an outgoing edge it is the last frame before
+    // the transition starts. A finished fade still applies (fully out).
+    const notStarted = edge === 'out' && progress <= 0;
+    const finished = progress >= 1 && transition.type !== 'fade';
+    if (notStarted || finished) {
       continue;
     }
 
