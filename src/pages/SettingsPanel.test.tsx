@@ -250,6 +250,47 @@ describe('SettingsPanel', () => {
     });
   });
 
+  it('drops a late OpenRouter reply for an account that is no longer active', async () => {
+    const listed = await window.electron.accounts.list();
+    const primary = listed.accounts[0];
+    const second = { ...primary, id: 'account-second', name: 'Second' };
+    vi.mocked(window.electron.accounts.list).mockResolvedValue({
+      activeAccountId: primary.id,
+      accounts: [primary, second],
+    });
+    vi.mocked(window.electron.accounts.setActive).mockResolvedValue({
+      activeAccountId: second.id,
+      accounts: [primary, second],
+    });
+    type KeyInfoResult = Awaited<ReturnType<typeof window.electron.openrouter.getKeyInfo>>;
+    const keyInfo = (limit: number, limitRemaining: number): KeyInfoResult => ({
+      success: true,
+      keyInfo: {
+        label: 'Key', limit, limitRemaining, usage: 0, usageDaily: 0, usageWeekly: 0,
+        usageMonthly: 0, byokUsage: 0, includeByokInLimit: false, isFreeTier: false, expiresAt: null,
+      },
+    });
+    let resolvePrimary: (value: KeyInfoResult) => void = () => undefined;
+    vi.mocked(window.electron.openrouter.getKeyInfo).mockImplementation((accountId?: string) =>
+      accountId === primary.id
+        ? new Promise<KeyInfoResult>((resolve) => { resolvePrimary = resolve; })
+        : Promise.resolve(keyInfo(10, 4)),
+    );
+
+    render(<SettingsPanel />);
+    fireEvent.click(screen.getByRole('button', { name: /AI & Models/i }));
+    const accountSelect = await screen.findByRole('combobox', { name: 'Active user account' });
+    await waitFor(() => expect(window.electron.openrouter.getKeyInfo).toHaveBeenCalledWith(primary.id));
+
+    fireEvent.change(accountSelect, { target: { value: second.id } });
+    expect(await screen.findByText('$4.00 / $10.00')).toBeInTheDocument();
+
+    await act(async () => resolvePrimary(keyInfo(25, 18.5)));
+
+    expect(screen.getByText('$4.00 / $10.00')).toBeInTheDocument();
+    expect(screen.queryByText('$18.50 / $25.00')).not.toBeInTheDocument();
+  });
+
   it('says what AI Director sends when prompt assist runs on a cloud route', async () => {
     // generation.ts passes the retrieved context to OpenRouter / Hugging Face
     // prompt enhancement, so "nothing leaves your machine" was false there.

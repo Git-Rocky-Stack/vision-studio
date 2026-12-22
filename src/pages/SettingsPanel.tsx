@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import packageJson from '../../package.json';
 import { cn } from '@/utils/cn';
 import { releaseChannelLabel } from '@/utils/releaseChannel';
@@ -445,53 +445,31 @@ export function SettingsPanel() {
     setAccountNameDraft(activeAccount?.name ?? '');
   }, [activeAccount?.id, activeAccount?.name]);
 
+  // The account whose OpenRouter key info and catalogues the panel shows. A
+  // reply for any other account (a switch landed while it was in flight) is
+  // dropped, so one account's models never appear under another.
+  const openRouterAccountIdRef = useRef<string | null>(null);
+
   useEffect(() => {
+    openRouterAccountIdRef.current = activeAccount?.id ?? null;
     setOpenRouterApiKeyInput('');
     setOpenRouterBanner(null);
     setOpenRouterKeyInfo(null);
 
     if (!activeAccount?.openRouter.apiKeyStored) {
       setIsLoadingOpenRouterKeyInfo(false);
+      setIsLoadingOpenRouterModels(false);
+      setIsLoadingOpenRouterImageModels(false);
       setOpenRouterModels([]);
       setOpenRouterImageModels([]);
       return;
     }
 
-    const syncOpenRouterModels = async () => {
-      const electron = getElectronBridge();
-      if (!electron) {
-        // Leave both lists empty and both spinners off: without the bridge the
-        // catalogue can never arrive, and a spinner that never resolves reads
-        // as a hang rather than as an unavailable feature.
-        setIsLoadingOpenRouterModels(false);
-        setIsLoadingOpenRouterImageModels(false);
-        setOpenRouterModels([]);
-        setOpenRouterImageModels([]);
-        return;
-      }
-
-      setIsLoadingOpenRouterModels(true);
-      setIsLoadingOpenRouterImageModels(true);
-      try {
-        const [textModelsResult, imageModelsResult] = await Promise.all([
-          electron.openrouter.listModels(activeAccount.id),
-          electron.openrouter.listImageModels(activeAccount.id),
-        ]);
-        setOpenRouterModels(textModelsResult.success ? textModelsResult.models : []);
-        setOpenRouterImageModels(imageModelsResult.success ? imageModelsResult.models : []);
-      } catch {
-        // Background sync on account switch: an empty catalogue with the
-        // Refresh buttons enabled is the recoverable state; Refresh reports.
-        setOpenRouterModels([]);
-        setOpenRouterImageModels([]);
-      } finally {
-        setIsLoadingOpenRouterModels(false);
-        setIsLoadingOpenRouterImageModels(false);
-      }
-    };
-
+    // Background sync on account switch: a failure leaves an empty catalogue
+    // with Refresh enabled, the recoverable state; Refresh reports the cause.
     void loadOpenRouterKeyInfo(activeAccount.id, true);
-    void syncOpenRouterModels();
+    void loadOpenRouterModels(activeAccount.id, true);
+    void loadOpenRouterImageModels(activeAccount.id, true);
   }, [activeAccount?.id, activeAccount?.openRouter.apiKeyStored]);
 
   const assetSummary = useMemo(() => {
@@ -620,16 +598,25 @@ export function SettingsPanel() {
     }
   };
 
-  const loadOpenRouterModels = async (accountId: string, silentError = false) => {
+  async function loadOpenRouterModels(accountId: string, silentError = false) {
+    // Reached from the account effect on mount: guarded at the point of use.
+    const electron = getElectronBridge();
+    if (!electron) {
+      setIsLoadingOpenRouterModels(false);
+      setOpenRouterModels([]);
+      return [];
+    }
     setIsLoadingOpenRouterModels(true);
-    let result: Awaited<ReturnType<typeof window.electron.openrouter.listModels>>;
+    let result: Awaited<ReturnType<typeof electron.openrouter.listModels>>;
     try {
-      result = await window.electron.openrouter.listModels(accountId);
+      result = await electron.openrouter.listModels(accountId);
     } catch (error) {
       result = { success: false, models: [], error: `Could not load the OpenRouter model catalog: ${errorMessage(error)}` };
-    } finally {
-      setIsLoadingOpenRouterModels(false);
     }
+    if (openRouterAccountIdRef.current !== accountId) {
+      return [];
+    }
+    setIsLoadingOpenRouterModels(false);
 
     if (result.success) {
       setOpenRouterModels(result.models);
@@ -644,22 +631,30 @@ export function SettingsPanel() {
       });
     }
     return [];
-  };
+  }
 
-  const loadOpenRouterImageModels = async (accountId: string, silentError = false) => {
+  async function loadOpenRouterImageModels(accountId: string, silentError = false) {
+    const electron = getElectronBridge();
+    if (!electron) {
+      setIsLoadingOpenRouterImageModels(false);
+      setOpenRouterImageModels([]);
+      return [];
+    }
     setIsLoadingOpenRouterImageModels(true);
-    let result: Awaited<ReturnType<typeof window.electron.openrouter.listImageModels>>;
+    let result: Awaited<ReturnType<typeof electron.openrouter.listImageModels>>;
     try {
-      result = await window.electron.openrouter.listImageModels(accountId);
+      result = await electron.openrouter.listImageModels(accountId);
     } catch (error) {
       result = {
         success: false,
         models: [],
         error: `Could not load the OpenRouter image model catalog: ${errorMessage(error)}`,
       };
-    } finally {
-      setIsLoadingOpenRouterImageModels(false);
     }
+    if (openRouterAccountIdRef.current !== accountId) {
+      return [];
+    }
+    setIsLoadingOpenRouterImageModels(false);
 
     if (result.success) {
       setOpenRouterImageModels(result.models);
@@ -674,7 +669,7 @@ export function SettingsPanel() {
       });
     }
     return [];
-  };
+  }
 
   async function loadOpenRouterKeyInfo(accountId: string, silentError = false) {
     // Reached from a mount path as well as from a click: the account effect
@@ -698,9 +693,11 @@ export function SettingsPanel() {
       result = await electron.openrouter.getKeyInfo(accountId);
     } catch (error) {
       result = { success: false, error: `Could not load OpenRouter key information: ${errorMessage(error)}` };
-    } finally {
-      setIsLoadingOpenRouterKeyInfo(false);
     }
+    if (openRouterAccountIdRef.current !== accountId) {
+      return null;
+    }
+    setIsLoadingOpenRouterKeyInfo(false);
 
     if (result.success) {
       if (result.accounts) {
