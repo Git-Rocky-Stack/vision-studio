@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { makeRateLimitedStatus } from '@/features/jobs/rateLimitedStatus.testutil';
 import { useAppStore } from '@/store/appStore';
 import { runTimelineClipGeneration } from './runTimelineClipGeneration';
 
@@ -12,6 +13,51 @@ describe('runTimelineClipGeneration', () => {
         backendConnected: true,
       },
     }));
+  });
+
+  it('outlasts a three-minute job without tripping the status rate limit', async () => {
+    vi.useFakeTimers();
+    try {
+      const { sequence, clip } = seedImageTimelineClip();
+      const electron = makeElectronGenerationMock({
+        submitVideo: { success: true, jobId: 'long-job' },
+        statuses: [],
+      });
+      const limited = makeRateLimitedStatus({
+        job_id: 'long-job',
+        type: 'video',
+        created_at: '2026-12-23T08:00:00.000Z',
+        result: { video: '/outputs/long-job/shot.mp4', duration: 4 },
+      });
+      electron.generation.getStatus = vi.fn(limited.getStatus) as never;
+
+      const run = runTimelineClipGeneration({
+        operation: 'generate',
+        clipId: clip.id,
+        sequenceId: sequence.id,
+        input: {
+          prompt: 'a long render',
+          negativePrompt: '',
+          generationType: 'video',
+          model: 'svd',
+          width: 1280,
+          height: 720,
+          steps: 25,
+          cfgScale: 7.5,
+          scheduler: 'Euler a',
+          seed: 7,
+          duration: 4,
+          fps: 24,
+        },
+        electron,
+      }).then(() => 'completed', (error: Error) => error.message);
+      await vi.advanceTimersByTimeAsync(limited.runMs + 10_000);
+
+      expect(await run).toBe('completed');
+      expect(limited.refused()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('creates a timeline video variant from the selected image clip source', async () => {

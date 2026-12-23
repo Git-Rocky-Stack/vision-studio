@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { makeRateLimitedStatus } from '@/features/jobs/rateLimitedStatus.testutil';
 import { useAppStore } from '@/store/appStore';
 import type { ModelRecord } from '@/types/model';
 import type { RegionMask } from '@/types/project';
@@ -207,6 +208,32 @@ describe('runGuidedEditTool', () => {
       currentImage: 'preview://img.png',
       currentImageAssetPath: 'C:/img.png',
     });
+  });
+
+  it('outlasts a three-minute job without tripping the status rate limit', async () => {
+    vi.useFakeTimers();
+    try {
+      const electron = makeElectron();
+      const limited = makeRateLimitedStatus({
+        job_id: 'gen-1',
+        type: 'image',
+        created_at: '2026-12-23T08:00:00.000Z',
+        result: { images: ['/outputs/gen-1/generated.png'] },
+      });
+      electron.generation.getStatus = vi.fn(limited.getStatus);
+
+      const run = runGuidedEditTool(
+        'style-transfer',
+        { source_path: 'C:/img.png', styleModifier: 'oil painting', styleStrength: 50 },
+        { electron, measureImage },
+      );
+      await vi.advanceTimersByTimeAsync(limited.runMs + 10_000);
+
+      expect(await run).toMatchObject({ ok: true });
+      expect(limited.refused()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('refuses when the backend is down', async () => {

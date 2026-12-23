@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { makeRateLimitedStatus } from '@/features/jobs/rateLimitedStatus.testutil';
 import { useAppStore } from '@/store/appStore';
 import {
   EDIT_BACKEND_DOWN_MESSAGE,
@@ -34,6 +35,28 @@ describe('runEditTool', () => {
       currentImage: null,
       currentImageAssetPath: null,
     });
+  });
+
+  it('outlasts a three-minute job without tripping the status rate limit', async () => {
+    vi.useFakeTimers();
+    try {
+      const electron = makeElectron();
+      const limited = makeRateLimitedStatus({
+        job_id: 'job-1',
+        type: 'edit',
+        created_at: '2026-12-23T08:00:00.000Z',
+        result: { images: ['/outputs/job-1/edit_upscale.png'] },
+      });
+      electron.generation.getStatus = vi.fn(limited.getStatus);
+
+      const run = runEditTool('upscale', { source_path: 'C:/img.png', scale: 2 }, { electron });
+      await vi.advanceTimersByTimeAsync(limited.runMs + 10_000);
+
+      expect(await run).toMatchObject({ ok: true });
+      expect(limited.refused()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('submits, polls to completion, and hands the result to the canvas', async () => {

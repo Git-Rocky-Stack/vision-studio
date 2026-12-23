@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store/appStore';
+import { DEFAULT_POLL_INTERVAL_MS } from '@/features/jobs/watchJob';
 import { resolveOutputRoot } from '@/features/workflow/runWorkflowExecution';
 
 import {
@@ -21,7 +22,6 @@ export interface EditToolParams {
   strength?: number;
 }
 
-const POLL_INTERVAL_MS = 500;
 const POLL_RETRY_MS = 2000;
 
 export const EDIT_BACKEND_DOWN_MESSAGE =
@@ -67,7 +67,7 @@ export async function runEditTool(
   {
     electron = window.electron as unknown as EditToolElectronApi,
     store = useAppStore,
-    pollIntervalMs = POLL_INTERVAL_MS,
+    pollIntervalMs = DEFAULT_POLL_INTERVAL_MS,
     pollRetryMs = POLL_RETRY_MS,
     signal,
     onProgress,

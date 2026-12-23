@@ -9,7 +9,7 @@ import { getActiveUserAccount, resolveStillImageRoute } from '@/features/account
 import { buildWorkflowExecutionContext, checkWorkflowExecution } from './checkWorkflowExecution';
 import type { ComfyPrompt } from './comfyExport';
 import { COMFY_NOT_CONNECTED_MESSAGE, prepareComfyRunPrompt } from './comfyRun';
-import { delay as delayWithAbort, watchJob } from '@/features/jobs/watchJob';
+import { DEFAULT_POLL_INTERVAL_MS, delay as delayWithAbort, watchJob } from '@/features/jobs/watchJob';
 
 type WorkflowStore = UseBoundStore<StoreApi<AppState>>;
 
@@ -65,7 +65,7 @@ export async function runWorkflowExecution({
   workflowId,
   electron = window.electron,
   store = useAppStore,
-  pollIntervalMs = 500,
+  pollIntervalMs = DEFAULT_POLL_INTERVAL_MS,
   signal,
 }: RunWorkflowExecutionOptions) {
   const state = store.getState();
@@ -151,7 +151,7 @@ export async function runWorkflowOnComfy({
   workflowId,
   electron = window.electron,
   store = useAppStore,
-  pollIntervalMs = 500,
+  pollIntervalMs = DEFAULT_POLL_INTERVAL_MS,
   signal,
 }: RunWorkflowOnComfyOptions) {
   const state = store.getState();
@@ -283,7 +283,6 @@ async function followWorkflowRun({
       getStatus: (id) => electron.generation.getStatus(id),
       signal,
       pollIntervalMs,
-      maxPollIntervalMs: pollIntervalMs,
       onUpdate: (update) => {
         state.updateJob(jobId, { status: update.status, progress: update.progress });
       },

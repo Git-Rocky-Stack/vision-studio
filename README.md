@@ -19,6 +19,7 @@ Not in the download yet. It is on `main`, so you can [build from source](#option
 - **Editable workflows** - select a node to change its prompt, seed, steps, CFG, size, sampler, scheduler, denoise or checkpoint. Links are typed, so one that does not fit is refused, and your workflows are still there after a restart
 - **Every pipeline step runs** - denoise, sharpen, color correct, blur, and crop and resize now work alongside upscale, face restore, background removal and style transfer
 - **Wipe and Zoom transitions** - in the timeline preview and in the MP4 export
+- **Long jobs finish** - timeline clips, workflows, canvas AI edits and exports that ran past about 40 seconds could be reported as lost while still running
 - **Crop at any angle the slider offers** - half-degree rotations no longer fail, and turned edges are smooth
 - **Words, not icons** - every control says what it does
 - **Troubleshooting inside the app** - under **Settings > User Guide**, with new sections on styles, text, filters, crop and layers

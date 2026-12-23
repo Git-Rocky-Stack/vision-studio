@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { makeRateLimitedStatus } from '@/features/jobs/rateLimitedStatus.testutil';
 import { useAppStore } from '@/store/appStore';
 
 import {
@@ -194,6 +195,34 @@ describe('exportTimelineSequence', () => {
         outputPath: 'D:/Exports/retake-cut.mp4',
       }),
     ).toThrow('accepted retake candidate media is missing');
+  });
+
+  it('outlasts a three-minute job without tripping the status rate limit', async () => {
+    vi.useFakeTimers();
+    try {
+      const { sequence } = seedTimelineForExport();
+      const electron = makeElectronExportMock();
+      const limited = makeRateLimitedStatus({
+        job_id: 'timeline-export-job',
+        type: 'video',
+        created_at: '2026-12-23T08:00:00.000Z',
+        result: { video: 'D:/Exports/out.mp4' },
+      });
+      electron.generation.getStatus = vi.fn(limited.getStatus) as never;
+
+      const run = exportTimelineSequence({
+        sequenceId: sequence.id,
+        outputPath: 'D:/Exports/out.mp4',
+        electron,
+        store: useAppStore,
+      }).then((result) => result.cancelled, (error: Error) => error.message);
+      await vi.advanceTimersByTimeAsync(limited.runMs + 10_000);
+
+      expect(await run).toBe(false);
+      expect(limited.refused()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('returns cancelled when the save dialog is dismissed', async () => {

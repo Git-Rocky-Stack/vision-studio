@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { makeRateLimitedStatus } from '@/features/jobs/rateLimitedStatus.testutil';
 import { useAppStore } from '@/store/appStore';
 import type { JobStatus } from '@/types/electron';
 
@@ -51,6 +52,28 @@ function seedReadyStore() {
 
 describe('runStudioGeneration', () => {
   beforeEach(seedReadyStore);
+
+  it('outlasts a three-minute job without tripping the status rate limit', async () => {
+    vi.useFakeTimers();
+    try {
+      const electron = makeElectronMock();
+      const limited = makeRateLimitedStatus({
+        job_id: 'job-1',
+        type: 'image',
+        created_at: '2026-12-23T08:00:00.000Z',
+        result: { images: ['/outputs/job-1/image-1.png'] },
+      });
+      electron.generation.getStatus = vi.fn(limited.getStatus) as never;
+
+      const run = runStudioGeneration({ electron, store: useAppStore });
+      await vi.advanceTimersByTimeAsync(limited.runMs + 10_000);
+
+      expect(await run).toMatchObject({ ok: true });
+      expect(limited.refused()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
   it('refuses an empty prompt with the honest message and no submit', async () => {
     useAppStore.setState((state) => ({

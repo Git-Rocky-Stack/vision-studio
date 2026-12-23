@@ -51,6 +51,10 @@ download paths are tightened. Curated release notes:
 
 ### Fixed
 
+- **Long jobs are no longer reported as lost.** Timeline clips, workflow runs,
+  Prompt Studio, canvas AI edits and MP4 exports checked on a job more often than
+  the backend allows, so one that ran past about 40 seconds could end with "Lost
+  connection to the AI backend" while it was still running.
 - **Crop accepts half degrees.** The Rotation slider steps by half a degree, but
   the backend took whole degrees only, so Apply Crop failed on every other step.
   Turned edges are smooth, and a second Apply Crop no longer repeats the last
