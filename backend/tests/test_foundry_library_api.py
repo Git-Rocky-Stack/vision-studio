@@ -99,15 +99,17 @@ class LibraryApiTests(unittest.TestCase):
 
     def test_delete_linked_record_is_409(self):
         with _empty_cache():
-            self.client.post(
+            root = self.client.post(
                 "/api/models/import", json={"path": self._lib(), "layout_hint": "comfyui"}
-            )
+            ).json()
+        # This test's own file only: the first "local-" record can be a model
+        # the app owns, and the route really deletes those.
         linked = [
             record
             for record in self.client.get("/api/models").json()
-            if record["id"].startswith("local-")
+            if record.get("library_root_id") == root["id"]
         ]
-        self.assertTrue(linked)
+        self.assertEqual(len(linked), 1)
         response = self.client.delete(f"/api/models/{linked[0]['id']}")
         self.assertEqual(response.status_code, 409)
 
