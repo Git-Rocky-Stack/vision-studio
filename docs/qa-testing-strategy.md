@@ -108,7 +108,6 @@ Vision Studio is a desktop application built on **Electron + React 19 + Python F
 - `features/generate/validation.ts` — SVD reference image validation
 - `features/edit/crop.ts` — Crop box building and dimensions
 - `features/assets/assetRecords.ts` — Asset upsert from job status
-- `features/batch/resultActions.ts` — Batch path collection, draft hydration
 - `features/theme/theme.ts` — Theme resolution and application
 - `electron/services/assets.ts` — Path resolution, root validation
 - `electron/services/backend.ts` — Readiness polling, status snapshots

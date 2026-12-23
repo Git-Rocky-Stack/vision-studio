@@ -8,7 +8,7 @@
 
 A professional AI-powered desktop application for image and video generation. No cloud required - generation runs locally on your own GPU by default, and the hosted OpenRouter and Hugging Face routes are opt-in, with your own key. No subscription.
 
-> **Current release: v3.5.0** - the first code-signed Windows release; see the [release notes](docs/release-notes/v3.5.0.md) and [`CHANGELOG.md`](CHANGELOG.md). Download at **[vision-studio-x.com/download](https://vision-studio-x.com/download)**.
+> **Latest published release: v3.5.0** - the first code-signed Windows release; see the [release notes](docs/release-notes/v3.5.0.md). **Upcoming release: v4.0.1** (not yet published) - see [`CHANGELOG.md`](CHANGELOG.md) for what it changes; features below marked *(4.0.1)* arrive with it. Download at **[vision-studio-x.com/download](https://vision-studio-x.com/download)**.
 
 ## Screenshots
 
@@ -70,12 +70,13 @@ A professional AI-powered desktop application for image and video generation. No
 - **ControlNet and Reference Images** - canny, depth, pose, scribble and normal guides as canvas layers (SD 1.5, SDXL, FLUX.1 [dev], SD 3.5 Large); two or more reference layers condition a render through IP-Adapter (SD 1.5, SDXL, FLUX.1 [dev])
 - **Layer Editor** - a Konva canvas with real text layers (font, color, shadow, stroke, blend), click-to-select and drag/transform, kept in sync with the tool strip, layer list, and properties panel
 - **Retouching and Vector Tools** - Clone Stamp (Alt+click a source, aligned sampling) and a Poisson-blended Heal brush with automatic spot healing, both undoable stroke by stroke; Shape (rectangle, ellipse, line, arrow) and Pen (straight or smooth, open or closed paths) as styleable, transformable layers; brush size on [ and ]
-- **Storyboard and Timeline** - lay a project out as scenes, with onion skin ghosting the neighbouring scenes (adjustable count, opacity, and direction); cut clips on video and audio tracks and export an MP4 with cut, fade or dissolve transitions and AAC audio
+- **Storyboard and Timeline** - lay a project out as scenes, with onion skin ghosting the neighbouring scenes (adjustable count, opacity, and direction); cut clips on video and audio tracks and export an MP4 with cut, fade, dissolve, wipe *(4.0.1)* or zoom *(4.0.1)* transitions and AAC audio
 - **Iteration Tree** - every render is a node; fork one to reload its prompt, model, sampler, steps, CFG and seed into the generator (re-roll draws a new seed), and record the new run as its child, with a settings diff against the parent
 - **Prompt Tagging** - assets are tagged deterministically from the prompt you actually wrote (style, subject, colour, mood), on generation or on demand
 - **LoRA, End to End** - install LoRAs through the Model Foundry, then stack them with per-LoRA weights in generation and in the workflow graph's `LoraLoader` node. Hosted routing is deliberately narrower than local: HuggingFace serves one FLUX LoRA per generation at weight 1.0, and OpenRouter has no LoRA contract at all - the app tells you which, rather than silently dropping the LoRA
 - **Model Foundry** - search Hugging Face and CivitAI, then acquire straight into your local library: per-result tier, security badges, license, and live download status, with pickle hits gated behind an explicit consent step and `trust_remote_code` hits refused, since the app never runs repository code
-- **Workflow Graph** - import ComfyUI API-format graphs and run them on the built-in engine; a graph with a single KSampler becomes a normal generation with its prompt, model, steps, CFG, seed and LoRAs
+- **Workflow Graph** - import ComfyUI API-format graphs, edit node values and typed links *(4.0.1)*, and run them on the built-in engine; a graph with a single KSampler becomes a normal generation with its prompt, model, steps, CFG, seed and LoRAs
+- **Pipelines** - chain post-processing steps and run them on an image from its right-click menu on the canvas: upscale, face restore, background removal and style transfer, plus color correct, denoise, sharpen, blur, and crop and resize *(4.0.1)*
 - **Provider Routing** - every route starts on Local; bring your own OpenRouter or Hugging Face key (BYOK) to route prompt tools and still images, or video through Hugging Face, per account. A job too large for your GPU asks before it switches route
 - **AI Director** - retrieval-augmented context drawn from your own prompt history and assets, sent with prompt tools routed to OpenRouter or Hugging Face
 - **GPU Acceleration** - per-optimization Performance panel (SDPA, channels-last, torch.compile, attention slicing, int8/fp8 quantization, and TensorRT - bundled on Windows/Linux, enabled per model family once that family passes the TensorRT correctness sweep) tuned to your hardware

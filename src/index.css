@@ -482,7 +482,7 @@ body[data-theme='light'] {
    (an active pad's text-accent-primary) still wins over the reset below.
    light-theme-hardware-island.test.ts holds this block to the @theme values. */
 @layer components {
-  :is(:root, body)[data-theme='light'] :is(.raised-panel, .recessed-well, .raised-control, .faceplate-stripe, .vx-faceplate) {
+  :is(:root, body)[data-theme='light'] :is(.raised-panel, .recessed-well, .raised-control, .faceplate-stripe) {
     color-scheme: dark;
     color: var(--color-text-body);
 
@@ -1341,17 +1341,6 @@ input[type="range"]::-webkit-slider-thumb:hover {
   box-shadow:
     inset 0 2px 4px rgba(0,0,0,0.3), inset 0 -1px 0 rgba(255,255,255,0.2),
     0 0 0 1px rgba(184,184,184,0.5), 0 0 12px rgba(230,230,230,0.15);
-}
-.vx-faceplate { --mx: 70%; --my: 0%; position: relative; }
-.vx-faceplate::after {
-  background: radial-gradient(ellipse 360px 160px at var(--mx) var(--my),
-    rgba(255,255,255,0.07) 0%, rgba(255,255,255,0.025) 40%, transparent 72%);
-  transition: background 100ms linear;
-}
-@media (hover: none) {
-  .vx-faceplate::after {
-    background: radial-gradient(ellipse at 80% 0%, rgba(255,255,255,0.05) 0%, transparent 70%);
-  }
 }
 .vx-pad:focus-visible, .vx-mini-pad:focus-visible, .vx-template-pad:focus-visible,
 .vx-model-card:focus-visible, .vx-switch:focus-visible {

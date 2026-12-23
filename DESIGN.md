@@ -162,7 +162,7 @@ The single most identity-bearing technique beyond color and type. Every major su
 | 3, Raised control | `.raised-control` | Buttons, pads, caps that sit on a well. |
 | CTA | `.btn-chrome` | Primary action: polished metal cap gradient (not a hue gradient). |
 
-Supporting utilities: `.faceplate-stripe` (brushed-aluminum header material, used by the dock panel headers). `index.css` also carries the website's `.hex-bolt` + `.tl/.tr/.bl/.br`, `.led-glow` and `.instrument-scanline` (opt-in display texture) recipes, but no app component uses those classes today: corner bolts come from the `HexBolt` component (rendered by `Faceplate`) and LED glow from the `Led` component, both of which draw their own styles. Recipes are copy-paste ready in `index.css` and documented at length in the website DESIGN.md `§Raised Hardware Depth System`.
+Supporting utilities: `.faceplate-stripe` (brushed-aluminum header material, used by the dock panel headers). `index.css` also carries the website's `.hex-bolt` + `.tl/.tr/.bl/.br`, `.led-glow` and `.instrument-scanline` (opt-in display texture) recipes, but no app component uses those classes today: no panel draws corner bolts, and LED glow comes from the `Led` component, which draws its own styles. Recipes are copy-paste ready in `index.css` and documented at length in the website DESIGN.md, section `Raised Hardware Depth System`.
 
 ---
 
@@ -181,7 +181,7 @@ Workspace navigation is a row of named tabs in the header (Generate, Canvas, Sto
 
 Hardware primitives live in `src/components/hardware/`. Each must do **real work**: drive a parameter, show real state, trigger an action. Cosplay-only primitives are anti-slop.
 
-Ported / available (exported from `src/components/hardware/index.ts`): `MonoLabel`, `Led`, `Lcd` (the segmented-LCD readout), `Faceplate` (draws its own corner bolts through `HexBoltSet`; `HexBolt` is not used on its own anywhere in the app), `RecessedWell`, `PadButton`. The primary chrome-cap action is `Button` (variant `primary`, size `lg` for the large CTA); `ChromeButton` was folded into it. Extend from the website's library (`Knob`, `RockerSwitch`, VU meters, `JogWheel`, etc.) as real tool needs arise: port deliberately, wired to actual state.
+Ported / available (exported from `src/components/hardware/index.ts`): `MonoLabel` and `Led`. The unused `Lcd`, `Faceplate`, `HexBolt`, `RecessedWell` and `PadButton` ports were deleted in 4.0.1. The primary chrome-cap action is `Button` (variant `primary`, size `lg` for the large CTA); `ChromeButton` was folded into it. Extend from the website's library (`Knob`, `RockerSwitch`, VU meters, `JogWheel`, etc.) as real tool needs arise: port deliberately, wired to actual state.
 
 ---
 

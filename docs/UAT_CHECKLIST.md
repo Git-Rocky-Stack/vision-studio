@@ -40,8 +40,8 @@ On CPU-only machines generation is slow; use SD 1.5 at 512 x 512 and a low step
 count, and record a pass when the result is correct, however long it takes.
 
 Rows marked *(fixed in this release)*, *(new in this release)* or *(changed in
-this release)* cover behaviour changed for this release (3.5.0); give them extra
-attention.
+this release)* cover behaviour changed since 3.4.1, in 3.5.0 or 4.0.1; give them
+extra attention.
 
 ## 1. Install and launch
 
