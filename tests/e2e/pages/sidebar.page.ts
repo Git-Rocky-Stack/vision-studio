@@ -53,7 +53,8 @@ export class SidebarPage {
         .locator('#settings-segmented-control [role="tab"][aria-selected="true"]')
         .first();
       const label = (await activeGenerateMode.textContent().catch(() => null))?.trim().toLowerCase();
-      return label || activePanel;
+      // The full Generate form's tab reads 'Full' (src/components/layout/layoutPresets.ts).
+      return !label || label === 'full' ? activePanel : label;
     }
 
     return activePanel;

@@ -7,26 +7,28 @@
  * layout, so the placement can only be asserted in the real app.
  */
 import { test, expect } from './fixtures/electron.fixture';
+import { SidebarPage } from './pages/sidebar.page';
 
 test.describe('Tooltip placement', () => {
-  test('a nav tooltip opens to the right of its tab, centred on it', async ({ page }) => {
-    const tab = page.getByTestId('nav-canvas');
-    await tab.hover();
+  test('a canvas tool tooltip opens below its button, centred on it', async ({ page }) => {
+    await new SidebarPage(page).navigateTo('canvas');
+    const tool = page.getByRole('button', { name: 'Shape (U)' });
+    await tool.hover();
 
     const tooltip = page.getByRole('tooltip');
     await expect(tooltip).toBeVisible();
-    await expect(tooltip).toHaveText('Canvas');
+    await expect(tooltip).toHaveText('Shape (U)');
 
     // The tooltip scales in over 150ms; poll until its box has settled. The
     // offset middleware asks for an 8px gap, and the scale animation plus
     // sub-pixel text metrics move each edge by under a pixel.
     const measure = async () => {
-      const tabBox = await tab.boundingBox();
+      const toolBox = await tool.boundingBox();
       const tipBox = await tooltip.boundingBox();
-      if (!tabBox || !tipBox) return null;
+      if (!toolBox || !tipBox) return null;
       return {
-        gap: tipBox.x - (tabBox.x + tabBox.width),
-        centreOffset: Math.abs(tabBox.y + tabBox.height / 2 - (tipBox.y + tipBox.height / 2)),
+        gap: tipBox.y - (toolBox.y + toolBox.height),
+        centreOffset: Math.abs(toolBox.x + toolBox.width / 2 - (tipBox.x + tipBox.width / 2)),
       };
     };
 

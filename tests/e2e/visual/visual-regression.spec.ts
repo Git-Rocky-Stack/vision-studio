@@ -90,7 +90,7 @@ test.describe('Visual Regression', () => {
       const sidebar = new SidebarPage(page);
       await sidebar.navigateTo('templates');
       // Wait for templates panel to be fully rendered
-      await expect(page.locator('input[placeholder="Search templates..."]')).toBeVisible();
+      await expect(page.locator('input[placeholder="Search templates"]')).toBeVisible();
 
       await expect(page).toHaveScreenshot('templates-panel-default.png', {
         fullPage: false,
