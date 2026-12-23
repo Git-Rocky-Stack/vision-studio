@@ -75,19 +75,19 @@ npm run package:win                    # electron-builder (electron-builder.yml)
 | File | Size | Description |
 |------|------|-------------|
 | `nsis-web/Vision-Studio-<ver>-Setup.exe` | ~1 MB | Web-installer **stub** |
-| `nsis-web/vision-studio-<ver>-x64.nsis.7z` | ~4.07 GB (3.5.0) | App package the stub downloads |
+| `nsis-web/vision-studio-<ver>-x64.nsis.7z` | ~4.07 GB (4.0.1) | App package the stub downloads |
 | `nsis-web/latest.yml` | <1 KB | electron-updater feed |
-| `Vision Studio-<ver>-win.zip` | ~4.44 GB (3.5.0) | Portable ZIP (no install) |
+| `Vision Studio-<ver>-win.zip` | ~4.44 GB (4.0.1) | Portable ZIP (no install) |
 
-Sizes are the published 3.5.0 artifacts (CUDA 13.2 + TensorRT), by HEAD on the
-delivery host: `.nsis.7z` 4,067,426,909 bytes, portable zip 4,438,551,327
+Sizes are the published 4.0.1 artifacts (CUDA 13.2 + TensorRT), by HEAD on the
+delivery host: `.nsis.7z` 4,071,469,352 bytes, portable zip 4,443,440,702
 bytes. The CUDA 13.2 + TensorRT
 backend measures 6.06 GB uncompressed (5,783 MiB, of which TensorRT is 2,252 MiB
 / 2.36 GB - measured on a local build).
 
 ### Why nsis-web (not a single-file `.exe`)
 
-The ~2.5 GB payload exceeds the 32-bit `makensis` mmap ceiling, so a monolithic
+The payload (over 4 GB) exceeds the 32-bit `makensis` mmap ceiling, so a monolithic
 NSIS installer cannot build. The tiny stub downloads the `.nsis.7z` app package
 from `nsisWeb.appPackageUrl` (`https://updates.vision-studio-x.com/win`) during
 installation — the same zero-egress host that serves the update feed. The stub

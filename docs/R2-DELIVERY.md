@@ -148,7 +148,7 @@ Windows has completed all three: the Azure Artifact Signing secrets are
 configured and 3.5.0 was the first signed release. Installs of 3.5.0 and
 later update from the feed. 3.4.x installs refuse every update, because their
 `app-update.yml` names the old `Vision Studio Team` publisher, so those users
-move to 3.5.0 by downloading the installer once (see
+move to the latest version by downloading the installer once (see
 [code-signing.md](code-signing.md)). The mac feed stays dormant until a
 Developer ID identity and notarization are in place.
 

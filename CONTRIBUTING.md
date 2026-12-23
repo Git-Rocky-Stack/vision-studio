@@ -230,8 +230,8 @@ Approximate sizes, from the release artifacts listed in
 |---------|-------------|--------|
 | `npm run build:backend` | PyInstaller one-folder backend bundle -> `resources/backend/` (roughly 30-60 min) | ~6.1 GB on Windows (incl. ~2.4 GB TensorRT) |
 | `npm run package:win` | nsis-web installer + portable zip | ~1 MB `Setup.exe` stub, ~4.07 GB `.nsis.7z` app package, ~4.44 GB portable zip |
-| `npm run package:mac` | Apple Silicon `.dmg` + `.zip` (CI) | ~615 MB dmg |
-| `npm run package:linux` | x64 `.AppImage` (CI) | ~7.25 GB (with TensorRT) |
+| `npm run package:mac` | Apple Silicon `.dmg` + `.zip` (CI) | ~619 MB dmg |
+| `npm run package:linux` | x64 `.AppImage` (CI) | ~7.26 GB (with TensorRT) |
 | `npm run package` | electron-builder for the platform you are on | as above |
 
 See [BUNDLING.md](BUNDLING.md) for detailed bundling options.
@@ -523,7 +523,7 @@ If applicable, add screenshots.
 - Node: [e.g., v22.22.2]
 - Python: [e.g., 3.12.8]
 - GPU: [e.g., RTX 4070]
-- App Version: [e.g., 3.5.0]
+- App Version: [e.g., 4.0.1]
 
 **Logs**
 ```

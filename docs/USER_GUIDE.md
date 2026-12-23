@@ -31,7 +31,7 @@ Download the build for your platform from
 | Platform | Download | Requirements |
 |----------|----------|--------------|
 | Windows | `Vision-Studio-<version>-Setup.exe`, a small web installer (about 1 MB) that downloads the app package (several gigabytes) while it installs. A portable zip of the app needs no install | Windows 10 or 11, x64 |
-| macOS | `Vision-Studio-<version>-arm64.dmg` (about 615 MB) | Apple Silicon (M-series) and macOS 14 or later; the installer refuses older systems. There is no Intel build |
+| macOS | `Vision-Studio-<version>-arm64.dmg` (about 620 MB) | Apple Silicon (M-series) and macOS 14 or later; the installer refuses older systems. There is no Intel build |
 | Linux | `Vision-Studio-<version>-x86_64.AppImage` (several gigabytes) | x64, Ubuntu 22.04 or a distribution with the same glibc or newer |
 
 On Windows, installing or updating closes a running Vision Studio, and its
@@ -918,8 +918,8 @@ update is never downloaded on its own: the installer is several gigabytes, so
 **Download update** starts it when you choose and shows its progress (retry it
 if it fails). The Windows updater installs only releases signed by the expected
 publisher. Windows builds are signed from 3.5.0 on, so later updates install in
-the app; a 3.4.x install cannot update itself to 3.5.0, so download 3.5.0 once
-from the website. **Restart to update** asks you to confirm first while
+the app; a 3.4.x install cannot update itself, so download the latest version
+once from the website. **Restart to update** asks you to confirm first while
 generations are running.
 
 ## 8. Keyboard shortcuts
