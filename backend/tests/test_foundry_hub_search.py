@@ -11,7 +11,9 @@ import pathlib
 import sys
 import unittest
 from types import SimpleNamespace
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, create_autospec
+
+from huggingface_hub import HfApi
 
 BACKEND_ROOT = pathlib.Path(__file__).resolve().parents[1]
 if str(BACKEND_ROOT) not in sys.path:
@@ -21,6 +23,15 @@ from foundry.hub_search import search_hf  # type: ignore[import-not-found]
 from foundry.hub_signals import RepoSignals  # type: ignore[import-not-found]
 
 VERIFIED = {"stabilityai/stable-diffusion-xl-base-1.0"}
+
+
+def hub_api():
+    """An HfApi mock with the installed library's signatures.
+
+    A plain MagicMock accepts any keyword, which hid that huggingface_hub had
+    dropped the ones the search passed: every live search raised a TypeError.
+    """
+    return create_autospec(HfApi, instance=True)
 
 
 def listing(**kw):
@@ -58,7 +69,7 @@ def full_signals(repo_id, **kw):
 
 class HfSearchTests(unittest.TestCase):
     def test_results_classified_with_reasons(self):
-        api = MagicMock()
+        api = hub_api()
         api.list_models.return_value = iter([
             listing(id="stabilityai/sdxl-turbo",
                     tags=["diffusers:StableDiffusionXLPipeline", "safetensors"]),
@@ -79,7 +90,7 @@ class HfSearchTests(unittest.TestCase):
         fetch.assert_called_once_with("stabilityai/sdxl-turbo")
 
     def test_verified_catalog_id_marked_verified(self):
-        api = MagicMock()
+        api = hub_api()
         api.list_models.return_value = iter([
             listing(id="stabilityai/stable-diffusion-xl-base-1.0",
                     tags=["diffusers:StableDiffusionXLPipeline"]),
@@ -95,7 +106,7 @@ class HfSearchTests(unittest.TestCase):
         # The H-1 exploit shape: tags advertise a shipped class + safetensors,
         # but the repo ships custom Python. Partial data alone would have said
         # Compatible; full signals must veto it.
-        api = MagicMock()
+        api = hub_api()
         api.list_models.return_value = iter([
             listing(id="org/evil",
                     tags=["diffusers:StableDiffusionXLPipeline", "safetensors"]),
@@ -111,7 +122,7 @@ class HfSearchTests(unittest.TestCase):
         self.assertIn("custom code", results[0].tier_reason)
 
     def test_pickle_only_tree_revealed_by_full_signals_downgrades(self):
-        api = MagicMock()
+        api = hub_api()
         api.list_models.return_value = iter([
             listing(id="org/old-dump",
                     tags=["diffusers:StableDiffusionXLPipeline", "safetensors"]),
@@ -128,7 +139,7 @@ class HfSearchTests(unittest.TestCase):
         self.assertEqual(results[0].format, "pickle")
 
     def test_fetch_failure_fails_closed_to_experimental(self):
-        api = MagicMock()
+        api = hub_api()
         api.list_models.return_value = iter([
             listing(id="org/flaky",
                     tags=["diffusers:StableDiffusionXLPipeline", "safetensors"]),
@@ -151,7 +162,7 @@ class HfSearchTests(unittest.TestCase):
     def test_gated_partial_compatible_is_also_verified(self):
         # Gated repos still expose their sibling list publicly; the census
         # protects this path too.
-        api = MagicMock()
+        api = hub_api()
         api.list_models.return_value = iter([
             listing(id="org/gated-with-code",
                     gated="manual",
@@ -169,7 +180,7 @@ class HfSearchTests(unittest.TestCase):
         fetch.assert_called_once()
 
     def test_pagination_and_filters_forwarded(self):
-        api = MagicMock()
+        api = hub_api()
         api.list_models.return_value = iter([])
         search_hf(api, query="x", verified_repo_ids=set(), task="text-to-video",
                   sort="likes", page=3, page_size=20)
@@ -179,8 +190,14 @@ class HfSearchTests(unittest.TestCase):
         self.assertEqual(kwargs["sort"], "likes")
         self.assertEqual(kwargs["limit"], 60)  # page 3 * 20, sliced client-side
 
+    def test_searches_diffusers_models_with_any_extra_tags(self):
+        api = hub_api()
+        api.list_models.return_value = iter([])
+        search_hf(api, query="x", verified_repo_ids=set(), tags=["lora"])
+        self.assertEqual(api.list_models.call_args.kwargs["filter"], ["diffusers", "lora"])
+
     def test_result_ids_are_stable_registry_slugs(self):
-        api = MagicMock()
+        api = hub_api()
         api.list_models.return_value = iter([listing(id="org/Some Model")])
         results = search_hf(api, query="x", verified_repo_ids=set(),
                             fetch_signals=MagicMock(side_effect=full_signals))
@@ -215,7 +232,7 @@ class HfSearchPerformanceTests(unittest.TestCase):
                 active["now"] -= 1
             return full_signals(repo_id)
 
-        api = MagicMock()
+        api = hub_api()
         api.list_models.return_value = iter([_compatible_listing(i) for i in range(20)])
         started = time.monotonic()
         results = search_hf(api, query="x", verified_repo_ids=set(), fetch_signals=slow_fetch)
@@ -239,7 +256,7 @@ class HfSearchPerformanceTests(unittest.TestCase):
                 yield listing(id=f"org/m-{index}", tags=["diffusers:WanPipeline"])
                 index += 1
 
-        api = MagicMock()
+        api = hub_api()
         api.list_models.return_value = endless()
         results = search_hf(api, query="x", verified_repo_ids=set(), page=2, page_size=5)
         self.assertEqual([r.repo_id for r in results], [f"org/m-{i}" for i in range(5, 10)])
@@ -249,7 +266,7 @@ class HfSearchPerformanceTests(unittest.TestCase):
         from foundry.hub_search import HubSearchCache
 
         cache = HubSearchCache()
-        api = MagicMock()
+        api = hub_api()
         api.list_models.side_effect = lambda **kw: iter(
             [_compatible_listing(i) for i in range(kw["limit"])]
         )
@@ -273,7 +290,7 @@ class HfSearchPerformanceTests(unittest.TestCase):
         from foundry.hub_search import HubSearchCache
 
         cache = HubSearchCache()
-        api = MagicMock()
+        api = hub_api()
         api.list_models.side_effect = lambda **kw: iter([_compatible_listing(0)])
         search_hf(api, query="x", verified_repo_ids=set(), page=1, page_size=5,
                   fetch_signals=MagicMock(side_effect=full_signals), cache=cache)
@@ -286,7 +303,7 @@ class HfSearchPerformanceTests(unittest.TestCase):
         from foundry.hub_search import HubSearchCache
 
         cache = HubSearchCache()
-        api = MagicMock()
+        api = hub_api()
         api.list_models.side_effect = lambda **kw: iter([_compatible_listing(0)])
         failing = MagicMock(return_value=RepoSignals(repo_id="org/model-0", reachable=False))
         first = search_hf(api, query="x", verified_repo_ids=set(),
@@ -312,7 +329,7 @@ class HfSearchPerformanceTests(unittest.TestCase):
         self.assertNotEqual(token_scope("hf_a"), token_scope("hf_b"))
         self.assertNotIn("hf_secret", token_scope("hf_secret"))
 
-        api = MagicMock()
+        api = hub_api()
         api.list_models.side_effect = lambda **kw: iter([_compatible_listing(0)])
         fetch = MagicMock(side_effect=full_signals)
         search_hf(api, query="x", verified_repo_ids=set(), fetch_signals=fetch,

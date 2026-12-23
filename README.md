@@ -18,6 +18,7 @@ A professional AI-powered desktop application for image and video generation, fr
 - **Every pipeline step runs** - denoise, sharpen, color correct, blur, and crop and resize now work alongside upscale, face restore, background removal and style transfer
 - **Wipe and Zoom transitions** - in the timeline preview and in the MP4 export
 - **Long jobs finish** - timeline clips, workflows, canvas AI edits and exports that ran past about 40 seconds could be reported as lost while still running
+- **Hugging Face search works again** - every search in the Model Foundry failed with an error
 - **Crop at any angle the slider offers** - half-degree rotations no longer fail, and turned edges are smooth
 - **Words, not icons** - every control says what it does
 - **Troubleshooting inside the app** - under **Settings > User Guide**, with new sections on styles, text, filters, crop and layers

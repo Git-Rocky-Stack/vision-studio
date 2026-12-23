@@ -80,6 +80,9 @@ download paths are tightened. Curated release notes:
 - **Deleting an asset takes it out of its collections.**
 - **Closing the app asks first while a hosted generation runs**, not only a local
   one, and a cancelled hosted job stays cancelled.
+- **Hugging Face search works in the Foundry again.** Every search failed with an
+  error, because the installed Hugging Face library no longer accepts three of
+  the options the app passed.
 - **A failed Foundry search says why** instead of always reading as offline.
 - **A timeline export with audio** no longer overwrites a file of yours named
   `<name>-silent.mp4`.
