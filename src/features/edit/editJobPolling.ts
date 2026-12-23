@@ -115,7 +115,6 @@ export async function pollEditJob({
     getStatus: (id) => electron.getStatus(id),
     signal,
     pollIntervalMs,
-    maxPollIntervalMs: pollIntervalMs,
     retryIntervalMs: pollRetryMs,
     errorCap: POLL_ERROR_CAP,
     onUpdate: (update) => {

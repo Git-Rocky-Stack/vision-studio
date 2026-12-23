@@ -8,23 +8,23 @@
 
 A professional AI-powered desktop application for image and video generation, free and open source under the [MIT license](LICENSE). No cloud required - generation runs locally on your own GPU by default, and the hosted OpenRouter and Hugging Face routes are opt-in, with your own key. No subscription.
 
-> **Latest published release: v3.5.0** - the first code-signed Windows release; see the [release notes](docs/release-notes/v3.5.0.md). **Upcoming release: v4.0.1** (not yet published) - see [What's New](#whats-new); features below marked *(4.0.1)* arrive with it. Download at **[vision-studio-x.com/download](https://vision-studio-x.com/download)**.
+> **Current release: v4.0.1** - see [What's New](#whats-new) and the [release notes](docs/release-notes/v4.0.1.md); features below marked *(4.0.1)* are new in it. Download at **[vision-studio-x.com/download](https://vision-studio-x.com/download)**.
 
 ## What's New
 
-### Coming in 4.0.1
-
-Not in the download yet. It is on `main`, so you can [build from source](#option-2-build-from-source) to try it early.
+### New in 4.0.1
 
 - **Editable workflows** - select a node to change its prompt, seed, steps, CFG, size, sampler, scheduler, denoise or checkpoint. Links are typed, so one that does not fit is refused, and your workflows are still there after a restart
 - **Every pipeline step runs** - denoise, sharpen, color correct, blur, and crop and resize now work alongside upscale, face restore, background removal and style transfer
 - **Wipe and Zoom transitions** - in the timeline preview and in the MP4 export
+- **Long jobs finish** - timeline clips, workflows, canvas AI edits and exports that ran past about 40 seconds could be reported as lost while still running
+- **Hugging Face search works again** - every search in the Model Foundry failed with an error
 - **Crop at any angle the slider offers** - half-degree rotations no longer fail, and turned edges are smooth
 - **Words, not icons** - every control says what it does
 - **Troubleshooting inside the app** - under **Settings > User Guide**, with new sections on styles, text, filters, crop and layers
 - **Tighter security** - network shares are refused before they are touched, the local backend answers only loopback host names, and a new output folder must come from the folder picker
 
-### New in 3.5.0, available now
+### New in 3.5.0
 
 - **Code-signed Windows installer**, with signed in-app updates from here on
 - **Clone Stamp, Heal, Shape and Pen** on the canvas, with non-destructive retouching

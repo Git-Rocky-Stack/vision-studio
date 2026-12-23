@@ -18,7 +18,7 @@ import {
   resolveVideoRoute,
 } from '@/features/accounts/providerRouting';
 import { getOutputAssetId, resolveOutputRoot } from '@/features/workflow/runWorkflowExecution';
-import { watchJob } from '@/features/jobs/watchJob';
+import { DEFAULT_POLL_INTERVAL_MS, watchJob } from '@/features/jobs/watchJob';
 import { resolveAssetThumbnail, resolveStoredAssetPath, toPreviewUrl } from '@/features/assets/assetRecords';
 
 type TimelineStore = UseBoundStore<StoreApi<AppState>>;
@@ -149,7 +149,7 @@ export async function runTimelineClipGeneration({
   input,
   store = useAppStore,
   electron = window.electron,
-  pollIntervalMs = 500,
+  pollIntervalMs = DEFAULT_POLL_INTERVAL_MS,
   onStatusChange,
   signal,
 }: RunTimelineClipGenerationOptions): Promise<TimelineGenerationRunResult> {
@@ -515,8 +515,6 @@ export async function runTimelineClipGeneration({
     getStatus: (id) => electron.generation.getStatus(id),
     signal,
     pollIntervalMs,
-    // Same cadence as before: the push, not a slower poll, is what reduces load.
-    maxPollIntervalMs: pollIntervalMs,
     onUpdate: (update) => {
       lastKnownProgress = update.progress;
       state.updateJob(jobId, {

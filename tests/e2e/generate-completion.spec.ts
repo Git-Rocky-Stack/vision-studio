@@ -104,7 +104,7 @@ test.describe('Generate - Completed generation (mocked backend)', () => {
     await expect(generate.progressBar).toBeVisible({ timeout: 15_000 });
 
     // 2. Completion: the success banner appears (genStatus.status === 'success').
-    await expect(page.locator('[class*="status-success"]').first()).toBeVisible({ timeout: 30_000 });
+    await expect(generate.successBanner).toBeVisible({ timeout: 30_000 });
 
     // The mock actually received the submission and at least one status poll.
     expect(mock.requests).toContain('POST /api/generate/image');

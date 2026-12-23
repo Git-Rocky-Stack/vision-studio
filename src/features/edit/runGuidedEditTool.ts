@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store/appStore';
+import { DEFAULT_POLL_INTERVAL_MS } from '@/features/jobs/watchJob';
 import { selectModelsByCapability } from '@/store/slices/modelsSlice';
 import { resolveStoredAssetPath, toPreviewUrl } from '@/features/assets/assetRecords';
 import { toAccelerationRequestPayload } from '@/features/generation/accelerationRequest';
@@ -46,7 +47,6 @@ export const AI_EXPAND_DEFAULT_PROMPT = 'seamless continuation of the scene';
 export const DENOISE_MIN = 0.05;
 export const DENOISE_MAX = 1;
 
-const POLL_INTERVAL_MS = 500;
 const POLL_RETRY_MS = 2000;
 const MIN_DIMENSION = 256;
 const MAX_DIMENSION = 2048;
@@ -300,7 +300,7 @@ export async function runGuidedEditTool(
   {
     electron = window.electron as unknown as GuidedEditElectronApi,
     store = useAppStore,
-    pollIntervalMs = POLL_INTERVAL_MS,
+    pollIntervalMs = DEFAULT_POLL_INTERVAL_MS,
     pollRetryMs = POLL_RETRY_MS,
     signal,
     onProgress,

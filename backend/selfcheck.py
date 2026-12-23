@@ -174,6 +174,7 @@ COLLECT_ALL_PACKAGES: Tuple[str, ...] = (
     "peft",
     "aiohttp",
     "huggingface_hub",
+    "kernels",
     "tokenizers",
     "safetensors",
     "controlnet_aux",

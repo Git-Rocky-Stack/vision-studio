@@ -33,6 +33,11 @@ export class GeneratePage {
     return this.page.getByTestId('generation-progress');
   }
 
+  /** The banner a finished run shows. Header status text shares its color, so match the words. */
+  get successBanner() {
+    return this.page.getByRole('status').filter({ hasText: 'Generation completed' });
+  }
+
   get generationResult() {
     return this.page.getByTestId('generation-result');
   }

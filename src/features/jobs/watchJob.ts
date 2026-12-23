@@ -55,6 +55,10 @@ export interface WatchJobOptions {
   onUpdate?: (update: JobWatchUpdate) => void;
 }
 
+/**
+ * The fastest rate the backend serves: it limits GET /api/jobs/{job_id} to 60
+ * reads a minute per job, and five refusals in a row end the watch as 'lost'.
+ */
 export const DEFAULT_POLL_INTERVAL_MS = 1000;
 export const DEFAULT_MAX_POLL_INTERVAL_MS = 8000;
 export const DEFAULT_RETRY_INTERVAL_MS = 2000;

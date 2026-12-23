@@ -4,7 +4,7 @@ import { useAppStore } from '@/store/appStore';
 import type { AppState } from '@/store/appStore.types';
 import type { JobStatus, TimelineExportAudioLayerParams, TimelineExportParams } from '@/types/electron';
 import type { TimelineCompositionIssue, TimelineCompositionIssueCode, TimelineSequence, TimelineTrack } from '@/types/timeline';
-import { watchJob, type WatchJobOptions } from '@/features/jobs/watchJob';
+import { DEFAULT_POLL_INTERVAL_MS, watchJob, type WatchJobOptions } from '@/features/jobs/watchJob';
 
 import { resolveSequenceComposition, resolveTimelinePlayRange } from './sequenceComposition';
 import { formatFullTimecode } from './timecode';
@@ -159,7 +159,7 @@ export async function exportTimelineSequence({
   outputPath,
   store = useAppStore,
   electron = window.electron,
-  pollIntervalMs = 500,
+  pollIntervalMs = DEFAULT_POLL_INTERVAL_MS,
   onStatusChange,
   signal,
   watchOptions,

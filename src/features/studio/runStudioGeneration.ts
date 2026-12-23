@@ -5,14 +5,13 @@ import type { AppState } from '@/store/appStore.types';
 import { toPreviewUrl, resolveStoredAssetPath } from '@/features/assets/assetRecords';
 import { toAccelerationRequestPayload } from '@/features/generation/accelerationRequest';
 import { resolveOutputRoot } from '@/features/workflow/runWorkflowExecution';
-import { watchJob } from '@/features/jobs/watchJob';
+import { DEFAULT_POLL_INTERVAL_MS, watchJob } from '@/features/jobs/watchJob';
 import type { JobStatus } from '@/types/electron';
 import type { ImageGenerationRequestPayload } from '@/types/generation';
 import { computeDimensions } from '@/types/resolution';
 
 type StudioStore = UseBoundStore<StoreApi<AppState>>;
 
-const POLL_INTERVAL_MS = 500;
 const POLL_RETRY_MS = 2000;
 const POLL_ERROR_CAP = 5;
 
@@ -68,7 +67,7 @@ export interface StudioGenerationResult {
 export async function runStudioGeneration({
   electron = window.electron,
   store = useAppStore,
-  pollIntervalMs = POLL_INTERVAL_MS,
+  pollIntervalMs = DEFAULT_POLL_INTERVAL_MS,
   pollRetryMs = POLL_RETRY_MS,
   signal,
 }: RunStudioGenerationOptions = {}): Promise<StudioGenerationResult> {
@@ -186,7 +185,6 @@ async function pollStudioJob({
     getStatus: (id) => electron.generation.getStatus(id),
     signal,
     pollIntervalMs,
-    maxPollIntervalMs: pollIntervalMs,
     retryIntervalMs: pollRetryMs,
     errorCap: POLL_ERROR_CAP,
     onUpdate: (update) => {

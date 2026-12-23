@@ -2,7 +2,7 @@
 
 All notable changes to Vision Studio will be documented in this file.
 
-## [4.0.1] - Unreleased
+## [4.0.1] - 2026-12-23
 
 Follows 3.5.0; no 4.0.0 was published. Workflow graphs and pipelines become
 editable and run as shown, the interface is words only, and the network and
@@ -51,6 +51,10 @@ download paths are tightened. Curated release notes:
 
 ### Fixed
 
+- **Long jobs are no longer reported as lost.** Timeline clips, workflow runs,
+  Prompt Studio, canvas AI edits and MP4 exports checked on a job more often than
+  the backend allows, so one that ran past about 40 seconds could end with "Lost
+  connection to the AI backend" while it was still running.
 - **Crop accepts half degrees.** The Rotation slider steps by half a degree, but
   the backend took whole degrees only, so Apply Crop failed on every other step.
   Turned edges are smooth, and a second Apply Crop no longer repeats the last
@@ -76,6 +80,9 @@ download paths are tightened. Curated release notes:
 - **Deleting an asset takes it out of its collections.**
 - **Closing the app asks first while a hosted generation runs**, not only a local
   one, and a cancelled hosted job stays cancelled.
+- **Hugging Face search works in the Foundry again.** Every search failed with an
+  error, because the installed Hugging Face library no longer accepts three of
+  the options the app passed.
 - **A failed Foundry search says why** instead of always reading as offline.
 - **A timeline export with audio** no longer overwrites a file of yours named
   `<name>-silent.mp4`.

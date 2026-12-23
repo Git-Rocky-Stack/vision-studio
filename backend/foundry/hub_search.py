@@ -193,11 +193,11 @@ def search_hf(
     list_kwargs = {
         "search": query or None,
         "pipeline_tag": task,
-        "library": "diffusers",
+        # The hub filters by library and by tag through this one list, and
+        # sorts descending.
+        "filter": ["diffusers", *(tags or [])],
         "author": author,
-        "tags": tags,
         "sort": sort_field,
-        "direction": -1,
     }
     listing_key = (
         "listing", cache_scope, query or None, task, author,

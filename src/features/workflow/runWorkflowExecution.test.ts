@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { makeRateLimitedStatus } from '@/features/jobs/rateLimitedStatus.testutil';
 import { useAppStore } from '@/store/appStore';
 import { runWorkflowExecution, runWorkflowOnComfy } from './runWorkflowExecution';
 
@@ -99,6 +100,37 @@ describe('runWorkflowExecution', () => {
         seed: 42,
       },
     }));
+  });
+
+  it('outlasts a three-minute job without tripping the status rate limit', async () => {
+    vi.useFakeTimers();
+    try {
+      const electron = makeElectronGenerationMock({
+        submit: { success: true, jobId: 'long-job' },
+        statuses: [],
+      });
+      const limited = makeRateLimitedStatus({
+        job_id: 'long-job',
+        type: 'image',
+        created_at: '2026-12-23T08:00:00.000Z',
+        result: { images: ['/outputs/long-job/image-1.png'], seed: 1 },
+        params: {},
+      });
+      electron.generation.getStatus = vi.fn(limited.getStatus) as never;
+
+      const run = runWorkflowExecution({
+        workflowId: 'image-generation-baseline',
+        electron,
+        store: useAppStore,
+      }).then(() => 'completed', (error: Error) => error.message);
+      await vi.advanceTimersByTimeAsync(limited.runMs + 10_000);
+
+      expect(await run).toBe('completed');
+      expect(useAppStore.getState().workflowRecords[0].runHistory[0]).toMatchObject({ status: 'complete' });
+      expect(limited.refused()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('queues a real workflow job and records a completed run', async () => {
