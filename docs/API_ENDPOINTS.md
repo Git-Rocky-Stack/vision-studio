@@ -1017,7 +1017,7 @@ Body - `ImageEditRequest`:
 }
 ```
 
-Validation: `crop_box.left/top` 0–65535, `crop_box.width/height` 1–65535, `rotation` -360–360 degrees (clockwise), `source_path` at most 4096 characters (`422` otherwise). Response `{ "image": "/outputs/crop-<id>/image_001-crop.png", "width": 1024, "height": 768, ... }`. `400` if the media allow-list refuses `source_path` (`media-outside-allowed-folders`, `media-on-network-share`, `media-path-invalid`); `404` `source-not-found` if it doesn't exist.
+Validation: `crop_box.left/top` 0 to 65535, `crop_box.width/height` 1 to 65535, `rotation` -360 to 360 degrees (clockwise, fractions allowed), `source_path` at most 4096 characters (`422` otherwise). Response `{ "image": "/outputs/crop-<id>/image_001-crop.png", "width": 1024, "height": 768, ... }`. `400` if the media allow-list refuses `source_path` (`media-outside-allowed-folders`, `media-on-network-share`, `media-path-invalid`); `404` `source-not-found` if it doesn't exist.
 
 There is no `/api/images/upscale` route: upscaling is [`POST /api/v1/edit/upscale`](#212-edit---apiv1edit).
 

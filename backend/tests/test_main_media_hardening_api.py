@@ -135,8 +135,18 @@ def test_empty_image_prompt_is_422(client, prompt):
     assert client.post("/api/generate/image", json={"prompt": prompt}).status_code == 422
 
 
+@pytest.mark.parametrize("rotation", [0.5, -12.5, 45, -45])
+def test_crop_accepts_every_angle_the_rotation_slider_offers(outputs, client, rotation):
+    # CropControls.tsx steps by half a degree; an int field answered 422 to
+    # every odd step, so Apply Crop failed at half of the slider's positions.
+    source = _png(outputs / "imports" / "a.png")
+    response = client.post("/api/images/crop", json={"source_path": str(source), "rotation": rotation})
+    assert response.status_code == 200, response.text
+
+
 @pytest.mark.parametrize("payload", [
     {"source_path": "x.png", "rotation": 720},
+    {"source_path": "x.png", "rotation": 360.5},
     {"source_path": "x.png", "crop_box": {"left": -1, "top": 0, "width": 4, "height": 4}},
     {"source_path": "x.png", "crop_box": {"left": 0, "top": 0, "width": 0, "height": 4}},
     {"source_path": "x.png", "crop_box": {"left": 0, "top": 0, "width": 4, "height": 70000}},

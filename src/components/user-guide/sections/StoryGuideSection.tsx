@@ -129,8 +129,9 @@ export function StoryGuideSection() {
               Popular, Newest, or Name, and switch between the Cards and Compact views.
             </span>,
             <span>
-              <strong>Use</strong> loads a template&apos;s model, prompt, negative prompt, steps,
-              and CFG into Generate and switches to the Generate tab.
+              <strong>Use Template</strong> loads a template&apos;s model, prompt, negative prompt, steps,
+              and CFG into Generate, creates a project named after the template, and switches to
+              the Generate tab.
             </span>,
             <span>
               <strong>Create Template</strong> saves your own template. Your templates can be
@@ -146,16 +147,21 @@ export function StoryGuideSection() {
           items={[
             <span>
               <strong>Project (board) references</strong> hold project-wide style and character
-              guidance: apply once, inherit everywhere.
+              images that every scene on the board shares.
             </span>,
             <span>
-              <strong>Scene references</strong> stay attached to the currently selected scene, so
-              downstream Generate and Timeline work can inherit the right context automatically.
+              <strong>Scene references</strong> stay attached to the selected scene and come
+              before the board references when Stable Video Diffusion needs a source frame.
             </span>,
             <span>
               <strong>Current Run references</strong> live in the Reference Inputs card on the
-              Generate tab, not on the board. They are kept for the active project and scene and
-              apply to every Generate run until you remove them.
+              Generate tab, not on the board. They are kept for the active project and scene
+              until you remove them, and come before both of the others.
+            </span>,
+            <span>
+              References supply the source frame for <strong>Stable Video Diffusion</strong> when
+              no Start Frame is set. They do not change a still-image run; for that, add a Reference
+              layer in the Control tab on Canvas.
             </span>,
           ]}
         />

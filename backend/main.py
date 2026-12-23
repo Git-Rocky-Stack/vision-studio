@@ -892,7 +892,8 @@ class ImageEditRequest(BaseModel):
     source_path: str = Field(..., min_length=1, max_length=4096)
     crop_box: Optional[CropBoxRequest] = None
     # Degrees, clockwise. One full turn either way covers every UI rotation.
-    rotation: int = Field(default=0, ge=-360, le=360)
+    # Fractional: the crop panel's slider steps by half a degree.
+    rotation: float = Field(default=0, ge=-360, le=360, allow_inf_nan=False)
     flip_horizontal: bool = False
     flip_vertical: bool = False
 
@@ -1792,7 +1793,7 @@ async def crop_image(request: Request, edit_request: ImageEditRequest):
     ### Request Body
     - `source_path`: Absolute path to source image (required)
     - `crop_box`: Crop region (left, top, width, height) - optional
-    - `rotation`: Rotation in degrees (default: 0)
+    - `rotation`: Rotation in degrees, clockwise, fractions allowed (default: 0)
     - `flip_horizontal`: Flip horizontally (default: false)
     - `flip_vertical`: Flip vertically (default: false)
 

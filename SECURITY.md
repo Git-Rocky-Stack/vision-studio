@@ -9,10 +9,12 @@ what we consider a vulnerability and how we handle one.
 
 Only the latest release receives security fixes. Vision Studio ships as a
 single stable line with an auto-update feed; there are no maintained LTS
-branches. The latest release is **v3.5.0**.
+branches. The latest published release is **v3.5.0**; **4.0.1** is the upcoming
+release and is not yet published.
 
 | Version | Supported |
 | ------- | --------- |
+| 4.0.x   | Upcoming, not yet published |
 | 3.5.x   | Yes |
 | < 3.5   | No - update to the latest release |
 

@@ -102,7 +102,7 @@ describe('iteration lineage from real generations', () => {
     useAppStore.getState().addJob({ ...child, status: 'pending', progress: 0 });
     useAppStore.getState().updateJob('job-2', { status: 'completed', result: child.result });
 
-    expect(useAppStore.getState().iterationNodes.get('job-2')!.settingsDiff).not.toBeNull();
+    expect(useAppStore.getState().iterationNodes.get('job-2')!.settingsDiff).toEqual({ steps: 40 });
   });
 
   it('keeps a same-branch child on the parent branch', () => {

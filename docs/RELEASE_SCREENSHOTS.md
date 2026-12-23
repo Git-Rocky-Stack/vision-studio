@@ -17,7 +17,7 @@ node scripts/capture-screenshots.mjs --only=hero,foundry
 ## What the script does
 
 [`scripts/capture-screenshots.mjs`](../scripts/capture-screenshots.mjs)
-launches the packaged renderer under the project's own Electron (42.x, not the
+launches the packaged renderer under the project's own Electron (not the
 copy Playwright would otherwise fetch), drives the real navigation, and writes
 one PNG per shot at 1600x1000 on the dark Carbon Pro theme.
 
@@ -54,7 +54,8 @@ is publishable.
 | --- | --- | --- |
 | `hero` | Generate - the main workbench, prompt filled | README, full width |
 | `foundry` | Model Foundry - library state and HF/CivitAI search | README grid |
-| `performance` | Settings > Performance - tri-state acceleration controls | README grid |
+| `workflows` | Workflows - node graph with typed links and the node editor | README grid |
+| `performance` | Settings > Performance - tri-state acceleration controls | README, collapsed |
 | `routing` | Settings > AI & Models - hardware readout and BYOK provider routing | README grid |
 | `story` | Story - storyboard, board references, continuity elements | README grid |
 | `canvas` | Canvas - layer editor, tool strip, properties inspector | README, collapsed |

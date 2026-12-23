@@ -172,8 +172,9 @@ model, and any model whose weights are not on disk is marked **Not installed**.
 - **Pause all** and **Resume all** stop and restart every download. A paused
   download keeps its partial files and resumes where it stopped.
 - **Retry failed (n)** restarts the downloads that failed.
-- **Cancel setup** asks first, then stops the downloads. Partial files are kept
-  for resume and installed models stay installed.
+- **Cancel setup** asks first, then stops the downloads and deletes their
+  partial files. Installed models stay installed. To stop for a while and keep
+  what has downloaded, use **Pause all** instead.
 
 ### The disk check
 
@@ -259,11 +260,15 @@ launch.
 - **Installed models** lists what you have, with the same security badges. A
   model whose licence allows non-commercial use only (the OpenPose annotator,
   FLUX.1 [dev], LTX Video) also carries **Non-commercial**. A pickle checkpoint
-  offers a convert-to-safetensors action; any model can be removed.
+  offers **Convert** (to safetensors). **Remove** deletes a model you
+  downloaded; a model that comes from a library root has no Remove and leaves
+  when you remove that root.
 - **Library roots** lets you use model folders you already have: pick a layout
   (**Generic**, **ComfyUI** or **Automatic1111**), click **Add folder**, then
-  **Scan now**. Installs the app detects on your disk appear under **Detected
-  installs** with an add button.
+  **Scan now**. **Detect installs** looks for ComfyUI and Automatic1111 in their
+  default locations and lists what it finds under **Detected installs**, each
+  with an **Add** button. A network share cannot be a library root: map it to a
+  drive letter first.
 
 ### Hardware
 
@@ -299,14 +304,18 @@ kernels support, so generation runs on the CPU.
 4. Under **Style and Model**, choose an installed model in the Model picker - for
    a first test, Stable Diffusion 1.5 is the fastest and lightest; SDXL and
    FLUX.1 [schnell] give better results and need more VRAM.
-5. Under **Output**, choose an aspect ratio. Width and height follow it.
+5. Under **Output**, choose an aspect ratio and a size: **Standard** (512 px on
+   the long edge), **High** (768) or **Ultra** (1024). **Custom** takes any width
+   and height from 256 to 2048.
 6. Click **Generate Image** at the bottom. The button becomes a progress bar
    showing the step count, with **Cancel** to stop the run.
 
-Defaults, under **Advanced**: 25 sampling steps, CFG scale 7.5, scheduler
-**Euler a**, CLIP skip 1, and seed **-1** (a new random seed each run). Type a
-fixed seed to make a run repeatable; the dice button picks a random one. For
-video: duration 5 s at 24 fps.
+Defaults, under **Advanced**: 25 sampling steps (1 to 50), CFG scale 7.5 (1 to
+20), scheduler **Euler a**, and seed **-1** (a new random seed each run). Type a
+fixed seed to make a run repeatable; **Random** fills in a new one. **CLIP Skip**
+is on the panel but is not connected to generation yet: 1 and 2 give the same
+result. For video: duration 5 s at 24 fps, subject to the
+[clip length limits](#video).
 
 Before a local run the **Run Readiness** check at the bottom of the panel tells
 you whether the model is installed and how it fits your GPU. If the run is
@@ -322,6 +331,63 @@ Default Output Location**. Images from a hosted route land in
 `openrouter/<date>/` or `huggingface/<date>/` inside that folder and appear in
 Assets with the rest.
 
+### The centre views and the review dock
+
+The tab bar above the Generate workspace switches the centre of the window:
+
+- **Launchpad** is the starting point: buttons for a new generation, Quick,
+  Batch and Storyboard, your recent renders, and your projects.
+- **Stage** holds the timeline preview with the [Timeline](#timeline) under it.
+- **Viewer** shows one output large, with its model and seed. **Send to Edit**
+  opens it on Canvas (**Extract to Edit** for a video frame), **Add to Board**
+  adds it to the open project as a scene, **Branch Variant** loads its settings
+  back into Generate, and **Pin Compare** pins up to four outputs to compare
+  Side by Side, with a Slider, as an Onion Skin or in a Grid.
+- **Workflow** opens the [node graph](#workflows).
+
+The review dock on the right keeps finished work in reach. On Generate it holds
+**Gallery** (recent outputs; click one to open it in the Viewer), **Boards** (your
+projects, scenes and reference counts) and **History**. Story and Workflows show
+Gallery and Boards; Canvas shows Layers and Gallery. Drag a divider to resize a
+dock and double-click it to reset. In a window narrower than 1280 px the dock
+folds into a **Review** strip on the right edge: click it to open the dock, and
+**Hide review** or Esc to close it.
+
+### Iteration history
+
+Every finished generation is recorded in **History**, linked to the run it came
+from, with the settings that changed between the two. Select an iteration to:
+
+- **Fork**: load its settings into Generate with the same seed. Your next run
+  starts a new branch.
+- **Re-roll**: load its settings with a random seed. Your next run stays on the
+  same branch.
+- **Compare**: pick two iterations to see them Side by Side, with a Slider or in
+  a Grid. **Swap** trades sides; **Clear Compare** ends it.
+- **Pin** it, or write a note on it.
+
+With more than one branch, tabs switch between them and **Delete** removes the
+current branch after asking. That removes history only: the files stay in Assets.
+The 300 most recent iterations, plus the ones you pinned, are kept across a
+restart. **Panel**, **Timeline** and **Overlay** choose how the history is drawn;
+Overlay draws it over the [Story](#story) tab canvas.
+
+### Style presets
+
+**Style**, under **Style and Model**, holds 27 ready-made looks in seven groups:
+Cinematic, Anime, Photography, Artistic, Illustration, Creative and Abstract. Open
+a group and choose a style to add its wording to the end of your prompt; choose it
+again to take the wording out. You can combine several.
+
+The wording is ordinary prompt text, so you can edit it. Once you change it,
+choosing the style again no longer finds it, and you delete it by hand.
+
+**Add Style** saves your own: a **Name** and a **Prompt modifier**, the text it adds.
+Two styles cannot share a name. Yours appear in a **Custom** group at the top and
+are kept across a restart. **Remove**, next to a custom style, deletes it without
+asking; wording it already added stays in the prompt, so take the style off first.
+**Studio** offers built-in styles only.
+
 ### Video
 
 Switch **Workflow** to **Video**. The Model picker then lists video models, and a
@@ -331,20 +397,36 @@ duration and frame-rate controls.
 - **Stable Video Diffusion** animates a still image: set a **Start Frame**, or
   attach a reference image under **Reference Inputs**, first (the panel warns
   until you do).
-- **AnimateDiff** works from a prompt.
-- **LTX Video** works from a prompt, once you have downloaded it.
+- **AnimateDiff** works from a prompt and ignores a Start Frame.
+- **LTX Video** works from a prompt, once you have downloaded it, and also
+  ignores a Start Frame.
 
-Clips are written as MP4.
+You can ask for 1 to 10 seconds at 12, 16, 24 or 30 fps, but each model has a
+frame limit on the local engine, and a longer request is cut to it:
+
+| Model | Frame limit | Longest clip at 24 fps | At 12 fps |
+|-------|-------------|------------------------|-----------|
+| Stable Video Diffusion | 25 | about 1 s | about 2 s |
+| AnimateDiff | 32 | about 1.3 s | about 2.7 s |
+| LTX Video | 257 | 10 s (the panel's maximum) | 10 s |
+
+For a longer sequence, put several clips on the [Timeline](#timeline). Clips are
+written as MP4.
 
 ### ControlNet, reference images and LoRA
 
 - **ControlNet** guides (canny, depth, pose, scribble, normal) are layers on the
-  **Canvas** tab's **Control** inspector. They work with SD 1.5, SDXL, SD 3.5
-  Large and, once downloaded, FLUX.1 [dev].
-- **Reference images** go under **Reference Inputs** (for this run, the active
-  scene, or the whole project board). One reference layer runs image-to-image,
-  controlled by **Denoising strength**; two or more condition the render through
-  IP-Adapter (SD 1.5, SDXL, and FLUX.1 [dev] once downloaded).
+  **Canvas** tab's **Control** tab. They work with SD 1.5, SDXL, SD 3.5
+  Large and, once downloaded, FLUX.1 [dev]. See [Control layers](#control-layers).
+- **Reference images for a still** are also layers on the **Control** tab: choose
+  **Add Reference Layer**, put the full path of an image file in **Source Path**,
+  and draw a mask. One visible reference layer runs image-to-image over the whole
+  frame, controlled by **Denoising strength** (0 to 1, default 0.75; lower stays
+  closer to the source); two or more condition the render through IP-Adapter
+  (SD 1.5, SDXL, and FLUX.1 [dev] once downloaded).
+- **Reference Inputs** on the Generate panel (Current Run, the active scene, or
+  the whole board) supply the source frame for Stable Video Diffusion when no
+  Start Frame is set. They do not change a still-image run.
 - **LoRA**: install LoRAs through the Foundry, then stack them in the LoRA mixer
   under **Control Layers** (or **Motion** for video), each with its own weight.
 
@@ -356,17 +438,17 @@ Generate button names it, with a **Manage in Foundry** link.
 - **Quick** is a minimal still-image panel for fast drafts: prompt, negative
   prompt, model and aspect ratio, on the active account's still-image route. Its
   Model picker moves to an installed model the same way.
-- **Batch** gives each prompt its own card: **Add Prompt** adds a card,
+- **Batch** gives each prompt its own card: **Add** adds a card,
   **Variations** adds one-click variations of a prompt, and import fills cards
   from a `.txt`, `.csv` or `.json` file of prompts. Cards can be duplicated,
-  dragged to reorder, or all removed with **Clear All**, and a seed strategy
+  dragged to reorder, or all removed with **Clear**, and a seed strategy
   decides the seeds the batch uses. Each card becomes its own job with the
   shared model, size and settings. **Cancel Batch** stops the run; results can
-  be previewed, then **Export All** or **Delete All**. There is no retry
+  be previewed, then **Export all** or **Delete all**. There is no retry
   control.
 - **Studio** (Prompt Studio) refines a prompt with **AI Enhance**,
-  **Expand**, **Style Transfer** (adds a style's wording) and **Negative
-  Suggest**. On the **Local** prompt provider, Enhance and Expand use built-in
+  **Expand**, **Style Transfer** (adds a style's wording) and **Negatives**
+  (suggests what to avoid). On the **Local** prompt provider, Enhance and Expand use built-in
   prompt heuristics on your machine; with an OpenRouter or Hugging Face prompt
   provider (section 5) they ask that model instead. Its template library
   applies a built-in or saved prompt template to the prompt (replace or merge);
@@ -486,7 +568,7 @@ The navigation bar on the left holds eight tabs: **Generate**, **Canvas**,
 
 The finishing surface for an image: layers, masks and AI passes. The canvas
 works on the current image. To bring one in, open it in the viewer - a result
-you just generated, or any image from **Assets** with **Open in viewer** - and
+you just generated, or any image from **Assets** with **Open** - and
 click **Send to Edit**. For a video, **Extract to Edit** takes the current frame.
 
 - **Tool strip** (left): Move (V), Scale (T), Crop (C), Rotate (R); Brush (B),
@@ -509,7 +591,7 @@ click **Send to Edit**. For a video, **Extract to Edit** takes the current frame
   texture nearby and blends it into the colour and light around the stroke (a
   spot heal). Alt+click first to heal from a source you choose. Retouching
   changes the image's own pixels, under the adjustments, filters, text and
-  shapes. Each stroke is one undo step, Before/After shows the image without
+  shapes. Each stroke is one undo step, **Compare** shows the image without
   it, and **Clear retouching** removes all of it.
 - **Shape**: choose Rectangle, Ellipse, Line or Arrow in Tool options and drag
   on the image. Shift makes a square or circle, or snaps a line to 45 degrees.
@@ -520,18 +602,17 @@ click **Send to Edit**. For a video, **Extract to Edit** takes the current frame
   optional fill. Select one and Tool options restyle it; Move, Scale and Rotate
   transform it. Shapes, paths, text and brush strokes are part of the exported
   image.
-- **Inspector** tabs: **Adjust** (exposure, contrast, colour and detail
-  sliders), **Filters**, **Crop**, **Text**, **AI Tools**, **Control** (ControlNet
-  layers) and **Region** (region locks and masks). On **Control** and **Region**
-  the keys switch to the mask tools: V select, R rectangle, L polygon, B brush,
+- **Properties** tabs: **Adjust** (exposure, contrast, colour and detail
+  sliders), [**Filters**](#filters), [**Crop**](#crop-rotate-and-flip) (needs an
+  image saved in Assets), [**Text**](#text), **AI Tools**, **Control** (see [Control layers](#control-layers)) and **Region** (region locks and masks). On **Control** and **Region**
+  the keys switch to the mask tools: V select, R rectangle, L lasso, B brush,
   E erase, I invert the mask.
 - **Region Lock**: on the **Region** tab, draw a mask, give the region a prompt,
   pick its AI tool, and choose **Generate Region**. The pass runs on the local
   engine over the current image and repaints only the masked area (**Invert
   Mask** repaints everything outside it instead); the result is added to Assets
-  and becomes the canvas image. AI tools that have no region pass, such as
-  Style Transfer and Upscale, are shown disabled with the reason - run them from
-  **AI Tools** on the whole image.
+  and becomes the canvas image. Upscale has no region pass and is shown disabled
+  with the reason - run it from **AI Tools** on the whole image.
 - **AI Tools**: Background Removal (with an optional replacement background
   prompt), AI Upscale, Style Transfer (Van Gogh, Monet, Ukiyo-e, Comic,
   Watercolor, Pencil Sketch), Generative Fill, Face Enhancement, Object Removal
@@ -539,15 +620,97 @@ click **Send to Edit**. For a video, **Extract to Edit** takes the current frame
 - **Undo and redo**: Ctrl+Z / Cmd+Z undoes, Ctrl+Y / Cmd+Y or Ctrl+Shift+Z /
   Cmd+Shift+Z redoes. Undo restores your edit layers as they were - a removed
   layer comes back, a moved one returns to its place. The Undo and Redo buttons
-  at the top of the inspector do the same, and the **History** button opens a
+  at the top of the Properties panel do the same, and the **History** button opens a
   list of your edit steps: click one to jump back to it (Esc closes the list).
-  **Before/After** shows the original image without your edits.
-- **Export to Assets** (the export button at the top of the inspector) saves
+  **Compare** shows the original image without your edits.
+- **Export** (at the top of the Properties panel) saves
   the edited image, with its retouching, layers, shapes and text, as a new asset
   in the `edits` folder inside your output folder. It is unavailable while
-  Before/After is on.
+  Compare is on.
 - **Zoom and pan**: scroll to zoom; the Hand tool (H) drags the view and the
   Zoom tool (Z) zooms in on a click, out on Shift+click.
+
+#### Text
+
+Type under **Content**, set the look, and choose **Add Text**. The text lands in the
+centre of the image as its own layer. The Text tool (X) only changes the pointer; it
+does not place text.
+
+| Control | Range |
+|---------|-------|
+| **Font family** | 10 fonts: three IBM Plex faces and seven common system fonts |
+| **Size** | 12 to 200 |
+| **Weight** | Light, Regular, Medium, Semi-bold, Bold |
+| **Style** and **Alignment** | Italic, Underline; Left, Center, Right |
+| **Color** | A swatch, a recent colour, or a hex value |
+| **Text shadow** (off at first) | X and Y offset -20 to 20, blur 0 to 30, colour |
+| **Text stroke** (off at first) | Width 0 to 10, colour |
+| **Letter Spacing**, **Line Height**, **Opacity** | -5 to 20, 0.8 to 3, 0 to 100% |
+
+Select a text layer, on the canvas or in **Layers**, and every control changes that
+layer. **Add Text** still adds another one. Move, Scale and Rotate place it, and
+**Delete** asks first.
+
+#### Filters
+
+The **Filters** tab has 12 looks, shown on your own image, in six groups: Cinematic,
+Vintage, B&W, Portrait, Landscape and Creative. Choose a look to apply it, and
+choose it again to take it off.
+
+- **Intensity** appears once a look is on. It starts at 100% and blends toward the
+  unfiltered image as you lower it. With several looks on, it sets them all
+  together.
+- **Stack filters** is off at first, so a new look replaces the last one. Turn it on
+  to combine looks; they apply in the order you chose them.
+- Filters work on the image, after the **Adjust** settings. Text and shapes on top
+  keep their own colours.
+
+#### Crop, rotate and flip
+
+- **Aspect ratio**: **Free** keeps the whole frame. **1:1**, **16:9**, **9:16**,
+  **4:3** and **3:2** keep the largest area of that shape from the centre.
+  **Custom** keeps a centred area of the width and height you type, in pixels, up to
+  the size of the image. There is no frame to drag on the canvas; **Crop area**
+  shows the size you will get, before any rotation.
+- **Rotation** turns the image from -45 to 45 degrees in half-degree steps; positive
+  values turn it clockwise. The frame grows to hold the turned image, and its new
+  corners are transparent.
+- **Flip** mirrors the image **Horizontal** (left to right), **Vertical** (top to
+  bottom), or both.
+- **Apply Crop** crops first, then turns and flips, and saves the result to Assets as
+  a new image. The original file stays as it was. Rotation and Flip then go back to
+  off; the aspect ratio stays.
+
+**Apply Crop works from the saved image file.** Text, shapes, retouching,
+adjustments and filters you have not exported are not in the result, and the canvas
+and its undo history start again with the new image. Crop first, or choose
+**Export** before you crop.
+
+#### Control layers
+
+The **Control** tab adds layers that steer a local Generate run. They belong to a
+scene, so select one in **Story** first.
+
+| Layer | What it does | What it needs |
+|-------|--------------|---------------|
+| **ControlNet** | Follows the structure of a source image | A mask, a **Source Path** and a **Preprocessor** |
+| **Reference** | Follows the look of a source image | A mask and a **Source Path** |
+| **Inpaint Mask** | Repaints the masked area of the canvas image | A mask and a still image on the canvas |
+
+- **Weight**, **Start Step** and **End Step** set how strongly, and for which part
+  of the run, a layer steers the image. An Inpaint Mask can have its own prompt.
+  Only one Inpaint Mask can be visible at a time.
+- **Hide** keeps a layer without using it. **Up**, **Down**, **Duplicate** and
+  **Delete** manage the stack.
+- The panel reads **Layer ready for generation**, or lists what is missing. If a
+  model is missing, **Manage in Foundry** takes you to it.
+- The preprocessors offered depend on the model: SD 1.5 and SDXL take canny,
+  depth, normal, openpose and scribble; SD 3.5 Large takes canny and depth;
+  FLUX.1 [dev] takes canny, depth and openpose. FLUX.1 [schnell] and SD 3.5
+  Medium take none.
+- Some combinations are refused before the run starts: ControlNet with an
+  Inpaint Mask on FLUX and SD 3.5, and ControlNet with a Reference layer on
+  SD 3.5.
 
 ### Story
 
@@ -556,24 +719,24 @@ reorder, set the transition into the next scene, and attach scene and board
 references, characters and elements. **Import Script** parses a pasted script
 into a draft of scenes and elements for you to review before anything is added.
 **Build Timeline** turns the approved
-scenes into one clip each on a project sequence; **Send To Timeline** sends a
-single scene.
+scenes into one clip each on a project sequence; **Timeline** on a scene card
+sends that scene alone.
 
 The canvas in the centre of the Story tab is the generation canvas - the only
 tab that shows it. + or = zooms in, - zooms out, 0 resets; scroll to zoom;
 Shift+drag or the middle mouse button pans. Right-click the image (or, with the
 canvas focused, press Shift+F10 or the Menu key) for a menu with Copy Image,
 Save As, Send to Edit, Open in Explorer, and a **Refine** list that runs any of
-your pipelines on the image. In region mode the mask keys (V R L B E, and I to
-invert) work here too.
+your pipelines on the image.
 
 **Story > Templates** holds the eight project templates (see
-[Templates](#templates)); choose one to preview it, then **Use Template**.
+[Templates](#templates)); choose one to preview it, then **Use Template**. That
+loads its settings into Generate and creates a project named after it.
 
 ### Timeline
 
-The timeline under the viewer edits a sequence of clips on video and audio
-tracks.
+The timeline on the Generate tab's **Stage** view edits a sequence of clips on
+video and audio tracks.
 
 - Transport: Space plays and pauses, also after you click a clip, a track
   header or the time ruler (a button you reached with Tab keeps Space, which
@@ -582,17 +745,19 @@ tracks.
 - Editing the selected clip: S splits it at the playhead, Ctrl+D / Cmd+D
   duplicates it, Delete or Backspace removes it (after a confirmation; the media
   stays in Assets). The same actions are buttons on the clip toolbar.
-- **Add Clip** puts the selected media asset on the timeline; **Track** adds a
-  track. Click a track header (or focus it and press Enter or Space) to select
+- **Add clip** puts the selected media asset on the timeline; **Add track** adds
+  a track. Click a track header (or focus it and press Enter or Space) to select
   the track; tracks can be muted, soloed, hidden, locked and deleted. The
   sequence's frame rate (FPS) can be changed.
-- **Mark In** / **Mark Out** set a play range that also limits export; **Clear
-  Range** removes it.
+- **In** and **Out** in the **Range** group set a play range that also limits
+  export; **Clear** removes it.
 - Audio clips have gain, fades and an offset, and are mixed into the export.
-- **Toggle onion skin** ghosts the neighbouring scenes over the preview.
-- **Retakes**: **Retake In** / **Retake Out** mark part of a clip, **Generate
-  Retake** (in the clip inspector) makes a new take, and the compare view offers
-  **Accept**, **Reject** and **Revert To Original**. Clips that were generated
+- **Onion**, in Storyboard mode, shows the neighbouring frames over the current
+  one.
+- **Retakes**: select a video clip and choose **Retake**, mark the part to redo
+  with **In** and **Out**, choose **Create**, then **Done**. **Generate Retake**
+  in the clip inspector makes a new take, and each take offers **Accept** and
+  **Reject**; **Revert** goes back to the original. Clips that were generated
   also offer **Regenerate In Place**, **Create Variant** and **Extend Shot**.
 - **Export MP4** renders the sequence (or its range) to H.264 video with AAC
   audio. Export runs on the local engine, so it needs the backend running.
@@ -601,7 +766,7 @@ tracks.
 
 **Workflows > Workflows** is a node-graph editor. **Import graph** takes a
 ComfyUI API-format graph; **Validate** shows the exact request a run would send
-(prompt, model, size) and any problems; **Run Workflow** runs it on the built-in
+(prompt, model, size) and any problems; **Run workflow** runs it on the built-in
 engine; **Export ComfyUI JSON** hands it back to ComfyUI, and **Run on ComfyUI**
 sends it to a ComfyUI server you run yourself. A graph with a single KSampler
 runs as a normal generation, with its prompt, model, steps, CFG, seed, sampler
@@ -618,7 +783,7 @@ link of the wrong type is refused with the reason. **Start connection** (with an
 **Output** choice on a node with several outputs) wires by clicking the target;
 **Cancel connection** or Esc cancels it.
 
-The Model Loader starts empty. **Run Workflow** uses the checkpoint you chose,
+The Model Loader starts empty. **Run workflow** uses the checkpoint you chose,
 else the model of the draft handed to Workflows, else asks you to choose one;
 hosted routes use their own model. A local run maps the Sampler's sampler name
 and scheduler onto a local sampler:
@@ -635,7 +800,7 @@ and scheduler onto a local sampler:
 | UniPC | uni_pc / normal |
 
 Any other pair, or a denoise other than 1, blocks **Validate** and **Run
-Workflow** on the local engine (a local run starts from an empty latent). FLUX
+workflow** on the local engine (a local run starts from an empty latent). FLUX
 and SD 3.5 keep their own sampler. The scheduler under Generate's **Advanced**
 does not apply to workflows; hosted runs ignore the sampler and denoise.
 
@@ -650,8 +815,9 @@ load with the Model Loader empty.
 **Workflows > Pipelines** builds reusable chains of post-processing steps for an
 existing image - the built-ins are Upscale 4x, Face Restore, Denoise Clean,
 Background Remove, Style Transfer and HDR Enhance. Built-ins are read-only:
-**Duplicate** one to get an editable copy, then **Add Step** and change its
-steps there. Run one from the Canvas right-click menu, under **Refine**.
+**Duplicate** one to get an editable copy, then **Add step** and change its
+steps there. Run one from the right-click menu of the Story tab canvas, under
+**Refine**.
 
 Every step setting changes what runs:
 
@@ -687,7 +853,14 @@ you work and come back after a restart.
 **all / image / video / audio**, switch between grid and list, favourite, open
 in the viewer, extract a video frame to edit, export or delete. **Import** copies
 outside images, videos and audio into the library; the originals are not
-touched.
+touched. The 500 most recent assets are kept across a restart; older files stay on
+disk but leave the library.
+
+With an asset card focused, Left and Right move to the card before or after it, Up
+and Down move one row, and Home and End jump to the first and last. Space selects or
+deselects the card, and Enter opens it in the Viewer (not for audio). Delete asks,
+then deletes that one asset, even when others are selected. Tab moves on to the
+card's own buttons, and these keys then act on the button instead.
 
 **Export** copies a file to a folder you choose inside your Desktop, Documents,
 Downloads, Pictures or Videos folder (or a folder below one of them). Any other
@@ -695,7 +868,7 @@ destination is refused, so the app can never be used to write elsewhere on your
 disk.
 
 **Collections** groups assets. **New Collection** creates a manual collection
-that you fill yourself (**Add to collection** on an asset or in the preview);
+that you fill yourself (**Add to collection** on an asset);
 **Smart Collection** creates one that gathers matching assets on its own. The
 **All / Manual / Smart / Tagged / Untagged** filters narrow the list.
 
@@ -703,7 +876,8 @@ that you fill yourself (**Add to collection** on an asset or in the preview);
 
 Assets are tagged with style, subject, colour and mood, derived from the prompt
 you wrote - on your machine, with no cloud call and no extra model, and the same
-every time. You can also add, edit and remove your own tags on an asset. The
+every time. Tags cannot be edited on an asset by hand. A custom tag, added in the
+**Smart Collection** dialog, matches every asset whose prompt contains it. The
 prompt-based tagging setting under **Settings > AI & Models** (called **AI
 Tagging Mode** in earlier versions) decides when:
 
@@ -770,8 +944,8 @@ where each key is active, is [`KEYBOARD_SHORTCUTS.md`](./KEYBOARD_SHORTCUTS.md).
 | Canvas tab (Pen) | Enter, Backspace, Esc | Finish the path, remove the last point, cancel |
 | Canvas tab | H Z I | Hand, Zoom, Eyedropper |
 | Canvas tab (Zoom tool) | Click / Shift+click | Zoom in / zoom out |
-| Canvas tab (Control or Region open), Story tab canvas in region mode | V R L B E | Select, rectangle, polygon, brush, erase mask tools |
-| Canvas tab (Control or Region open), Story tab canvas in region mode | I | Invert the mask |
+| Canvas tab (Control or Region open) | V R L B E | Select, rectangle, lasso, brush, erase mask tools |
+| Canvas tab (Control or Region open) | I | Invert the mask |
 | Story tab canvas | + or =, -, 0 | Zoom in, zoom out, reset zoom and pan |
 | Story tab canvas | Shift+drag, middle mouse button | Pan |
 | Story tab canvas | Scroll | Zoom |
@@ -784,6 +958,8 @@ where each key is active, is [`KEYBOARD_SHORTCUTS.md`](./KEYBOARD_SHORTCUTS.md).
 | Timeline | Ctrl+D / Cmd+D | Duplicate the selected clip |
 | Timeline | Delete or Backspace | Delete the selected clip (asks first) |
 | Timeline track header | Enter or Space | Select the track |
+| Assets card | Arrow keys, Home, End | Move between assets |
+| Assets card | Space / Enter / Delete | Select / open in the Viewer / delete (asks first) |
 | Window (Windows, Linux) | Ctrl+M | Minimize |
 | Window (macOS) | Cmd+M, Cmd+H, Cmd+Q | Minimize, hide, quit |
 

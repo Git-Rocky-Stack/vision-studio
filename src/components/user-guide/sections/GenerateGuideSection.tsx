@@ -40,22 +40,22 @@ export function GenerateGuideSection() {
           {
             title: 'Pick a model and aspect ratio',
             description:
-              'Pick an installed model in Style and Model, then set the aspect ratio in the Output card. The aspect ratio drives width and height together, and the card shows the resulting size and an estimated run time.',
+              'Pick an installed model in Style and Model, then set the aspect ratio in the Output card. Choose a preset ratio and a size tier (Standard 512, High 768, or Ultra 1024 pixels on the long edge), or choose Custom and set width and height from 256 to 2048. The card shows the resulting size and an estimated run time.',
           },
           {
             title: 'Tune Advanced settings if you need to',
             description:
-              'For an image run, open the Advanced card to override steps, CFG scale, scheduler, and seed. The defaults are 25 steps, CFG 7.5, the Euler a scheduler, and a random seed (-1). A video run has no Advanced card; set its duration and frame rate in the Motion card.',
+              'For an image run, open the Advanced card to override steps, CFG scale, scheduler, and seed. The defaults are 25 steps, CFG 7.5, the Euler a scheduler, and a random seed (-1). A video run has no Advanced card; set its duration (1 to 10 seconds) and frame rate (12, 16, 24, or 30 FPS) in the Motion card.',
           },
           {
             title: 'Add references and LoRAs when the run needs them',
             description:
-              'Use Reference Inputs for composition or character continuity, Control Layers (image) or Motion (video) for the LoRA mixer, and canvas control layers for structural guidance such as ControlNet. These advanced inputs require the Local route, with one narrow exception: a single FLUX LoRA from the HuggingFace Hub at weight 1.0 can ride the HuggingFace still-image route.',
+              'For a still image, add Reference, ControlNet, or Inpaint Mask layers in the Control tab on Canvas; images attached in Reference Inputs do not change a still run. For Stable Video Diffusion, a Start Frame or the first Reference Inputs image is the source frame. The LoRA mixer is in Control Layers (image) or Motion (video). These advanced inputs require the Local route, with one narrow exception: a single FLUX LoRA from the HuggingFace Hub at weight 1.0 can ride the HuggingFace still-image route.',
           },
           {
             title: 'Generate and review',
             description:
-              'Click Generate. Progress shows in the panel and the job list. When the job lands, the result is added to the asset library and is ready in Viewer.',
+              'For a local run, read Run Readiness above the button first: it says whether the selected model can run on this machine, and why when it cannot. Then click Generate. Progress shows in the panel and the job list. When the job lands, the result is added to the asset library and is ready in Viewer.',
           },
         ]}
       />
@@ -109,6 +109,78 @@ export function GenerateGuideSection() {
         />
       </GuideCallout>
 
+      <GuideCallout title="The Review Dock" tone="info">
+        <GuideList
+          items={[
+            <span>
+              The dock on the right keeps finished work in view. On the Generate tab it holds{' '}
+              <strong>Gallery</strong>, <strong>Boards</strong>, and <strong>History</strong>; on
+              Story and Workflows, Gallery and Boards; on Canvas, Layers and Gallery.
+            </span>,
+            <span>
+              Click a Gallery capture to open it in Viewer. Boards lists your projects with their
+              scenes and references, with New Board, Add Scene, and Storyboard buttons.
+            </span>,
+            <span>
+              Drag a divider to resize a dock or the panels inside it; double-click it to reset
+              the size. In a narrow window the dock folds away: choose <strong>Review</strong> at
+              the right edge to open it and Hide review or Esc to close it.
+            </span>,
+          ]}
+        />
+      </GuideCallout>
+
+      <GuideCallout title="Iteration History" tone="info">
+        <GuideList
+          items={[
+            <span>
+              Every finished generation is recorded in <strong>History</strong> with the settings
+              that changed since the one before it. Select an iteration to pin it, add a note, or
+              compare it.
+            </span>,
+            <span>
+              <strong>Fork</strong> loads its settings into Generate with the same seed, and the
+              next run starts a new branch. <strong>Re-roll</strong> loads them with a random seed
+              and stays on the same branch.
+            </span>,
+            <span>
+              <strong>Compare</strong> on two iterations opens Side by Side, Slider, or Grid. Swap
+              trades the sides and Clear Compare ends the comparison.
+            </span>,
+            <span>
+              Deleting a branch asks first and never deletes the images or videos in Assets. The
+              300 most recent iterations, plus the ones you pinned, are kept between sessions.
+            </span>,
+          ]}
+        />
+      </GuideCallout>
+
+      <GuideCallout title="Style Presets" tone="info">
+        <GuideList
+          items={[
+            <span>
+              <strong>Style</strong>, in the Style and Model card, groups ready-made looks:
+              Cinematic, Anime, Photography, Artistic, Illustration, Creative, and Abstract. Open a
+              group and choose a style to add its wording to the end of your prompt. Choose it again
+              to take the wording out. You can combine several.
+            </span>,
+            <span>
+              The wording is ordinary text in the Prompt field, so you can edit it. Once you change
+              it, choosing the style again no longer finds it, and you delete it by hand.
+            </span>,
+            <span>
+              <strong>Add Style</strong> saves your own: a name, and the prompt text it adds. Two
+              styles cannot share a name. Yours appear in a Custom group at the top and are kept
+              between sessions. Prompt Studio offers built-in styles only.
+            </span>,
+            <span>
+              <strong>Remove</strong>, next to a custom style, deletes it without asking. Wording it
+              already added stays in the prompt, so take the style off first.
+            </span>,
+          ]}
+        />
+      </GuideCallout>
+
       <GuideCallout title="Understanding the Controls" tone="info">
         <GuideList
           items={[
@@ -118,11 +190,12 @@ export function GenerateGuideSection() {
               when the panel is set to Video.
             </span>,
             <span>
-              <strong>Steps</strong> trade speed for refinement. Most modern models converge by
-              step 20-30; pushing past 50 rarely improves still results and costs time.
+              <strong>Sampling Steps</strong> (1 to 50) trade speed for refinement. The default
+              of 25 is a good start; more steps take proportionally longer.
             </span>,
             <span>
-              <strong>CFG Scale</strong> controls how strictly the model follows your prompt.
+              <strong>CFG Scale</strong> (1 to 20) controls how strictly the model follows your
+              prompt.
               Lower values give the model creative latitude; higher values force literal adherence
               and can introduce artifacts.
             </span>,
@@ -131,8 +204,30 @@ export function GenerateGuideSection() {
               2M, DPM++ 2M Karras, DPM++ SDE, DPM++ SDE Karras, DDIM, or UniPC.
             </span>,
             <span>
-              <strong>Seed</strong> at <code>-1</code> is random. Lock a seed when you want to
-              re-roll a variation while keeping the composition close to the previous result.
+              <strong>CLIP Skip</strong> is not connected to generation yet: choosing 1 or 2
+              does not change the result.
+            </span>,
+            <span>
+              <strong>Seed</strong> at <code>-1</code> is random; Random fills in a new one. Lock
+              a seed when you want to change the prompt or a setting and keep the composition close
+              to the previous result.
+            </span>,
+            <span>
+              <strong>Denoising strength</strong> (0 to 1, default 0.75) sets how far an image
+              run may move away from its source; lower values stay closer. It applies when the
+              scene has a visible Reference or Inpaint Mask control layer.
+            </span>,
+            <span>
+              <strong>Start Frame</strong> in the Motion card is the image Stable Video Diffusion
+              animates, on the Local route. Without one, the first image in Reference Inputs is
+              used: Current Run first, then the scene, then the board. AnimateDiff and LTX-Video
+              work from the prompt alone and ignore the image.
+            </span>,
+            <span>
+              <strong>Clip length</strong> is capped by the model on the Local route: 25 frames for
+              Stable Video Diffusion, 32 for AnimateDiff, and 257 for LTX-Video. At 24 FPS the
+              first two stop at about 1 and 1.3 seconds, whatever duration you ask for; a lower
+              frame rate gives a longer clip.
             </span>,
           ]}
         />

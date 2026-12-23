@@ -162,8 +162,13 @@ describe('RegionLockOverlay', () => {
         activeRegionId={null}
       />
     );
-    // Region should render without errors even with overflow bounds
-    expect(screen.getByTestId('region-lock-overlay')).toBeInTheDocument();
+    // 900 + 300 runs past the 1024 edge, so 124 of each side is left.
+    expect(screen.getByLabelText('Region: Shirt Region, tool: Fill')).toHaveStyle({
+      left: '900px',
+      top: '900px',
+      width: '124px',
+      height: '124px',
+    });
   });
 
   it('renders erase badge when mask type is erase', () => {

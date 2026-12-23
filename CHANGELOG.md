@@ -2,6 +2,99 @@
 
 All notable changes to Vision Studio will be documented in this file.
 
+## [4.0.1] - Unreleased
+
+Follows 3.5.0; no 4.0.0 was published. Workflow graphs and pipelines become
+editable and run as shown, the interface is words only, and the network and
+download paths are tightened. Curated release notes:
+[`docs/release-notes/v4.0.1.md`](docs/release-notes/v4.0.1.md).
+
+### Added
+
+- **Workflow nodes can be edited.** Select a node to change its prompt, seed,
+  steps, CFG, size, sampler, scheduler, denoise or checkpoint. Links are typed,
+  so CLIP, VAE and the negative prompt can be wired; a link of the wrong type is
+  refused, and a link can be removed.
+- **Every pipeline step runs.** Denoise, Sharpen, Color Correct, Blur and Crop /
+  Resize were offered but refused at run time. They now run in the background,
+  and Upscale can add a face-enhance pass.
+- **Wipe Left, Wipe Right and Zoom transitions** play in the preview and render
+  in the MP4 export. They were offered before but stopped the export.
+- **Install everything includes the OpenPose annotator**, marked for
+  non-commercial use only in the setup screen and the Foundry.
+- **Refusals say what to do.** A refusal you can act on (a network share, a
+  missing source file, a model from a library folder, a full rate limit) shows
+  its own message instead of a generic error.
+- **In-app Troubleshooting guide** under Settings > User Guide, with new sections
+  on style presets, text, filters, crop, library keys, the review dock, iteration
+  history and control layers.
+
+### Changed
+
+- **The interface is words only.** Icons are gone from every control; labels,
+  states and headings follow one type scale.
+- **Film grain is off by default.** Turn it on under Settings > Appearance.
+- **Workflows are saved** as you work and come back after a restart. The Model
+  Loader starts empty instead of assuming a FLUX checkpoint.
+- **ComfyUI gets only what its workflow can honour.** A job with LoRAs, a model
+  or scheduler with no ComfyUI equivalent, or a video model other than Stable
+  Video Diffusion now runs on the built-in engine. Before, it could finish with a
+  different model or without its LoRAs.
+- **Built-in pipelines are read-only**; duplicate one to edit it.
+
+### Removed
+
+- **The batch dock's Filter, View and Sort controls**, which changed nothing.
+  Results show in the Viewer.
+- Five hardware components (`Faceplate`, `HexBolt`, `Lcd`, `PadButton`,
+  `RecessedWell`) and a batch helper that nothing in the app used.
+
+### Fixed
+
+- **Crop accepts half degrees.** The Rotation slider steps by half a degree, but
+  the backend took whole degrees only, so Apply Crop failed on every other step.
+  Turned edges are smooth, and a second Apply Crop no longer repeats the last
+  turn and flip.
+- **Crop sizes from the image on screen**, not from the last one to finish loading.
+- **Setup acts only on the models you chose.** Resume, Retry failed and Verify and
+  repair could queue models that were not installed.
+- **A model in the app's own folder can be removed** from the Foundry even when it
+  matches no catalog entry, and a refused removal says why.
+- **Cancelling a download removes its own partial files**, including the ones the
+  Hugging Face client keeps. Pause and Cancel also reach a download still waiting
+  for a slot.
+- **A failed ComfyUI job fails at once** and names the node, instead of waiting
+  out a 10 or 30 minute timeout.
+- **The Generate form survives a tab switch**, and a template applies once.
+- **The timeline follows the active project.** A restart no longer leaves a clip
+  busy, a locked track's clips cannot be deleted or moved off it, a split keeps
+  its beat markers and retakes, one-frame nudges are exact, and a still can be
+  lengthened.
+- **Space plays the timeline** after you click a clip, a track header or the ruler.
+- **An edit result replaces only the image it was run on**, so moving to another
+  image during a run no longer loses your place.
+- **Deleting an asset takes it out of its collections.**
+- **Closing the app asks first while a hosted generation runs**, not only a local
+  one, and a cancelled hosted job stays cancelled.
+- **A failed Foundry search says why** instead of always reading as offline.
+- **A timeline export with audio** no longer overwrites a file of yours named
+  `<name>-silent.mp4`.
+- **The documentation matches the app.** The guides said Reference Inputs steer
+  still images, that a cancelled setup keeps its partial files, and that tags can
+  be edited on an asset. Clip length limits are now stated.
+
+### Security
+
+- **Network shares are refused before they are touched** for media, library
+  folders and exports. On Windows, looking at one could send your credentials to
+  the host it names.
+- **The backend answers only loopback host names**, which closes a DNS-rebinding
+  path from a web page.
+- **A new output folder must come from the folder picker**, and consent to run a
+  model's own code can no longer be recorded.
+- **Updated dependencies** close published advisories: `ws` 8.23.4, `filelock`
+  4.7.0 and `transformers` 5.27.1. Electron is 45.8.2.
+
 ## [3.5.0] - 2026-11-12
 
 The first code-signed Windows release. Planned as 3.4.2, which was never

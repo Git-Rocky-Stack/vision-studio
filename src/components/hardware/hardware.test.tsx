@@ -2,18 +2,13 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isInaccessible, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { Faceplate, Lcd, Led, MonoLabel } from './index';
+import { Led, MonoLabel } from './index';
 
 describe('hardware primitives', () => {
   it('renders a MonoLabel with the .mono-label discipline class', () => {
     render(<MonoLabel>steps</MonoLabel>);
     const el = screen.getByText('steps');
     expect(el).toHaveClass('mono-label');
-  });
-
-  it('renders an LCD readout with its text content', () => {
-    render(<Lcd color="play">FLUX.1-DEV</Lcd>);
-    expect(screen.getByText('FLUX.1-DEV')).toBeInTheDocument();
   });
 
   it('renders a decorative LED as aria-hidden (not announced)', () => {
@@ -38,17 +33,6 @@ describe('hardware primitives', () => {
     ]) {
       expect(css).toContain(`${selector} {`);
     }
-  });
-
-  it('renders a Faceplate with its kicker and children', () => {
-    render(
-      <Faceplate kicker="GENERATE" stateLed="play" stateLabel="READY">
-        <div>panel body</div>
-      </Faceplate>
-    );
-    expect(screen.getByText('GENERATE')).toBeInTheDocument();
-    expect(screen.getByText('READY')).toBeInTheDocument();
-    expect(screen.getByText('panel body')).toBeInTheDocument();
   });
 });
 

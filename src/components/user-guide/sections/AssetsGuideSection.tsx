@@ -59,6 +59,25 @@ export function AssetsGuideSection() {
         ]}
       />
 
+      <GuideCallout title="Keyboard In The Library" tone="info">
+        <GuideList
+          items={[
+            <span>
+              Press Tab until an asset has the focus. Left and Right move to the asset before or
+              after it, Up and Down move one row, and Home and End jump to the first and last.
+            </span>,
+            <span>
+              Space selects or deselects the asset. Enter opens it in Viewer (not for audio). Delete
+              asks, then deletes that one asset, even when others are selected.
+            </span>,
+            <span>
+              Press Tab again to reach the asset's own buttons. While a button has the focus, these
+              keys act on the button instead.
+            </span>,
+          ]}
+        />
+      </GuideCallout>
+
       <GuideCallout title="One Library For Local And Hosted Output" tone="accent">
         <p>
           OpenRouter and HuggingFace results are written into your output folder (under dated{' '}

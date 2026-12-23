@@ -441,6 +441,11 @@ export function EditPropertiesPanel() {
       result.image.startsWith('http') ? result.image : `http://localhost:8000${result.image}`,
       result.output_path
     );
+    // The result already carries the turn and the flips: left on, the next
+    // Apply Crop would add them again.
+    setRotation(0);
+    setFlipH(false);
+    setFlipV(false);
     setActiveTab('adjustments');
   };
 
