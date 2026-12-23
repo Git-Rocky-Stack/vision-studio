@@ -6,9 +6,32 @@
 [![Security Policy](https://img.shields.io/badge/security-policy-brightgreen.svg)](SECURITY.md)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20(Apple%20Silicon)%20%7C%20Linux-lightgrey.svg)](#system-requirements)
 
-A professional AI-powered desktop application for image and video generation. No cloud required - generation runs locally on your own GPU by default, and the hosted OpenRouter and Hugging Face routes are opt-in, with your own key. No subscription.
+A professional AI-powered desktop application for image and video generation, free and open source under the [MIT license](LICENSE). No cloud required - generation runs locally on your own GPU by default, and the hosted OpenRouter and Hugging Face routes are opt-in, with your own key. No subscription.
 
-> **Latest published release: v3.5.0** - the first code-signed Windows release; see the [release notes](docs/release-notes/v3.5.0.md). **Upcoming release: v4.0.1** (not yet published) - see [`CHANGELOG.md`](CHANGELOG.md) for what it changes; features below marked *(4.0.1)* arrive with it. Download at **[vision-studio-x.com/download](https://vision-studio-x.com/download)**.
+> **Latest published release: v3.5.0** - the first code-signed Windows release; see the [release notes](docs/release-notes/v3.5.0.md). **Upcoming release: v4.0.1** (not yet published) - see [What's New](#whats-new); features below marked *(4.0.1)* arrive with it. Download at **[vision-studio-x.com/download](https://vision-studio-x.com/download)**.
+
+## What's New
+
+### Coming in 4.0.1
+
+Not in the download yet. It is on `main`, so you can [build from source](#option-2-build-from-source) to try it early.
+
+- **Editable workflows** - select a node to change its prompt, seed, steps, CFG, size, sampler, scheduler, denoise or checkpoint. Links are typed, so one that does not fit is refused, and your workflows are still there after a restart
+- **Every pipeline step runs** - denoise, sharpen, color correct, blur, and crop and resize now work alongside upscale, face restore, background removal and style transfer
+- **Wipe and Zoom transitions** - in the timeline preview and in the MP4 export
+- **Crop at any angle the slider offers** - half-degree rotations no longer fail, and turned edges are smooth
+- **Words, not icons** - every control says what it does
+- **Troubleshooting inside the app** - under **Settings > User Guide**, with new sections on styles, text, filters, crop and layers
+- **Tighter security** - network shares are refused before they are touched, the local backend answers only loopback host names, and a new output folder must come from the folder picker
+
+### New in 3.5.0, available now
+
+- **Code-signed Windows installer**, with signed in-app updates from here on
+- **Clone Stamp, Heal, Shape and Pen** on the canvas, with non-destructive retouching
+- **RTX 50-series support** - PyTorch 2.14 on CUDA 13.2, for RTX 20 / GTX 16 cards and newer
+- **Jobs that survive a restart** - generation jobs outlive a backend restart, and a crashed backend restarts itself
+
+Full details: [4.0.1 notes](docs/release-notes/v4.0.1.md), [3.5.0 notes](docs/release-notes/v3.5.0.md) and the [changelog](CHANGELOG.md).
 
 ## Screenshots
 
@@ -25,9 +48,9 @@ A professional AI-powered desktop application for image and video generation. No
 </td>
 <td width="50%">
 
-![The Performance settings pane, with tri-state Auto / On / Off controls for compile, quantization, SDPA, channels-last, attention slicing and TensorRT](docs/images/performance.png)
+![The Workflows screen: the workflow library on the left, a node graph with typed CLIP, conditioning, latent and VAE links in the centre, and the selected Sampler node's editable values below it](docs/images/workflows.png)
 
-**Per-optimization acceleration** - Auto lets the engine pick the fastest safe path for your hardware; On and Off override a single optimization. The panel reports what was applied, skipped, or fell back.
+**Editable workflows** *(4.0.1)* - select a node to change its values, wire typed links, then run the graph on the built-in engine or on your own ComfyUI server. Import and export ComfyUI API-format graphs.
 
 </td>
 </tr>
@@ -50,13 +73,17 @@ A professional AI-powered desktop application for image and video generation. No
 </table>
 
 <details>
-<summary>One more - the Canvas layer editor</summary>
+<summary>Two more - the Canvas layer editor and the Performance panel</summary>
 
 ![The Canvas panel: the full editing tool strip on the left, an empty editing surface awaiting an image, the Adjust / Filters / Crop / Text / AI Tools / Control / Region inspector below it, and the layer list on the right](docs/images/canvas.png)
 
+![The Performance settings pane, with tri-state Auto / On / Off controls for compile, quantization, SDPA, channels-last, attention slicing and TensorRT](docs/images/performance.png)
+
+**Per-optimization acceleration** - Auto lets the engine pick the fastest safe path for your hardware; On and Off override a single optimization. The panel reports what was applied, skipped, or fell back. This capture is from a CPU-only development setup without two optional packages, so quantization and TensorRT read as unavailable; released builds bundle quantization, and TensorRT on Windows and Linux.
+
 </details>
 
-> Captured from the running application by
+> Captured from 4.0.1 running on a fresh profile, by
 > [`scripts/capture-screenshots.mjs`](scripts/capture-screenshots.mjs) - no
 > mock-ups and no seeded fixture data, which is why several panels show genuine
 > empty states and this machine's honest "CPU mode, no CUDA" hardware readout.
@@ -91,7 +118,7 @@ A professional AI-powered desktop application for image and video generation. No
 1. Download for your platform from **[vision-studio-x.com/download](https://vision-studio-x.com/download)** - Windows x64, macOS on Apple Silicon, or Linux x64
 2. Run the installer. The AI backend (PyTorch, diffusers, CUDA/MPS) is bundled - there is nothing extra to install. The backend can take a few minutes to start, longest on first launch
 3. Windows builds are code-signed from 3.5.0 on (publisher **Sharif Elsalaymeh**); if SmartScreen still shows "Windows protected your PC" with that publisher while the new signature builds reputation, or for an unsigned build before 3.5.0, click **More info -> Run anyway**. macOS builds are not yet notarized. On macOS 15 or later, try to open the app once, then choose **Open Anyway** under **System Settings > Privacy & Security**; on macOS 14, **right-click -> Open**. On Linux, `chmod +x` the AppImage
-4. On first launch, install starter models (the full set is 35 models, about 248 GB) or skip them and download only the models you want through the in-app **Foundry** (~2-24 GB per model, consent-gated) - then start creating
+4. On first launch, install starter models (the full set is 34 models, about 248 GB; the app shows 230.5 GB because it counts in GiB) or skip them and download only the models you want through the in-app **Foundry** (~2-24 GB per model, consent-gated) - then start creating
 5. **FLUX.1 [dev] and LTX Video are not in the starter set.** Their licences do not allow Vision Studio to install them for you, so FLUX.1 [dev] (with its Fill, ControlNet Union and IP-Adapter companions) and LTX Video are manual downloads: search for them in **Foundry > Discover**, accept each licence on Hugging Face when the Foundry shows **Accept license**, and add your Hugging Face token at the top of the Foundry. The two Stable Diffusion 3.5 models *are* in the set, but are gated too - they need the same token and licence acceptance
 
 New to the app? The [User Guide](docs/USER_GUIDE.md) walks through install, first run, your first image and everything after it.
@@ -238,35 +265,35 @@ See [BUNDLING.md](BUNDLING.md) for how the bundle is produced and
 
 ```
 vision-studio/
-├── electron/              # Electron main process
-│   ├── main.ts           # App entry, backend launcher
-│   ├── preload.ts        # IPC bridge
-│   └── ipc-handlers/     # API handlers
-│
-├── backend/               # Python FastAPI server
-│   ├── main.py           # FastAPI app
-│   ├── main.spec         # PyInstaller config
-│   ├── requirements.txt  # Python deps
-│   └── utils/            # Job manager, model manager
-│
-├── shared/                # IPC contract (zod) shared by preload and handlers
-│
-├── src/                   # React frontend
-│   ├── components/       # UI components (20 categories)
-│   ├── pages/            # Panel views
-│   ├── features/         # Domain logic per area
-│   ├── store/            # Zustand state (16 slices)
-│   ├── utils/            # Shared helpers, incl. the guarded bridge accessor
-│   └── App.tsx           # Main app
-│
-├── tests/                 # Vitest integration + repo gates, Playwright E2E
-│   ├── e2e/              # Playwright specs (a11y, performance, visual)
-│   ├── integration/      # API contracts, store persistence
-│   └── support/          # Test-only helpers (not shipped)
-│
-├── build-backend.cjs      # Build script
-├── quickstart.bat         # Windows quick start
-└── package.json
+|-- electron/              # Electron main process
+|   |-- main.ts           # App entry, backend launcher
+|   |-- preload.ts        # IPC bridge
+|   `-- ipc-handlers/     # API handlers
+|
+|-- backend/               # Python FastAPI server
+|   |-- main.py           # FastAPI app
+|   |-- main.spec         # PyInstaller config
+|   |-- requirements.txt  # Python deps
+|   `-- utils/            # Job manager, model manager
+|
+|-- shared/                # IPC contract (zod) shared by preload and handlers
+|
+|-- src/                   # React frontend
+|   |-- components/       # UI components (20 categories)
+|   |-- pages/            # Panel views
+|   |-- features/         # Domain logic per area
+|   |-- store/            # Zustand state (16 slices)
+|   |-- utils/            # Shared helpers, incl. the guarded bridge accessor
+|   `-- App.tsx           # Main app
+|
+|-- tests/                 # Vitest integration + repo gates, Playwright E2E
+|   |-- e2e/              # Playwright specs (a11y, performance, visual)
+|   |-- integration/      # API contracts, store persistence
+|   `-- support/          # Test-only helpers (not shipped)
+|
+|-- build-backend.cjs      # Build script
+|-- quickstart.bat         # Windows quick start
+`-- package.json
 ```
 
 ## Tech Stack
@@ -300,9 +327,9 @@ vision-studio/
 - 275 GB free disk space to install the full first-run model set (about 248 GB) without a "Space is tight" warning; a few models need far less
 
 macOS builds are **Apple Silicon (arm64) only** - PyTorch dropped macOS x64
-wheels at 2.3 - and need **macOS 14 or later**: the release is built on
-macOS 14 and bundles NumPy, SciPy and ONNX Runtime wheels built for
-macOS 14. Linux builds are made on Ubuntu 22.04 and need its glibc or newer.
+wheels at 2.3 - and need **macOS 14 or later**: the release
+targets macOS 14, CI checks every bundled binary against it, and the NumPy,
+SciPy and ONNX Runtime wheels are the ones built for macOS 14. Linux builds are made on Ubuntu 22.04 and need its glibc or newer.
 On Apple Silicon the engine runs on Metal (MPS); on Windows/Linux
 it runs on NVIDIA CUDA 13.2 (RTX 20-series / GTX 16-series and newer, NVIDIA
 driver R580+), and falls back to CPU (slowly) when no supported GPU is present.
@@ -317,14 +344,14 @@ that reason until one does.
 ### GPU Support
 | GPU | VRAM | Performance |
 |-----|------|-------------|
-| RTX 5090 / 4090 | 32 / 24 GB | ⭐⭐⭐⭐⭐ Best |
-| RTX 4080 | 16 GB | ⭐⭐⭐⭐ Great |
-| RTX 4070 | 12 GB | ⭐⭐⭐ Good |
-| RTX 3060 | 12 GB | ⭐⭐⭐ Good |
-| RTX 2060 / GTX 1660 (Turing, the oldest supported) | 6-12 GB | ⭐⭐ Fair |
+| RTX 5090 / 4090 | 32 / 24 GB | Best |
+| RTX 4080 | 16 GB | Great |
+| RTX 4070 | 12 GB | Good |
+| RTX 3060 | 12 GB | Good |
+| RTX 2060 / GTX 1660 (Turing, the oldest supported) | 6-12 GB | Fair |
 | GTX 10-series and older (Pascal and earlier) | - | runs on CPU (no CUDA 13 kernels) |
-| Apple M-series | unified | ⭐⭐⭐ Metal/MPS |
-| CPU Only | - | ⭐ Slow |
+| Apple M-series | unified | Metal/MPS |
+| CPU Only | - | Slow |
 
 ## API
 
@@ -375,7 +402,7 @@ covers the rest, including where the logs are.
 ### Slow generation
 - Check GPU is detected in **Settings > AI & Models**
 - Check the Performance panel's master switch is on (it is by default)
-- Lower step count (25 → 20)
+- Lower step count (from 25 to 20)
 
 ### Models not downloading
 - Check internet connection
@@ -450,7 +477,7 @@ Full technical documentation lives in [`docs/`](docs/). Start with the index:
 | [`docs/api/openapi.json`](docs/api/openapi.json) | Machine-readable OpenAPI 3.0 spec (paste into Swagger UI / Redoc) |
 | [`docs/diagrams/diagrams.md`](docs/diagrams/diagrams.md) | Standalone Mermaid diagram library for slides and presentations |
 
-Build & release: [`BUNDLING.md`](BUNDLING.md) · [`WINDOWS_BUILD.md`](WINDOWS_BUILD.md) · [`DEPLOYMENT.md`](DEPLOYMENT.md)
+Build & release: [`BUNDLING.md`](BUNDLING.md), [`WINDOWS_BUILD.md`](WINDOWS_BUILD.md), [`DEPLOYMENT.md`](DEPLOYMENT.md)
 
 The running backend also serves a live, fully introspectable spec at:
 
@@ -508,4 +535,4 @@ installer alongside the MIT text.
 
 **Star this repo if you find it useful!**
 
-Built with ❤️ for creators who want AI on their own hardware.
+Built for creators who want AI on their own hardware.

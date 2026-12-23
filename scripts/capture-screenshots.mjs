@@ -78,12 +78,23 @@ const SHOTS = [
     caption: 'Story - storyboard, board references and continuity elements',
     prepare: (page) => nav(page, 'story'),
   },
-  // No `workflows` or `assets` shot. On a fresh profile the Workflows tab
-  // renders the same storyboard rail as Story - near pixel-identical, and
-  // nothing resembling the graph canvas a caption would have to promise - and
-  // Assets is an empty library with no grid to show. Both were captured, looked
-  // at, and cut rather than published under a caption they did not support. Add
-  // them back when there is something in them worth a reader's attention.
+  {
+    name: 'workflows',
+    caption: 'Workflows - node graph with typed links and the node editor',
+    async prepare(page) {
+      await nav(page, 'workflows');
+      // Zoom out until the Sampler sits inside the viewport, then select it so
+      // its editable values show.
+      for (let i = 0; i < 3; i += 1) {
+        await page.getByRole('button', { name: 'Zoom out' }).click();
+      }
+      await page.getByRole('button', { name: 'Sampler node' }).click();
+      await page.waitForTimeout(500);
+    },
+  },
+  // No `assets` shot: on a fresh profile it is an empty library with no grid to
+  // show, and no caption could honestly promise more. Add one when there is
+  // something in it worth a reader's attention.
   {
     name: 'performance',
     caption: 'Settings > Performance - per-optimization acceleration controls',
@@ -171,7 +182,7 @@ async function main() {
   if (!existsSync(mainEntry)) throw new Error(`missing ${mainEntry} - run "npm run build" first`);
   mkdirSync(OUT_DIR, { recursive: true });
 
-  // Launch the project's own Electron (42.x), not the copy Playwright would
+  // Launch the project's own Electron, not the copy Playwright would
   // otherwise fetch for itself - the shots have to come from the runtime the
   // app actually ships on.
   const { createRequire } = await import('module');
