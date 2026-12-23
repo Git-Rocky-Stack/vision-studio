@@ -20,7 +20,7 @@ def apply_crop_and_transform(
     source_path: str,
     output_path: str,
     crop_box: Optional[Dict[str, int]] = None,
-    rotation: int = 0,
+    rotation: float = 0,
     flip_horizontal: bool = False,
     flip_vertical: bool = False,
 ) -> Dict[str, object]:
@@ -37,7 +37,9 @@ def apply_crop_and_transform(
             edited = edited.crop((left, top, left + width, top + height))
 
         if rotation:
-            edited = edited.rotate(-rotation, expand=True)
+            # The default (nearest) resampling leaves stair steps on a slightly
+            # turned edge. Quarter turns are a pixel-exact transpose either way.
+            edited = edited.rotate(-rotation, resample=Image.Resampling.BICUBIC, expand=True)
 
         if flip_horizontal:
             edited = edited.transpose(Image.Transpose.FLIP_LEFT_RIGHT)

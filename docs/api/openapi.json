@@ -1291,7 +1291,7 @@
         "properties": {
           "source_path": { "type": "string", "minLength": 1, "maxLength": 4096, "description": "Must resolve inside the allowed media roots (400 otherwise)" },
           "crop_box": { "$ref": "#/components/schemas/CropBox", "nullable": true },
-          "rotation": { "type": "integer", "minimum": -360, "maximum": 360, "default": 0, "description": "Degrees, clockwise" },
+          "rotation": { "type": "number", "minimum": -360, "maximum": 360, "default": 0, "description": "Degrees, clockwise" },
           "flip_horizontal": { "type": "boolean", "default": false },
           "flip_vertical": { "type": "boolean", "default": false }
         }

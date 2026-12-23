@@ -153,6 +153,49 @@ describe('EditPropertiesPanel actions', () => {
     expect(screen.getByRole('button', { name: /apply crop/i })).toBeEnabled();
   });
 
+  // The turned image becomes the canvas image, so settings left on would turn
+  // it a second time on the next Apply Crop.
+  it('sends a half-degree rotation and clears rotation and flips once it is applied', async () => {
+    const cropImage = vi
+      .fn()
+      .mockResolvedValue({ image: '/outputs/crop-1/a.png', output_path: 'C:/out/a.png', width: 90, height: 90 });
+    vi.stubGlobal('electron', { generation: { cropImage } });
+    useAppStore.getState().setCurrentImage('img.png', 'C:/img.png');
+    render(<EditPropertiesPanel />);
+    fireEvent.click(screen.getByRole('tab', { name: /crop/i }));
+    fireEvent.click(await screen.findByRole('button', { name: '1:1' }));
+    fireEvent.keyDown(screen.getByRole('slider', { name: 'Rotation' }), { key: 'ArrowRight' });
+    fireEvent.click(screen.getByRole('button', { name: 'Horizontal' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Vertical' }));
+    fireEvent.click(screen.getByRole('button', { name: /apply crop/i }));
+
+    await waitFor(() => expect(useAppStore.getState().currentImageAssetPath).toBe('C:/out/a.png'));
+    expect(cropImage).toHaveBeenCalledWith(
+      expect.objectContaining({ rotation: 0.5, flip_horizontal: true, flip_vertical: true }),
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: /crop/i }));
+    expect(await screen.findByRole('slider', { name: 'Rotation' })).toHaveAttribute('aria-valuenow', '0');
+    expect(screen.getByRole('button', { name: 'Horizontal' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: 'Vertical' })).toHaveAttribute('aria-pressed', 'false');
+    // Cropping to the same shape again changes nothing, so the shape stays.
+    expect(screen.getByRole('button', { name: '1:1' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('keeps rotation and flips when the crop fails, so it can be tried again', async () => {
+    vi.stubGlobal('electron', { generation: { cropImage: vi.fn().mockRejectedValue(new Error('Backend offline')) } });
+    useAppStore.getState().setCurrentImage('img.png', 'C:/img.png');
+    render(<EditPropertiesPanel />);
+    fireEvent.click(screen.getByRole('tab', { name: /crop/i }));
+    fireEvent.keyDown(await screen.findByRole('slider', { name: 'Rotation' }), { key: 'ArrowRight' });
+    fireEvent.click(screen.getByRole('button', { name: 'Horizontal' }));
+    fireEvent.click(screen.getByRole('button', { name: /apply crop/i }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Backend offline');
+    expect(screen.getByRole('slider', { name: 'Rotation' })).toHaveAttribute('aria-valuenow', '0.5');
+    expect(screen.getByRole('button', { name: 'Horizontal' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
   it('reports a missing export bridge instead of silently doing nothing', async () => {
     vi.stubGlobal('electron', { assets: {} });
     registerEditFlattener(() => 'data:image/png;base64,AAAA');
