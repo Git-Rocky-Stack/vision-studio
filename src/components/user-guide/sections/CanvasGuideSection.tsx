@@ -14,7 +14,7 @@ export function CanvasGuideSection() {
         items={[
           <span>
             The Canvas tab is the layer editor. The left dock holds the tool strip and the
-            Properties panel; the right dock holds Layers.
+            Properties panel; the right dock holds Layers and the Gallery.
           </span>,
           <span>
             Use Layers to preserve ordering and visibility while refining the active image instead
@@ -90,6 +90,39 @@ export function CanvasGuideSection() {
         />
       </GuideCallout>
 
+      <GuideCallout title="Control Layers" tone="info">
+        <GuideList
+          items={[
+            <span>
+              The <strong>Control</strong> tab guides a Generate run with canvas layers: ControlNet
+              for structure, Reference for look, and Inpaint Mask to repaint one area. Control
+              layers belong to a scene, so select a scene in Story first.
+            </span>,
+            <span>
+              Every layer needs a mask drawn on the canvas. A ControlNet layer also needs a source
+              image and a preprocessor (canny, depth, normal, openpose, or scribble, depending on
+              the model). The panel reads Layer ready for generation when nothing is missing, and
+              links to the Foundry when a model it needs is not installed.
+            </span>,
+            <span>
+              Set Weight, Start Step, and End Step to control how strongly and for how long a layer
+              steers the run. An Inpaint Mask can carry its own prompt. Hide a layer to keep it
+              without using it.
+            </span>,
+            <span>
+              A Reference layer takes its picture from Source Path, the full path of an image file.
+              One visible Reference layer runs as image-to-image over the whole frame; two or more
+              run as IP-Adapter references on SD 1.5, SDXL, and FLUX.1 [dev].
+            </span>,
+            <span>
+              Not every model takes every combination. FLUX.1 schnell and SD 3.5 Medium have no
+              ControlNet support, and the app refuses a setup the model cannot run before it
+              starts.
+            </span>,
+          ]}
+        />
+      </GuideCallout>
+
       <GuideCallout title="Retouching: Clone Stamp and Heal" tone="info">
         <GuideList
           items={[
@@ -136,6 +169,88 @@ export function CanvasGuideSection() {
               Every shape and path is its own layer with an outline colour and width and an
               optional fill. Select one and the Tool options restyle it; switch to Move, Scale, or
               Rotate to transform it.
+            </span>,
+          ]}
+        />
+      </GuideCallout>
+
+      <GuideCallout title="Text" tone="info">
+        <GuideList
+          items={[
+            <span>
+              In the <strong>Text</strong> tab, type under Content, set the look, and choose{' '}
+              <strong>Add Text</strong>. The text lands in the centre of the image as its own layer.
+              The Text tool (X) only changes the pointer; it does not place text.
+            </span>,
+            <span>
+              Select a text layer, on the canvas or in Layers, and the tab shows Editing and its
+              name: every control then changes that layer. Add Text still adds another one. Move,
+              Scale, and Rotate place it, and Delete asks first.
+            </span>,
+            <span>
+              Choose from 10 fonts, a Size from 12 to 200, five weights from Light to Bold, Italic,
+              Underline, Left, Center, or Right alignment, and a Color. Letter Spacing, Line Height,
+              and Opacity are at the bottom.
+            </span>,
+            <span>
+              <strong>Text shadow</strong> adds a shadow with its own offset, blur, and colour.{' '}
+              <strong>Text stroke</strong> outlines the letters, with a width up to 10 and its own
+              colour. Both start off.
+            </span>,
+          ]}
+        />
+      </GuideCallout>
+
+      <GuideCallout title="Filters" tone="info">
+        <GuideList
+          items={[
+            <span>
+              The <strong>Filters</strong> tab has 12 looks, shown on your own image. Narrow them
+              with Cinematic, Vintage, B&amp;W, Portrait, Landscape, or Creative. Choose a look to
+              apply it, and choose it again to take it off.
+            </span>,
+            <span>
+              <strong>Intensity</strong> appears once a look is on. It starts at 100% and blends
+              toward the unfiltered image as you lower it. With several looks on, it sets them all
+              together, not one at a time.
+            </span>,
+            <span>
+              <strong>Stack filters</strong> is off at first, so a new look replaces the last one.
+              Turn it on to combine looks; they apply in the order you chose them.
+            </span>,
+            <span>
+              Filters work on the image, after the Adjust settings. Text and shapes on top keep
+              their own colours.
+            </span>,
+          ]}
+        />
+      </GuideCallout>
+
+      <GuideCallout title="Crop, Rotate, and Flip" tone="info">
+        <GuideList
+          items={[
+            <span>
+              <strong>Aspect ratio</strong>: Free keeps the whole frame. 1:1, 16:9, 9:16, 4:3, and
+              3:2 keep the largest area of that shape from the centre. Custom keeps a centred area
+              of the width and height you type, in pixels, up to the size of the image. There is no
+              frame to drag on the canvas; Crop area shows the size you will get, before any
+              rotation.
+            </span>,
+            <span>
+              <strong>Rotation</strong> turns the image from -45 to 45 degrees in half-degree steps;
+              positive values turn it clockwise. The frame grows to hold the turned image, and its
+              new corners are transparent. <strong>Flip</strong> mirrors it Horizontal (left to
+              right), Vertical (top to bottom), or both.
+            </span>,
+            <span>
+              Nothing changes until you choose <strong>Apply Crop</strong>. It crops first, then
+              turns and flips, and saves the result to Assets as a new image. The original file
+              stays as it was.
+            </span>,
+            <span>
+              Apply Crop works from the saved image file. Text, shapes, retouching, adjustments,
+              and filters you have not exported are not in the result, and the canvas and its undo
+              history start again with the new image. Crop first, or choose Export before you crop.
             </span>,
           ]}
         />
@@ -248,10 +363,10 @@ export function CanvasGuideSection() {
 
       <GuideCallout title="Reference-Aware Finishing" tone="info">
         <p>
-          Current-run, scene, and project references can keep composition, style, character, and
-          pose language aligned while you refine an image. The same references also feed Generate
-          and Story when you move upstream again, so the reference set follows your work, not the
-          panel you happen to be in. When the canvas image is saved in Assets, Round-trip this
+          Current-run, scene, and project references collect the images that define a look, a
+          character, or a composition. They supply the source frame for Stable Video Diffusion; to
+          steer a still image, use a Reference control layer instead. When the canvas image is
+          saved in Assets, Round-trip this
           frame in the Properties panel adds it to the selected clip, scene, or project references:
           pick a Reference slot (Style, Composition, Character, Pose, or Motion) and choose Add
           reference. With a timeline clip selected, Set clip poster makes the frame that

@@ -1,9 +1,18 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { UserGuidePage } from '@/pages/UserGuidePage';
 import { EDIT_TOOL_SHORTCUTS, REGION_TOOL_SHORTCUTS } from '@/features/edit/useEditToolShortcuts';
 import { REGION_TOOL_AVAILABILITY } from '@/features/edit/regionLockGeneration';
+import { buildCropBox } from '@/features/edit/crop';
+import { LOOK_FILTERS, toggleLookFilter } from '@/features/edit/imageFilters';
+import { CANVAS_TEXT_FONTS, TEXT_LAYER_DEFAULT_STYLE } from '@/features/edit/textLayers';
+import { targetIndexForKey } from '@/hooks/useVirtualGridNavigation';
+import { DEFAULT_EDIT_FILTERS } from '@/types/editor';
+import { BUILT_IN_STYLE_PRESETS } from '@/types/generation';
 import { GettingStartedGuideSection } from './sections/GettingStartedGuideSection';
 import { SettingsGuideSection } from './sections/SettingsGuideSection';
 import { GenerateGuideSection } from './sections/GenerateGuideSection';
@@ -12,9 +21,23 @@ import { AssetsGuideSection } from './sections/AssetsGuideSection';
 import { TimelineGuideSection } from './sections/TimelineGuideSection';
 import { StoryGuideSection } from './sections/StoryGuideSection';
 import { WorkflowsGuideSection } from './sections/WorkflowsGuideSection';
+import { TroubleshootingGuideSection } from './sections/TroubleshootingGuideSection';
 import { SHORTCUT_GROUPS } from '@/components/ui/KeyboardShortcuts';
+import {
+  VIDEO_DURATION_MAX_SECONDS,
+  VIDEO_DURATION_MIN_SECONDS,
+  VIDEO_FPS_OPTIONS,
+} from '@/components/generate/VideoControls';
+import { TIER_LONG_EDGE } from '@/types/resolution';
+import { PERSISTED_ITERATION_NODE_CAP } from '@/store/slices/iterationSlice';
+import { useAppStore } from '@/store/appStore';
 
 afterEach(cleanup);
+
+/** A source file outside the renderer, for claims about the engine or the shell. */
+function sourceOf(relativePath: string): string {
+  return readFileSync(resolve(__dirname, '../../..', relativePath), 'utf-8').replace(/\r\n/g, '\n');
+}
 
 /** The rendered guide text, whitespace-normalized, for claim checks. */
 function textOf(ui: React.ReactElement): string {
@@ -232,10 +255,12 @@ describe('User Guide accuracy', () => {
     expect(text).toMatch(/Templates sub-mode/);
     expect(text).toMatch(/Camera Moves panel/);
     expect(text).toMatch(/not yet applied to playback or MP4 export/);
+    // TemplatesPanel.tsx: Use also creates a project for the template.
+    expect(text).toMatch(/creates a project named after the template/);
     // SceneCard.tsx labels the send button "Timeline"; adhoc reference sets persist.
     expect(text).not.toMatch(/Send To Timeline/);
     expect(text).not.toMatch(/only affect the\s+next generation request/);
-    expect(text).toMatch(/apply to every Generate run until you remove them/);
+    expect(text).toMatch(/kept for the active project and scene until you remove them/);
   });
 
   it('covers track deletion, sequence FPS, onion skin, and layer keyframes honestly', () => {
@@ -319,6 +344,189 @@ describe('User Guide accuracy', () => {
     expect(text).toMatch(/Left and Right seek 250 ms; hold Shift to seek 1 second/);
     expect(text).toMatch(/Alt\+Left or Alt\+Right nudges it one frame/);
     expect(text).toMatch(/S splits it at the playhead, Ctrl\/Cmd\+D duplicates it/);
+  });
+
+  it('says Reference Inputs feed Stable Video Diffusion, never a still-image run', () => {
+    // GeneratePanel.tsx builds a still run's reference_images from the canvas
+    // control layers alone; the Reference Inputs only resolve videoSourceImage.
+    const panel = sourceOf('src/pages/GeneratePanel.tsx');
+    expect(panel.match(/reference_images: \S+/g)).toEqual([
+      'reference_images: resolvedCanvasControlLayers.referenceImages',
+    ]);
+    // direct_video_generator.py: only the svd strategy takes the input image.
+    const strategy = /def resolve_video_model_strategy[\s\S]*?\n\n\n/.exec(
+      sourceOf('backend/utils/direct_video_generator.py'),
+    )?.[0];
+    expect(strategy).toMatch(/if family in \("ltx", "animatediff"\):\s+return "text-to-video"/);
+
+    const story = textOf(<StoryGuideSection />);
+    expect(story).toMatch(/They do not change a still-image run/);
+    expect(story).not.toMatch(/apply to every Generate run/);
+    cleanup();
+    const generate = textOf(<GenerateGuideSection />);
+    expect(generate).toMatch(/images attached in Reference Inputs do not change a still run/);
+    expect(generate).toMatch(/AnimateDiff and LTX-Video work from the prompt alone and ignore the image/);
+  });
+
+  it('states the clip length each video model is capped at', () => {
+    const limits = /VIDEO_FRAME_LIMITS = \{([^}]*)\}/.exec(
+      sourceOf('backend/utils/direct_video_generator.py'),
+    )?.[1];
+    expect(limits).toBeDefined();
+    const capOf = (family: string) => Number(new RegExp(`"${family}": (\\d+)`).exec(limits ?? '')?.[1]);
+
+    const text = textOf(<GenerateGuideSection />);
+    expect(text).toContain(`${capOf('svd')} frames for Stable Video Diffusion`);
+    expect(text).toContain(`${capOf('animatediff')} for AnimateDiff`);
+    expect(text).toContain(`${capOf('ltx')} for LTX-Video`);
+  });
+
+  it('quotes the control ranges and defaults the Generate panel uses', () => {
+    const text = textOf(<GenerateGuideSection />);
+    const advanced = sourceOf('src/components/generate/AdvancedGenerationSettings.tsx');
+    const rangeOf = (label: string) => {
+      const slider = new RegExp(`label="${label}"[\\s\\S]*?min=\\{(\\d+)\\}\\s+max=\\{(\\d+)\\}`).exec(advanced);
+      return `${label} (${slider?.[1]} to ${slider?.[2]})`;
+    };
+    expect(text).toContain(rangeOf('Sampling Steps'));
+    expect(text).toContain(rangeOf('CFG Scale'));
+    expect(text).not.toMatch(/past 50/);
+    expect(text).toContain(`${VIDEO_DURATION_MIN_SECONDS} to ${VIDEO_DURATION_MAX_SECONDS} seconds`);
+    expect(text).toContain(`${VIDEO_FPS_OPTIONS.slice(0, -1).join(', ')}, or ${VIDEO_FPS_OPTIONS.at(-1)} FPS`);
+    expect(text).toContain(
+      `Standard ${TIER_LONG_EDGE.standard}, High ${TIER_LONG_EDGE.high}, or Ultra ${TIER_LONG_EDGE.ultra}`,
+    );
+    expect(text).toContain(`default ${useAppStore.getState().generateForm.denoisingStrength}`);
+  });
+
+  it('says CLIP Skip changes nothing for as long as no request carries it', () => {
+    // When CLIP Skip is wired up this fails: describe what it does instead.
+    expect(sourceOf('shared/ipcContract.ts')).not.toMatch(/clip_?skip/i);
+    expect(sourceOf('src/pages/GeneratePanel.tsx')).not.toMatch(/clip_?skip/i);
+    expect(textOf(<GenerateGuideSection />)).toMatch(/CLIP Skip is not connected to generation yet/);
+  });
+
+  it('covers the review dock and iteration history', () => {
+    const text = textOf(<GenerateGuideSection />);
+    expect(text).toMatch(/Gallery, Boards, and History/);
+    // iterationSlice.ts keeps the newest nodes plus the pinned ones.
+    expect(text).toContain(`The ${PERSISTED_ITERATION_NODE_CAP} most recent iterations, plus the ones you pinned`);
+    // IterationNodeDetail.tsx: fork opens a branch on the same seed, re-roll stays with a random one.
+    expect(text).toMatch(/Fork loads its settings into Generate with the same seed/);
+    expect(text).toMatch(/Re-roll loads them with a random seed and stays on the same branch/);
+    cleanup();
+    expect(textOf(<CanvasGuideSection />)).toMatch(/the right dock holds Layers and the Gallery/);
+  });
+
+  it('explains backend recovery, updates and privacy the way the shell behaves', () => {
+    const text = textOf(<TroubleshootingGuideSection />);
+    const backend = sourceOf('electron/services/backendProcess.ts');
+    // Two restarts, then the third crash in five minutes gives up.
+    expect(backend).toMatch(/BACKEND_CRASH_LOOP_THRESHOLD = 3;/);
+    expect(backend).toMatch(/BACKEND_CRASH_WINDOW_MS = 5 \* 60_000;/);
+    expect(text).toMatch(/restarts the backend by itself twice; a third crash within five minutes/);
+    expect(backend).toMatch(/BACKEND_STARTUP_TIMEOUT_MS = 300_000;/);
+    expect(text).toMatch(/waits up to five before it reports a failure/);
+    // updater.ts: no silent download, but a downloaded update installs on quit.
+    const updater = sourceOf('electron/services/updater.ts');
+    expect(updater).toMatch(/autoUpdater\.autoDownload = false;/);
+    expect(updater).toMatch(/autoUpdater\.autoInstallOnAppQuit = true;/);
+    expect(text).toMatch(/Nothing downloads until you choose Download update/);
+    expect(text).toMatch(/or the next time you quit/);
+  });
+
+  it('describes style presets and Add Style as the Generate panel runs them', () => {
+    const text = textOf(<GenerateGuideSection />);
+    const guideDoc = sourceOf('docs/USER_GUIDE.md').replace(/\s+/g, ' ');
+    const groups = [...new Set(BUILT_IN_STYLE_PRESETS.map((preset) => preset.category))];
+    expect(groups).toHaveLength(7);
+    for (const group of groups) {
+      expect(text).toContain(group.charAt(0).toUpperCase() + group.slice(1));
+    }
+    expect(guideDoc).toContain(`${BUILT_IN_STYLE_PRESETS.length} ready-made looks in seven groups`);
+    // GeneratePanel.tsx appends the modifier, and takes out only that exact text.
+    const panel = sourceOf('src/pages/GeneratePanel.tsx');
+    expect(panel).toContain('`${imageConfig.prompt}, ${modifier}`');
+    expect(panel).toContain("imageConfig.prompt.replace(`, ${modifier}`, '').replace(modifier, '')");
+    expect(text).toMatch(/Once you change it, choosing the style again no longer finds it/);
+    // appStore.ts persists custom styles; PromptStudioPanel.tsx never reads them.
+    expect(sourceOf('src/store/appStore.ts')).toContain('customStylePresets: state.customStylePresets,');
+    expect(text).toMatch(/kept between sessions/);
+    expect(sourceOf('src/components/studio/PromptStudioPanel.tsx')).not.toMatch(/customStylePresets/);
+    expect(text).toMatch(/Prompt Studio offers built-in styles only/);
+  });
+
+  it('describes the text controls with their real ranges', () => {
+    const text = textOf(<CanvasGuideSection />);
+    const controls = sourceOf('src/components/edit/TextControls.tsx');
+    expect(text).toContain(`${CANVAS_TEXT_FONTS.length} fonts`);
+    const size = /min=\{(\d+)\}\s+max=\{(\d+)\}\s+step=\{2\}/.exec(controls);
+    expect(text).toContain(`Size from ${size?.[1]} to ${size?.[2]}`);
+    const stroke = /label="Width"[^/]*max=\{(\d+)\}/.exec(controls);
+    expect(text).toContain(`width up to ${stroke?.[1]}`);
+    expect([TEXT_LAYER_DEFAULT_STYLE.shadowEnabled, TEXT_LAYER_DEFAULT_STYLE.strokeEnabled]).toEqual([false, false]);
+    expect(text).toMatch(/Both start off/);
+    // EditCanvas.tsx gives the text tool a cursor and nothing else.
+    expect(sourceOf('src/components/edit/EditCanvas.tsx')).not.toMatch(/activeEditTool === 'text'/);
+    expect(text).toMatch(/The Text tool \(X\) only changes the pointer/);
+  });
+
+  it('describes filter Intensity and Stack filters as the pixel pipeline applies them', () => {
+    const text = textOf(<CanvasGuideSection />);
+    expect(text).toContain(`${LOOK_FILTERS.length} looks`);
+    expect(text).toContain(`It starts at ${DEFAULT_EDIT_FILTERS.intensity}%`);
+    const single = { ...DEFAULT_EDIT_FILTERS, selected: ['noir'] };
+    expect(toggleLookFilter(single, 'matte')).toEqual(['matte']);
+    expect(text).toMatch(/off at first, so a new look replaces the last one/);
+    expect(toggleLookFilter({ ...single, stackMode: true }, 'matte')).toEqual(['noir', 'matte']);
+    expect(text).toMatch(/they apply in the order you chose them/);
+  });
+
+  it('describes crop, rotation and flip as Apply Crop runs them', () => {
+    const text = textOf(<CanvasGuideSection />);
+    expect(buildCropBox('free', 200, 100, 0, 0)).toBeNull();
+    expect(buildCropBox('1:1', 200, 100, 0, 0)).toEqual({ left: 50, top: 0, width: 100, height: 100 });
+    expect(buildCropBox('custom', 200, 100, 80, 900)).toEqual({ left: 60, top: 0, width: 80, height: 100 });
+    expect(text).toMatch(/keep the largest area of that shape from the centre/);
+    expect(text).toMatch(/up to the size of the image/);
+
+    const rotation = /label="Rotation"[\s\S]*?min=\{(-?\d+)\}\s+max=\{(\d+)\}\s+step=\{([\d.]+)\}/.exec(
+      sourceOf('src/components/edit/CropControls.tsx'),
+    );
+    expect(text).toContain(`from ${rotation?.[1]} to ${rotation?.[2]} degrees`);
+    expect(rotation?.[3]).toBe('0.5');
+    expect(text).toMatch(/in half-degree steps/);
+    // The backend has to take the fractions the slider offers.
+    expect(sourceOf('backend/main.py')).toMatch(/rotation: float = Field\(default=0, ge=-360, le=360/);
+
+    // Loading the result replaces the layers and the history.
+    useAppStore.setState({ editLayers: [], editHistory: [], editHistoryIndex: -1 });
+    useAppStore.getState().setCurrentImage('a.png', 'C:/a.png');
+    useAppStore.getState().setEditFilters({ selected: ['noir'] });
+    useAppStore.getState().setCurrentImage('b.png', 'C:/b.png');
+    expect(useAppStore.getState().editFilters).toEqual(DEFAULT_EDIT_FILTERS);
+    expect(useAppStore.getState().editHistoryIndex).toBe(-1);
+    useAppStore.getState().setCurrentImage(null);
+    expect(text).toMatch(/the canvas and its undo history start again with the new image/);
+  });
+
+  it('gives the Assets grid keys the library answers to', () => {
+    const text = textOf(<AssetsGuideSection />);
+    // Two columns: Right is the next asset, Down the one below; ends clamp.
+    expect(['ArrowRight', 'ArrowDown', 'Home', 'End'].map((key) => targetIndexForKey(key, 1, 6, 2))).toEqual([2, 3, 0, 5]);
+    expect(text).toMatch(/Up and Down move one row, and Home and End jump to the first and last/);
+    const panel = sourceOf('src/pages/AssetsPanel.tsx');
+    expect(panel).toMatch(/event\.key === 'Enter'\) \{\s+if \(asset\.type === 'audio'\) return;/);
+    expect(text).toMatch(/Enter opens it in Viewer \(not for audio\)/);
+    expect(panel).toMatch(/event\.key === 'Delete'\) \{\s+event\.preventDefault\(\);\s+handleDelete\(asset\);/);
+    expect(text).toMatch(/deletes that one asset, even when others are selected/);
+  });
+
+  it('gives every jump link a section to land on', () => {
+    const { container } = render(<UserGuidePage />);
+    const links = [...container.querySelectorAll('nav a')].map((a) => a.getAttribute('href'));
+    const sections = [...container.querySelectorAll('section[id]')].map((s) => `#${s.id}`);
+    expect(links).toEqual(sections);
   });
 
   it('keeps the readable step measure', () => {

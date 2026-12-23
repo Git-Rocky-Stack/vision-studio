@@ -65,7 +65,7 @@ A professional AI-powered desktop application for image and video generation. No
 ## Features
 
 - **Image Generation** - FLUX.1 [dev] and [schnell], Stable Diffusion 3.5 Large and Medium, Stable Diffusion XL, SD 1.5 (FLUX.1 [dev] is a manual Foundry download - see [Quick Start](#option-1-download-pre-built-app-easiest))
-- **Video Generation** - LTX Video and AnimateDiff from a prompt, Stable Video Diffusion from a still image; clips are written as MP4 (LTX Video is a manual Foundry download)
+- **Video Generation** - LTX Video and AnimateDiff from a prompt, Stable Video Diffusion from a still image; clips are written as MP4, each up to the model's frame limit (25 frames for Stable Video Diffusion, 32 for AnimateDiff, 257 for LTX Video; LTX Video is a manual Foundry download)
 - **Guided Edit Tools** - background removal, AI upscale, face enhancement, generative fill, object removal, AI expand, background replace, and style transfer
 - **ControlNet and Reference Images** - canny, depth, pose, scribble and normal guides as canvas layers (SD 1.5, SDXL, FLUX.1 [dev], SD 3.5 Large); two or more reference layers condition a render through IP-Adapter (SD 1.5, SDXL, FLUX.1 [dev])
 - **Layer Editor** - a Konva canvas with real text layers (font, color, shadow, stroke, blend), click-to-select and drag/transform, kept in sync with the tool strip, layer list, and properties panel

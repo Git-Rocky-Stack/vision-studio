@@ -6,6 +6,7 @@ import { TimelineGuideSection } from '@/components/user-guide/sections/TimelineG
 import { WorkflowsGuideSection } from '@/components/user-guide/sections/WorkflowsGuideSection';
 import { AssetsGuideSection } from '@/components/user-guide/sections/AssetsGuideSection';
 import { SettingsGuideSection } from '@/components/user-guide/sections/SettingsGuideSection';
+import { TroubleshootingGuideSection } from '@/components/user-guide/sections/TroubleshootingGuideSection';
 import { SEGMENT_GROUP_CLASS, segmentClass } from '@/components/ui/segment';
 
 const GUIDE_LINKS = [
@@ -17,6 +18,7 @@ const GUIDE_LINKS = [
   { href: '#guide-workflows', label: 'Workflows' },
   { href: '#guide-assets', label: 'Assets' },
   { href: '#guide-settings', label: 'Settings' },
+  { href: '#guide-troubleshooting', label: 'Troubleshooting' },
 ] as const;
 
 export function UserGuidePage() {
@@ -55,6 +57,7 @@ export function UserGuidePage() {
         <WorkflowsGuideSection />
         <AssetsGuideSection />
         <SettingsGuideSection />
+        <TroubleshootingGuideSection />
       </div>
     </div>
   );

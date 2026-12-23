@@ -10,12 +10,15 @@ them. For how the app is meant to work, see the [User Guide](./USER_GUIDE.md).
 - [Backend offline](#backend-offline)
   - ["Port 8000 is in use by another application"](#port-8000-is-in-use-by-another-application)
   - [The backend keeps stopping](#the-backend-keeps-stopping)
+  - ["The Vision Studio window keeps crashing"](#the-vision-studio-window-keeps-crashing)
 - [GPU not detected](#gpu-not-detected)
 - [Out of memory, and the over-budget dialog](#out-of-memory-and-the-over-budget-dialog)
 - [Model downloads](#model-downloads)
   - [Gated models: 401 / 403, "is gated"](#gated-models-401--403-is-gated)
   - [Not enough disk space](#not-enough-disk-space)
   - [A model is missing from the picker](#a-model-is-missing-from-the-picker)
+- [The app refused a file, a model or a setup](#the-app-refused-a-file-a-model-or-a-setup)
+- [A result is not what I asked for](#a-result-is-not-what-i-asked-for)
 - [Hosted routes (OpenRouter, Hugging Face)](#hosted-routes-openrouter-hugging-face)
 - [Exporting](#exporting)
 - [Using an external ComfyUI](#using-an-external-comfyui)
@@ -86,8 +89,8 @@ incomplete: reinstall the app.
 The engine listens on `127.0.0.1:8000`. If another program already holds that
 port, Vision Studio says so and will not talk to it - it never sends requests or
 its access token to a server it did not start. Close the other program (another
-local AI tool or development server is the usual cause), then restart Vision
-Studio. To see what holds the port: `netstat -ano | findstr :8000` on Windows,
+local AI tool or development server is the usual cause), then click **Start
+Backend** in **Settings > AI & Models**. To see what holds the port: `netstat -ano | findstr :8000` on Windows,
 `lsof -i :8000` on macOS and Linux.
 
 ### The backend keeps stopping
@@ -104,6 +107,15 @@ Backend** in **Settings > AI & Models**, or restart the app.
 Job history survives a restart. A generation that was running when the engine
 stopped is kept and marked failed with "The backend stopped before this job
 finished."; run it again.
+
+### "The Vision Studio window keeps crashing"
+
+This is the app window, not the engine; it appears after several crashes in a
+row. **Reload** opens the window again, and **Quit** closes the app. A reload
+keeps your projects and assets but not unexported canvas edits (see
+[below](#reloading-the-window-lost-my-work)). If it returns, start the app from a
+terminal to capture the shell's own messages (see
+[Where the logs are](#where-the-logs-are)) and report it.
 
 When working from source, the backend comes from `backend/venv` (or the
 interpreter named by `VISION_STUDIO_PYTHON`); see
@@ -154,7 +166,7 @@ it does not, **This run is over your GPU budget** opens:
 If a run still fails with "CUDA out of memory":
 
 - Use a smaller model (SD 1.5 instead of SDXL or FLUX); **Foundry > Hardware >
-  Model fit** shows how each installed model fits.
+  Model Fit** shows how each installed model fits.
 - Lower the resolution (**Output** section) or the number of ControlNet and
   reference layers.
 - Close other programs that use the GPU.
@@ -186,20 +198,58 @@ token**.
 
 The setup screen shows "Not enough disk space: ... needed, only ... free" and
 **Install everything** is disabled, or a download stops with a disk-space error.
-The full first-run set needs about 247 GB on the drive that holds your models
-(the app's data folder); **Install core** and **Custom** need less. Free up space, then click **Re-check** on the setup screen, or
-**Retry failed** / acquire again. Partial downloads are kept, so a resumed
-download does not start over.
+The full first-run set needs about 248 GB on the drive that holds your models
+(the app's data folder); **Install core** and **Custom** need less. Free up
+space, then click **Re-check** on the setup screen, or **Retry failed** / acquire
+again. A paused or failed Hugging Face download keeps its partial files and
+resumes where it stopped; a CivitAI download starts over. **Cancel setup** and
+**Cancel download** delete the partial files.
 
 ### A model is missing from the picker
 
 - FLUX.1 [dev] and LTX Video are not part of the first-run set; download them
   from **Foundry > Discover**.
-- **Foundry > Model library > Verify and repair** re-checks the installed files
+- **Foundry > Model Library > Verify and repair** re-checks the installed files
   and re-downloads any that are corrupt.
 - Models in another folder (a ComfyUI or Automatic1111 install, for example) can
   be added under **Foundry > Library > Library roots**: pick the layout, **Add
   folder**, **Scan now**.
+- For video, only video models are listed; for a still, only image models.
+
+## The app refused a file, a model or a setup
+
+These messages mean the app stopped before doing something it should not, or
+could not. Nothing was changed.
+
+| Message | What to do |
+|---------|------------|
+| "Files on a network share cannot be used." | Copy the file to a local folder first |
+| "A network share cannot be a library root." | Map the share to a drive letter and add that folder |
+| "Exports cannot be saved to a network share." | Choose a local folder |
+| "This file is outside the folders Vision Studio can read." | Use **Import** in Assets, or move the file into the outputs folder or a library root |
+| "This model comes from one of your library roots." | Remove that library root to remove the model; its files stay on disk |
+| "The model files could not be removed." | Close any program that is using them, then try again |
+| "This model uses pickle weights, which can run code when they load." | Accept the pickle warning in the Foundry, or choose a safetensors version |
+| "This model needs to run code from its publisher to load" | Choose another model; Vision Studio never runs downloaded code |
+| "A ControlNet or IP-Adapter model this setup needs is not installed." | Install it from the Foundry |
+| "The chosen model does not support this combination of guide layers." | Hide some layers or switch models; see [Control layers](./USER_GUIDE.md#control-layers) |
+| "These guide layers need more GPU memory than is free." | Hide some layers or choose a smaller model |
+| "The upscaled image would be too large." | Choose a smaller scale or a smaller image |
+| "Too many requests in a short time." | Wait a moment and try again |
+
+## A result is not what I asked for
+
+- **My video is only a second or two long.** Each video model has a frame limit:
+  25 for Stable Video Diffusion, 32 for AnimateDiff, 257 for LTX Video. Lower the
+  frame rate for a longer clip, or join clips on the timeline. See
+  [Video](./USER_GUIDE.md#video).
+- **My Start Frame was ignored.** Only Stable Video Diffusion uses it. AnimateDiff
+  and LTX Video work from the prompt alone, and so does hosted video.
+- **My reference image did not change a still.** Images under **Reference Inputs**
+  are used for Stable Video Diffusion. For a still, add a **Reference** layer on
+  the **Canvas** tab's **Control** tab.
+- **CLIP Skip makes no difference.** The control is not connected to generation
+  yet.
 
 ## Hosted routes (OpenRouter, Hugging Face)
 
@@ -218,8 +268,8 @@ download does not start over.
   Hosted generations are retried automatically only when they cannot have run:
   after a rate limit (429), a busy server (503) that says when to try again, or
   a connection that never reached the provider.
-- **"This HuggingFace model is gated - accept its license on huggingface.co,
-  then try again."** The chosen Hugging Face model (Llama 3.1 8B Instruct, for
+- **"This HuggingFace model is gated. Accept its license on huggingface.co, then
+  try again."** The chosen Hugging Face model (Llama 3.1 8B Instruct, for
   example) needs its licence accepted on huggingface.co by the account that owns
   the token. Accept it there, or pick the default Qwen 2.5 7B Instruct.
 - **ControlNet, references or canvas tools are disabled.** They only run on the
@@ -243,23 +293,28 @@ download does not start over.
 
 ## Using an external ComfyUI
 
-The backend connects to a ComfyUI server at startup: `http://127.0.0.1:8188`, or
+The backend connects to a ComfyUI server when it finds one: `http://127.0.0.1:8188`, or
 the address in the `COMFYUI_URL` **environment variable**. No `.env` file is
 read; set the variable in the environment that starts Vision Studio, for example
 `set COMFYUI_URL=http://192.168.1.20:8188` in a Windows command prompt before
 running the app from it, or `COMFYUI_URL=http://192.168.1.20:8188 npm run dev`
 from source.
 
-- ComfyUI must already be running when the backend starts; start it first, then
-  restart Vision Studio.
-- While connected, plain image jobs and image-to-video jobs run on ComfyUI.
-  Text-to-video, and image jobs with ControlNet, reference, inpaint or other
-  canvas layers, stay on the built-in engine.
+- You can start ComfyUI before or after Vision Studio. The backend tries again
+  when a job is queued, and reconnects by itself if the connection drops.
+- While connected, plain image jobs and Stable Video Diffusion jobs run on
+  ComfyUI. These stay on the built-in engine: jobs with LoRAs; image jobs with
+  ControlNet, reference, inpaint or other canvas layers; every other video model;
+  and any model or scheduler with no ComfyUI equivalent.
 - The hand-off uses fixed checkpoint file names (for example
-  `flux1-dev.safetensors`) and does not pass LoRAs; image-to-video always becomes
-  ComfyUI's SVD-XT workflow (14 frames) without the model, prompt or duration.
-- To keep every job on the built-in engine, start Vision Studio without ComfyUI
-  running.
+  `flux1-dev.safetensors`), so ComfyUI needs a file with that name. Stable Video
+  Diffusion runs ComfyUI's SVD-XT workflow at 14 frames, whatever duration you
+  asked for.
+- If a node fails, the job fails at once with a message that names the node, for
+  example "ComfyUI failed in ...". Fix it in ComfyUI, then run the job again.
+- "Running a workflow graph needs a connected ComfyUI server" means **Run on
+  ComfyUI** found no server at that address.
+- To keep every job on the built-in engine, close ComfyUI.
 
 ## Reloading the window lost my work
 

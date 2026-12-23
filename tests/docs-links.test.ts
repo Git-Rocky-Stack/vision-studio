@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { execFileSync } from 'child_process';
 import { readFileSync, readdirSync } from 'fs';
 import { dirname, join, posix, resolve, sep } from 'path';
 
@@ -297,12 +298,18 @@ describe('docs/INDEX.md lists every current document', () => {
     relativeLinks('docs/INDEX.md').map((target) => resolveFrom('docs/INDEX.md', target).replace(/\/$/, '')),
   );
 
-  const topLevelDocs = readdirSync(resolve(ROOT, 'docs'), { withFileTypes: true })
-    .filter((entry) => entry.isFile() && entry.name.endsWith('.md') && entry.name !== 'INDEX.md')
-    .map((entry) => `docs/${entry.name}`);
-  const rootDocs = readdirSync(ROOT, { withFileTypes: true })
-    .filter((entry) => entry.isFile() && entry.name.endsWith('.md'))
-    .map((entry) => entry.name);
+  // Ask git, not the folder: a private note matched by .gitignore is on one
+  // machine only, and an INDEX link to it would be dead everywhere else. New
+  // files that are not ignored count before they are staged.
+  const publishable = execFileSync(
+    'git',
+    ['ls-files', '--cached', '--others', '--exclude-standard', '--deduplicate', '--', '*.md'],
+    { cwd: ROOT, encoding: 'utf8' },
+  )
+    .split('\n')
+    .filter(Boolean);
+  const topLevelDocs = publishable.filter((file) => /^docs\/[^/]+\.md$/.test(file) && file !== 'docs/INDEX.md');
+  const rootDocs = publishable.filter((file) => !file.includes('/'));
 
   it('finds documents to check', () => {
     expect(topLevelDocs).toContain('docs/USER_GUIDE.md');

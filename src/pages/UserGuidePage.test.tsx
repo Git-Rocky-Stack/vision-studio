@@ -18,6 +18,7 @@ describe('UserGuidePage', () => {
     expect(screen.getByRole('heading', { name: 'Workflows' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Assets' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Settings' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Troubleshooting' })).toBeInTheDocument();
     expect(screen.getByText(/OpenRouter key or Hugging Face token \(BYOK\)/i)).toBeInTheDocument();
   });
 
