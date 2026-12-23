@@ -113,6 +113,15 @@ def test_spec_excludes_nothing_the_runtime_depends_on(lock):
     assert not clashes, f"main.spec excludes runtime dependencies locked in {lock.name}: {clashes}"
 
 
+def test_kernels_ships_its_dependency_data():
+    """transformers imports kernels, which opens python_depends.json on import.
+
+    Import analysis finds the module but not the JSON, so every pipeline import
+    fails in the frozen build unless the package is collected wholesale.
+    """
+    assert "kernels" in selfcheck.COLLECT_ALL_PACKAGES
+
+
 def test_scipy_and_sklearn_are_not_excluded():
     # sentence-transformers, controlnet-aux and facexlib import them.
     assert "scipy" not in selfcheck.SPEC_EXCLUDES
