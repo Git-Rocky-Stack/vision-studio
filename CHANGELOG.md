@@ -2,7 +2,7 @@
 
 All notable changes to Vision Studio will be documented in this file.
 
-## [4.0.1] - Unreleased
+## [4.0.1] - 2026-12-23
 
 Follows 3.5.0; no 4.0.0 was published. Workflow graphs and pipelines become
 editable and run as shown, the interface is words only, and the network and

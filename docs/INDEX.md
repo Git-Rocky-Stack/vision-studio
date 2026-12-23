@@ -46,7 +46,7 @@ The app also carries its own guide under **Settings > User Guide**.
 
 | Document | What it covers |
 |----------|----------------|
-| [`release-notes/`](./release-notes/) | The curated notes for each tagged release, one `<tag>.md` per tag (latest published: [`v3.5.0.md`](./release-notes/v3.5.0.md); upcoming: [`v4.0.1.md`](./release-notes/v4.0.1.md)). The Release workflow refuses to publish a tag without its file. |
+| [`release-notes/`](./release-notes/) | The curated notes for each tagged release, one `<tag>.md` per tag (latest: [`v4.0.1.md`](./release-notes/v4.0.1.md)). The Release workflow refuses to publish a tag without its file. |
 | [`R2-DELIVERY.md`](./R2-DELIVERY.md) | Runbook for the Cloudflare R2 installer host, the update feed, and the model mirror. |
 | [`code-signing.md`](./code-signing.md) | Code signing for the Windows build: Azure Artifact Signing vs OV/EV certificates, what each does (and does not do) for SmartScreen, tokens vs cloud HSM, signing in CI. |
 | [`RELEASE_SCREENSHOTS.md`](./RELEASE_SCREENSHOTS.md) | How the README screenshots are generated from the running app, and how to regenerate them. |
