@@ -106,8 +106,9 @@ export function CanvasGuideSection() {
             </span>,
             <span>
               Set Weight, Start Step, and End Step to control how strongly and for how long a layer
-              steers the run. An Inpaint Mask can carry its own prompt. Hide a layer to keep it
-              without using it.
+              steers the run. The steps are a percent of the run, from 0 to 100, so 0 to 50 steers only
+              the first half. An Inpaint Mask can carry its own prompt. Hide a layer to keep it without
+              using it.
             </span>,
             <span>
               A Reference layer takes its picture from Source Path, the full path of an image file.

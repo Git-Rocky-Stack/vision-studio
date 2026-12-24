@@ -62,7 +62,7 @@ export function resolveCanvasControlLayers({
     }
 
     if (!hasValidStepRange(layer)) {
-      errors.add(`${layer.name} has an invalid step range.`);
+      errors.add(`${layer.name} needs a Start Step lower than its End Step, both from 0 to 100.`);
     }
 
     if (layer.type === 'inpaint-mask') {
@@ -117,8 +117,9 @@ export function resolveCanvasControlLayers({
         source_path: resolvedSourcePath,
         preprocessor: layer.preprocessor,
         strength: layer.weight ?? 1,
-        start_step: layer.startStep ?? 0,
-        end_step: layer.endStep ?? 1,
+        // Percent of the run in the app, a fraction of it on the wire.
+        start_step: (layer.startStep ?? 0) / 100,
+        end_step: (layer.endStep ?? 100) / 100,
         mask,
         prompt: layer.prompt,
         negative_prompt: layer.negativePrompt,
@@ -153,12 +154,16 @@ function toMaskPayload(layer: CanvasControlLayer): GenerationMaskPayload {
   };
 }
 
-function hasValidStepRange(layer: CanvasControlLayer) {
-  return (
-    layer.startStep === undefined ||
-    layer.endStep === undefined ||
-    layer.startStep <= layer.endStep
-  );
+/**
+ * The pipeline refuses a start at or past the end. Only ControlNet layers use
+ * the steps; a layer switched to another type keeps them, hidden and unused.
+ */
+export function hasValidStepRange({
+  type,
+  startStep = 0,
+  endStep = 100,
+}: Pick<CanvasControlLayer, 'type' | 'startStep' | 'endStep'>) {
+  return type !== 'controlnet' || (startStep >= 0 && startStep < endStep && endStep <= 100);
 }
 
 function resolveLayerSourcePath(

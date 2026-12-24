@@ -698,8 +698,10 @@ scene, so select one in **Story** first.
 | **Inpaint Mask** | Repaints the masked area of the canvas image | A mask and a still image on the canvas |
 
 - **Weight**, **Start Step** and **End Step** set how strongly, and for which part
-  of the run, a layer steers the image. An Inpaint Mask can have its own prompt.
-  Only one Inpaint Mask can be visible at a time.
+  of the run, a layer steers the image. The steps are a percent of the run, from
+  0 to 100: 0 to 50 steers only the first half. Start Step must be lower than End
+  Step. An Inpaint Mask can have its own prompt. Only one Inpaint Mask can be
+  visible at a time.
 - **Hide** keeps a layer without using it. **Up**, **Down**, **Duplicate** and
   **Delete** manage the stack.
 - The panel reads **Layer ready for generation**, or lists what is missing. If a

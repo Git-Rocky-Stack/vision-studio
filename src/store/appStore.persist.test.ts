@@ -186,9 +186,47 @@ describe('persist version + migrate (#J3/#J12/#J17)', () => {
     });
   });
 
+  it('turns control layer steps that worked as fractions into the same percent (v4)', () => {
+    const steps: Array<[unknown, unknown]> = [
+      [0, 0.6],
+      [0, 1],
+      [0.07, undefined],
+      [undefined, 1],
+      [5, 80],
+      [0, 100],
+      [1, 50],
+      [undefined, undefined],
+    ];
+    const stored = {
+      projects: [
+        { id: 'p1', scenes: [{ id: 's1', canvasControlLayers: steps.map(([startStep, endStep]) => ({ startStep, endStep })) }] },
+        { id: 'p2', scenes: [{ id: 's2' }] },
+        null,
+      ],
+    };
+    const read = (state: unknown) =>
+      (state as { projects: Array<{ scenes: Array<{ canvasControlLayers: Array<{ startStep?: number; endStep?: number }> }> }> })
+        .projects[0].scenes[0].canvasControlLayers.map((layer) => [layer.startStep, layer.endStep]);
+
+    expect(read(migratePersistedAppState(stored, 3))).toEqual([
+      // Accepted before, so each keeps the run it gave.
+      [0, 60],
+      [0, 100],
+      [7, undefined],
+      [undefined, 100],
+      // Refused before, so already the percent the user typed.
+      [5, 80],
+      [0, 100],
+      [1, 50],
+      [undefined, undefined],
+    ]);
+    // Steps saved by this version are percent already.
+    expect(read(migratePersistedAppState(stored, 4))).toEqual(steps);
+  });
+
   it('is at the current version', () => {
     expect(persistOptions().version).toBe(PERSIST_VERSION);
-    expect(PERSIST_VERSION).toBe(3);
+    expect(PERSIST_VERSION).toBe(4);
   });
 });
 
