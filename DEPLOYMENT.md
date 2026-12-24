@@ -89,15 +89,15 @@ Produces, in `release/` and `release/nsis-web/`:
 | Artifact | Approx size | Role |
 |----------|-------------|------|
 | `Vision-Studio-<ver>-Setup.exe` | ~1 MB | **nsis-web stub** - downloads the app package at install time |
-| `vision-studio-<ver>-x64.nsis.7z` | ~4.07 GB (3.5.0) | app package the stub pulls from the R2 host |
-| `Vision Studio-<ver>-win.zip` | ~4.44 GB (3.5.0) | portable ZIP (no install) |
+| `vision-studio-<ver>-x64.nsis.7z` | ~4.07 GB (4.0.1) | app package the stub pulls from the R2 host |
+| `Vision Studio-<ver>-win.zip` | ~4.44 GB (4.0.1) | portable ZIP (no install) |
 | `latest.yml` | <1 KB | electron-updater feed |
 
-(Sizes are the published 3.5.0 artifacts, the first CUDA 13.2 + TensorRT
-release; that backend is 6.06 GB uncompressed, 2.36 GB of it TensorRT - see
+(Sizes are the published 4.0.1 artifacts. A local build of the CUDA 13.2 +
+TensorRT backend measured 6.06 GB uncompressed, 2.36 GB of it TensorRT - see
 File sizes below.)
 
-**Why nsis-web, not a single-file NSIS installer:** the ~2.5 GB payload exceeds
+**Why nsis-web, not a single-file NSIS installer:** the payload (over 4 GB) exceeds
 the 32-bit `makensis` mmap ceiling, so a monolithic NSIS `.exe` physically cannot
 build. The tiny web stub downloads `nsis-web/appPackageUrl`
 (`https://updates.vision-studio-x.com/win`) at install time - the same zero-egress
@@ -115,9 +115,9 @@ secrets are present) or manually:
 gh workflow run release-mac-linux.yml --ref main -f publish_r2=true
 ```
 
-macOS output: `Vision-Studio-<ver>-arm64.dmg` (~615 MB in 3.5.0) + `.zip` (~605 MB, the
+macOS output: `Vision-Studio-<ver>-arm64.dmg` (~619 MB in 4.0.1) + `.zip` (~609 MB, the
 format electron-updater consumes) + blockmaps + `latest-mac.yml`.
-Linux output: `Vision-Studio-<ver>-x86_64.AppImage` (~7.25 GB in 3.5.0, with TensorRT) + `latest-linux.yml`.
+Linux output: `Vision-Studio-<ver>-x86_64.AppImage` (~7.26 GB in 4.0.1, with TensorRT) + `latest-linux.yml`.
 
 ## Delivery: Cloudflare R2
 
@@ -234,22 +234,22 @@ Set `CSC_LINK`/`CSC_KEY_PASSWORD` (or a Keychain identity) and enable
 
 ## File sizes
 
-Approximate, as measured on the published v3.5.0 artifacts (CUDA 13.2 torch +
+Approximate, as measured on the published v4.0.1 artifacts (CUDA 13.2 torch +
 TensorRT on Windows and Linux). The bundled backend dominates every package;
 check the files on the release before quoting them.
 
 | Platform | Installer / package | Notes |
 |----------|--------------------|-------|
-| Windows | ~1 MB stub + ~4.07 GB app package, or ~4.44 GB portable zip, as of v3.5.0 | nsis-web, signed |
-| macOS (Apple Silicon) | ~615 MB dmg as of v3.5.0 | MPS wheel, no CUDA or TensorRT payload |
-| Linux x64 | ~7.25 GB AppImage as of v3.5.0 | CUDA 13.2 torch + TensorRT |
+| Windows | ~1 MB stub + ~4.07 GB app package, or ~4.44 GB portable zip, as of v4.0.1 | nsis-web, signed |
+| macOS (Apple Silicon) | ~619 MB dmg as of v4.0.1 | MPS wheel, no CUDA or TensorRT payload |
+| Linux x64 | ~7.26 GB AppImage as of v4.0.1 | CUDA 13.2 torch + TensorRT |
 
 From the CUDA 13.2 + TensorRT backend on, the Windows and Linux bundles grow by
 the TensorRT runtime - **+2.36 GB (Windows) / +4.55 GB (Linux)** installed
 (+1.93 GB / +3.75 GB to download), measured from the TensorRT 11.1 wheels - on
 top of the CUDA 13.2 torch build. A local Windows build of that backend measures
 6.06 GB uncompressed (`resources/backend/`, 5,783 MiB; TensorRT 2,252 MiB of it).
-3.5.0 was the first such release, so the table above already includes it;
+3.5.0 was the first such release, and the table above includes that runtime;
 re-measure when the backend stack changes again.
 
 ## Debugging production builds

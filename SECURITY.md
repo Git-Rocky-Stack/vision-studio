@@ -21,7 +21,7 @@ from 3.5.0 on (Azure Artifact Signing, publisher `Sharif Elsalaymeh`); v3.4.1 an
 earlier are unsigned. The Windows updater refuses any update whose signature does
 not resolve to the expected publisher (see
 [What We Ship, and How It Is Checked](#what-we-ship-and-how-it-is-checked)), so a
-3.4.x install cannot update itself to 3.5.0: download it once from
+3.4.x install cannot update itself: download the latest version once from
 [vision-studio-x.com/download](https://vision-studio-x.com/download), and later
 signed updates install in the app. The updater is switched off on macOS, whose
 builds are only ad-hoc signed; update there by downloading the latest version.
