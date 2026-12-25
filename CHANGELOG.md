@@ -2,6 +2,71 @@
 
 All notable changes to Vision Studio will be documented in this file.
 
+## [4.0.2] - Unreleased
+
+Prompt weights on the built-in engine, and fixes across the timeline, settings,
+video and control layers. Curated release notes:
+[`docs/release-notes/v4.0.2.md`](docs/release-notes/v4.0.2.md).
+
+### Added
+
+- **Prompt weights work on the built-in engine.** `(word:1.3)`, `(word)` for 1.1
+  and `[word]` for 0.9 change how much a word counts, in the prompt and the
+  negative prompt, for still images, AnimateDiff and LTX Video. ComfyUI gets the
+  same weights, `[word]` included. Weights stay within 0.1 to 2, and marks inside
+  marks multiply.
+- **CLIP Skip works for SD 1.5 models.** It was offered but never sent. An SD 1.5
+  run with CLIP Skip 2 uses the built-in engine instead of ComfyUI.
+- **The Motion card says when a clip will be cut short**, with the length the
+  model can make.
+- **A LoRA that could not be used is named**, with the reason, after Generate,
+  timeline and workflow runs.
+
+### Changed
+
+- **Brackets in a prompt are weights.** They used to reach the model as plain
+  characters, so a prompt with brackets gives a different picture with the same
+  seed. `\(`, `\)`, `\[` and `\]` keep them as text.
+- **Start Frame and Reference Inputs say when they are ignored** by the selected
+  model, a hosted route or a still image, and what to use instead.
+- **Removing a custom style asks first**, and takes its wording out of the prompt.
+- **About says why updates are off on macOS.**
+- **The Installed list and counts mean on disk.** They used the whole catalog.
+
+### Removed
+
+- **The storage bar in Settings**, which filled 8 percent for each asset and
+  measured nothing.
+
+### Fixed
+
+- **The app starts when its settings cannot be read.** A lost key or a damaged
+  file stopped every later start. The app now starts with the defaults and keeps
+  the old file next to the new one.
+- **A locked keychain changes nothing.** The app says the settings are locked and
+  offers to try again, start with defaults, or quit.
+- **The Start Frame takes an ordinary image**: PNG, JPEG or WebP, up to 24 MB.
+  Before, almost every image was refused as too long a path.
+- **A hosted timeline clip asks where to run** when the account is on Local. Before,
+  Regenerate, Create Variant, Extend Shot and Retake sent the hosted model's name
+  to the local engine and failed.
+- **Timeline runs use the LoRAs, acceleration settings, denoising strength and
+  Start Frame** set in Generate. They were left out without a message.
+- **Retakes work for any range up to 10 seconds.**
+- **Control layer Start Step and End Step work.** The panel takes 0 to 100, but
+  the numbers went to the backend unchanged and it takes 0 to 1, so almost every
+  value was refused, 0 to 100 included. Layers saved with fractions keep the same
+  range. Start Step must be lower than End Step.
+- **Exports and generated clips keep their exact size.** Each side was rounded to
+  a multiple of 16: 1920 x 1080 was written as 1920 x 1088.
+- **Launchpad, timeline and workflow runs open the image they made**, not the
+  newest one.
+- **The model list loads when the backend connects late.** It stayed empty.
+- **The highlight in Studio follows the text.** It drifted to the side, and read
+  nested and escaped marks wrongly.
+- **The Canvas mask tools no longer cover the Control Layers panel**, and the
+  iteration Overlay shows on the Generate stage, where its control is.
+
 ## [4.0.1] - 2026-12-23
 
 Follows 3.5.0; no 4.0.0 was published. Workflow graphs and pipelines become

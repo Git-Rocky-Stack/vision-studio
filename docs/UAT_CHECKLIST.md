@@ -40,7 +40,7 @@ On CPU-only machines generation is slow; use SD 1.5 at 512 x 512 and a low step
 count, and record a pass when the result is correct, however long it takes.
 
 Rows marked *(fixed in this release)*, *(new in this release)* or *(changed in
-this release)* cover behaviour changed since 3.4.1, in 3.5.0 or 4.0.1; give them
+this release)* cover behaviour changed since 3.4.1, in 3.5.0 to 4.0.2; give them
 extra attention.
 
 ## 1. Install and launch
@@ -132,6 +132,9 @@ Run on a machine (or user account) that has never had Vision Studio installed.
 | GEN-22 | **Studio**: **Negatives**, **Style Transfer** | Negative prompt suggested; style wording added to the prompt | | | | | |
 | GEN-29 | **Style and Model**: turn a style on and off; **Add Style** with a new name, then with a name in use; relaunch | The wording is added to the prompt and removed again; the duplicate name is refused; the custom style is still there after the relaunch; **Remove** on an applied custom style asks first, then takes its wording out of the prompt | | | | | |
 | GEN-28 | **Studio** template library: apply a built-in template, save the current prompt as a template, relaunch, delete it *(new in this release)* | Built-in template fills the prompt in plain language (no `(term:1.3)` weights); the saved template survives the relaunch; delete removes it; built-ins cannot be deleted | | | | | |
+| GEN-30 | SD 1.5 with a fixed seed: "a red apple and a green pear", then "a (red apple:1.6) and a green pear"; repeat on SDXL and FLUX *(new in this release)* | Both finish on each model; the weighted image differs and favours the apple | | | | | |
+| GEN-31 | SD 1.5 with a fixed seed: **CLIP Skip** 1, then 2 *(new in this release)* | Both finish; the images differ | | | | | |
+| GEN-32 | **Video**, **Stable Video Diffusion**: drop a photo of several MB on **Start Frame** and generate; then drop a text file *(fixed in this release)* | The clip starts from the photo; the text file is refused with a reason | | | | | |
 | GEN-23 | **Story > Templates**: apply a template | Size, prompt scaffold, steps and CFG set for a new project | | | | | |
 | GEN-24 | Notifications on: generate with the app in the background | Desktop notification on completion; with **Generation Complete** off, none | | | | | |
 
@@ -216,6 +219,7 @@ Load an image first: open it in the viewer and click **Send to Edit**.
 | TL-13 | Tab to a track header; press Enter, then Space | The track is selected each time | | | | | |
 | TL-14 | Delete a track that holds clips *(new in this release)* | Confirmation; the track and its clips leave the timeline; their media stays in Assets | | | | | |
 | TL-15 | Change the sequence frame rate (FPS); play and **Export MP4** *(new in this release)* | The new FPS persists across relaunch; the exported MP4 reports it | | | | | |
+| TL-16 | Generate a video clip on the HuggingFace route, set the account to **Local**, then **Regenerate In Place** *(fixed in this release)* | The inspector offers the hosted provider, **Run Locally** and **Cancel**; nothing is sent before you choose | | | | | |
 
 ## 8. Workflows and Pipelines
 
@@ -262,6 +266,8 @@ Load an image first: open it in the viewer and click **Send to Edit**.
 | SET-08 | **About > Check for updates** on the packaged build | A status line reports the check result; no crash. (Unsigned builds do not install updates) | | | | | |
 | SET-09 | **User Guide** tab | In-app guide renders | | | | | |
 | SET-10 | **General** *(changed in this release)* | There is no **Auto Save** setting; projects and settings still persist across a relaunch | | | | | |
+| SET-11 | Quit the app, replace the contents of config.json in the app data folder with a word, relaunch *(fixed in this release)* | The app starts with the defaults and names the file it kept | | | | | |
+| SET-12 | macOS and Linux: lock the login keychain, refuse to unlock it, start the app; then unlock it *(new in this release)* | **Settings Locked** offers **Try Again**, **Start With Defaults** and **Quit**; after unlocking, **Try Again** brings the settings back | N/A | N/A | | | |
 
 ## 11. Accessibility
 

@@ -8,9 +8,18 @@
 
 A professional AI-powered desktop application for image and video generation, free and open source under the [MIT license](LICENSE). No cloud required - generation runs locally on your own GPU by default, and the hosted OpenRouter and Hugging Face routes are opt-in, with your own key. No subscription.
 
-> **Current release: v4.0.1** - see [What's New](#whats-new) and the [release notes](docs/release-notes/v4.0.1.md); features below marked *(4.0.1)* are new in it. Download at **[vision-studio-x.com/download](https://vision-studio-x.com/download)**.
+> **Latest published release: v4.0.1.** **Upcoming release: v4.0.2** (in testing, not yet published) - see [What's New](#whats-new) and the [release notes](docs/release-notes/v4.0.2.md); features below marked *(4.0.1)* are new in that release. Download at **[vision-studio-x.com/download](https://vision-studio-x.com/download)**.
 
 ## What's New
+
+### New in 4.0.2
+
+- **Prompt weights** - `(word:1.3)`, `(word)` and `[word]` now work on the built-in engine, in the prompt and the negative prompt
+- **CLIP Skip** - works for SD 1.5 models
+- **Timeline runs use every setting** - LoRAs, acceleration, denoising strength and the Start Frame were left out
+- **The app always starts** - a settings file it cannot read no longer stops it, and a locked keychain changes nothing
+- **Start Frame takes an ordinary image** - PNG, JPEG or WebP, up to 24 MB
+- **Exact video sizes** - exports are no longer rounded to a multiple of 16
 
 ### New in 4.0.1
 
@@ -31,7 +40,7 @@ A professional AI-powered desktop application for image and video generation, fr
 - **RTX 50-series support** - PyTorch 2.14 on CUDA 13.2, for RTX 20 / GTX 16 cards and newer
 - **Jobs that survive a restart** - generation jobs outlive a backend restart, and a crashed backend restarts itself
 
-Full details: [4.0.1 notes](docs/release-notes/v4.0.1.md), [3.5.0 notes](docs/release-notes/v3.5.0.md) and the [changelog](CHANGELOG.md).
+Full details: [4.0.2 notes](docs/release-notes/v4.0.2.md), [4.0.1 notes](docs/release-notes/v4.0.1.md), [3.5.0 notes](docs/release-notes/v3.5.0.md) and the [changelog](CHANGELOG.md).
 
 ## Screenshots
 
