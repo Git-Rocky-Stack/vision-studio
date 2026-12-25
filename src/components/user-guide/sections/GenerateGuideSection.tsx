@@ -213,7 +213,7 @@ export function GenerateGuideSection() {
               to the previous result.
             </span>,
             <span>
-              <strong>Denoising strength</strong> (0 to 1, default 0.75) sets how far an image
+              <strong>Denoising strength</strong> (0.05 to 1, default 0.75) sets how far an image
               run may move away from its source; lower values stay closer. It applies when the
               scene has a visible Reference or Inpaint Mask control layer.
             </span>,

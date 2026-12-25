@@ -5,6 +5,9 @@ import userEvent from '@testing-library/user-event';
 import { TimelineClipInspector } from './TimelineClipInspector';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { useAppStore } from '@/store/appStore';
+import { runTimelineClipGeneration } from '@/features/timeline/runTimelineClipGeneration';
+
+vi.mock('@/features/timeline/runTimelineClipGeneration', () => ({ runTimelineClipGeneration: vi.fn() }));
 
 // The inspector always renders its delete confirm, so this counts its renders.
 vi.mock('@/components/ui/ConfirmDialog', async (importOriginal) => {
@@ -342,6 +345,36 @@ describe('TimelineClipInspector', () => {
     expect(
       useAppStore.getState().timelineClips.find((item) => item.id === clip.id)?.retakeRanges,
     ).toEqual([]);
+  });
+
+  it('names the LoRAs a clip repeats, and says which one a run left out', async () => {
+    const { clip } = seedTimelineFixture();
+    useAppStore.getState().upsertClipGenerationBinding({
+      id: 'binding-lora',
+      clipId: clip.id,
+      prompt: 'hero walks in',
+      negativePrompt: '',
+      model: 'ltx-video',
+      generationType: 'video',
+      settings: { loras: [{ id: 'lora-a', weight: 0.8 }] },
+      referenceSetIds: [],
+      variantIds: [],
+      lastRunSummary: null,
+    });
+    vi.mocked(runTimelineClipGeneration).mockResolvedValue({
+      cancelled: false,
+      clipId: clip.id,
+      outputAssetId: null,
+      bindingId: 'binding-lora',
+      retakeTakeId: null,
+      notices: ['The LoRA lora-a was left out of this run: it is not installed.'],
+    });
+    render(<TimelineClipInspector />);
+    const actions = screen.getByTestId('timeline-ai-actions');
+    expect(actions).toHaveTextContent('1 LoRA');
+
+    fireEvent.click(screen.getByTestId('timeline-ai-regenerate'));
+    expect(await within(actions).findByText(/lora-a was left out of this run/)).toBeInTheDocument();
   });
 
   it('follows the playhead in its readout without re-rendering the panel', () => {

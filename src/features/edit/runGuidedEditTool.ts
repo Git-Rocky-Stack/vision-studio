@@ -3,6 +3,7 @@ import { DEFAULT_POLL_INTERVAL_MS } from '@/features/jobs/watchJob';
 import { selectModelsByCapability } from '@/store/slices/modelsSlice';
 import { resolveStoredAssetPath, toPreviewUrl } from '@/features/assets/assetRecords';
 import { toAccelerationRequestPayload } from '@/features/generation/accelerationRequest';
+import { DENOISING_STRENGTH_MAX, DENOISING_STRENGTH_MIN } from '@/features/generation/requestLimits';
 import { resolveOutputRoot } from '@/features/workflow/runWorkflowExecution';
 import type {
   GenerationMaskPayload,
@@ -44,8 +45,6 @@ export const OBJECT_REMOVAL_NEGATIVE =
   'object, person, animal, text, watermark, logo';
 export const AI_EXPAND_DEFAULT_PROMPT = 'seamless continuation of the scene';
 /** Backend bounds for denoising_strength (backend/main.py ImageGenerationRequest). */
-export const DENOISE_MIN = 0.05;
-export const DENOISE_MAX = 1;
 
 const POLL_RETRY_MS = 2000;
 const MIN_DIMENSION = 256;
@@ -137,8 +136,8 @@ function styleDenoising(styleStrength: number | undefined): number {
 
 /** Inpaint strength 0-1, held to the backend's accepted range. */
 function inpaintDenoising(strength: number | undefined): number {
-  if (strength === undefined || !Number.isFinite(strength)) return DENOISE_MAX;
-  return Number(Math.max(DENOISE_MIN, Math.min(DENOISE_MAX, strength)).toFixed(3));
+  if (strength === undefined || !Number.isFinite(strength)) return DENOISING_STRENGTH_MAX;
+  return Number(Math.max(DENOISING_STRENGTH_MIN, Math.min(DENOISING_STRENGTH_MAX, strength)).toFixed(3));
 }
 
 export function buildGuidedEditRequest(
