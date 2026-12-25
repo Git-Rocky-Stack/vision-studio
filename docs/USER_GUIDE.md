@@ -370,7 +370,8 @@ With more than one branch, tabs switch between them and **Delete** removes the
 current branch after asking. That removes history only: the files stay in Assets.
 The 300 most recent iterations, plus the ones you pinned, are kept across a
 restart. **Panel**, **Timeline** and **Overlay** choose how the history is drawn;
-Overlay draws it over the [Story](#story) tab canvas.
+Overlay draws it over the canvas, which takes the place of the timeline preview
+on the Stage while it is on, and over the [Story](#story) tab canvas.
 
 ### Style presets
 
@@ -384,8 +385,8 @@ choosing the style again no longer finds it, and you delete it by hand.
 
 **Add Style** saves your own: a **Name** and a **Prompt modifier**, the text it adds.
 Two styles cannot share a name. Yours appear in a **Custom** group at the top and
-are kept across a restart. **Remove**, next to a custom style, deletes it without
-asking; wording it already added stays in the prompt, so take the style off first.
+are kept across a restart. **Remove**, next to a custom style, asks first; if the
+style is applied, its wording leaves the prompt with it.
 **Studio** offers built-in styles only.
 
 ### Video
@@ -633,8 +634,7 @@ click **Send to Edit**. For a video, **Extract to Edit** takes the current frame
 #### Text
 
 Type under **Content**, set the look, and choose **Add Text**. The text lands in the
-centre of the image as its own layer. The Text tool (X) only changes the pointer; it
-does not place text.
+centre of the image as its own layer. The Text tool (X) opens this tab.
 
 | Control | Range |
 |---------|-------|

@@ -88,7 +88,7 @@ from utils.comfy_workflows import (
     comfy_image_unsupported_reason,
     comfy_video_unsupported_reason,
 )
-from utils.direct_video_generator import DirectVideoGenerator
+from utils.direct_video_generator import VIDEO_MACRO_BLOCK_SIZE, DirectVideoGenerator
 from utils.model_manager import ModelManager
 from utils.direct_generator import DirectGenerator, ModelLoadRefusedError, is_supported_scheduler
 from utils.device import process_reserved_vram_bytes
@@ -1062,7 +1062,8 @@ async def get_system_info(request: Request):
         gpu_vram=gpu_vram,
         cuda_version=profile.cuda_version,
         comfyui_connected=comfy_client is not None and comfy_client.connected,
-        models_count=len(model_manager.available_models),
+        # Off the event loop: a record's live status can check the disk.
+        models_count=await asyncio.to_thread(count_installed_models),
         availability=await asyncio.to_thread(
             optional_feature_availability,
             profile.gpu_available,
@@ -1070,6 +1071,12 @@ async def get_system_info(request: Request):
             bool(getattr(profile, "cuda_version", None)),
         ),
     )
+
+
+def count_installed_models() -> int:
+    """Models on disk, from any library root. The registry also lists the
+    catalog models that are not installed yet."""
+    return sum(1 for record in model_registry.list_records() if record["status"] == "ready")
 
 
 def optional_feature_availability(
@@ -1495,7 +1502,8 @@ def export_timeline_video_file(
     os.makedirs(output_dir, exist_ok=True)
 
     frame_count = len(export_request.frames)
-    writer = imageio.get_writer(output_path, fps=export_request.fps)
+    writer = imageio.get_writer(
+        output_path, fps=export_request.fps, macro_block_size=VIDEO_MACRO_BLOCK_SIZE)
     image_cache: Dict[str, Image.Image] = {}
     # One decoder per video source for the whole export (P2), always closed.
     video_sources = TimelineVideoSources()

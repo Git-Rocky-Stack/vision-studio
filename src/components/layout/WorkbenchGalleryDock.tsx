@@ -6,7 +6,7 @@ import { MediaPreview } from '@/components/ui/MediaPreview';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { cn } from '@/utils/cn';
-import { resolveAssetThumbnail } from '@/features/assets/assetRecords';
+import { resolveAssetThumbnail, viewerItemIdForAsset } from '@/features/assets/assetRecords';
 import { ReviewDensityToggle } from './ReviewDensityToggle';
 
 interface GalleryItem {
@@ -49,7 +49,7 @@ export function WorkbenchGalleryDock() {
 
   const items = useMemo<GalleryItem[]>(() => {
     const assetItems = assetLibrary.map((asset) => ({
-      id: `asset-${asset.id}`,
+      id: viewerItemIdForAsset(asset.id),
       label: asset.name || 'Generated asset',
       prompt: asset.prompt || 'No prompt saved',
       mediaPath: asset.type === 'video' ? asset.path : asset.previewUrl || asset.path,

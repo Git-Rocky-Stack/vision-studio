@@ -96,7 +96,7 @@ describe('WorkflowWorkbench execution', () => {
     await waitFor(() => {
       const state = useAppStore.getState();
       expect(state.centerView).toBe('viewer');
-      expect(state.activeViewerItemId).toBe('job-1::/outputs/job-1/image-1.png');
+      expect(state.activeViewerItemId).toBe('asset-job-1::/outputs/job-1/image-1.png');
     });
 
     expect(getStatusMock).toHaveBeenCalledWith('job-1');
@@ -149,7 +149,7 @@ describe('WorkflowWorkbench execution', () => {
     expect(state.workflowRuntimeById['image-generation-baseline']?.activeJobId).toBeNull();
     expect(state.completedJobs.some((job) => job.id === 'comfy-job-1')).toBe(true);
     expect(state.centerView).toBe('viewer');
-    expect(state.activeViewerItemId).toBe('comfy-job-1::/outputs/comfy-job-1/output_001.png');
+    expect(state.activeViewerItemId).toBe('asset-comfy-job-1::/outputs/comfy-job-1/output_001.png');
     expect(notifyMock).toHaveBeenCalledWith('generation_complete', expect.objectContaining({ title: 'Workflow Ready' }));
   });
 

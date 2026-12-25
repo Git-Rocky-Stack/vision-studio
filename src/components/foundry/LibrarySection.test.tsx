@@ -88,6 +88,21 @@ describe('LibrarySection', () => {
     expect(screen.getByTestId('foundry-roots')).toHaveTextContent('/models');
   });
 
+  it('lists only models that are on disk, not the rest of the catalog', () => {
+    useAppStore.setState({
+      downloads: {},
+      availableModels: [
+        makeModel({ id: 'm1', name: 'Installed One' }),
+        makeModel({ id: 'c1', name: 'Catalog Only', status: 'not_found' }),
+      ],
+      libraryRoots: [],
+    } as never);
+    render(<LibrarySection />);
+
+    expect(screen.getByTestId('foundry-installed')).toHaveTextContent('Installed One');
+    expect(screen.getByTestId('foundry-installed')).not.toHaveTextContent('Catalog Only');
+  });
+
   it('shows empty states when there are no downloads or installed models', () => {
     useAppStore.setState({ downloads: {}, availableModels: [], libraryRoots: [] } as never);
     render(<LibrarySection />);

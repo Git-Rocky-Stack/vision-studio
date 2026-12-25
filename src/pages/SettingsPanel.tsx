@@ -23,7 +23,7 @@ import { buildIngestRecords } from '@/features/director/buildIngestRecords';
 import { UserGuidePage } from '@/pages/UserGuidePage';
 import { PerformancePanel } from '@/components/settings/PerformancePanel';
 import { AboutSection } from '@/components/settings/AboutSection';
-import type { DownloadStatus } from '@/types/model';
+import { isModelInstalled, type DownloadStatus } from '@/types/model';
 import type {
   OpenRouterKeyInfo,
   OpenRouterModelSummary,
@@ -219,7 +219,7 @@ export function SettingsPanel() {
   const {
     assetLibrary,
     systemInfo,
-    availableModels,
+    installedModelCount,
     downloads,
     removeAssetsByRoot,
     clearBatchResults,
@@ -230,7 +230,7 @@ export function SettingsPanel() {
   } = useAppStore(useShallow((s) => ({
     assetLibrary: s.assetLibrary,
     systemInfo: s.systemInfo,
-    availableModels: s.availableModels,
+    installedModelCount: s.availableModels.filter(isModelInstalled).length,
     downloads: s.downloads,
     removeAssetsByRoot: s.removeAssetsByRoot,
     clearBatchResults: s.clearBatchResults,
@@ -1080,15 +1080,6 @@ export function SettingsPanel() {
                       <span className="text-text-primary">Generated Assets</span>
                       <span className="data-mono text-text-body">{assetSummary}</span>
                     </div>
-                    <div className="h-2 bg-void rounded-full overflow-hidden border border-border">
-                      <div
-                        data-testid="storage-usage-fill"
-                        className="h-full rounded-full bg-[linear-gradient(90deg,var(--color-gradient-progress-start),var(--color-gradient-progress-end))]"
-                        style={{
-                          width: `${Math.min(100, assetLibrary.length * 8)}%`,
-                        }}
-                      />
-                    </div>
                     <p className="mt-2 type-caption">
                       App cache folder: the internal <span className="data-mono">/outputs</span> folder.
                       Clearing it leaves custom output folders in place.
@@ -1905,7 +1896,7 @@ export function SettingsPanel() {
                   <div className="raised-panel flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                       <p className="data-mono text-text-primary">
-                        {availableModels.length} model{availableModels.length === 1 ? '' : 's'} installed
+                        {installedModelCount} model{installedModelCount === 1 ? '' : 's'} installed
                       </p>
                       <p className="type-caption">
                         Discover, download, convert, and manage models in the Foundry.

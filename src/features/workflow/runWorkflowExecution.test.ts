@@ -170,7 +170,7 @@ describe('runWorkflowExecution', () => {
 
     const state = useAppStore.getState();
     expect(state.workflowRecords[0].runHistory[0]).toMatchObject({ status: 'complete' });
-    expect(state.activeViewerItemId).toBe('job-1::/outputs/job-1/image-1.png');
+    expect(state.activeViewerItemId).toBe('asset-job-1::/outputs/job-1/image-1.png');
     expect(state.centerView).toBe('viewer');
   });
 

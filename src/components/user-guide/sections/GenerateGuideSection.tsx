@@ -174,8 +174,8 @@ export function GenerateGuideSection() {
               between sessions. Prompt Studio offers built-in styles only.
             </span>,
             <span>
-              <strong>Remove</strong>, next to a custom style, deletes it without asking. Wording it
-              already added stays in the prompt, so take the style off first.
+              <strong>Remove</strong>, next to a custom style, asks first. If the style is applied,
+              its wording leaves the prompt with it.
             </span>,
           ]}
         />

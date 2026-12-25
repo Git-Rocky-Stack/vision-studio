@@ -11,7 +11,7 @@ import type { GenerationDraft } from '@/types/generation';
 import { DEFAULT_GENERATION_CONFIG } from '@/types/project';
 import { cn } from '@/utils/cn';
 import { extractFrameToEdit } from '@/features/media/frameExtraction';
-import { resolveAssetThumbnail } from '@/features/assets/assetRecords';
+import { resolveAssetThumbnail, viewerItemIdForAsset } from '@/features/assets/assetRecords';
 import { ReviewDensityToggle } from './ReviewDensityToggle';
 
 type CompareMode = Exclude<AppState['comparisonMode'], 'off'>;
@@ -101,7 +101,7 @@ export function WorkbenchViewer() {
 
   const items = useMemo<ViewerItem[]>(() => {
     const assets = assetLibrary.map((asset) => ({
-      id: `asset-${asset.id}`,
+      id: viewerItemIdForAsset(asset.id),
       label: asset.name || 'Generated asset',
       source: asset.type === 'video' ? 'Video asset' : 'Image asset',
       imagePath: asset.type === 'video' ? asset.path : asset.previewUrl || asset.path,

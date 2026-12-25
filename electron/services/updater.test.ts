@@ -94,7 +94,10 @@ describe('updater service', () => {
       service.start();
       vi.advanceTimersByTime(UPDATE_INITIAL_DELAY_MS + UPDATE_RECHECK_INTERVAL_MS);
 
-      expect(service.getStatus().state).toBe('disabled');
+      expect(service.getStatus()).toEqual({
+        state: 'disabled',
+        message: 'Automatic updates are off on macOS. Install a new version by downloading it.',
+      });
       expect(fake.checkForUpdates).not.toHaveBeenCalled();
       expect(logger.log).toHaveBeenCalledWith(expect.stringContaining('VISION_STUDIO_ENABLE_MAC_UPDATES'));
     });

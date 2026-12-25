@@ -19,7 +19,12 @@ import {
 } from '@/features/accounts/providerRouting';
 import { getOutputAssetId, resolveOutputRoot } from '@/features/workflow/runWorkflowExecution';
 import { DEFAULT_POLL_INTERVAL_MS, watchJob } from '@/features/jobs/watchJob';
-import { resolveAssetThumbnail, resolveStoredAssetPath, toPreviewUrl } from '@/features/assets/assetRecords';
+import {
+  resolveAssetThumbnail,
+  resolveStoredAssetPath,
+  toPreviewUrl,
+  viewerItemIdForAsset,
+} from '@/features/assets/assetRecords';
 
 type TimelineStore = UseBoundStore<StoreApi<AppState>>;
 
@@ -838,7 +843,7 @@ export async function runTimelineClipGeneration({
   }
 
   if (outputAssetId) {
-    state.setActiveViewerItemId(outputAssetId);
+    state.setActiveViewerItemId(viewerItemIdForAsset(outputAssetId));
   }
 
   // Swallow notify errors so a failing toast layer cannot turn a
