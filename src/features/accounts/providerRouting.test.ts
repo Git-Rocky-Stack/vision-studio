@@ -165,6 +165,16 @@ describe('providerRouting', () => {
     expect(route.error).toContain('Select a HuggingFace image model');
   });
 
+  it('lets a one-run override win over the route saved on the account', () => {
+    const account = makeAccount({
+      preferences: { imageGenerationProvider: 'local', openRouterImageModel: 'vendor/model' },
+      openRouter: { apiKeyStored: true, keyLabel: 'k', lastValidatedAt: null },
+    });
+
+    expect(resolveStillImageRoute(account, 'openrouter')).toMatchObject({ provider: 'openrouter', model: 'vendor/model' });
+    expect(resolveStillImageRoute(account, null).provider).toBe('local');
+  });
+
   it('treats OpenRouter and HuggingFace as hosted routes, local as not hosted', () => {
     const openRouter = resolveStillImageRoute(
       makeAccount({

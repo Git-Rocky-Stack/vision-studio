@@ -855,6 +855,7 @@ describe('GeneratePanel', () => {
       outputAssetId: 'job-1::/outputs/variant.png',
       bindingId: 'binding-1',
       retakeTakeId: null,
+      notices: [],
     });
 
     render(<GeneratePanel />);
@@ -878,6 +879,117 @@ describe('GeneratePanel', () => {
         }),
       );
     });
+  });
+
+  describe('settings on a timeline run', () => {
+    const timelineResult = {
+      cancelled: false,
+      clipId: 'clip-variant-1',
+      outputAssetId: 'job-1::/outputs/variant.png',
+      bindingId: 'binding-1',
+      retakeTakeId: null,
+      notices: [] as string[],
+    };
+
+    beforeEach(() => {
+      vi.mocked(runTimelineClipGeneration).mockReset();
+      vi.mocked(runTimelineClipGeneration).mockResolvedValue(timelineResult);
+      seedTimelineTargetClip();
+      useAppStore.setState((state) => ({
+        layoutPreferences: { ...state.layoutPreferences, collapsedGenerateSections: [] },
+      }));
+    });
+
+    function timelineInput() {
+      return vi.mocked(runTimelineClipGeneration).mock.calls[0][0].input;
+    }
+
+    function submit(prompt = 'a timeline pass') {
+      fireEvent.change(screen.getByTestId('mock-prompt-input'), { target: { value: prompt } });
+      fireEvent.click(screen.getByTestId('generate-button'));
+    }
+
+    it('hands an image run its LoRAs and denoising strength', async () => {
+      useAppStore.getState().updateGenerateForm({ denoisingStrength: 0.35 });
+      render(<GeneratePanel />);
+      fireEvent.click(screen.getByRole('button', { name: 'Add Test LoRA' }));
+      submit();
+
+      await waitFor(() => expect(runTimelineClipGeneration).toHaveBeenCalledTimes(1));
+      expect(timelineInput()).toMatchObject({
+        loras: [{ id: 'lora-test', weight: 0.7 }],
+        denoisingStrength: 0.35,
+      });
+    });
+
+    it('hands a video run its LoRAs and Start Frame', async () => {
+      useAppStore.setState({ availableModels: [videoModel('ltx-video', 'ltx')] });
+      render(<GeneratePanel />);
+      fireEvent.click(screen.getByRole('button', { name: /^Video$/ }));
+      fireEvent.click(screen.getByRole('button', { name: 'Add Test LoRA' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Set Start Frame' }));
+      submit();
+
+      await waitFor(() => expect(runTimelineClipGeneration).toHaveBeenCalledTimes(1));
+      expect(timelineInput()).toMatchObject({
+        loras: [{ id: 'lora-test', weight: 0.7 }],
+        startFrameImage: 'data:image/png;base64,START',
+      });
+    });
+
+    it('states an empty mix for a model that takes no LoRAs, so a clip record cannot revive one', async () => {
+      useAppStore.setState({ availableModels: [videoModel('svd', 'svd')] });
+      render(<GeneratePanel />);
+      fireEvent.click(screen.getByRole('button', { name: /^Video$/ }));
+      fireEvent.click(screen.getByRole('button', { name: 'Use SVD' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Add Test LoRA' }));
+      submit();
+
+      await waitFor(() => expect(runTimelineClipGeneration).toHaveBeenCalledTimes(1));
+      expect(timelineInput()?.loras).toEqual([]);
+    });
+
+    it('carries the over-budget hosted choice into the run', async () => {
+      const snapshot = await window.electron.accounts.list();
+      snapshot.accounts[0].openRouter.apiKeyStored = true;
+      snapshot.accounts[0].preferences.openRouterImageModel = 'google/gemini-2.5-flash-image';
+      snapshot.accounts[0].preferences.fallbackProvider = 'openrouter';
+      window.electron.accounts.list = vi.fn().mockResolvedValue(snapshot);
+      (window.electron as unknown as { models: unknown }).models = {
+        resolveRuntime: vi.fn().mockResolvedValue({ fit: 'over-budget' }),
+      };
+      window.electron.settings.get = vi
+        .fn()
+        .mockResolvedValue({ defaultOutputPath: '', autoRouteOnOverBudget: true });
+      render(<GeneratePanel />);
+      submit();
+
+      await waitFor(() => expect(runTimelineClipGeneration).toHaveBeenCalledTimes(1));
+      expect(timelineInput()).toMatchObject({
+        model: 'google/gemini-2.5-flash-image',
+        providerOverride: 'openrouter',
+      });
+    });
+
+    it('shows what the run left out and leaves the prompt history entry to the runner', async () => {
+      vi.mocked(runTimelineClipGeneration).mockResolvedValue({
+        ...timelineResult,
+        notices: ['The LoRA Test LoRA was left out of this run: it is not installed.'],
+      });
+      render(<GeneratePanel />);
+      submit();
+
+      expect(await screen.findByTestId('guided-notices')).toHaveTextContent('it is not installed.');
+      expect(useAppStore.getState().promptHistory).toEqual([]);
+    });
+  });
+
+  it('starts the denoising range at the lowest strength the backend accepts', () => {
+    useAppStore.setState((state) => ({
+      layoutPreferences: { ...state.layoutPreferences, collapsedGenerateSections: [] },
+    }));
+    render(<GeneratePanel />);
+    expect(screen.getByRole('slider', { name: /Denoising strength/ })).toHaveAttribute('aria-valuemin', '0.05');
   });
 
   it('resolves visible canvas control layers into the image generation payload', async () => {

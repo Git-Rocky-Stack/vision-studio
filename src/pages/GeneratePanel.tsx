@@ -22,6 +22,7 @@ import { resolveCanvasControlLayers } from '@/features/generation/resolveCanvasC
 import { resolveControlNetPreflight } from '@/features/generation/controlnetSupport';
 import { resolveReferencePreflight } from '@/features/generation/referenceSupport';
 import { toAccelerationRequestPayload } from '@/features/generation/accelerationRequest';
+import { DENOISING_STRENGTH_MAX, DENOISING_STRENGTH_MIN } from '@/features/generation/requestLimits';
 import { getActiveUserAccount } from '@/features/accounts/providerRouting';
 import { runTimelineClipGeneration } from '@/features/timeline/runTimelineClipGeneration';
 import {
@@ -33,6 +34,7 @@ import type { ImageGenerationRequestPayload } from '@/types/generation';
 import { toLoraSelections, appendTrigger } from '@/utils/loraPayload';
 import { resolveRoute } from '../../shared/resolveRoute';
 import {
+  HUGGINGFACE_VIDEO_LORA_UNSUPPORTED_MESSAGE,
   OPENROUTER_LORA_UNSUPPORTED_MESSAGE,
   resolveHuggingFaceLoraAdapter,
 } from '../../shared/hostedLoraRouting';
@@ -794,8 +796,7 @@ export function GeneratePanel() {
     if (useHuggingFaceVideo && refConfig.loraConfigs.length > 0) {
       updateGenStatus({
         status: 'error',
-        errorMessage:
-          'HuggingFace video routing supports prompt-only generations. Switch the active account back to Local to use LoRAs.',
+        errorMessage: HUGGINGFACE_VIDEO_LORA_UNSUPPORTED_MESSAGE,
         isGenerating: false,
       });
       isGeneratingRef.current = false;
@@ -910,13 +911,16 @@ export function GeneratePanel() {
     // #34 PR4: a fresh run invalidates the previous run's pass notices.
     useAppStore.getState().setLastGuidedNotices([]);
 
-    addToPromptHistory({
-      id: crypto.randomUUID(),
-      prompt: imageConfig.prompt.trim(),
-      negativePrompt: imageConfig.negativePrompt.trim(),
-      timestamp: new Date(),
-      model: requestedModelId,
-    });
+    // The timeline runner records its own prompt, for every caller it has.
+    if (!isTimelineTargetActive) {
+      addToPromptHistory({
+        id: crypto.randomUUID(),
+        prompt: imageConfig.prompt.trim(),
+        negativePrompt: imageConfig.negativePrompt.trim(),
+        timestamp: new Date(),
+        model: requestedModelId,
+      });
+    }
 
     try {
       if (isTimelineTargetActive && activeTimelineSequence) {
@@ -939,12 +943,19 @@ export function GeneratePanel() {
               ? {
                   duration: advancedGeneration.duration,
                   fps: advancedGeneration.fps,
+                  loras: videoLorasEnabled ? toLoraSelections(refConfig.loraConfigs) : [],
+                  startFrameImage,
                 }
-              : {}),
+              : {
+                  loras: toLoraSelections(refConfig.loraConfigs),
+                  denoisingStrength: refConfig.denoisingStrength,
+                  providerOverride: forcedRoute === 'local' ? null : forcedRoute,
+                }),
           },
           onStatusChange: updateGenStatus,
         });
 
+        useAppStore.getState().setLastGuidedNotices(result.notices);
         updateGenStatus({
           status: result.cancelled ? 'idle' : 'success',
           progress: result.cancelled ? genStatus.progress : 100,
@@ -1534,8 +1545,8 @@ export function GeneratePanel() {
                 <Slider
                   label="Denoising strength"
                   value={refConfig.denoisingStrength}
-                  min={0}
-                  max={1}
+                  min={DENOISING_STRENGTH_MIN}
+                  max={DENOISING_STRENGTH_MAX}
                   step={0.05}
                   onChange={(value) => updateRefConfig({ denoisingStrength: value })}
                   valueFormatter={(v) => v.toFixed(2)}

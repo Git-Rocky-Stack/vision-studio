@@ -3,6 +3,12 @@ import path from 'path';
 import { describe, expect, it } from 'vitest';
 
 import { IPC_CONTRACT } from '../shared/ipcContract';
+import {
+  DENOISING_STRENGTH_MAX,
+  DENOISING_STRENGTH_MIN,
+  VIDEO_DURATION_MAX_SECONDS,
+  VIDEO_DURATION_MIN_SECONDS,
+} from '../src/features/generation/requestLimits';
 
 /**
  * The IPC contract must not admit what the backend refuses. A request the
@@ -26,6 +32,16 @@ const accepts = (channel: keyof typeof IPC_CONTRACT, args: unknown[]) =>
   IPC_CONTRACT[channel].request.safeParse(args).success;
 
 describe('IPC limits match the backend', () => {
+  it('the generation controls offer only what the request models accept', () => {
+    const range = (field: string) => {
+      const match = new RegExp(`\\b${field}: (?:int|float) = Field\\(\\s*default=[\\d.]+, ge=([\\d.]+), le=([\\d.]+)`).exec(mainPy);
+      if (!match) throw new Error(`backend bound not found: ${field}`);
+      return [Number(match[1]), Number(match[2])];
+    };
+    expect([DENOISING_STRENGTH_MIN, DENOISING_STRENGTH_MAX]).toEqual(range('denoising_strength'));
+    expect([VIDEO_DURATION_MIN_SECONDS, VIDEO_DURATION_MAX_SECONDS]).toEqual(range('duration'));
+  });
+
   it('models:search caps the query and page as GET /api/models/search does', () => {
     const maxQuery = backendNumber(mainPy, /\bq: str = Query\("", max_length=(\d+)\)/, 'search q max_length');
     const maxPage = backendNumber(mainPy, /\bpage: int = Query\(1, ge=1, le=(\d+)\)/, 'search page le');

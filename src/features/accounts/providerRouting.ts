@@ -44,8 +44,12 @@ export function isHostedVideoRoute(route: ProviderRouteState): boolean {
   return route.provider !== 'local';
 }
 
-export function resolveStillImageRoute(activeAccount: UserAccountSummary | null): ProviderRouteState {
-  const provider = activeAccount?.preferences.imageGenerationProvider ?? 'local';
+export function resolveStillImageRoute(
+  activeAccount: UserAccountSummary | null,
+  /** A one-run choice (over-budget fallback) that wins over the account's saved route. */
+  providerOverride: HostedProvider | null = null,
+): ProviderRouteState {
+  const provider = providerOverride ?? activeAccount?.preferences.imageGenerationProvider ?? 'local';
 
   if (provider === 'huggingface') {
     const huggingFaceModel = activeAccount?.preferences.huggingFaceImageModel.trim() ?? '';

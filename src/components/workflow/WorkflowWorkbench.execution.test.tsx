@@ -90,6 +90,15 @@ describe('WorkflowWorkbench execution', () => {
         cfg_scale: 7.5,
         seed: 1,
         scheduler: 'Euler a',
+        acceleration_settings: {
+          master_enable: true,
+          sdpa: 'auto',
+          channels_last: 'auto',
+          compile: 'auto',
+          quantization: 'auto',
+          attention_slicing: 'auto',
+          tensorrt: 'auto',
+        },
       });
     });
 

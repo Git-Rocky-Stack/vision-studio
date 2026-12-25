@@ -44,6 +44,9 @@ export type HuggingFaceLoraDispatchVerdict =
 export const OPENROUTER_LORA_UNSUPPORTED_MESSAGE =
   'OpenRouter still-image routing supports prompt-only generations and has no LoRA contract. Switch the active account back to Local to use LoRAs.';
 
+export const HUGGINGFACE_VIDEO_LORA_UNSUPPORTED_MESSAGE =
+  'HuggingFace video routing supports prompt-only generations. Switch the active account back to Local to use LoRAs.';
+
 const EXACTLY_ONE_MESSAGE =
   'HuggingFace still-image routing runs exactly one LoRA per generation. Keep a single LoRA in the mix or switch the active account back to Local to stack LoRAs.';
 

@@ -1,6 +1,7 @@
 import { memo, useId, useState } from 'react';
 import { cn } from '@/utils/cn';
 import { Slider } from '@/components/ui/Slider';
+import { VIDEO_DURATION_MAX_SECONDS, VIDEO_DURATION_MIN_SECONDS } from '@/features/generation/requestLimits';
 import { DisclosureState } from '@/components/ui/DisclosureState';
 import { SEGMENT_GROUP_CLASS, segmentClass } from '@/components/ui/segment';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -15,8 +16,6 @@ import { motion, AnimatePresence } from 'framer-motion';
  * were removed rather than left inert.
  */
 
-export const VIDEO_DURATION_MIN_SECONDS = 1;
-export const VIDEO_DURATION_MAX_SECONDS = 10;
 /** Presets inside the backend's accepted 12-60 fps range. */
 export const VIDEO_FPS_OPTIONS = [12, 16, 24, 30] as const;
 

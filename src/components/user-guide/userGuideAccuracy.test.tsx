@@ -23,11 +23,13 @@ import { StoryGuideSection } from './sections/StoryGuideSection';
 import { WorkflowsGuideSection } from './sections/WorkflowsGuideSection';
 import { TroubleshootingGuideSection } from './sections/TroubleshootingGuideSection';
 import { SHORTCUT_GROUPS } from '@/components/ui/KeyboardShortcuts';
+import { VIDEO_FPS_OPTIONS } from '@/components/generate/VideoControls';
 import {
+  DENOISING_STRENGTH_MAX,
+  DENOISING_STRENGTH_MIN,
   VIDEO_DURATION_MAX_SECONDS,
   VIDEO_DURATION_MIN_SECONDS,
-  VIDEO_FPS_OPTIONS,
-} from '@/components/generate/VideoControls';
+} from '@/features/generation/requestLimits';
 import { TIER_LONG_EDGE } from '@/types/resolution';
 import { PERSISTED_ITERATION_NODE_CAP } from '@/store/slices/iterationSlice';
 import { useAppStore } from '@/store/appStore';
@@ -392,6 +394,7 @@ describe('User Guide accuracy', () => {
     expect(text).toContain(rangeOf('CFG Scale'));
     expect(text).not.toMatch(/past 50/);
     expect(text).toContain(`${VIDEO_DURATION_MIN_SECONDS} to ${VIDEO_DURATION_MAX_SECONDS} seconds`);
+    expect(text).toContain(`Denoising strength (${DENOISING_STRENGTH_MIN} to ${DENOISING_STRENGTH_MAX}, default`);
     expect(text).toContain(`${VIDEO_FPS_OPTIONS.slice(0, -1).join(', ')}, or ${VIDEO_FPS_OPTIONS.at(-1)} FPS`);
     expect(text).toContain(
       `Standard ${TIER_LONG_EDGE.standard}, High ${TIER_LONG_EDGE.high}, or Ultra ${TIER_LONG_EDGE.ultra}`,
