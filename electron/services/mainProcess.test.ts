@@ -61,8 +61,10 @@ const {
   QUIT_BACKEND_STOP_TIMEOUT_MS,
   createMainProcessServices,
   createQuitCoordinator,
+  createServicesOrAsk,
   installProcessErrorHandlers,
 } = await import('./mainProcess');
+const { SettingsLockedError } = await import('./secureStore');
 
 class FakeWindow extends EventEmitter {
   static instances: FakeWindow[] = [];
@@ -359,6 +361,61 @@ describe('createMainProcessServices', () => {
     expect(window.restore).toHaveBeenCalled();
     expect(window.focus).toHaveBeenCalled();
     expect(FakeWindow.instances).toHaveLength(1);
+  });
+});
+
+describe('createServicesOrAsk', () => {
+  const services = { marker: 'services' };
+
+  function setup(response: number) {
+    return {
+      showMessageBox: vi.fn(async () => ({ response, checkboxChecked: false })),
+      relaunch: vi.fn(),
+    };
+  }
+
+  it('asks nothing when the settings open', async () => {
+    const deps = setup(0);
+    const create = vi.fn(async () => services);
+    await expect(createServicesOrAsk(create, deps)).resolves.toBe(services);
+    expect(create).toHaveBeenCalledExactlyOnceWith({ resetLockedSettings: false });
+    expect(deps.showMessageBox).not.toHaveBeenCalled();
+  });
+
+  it('starts the app again when the user unlocked the keychain', async () => {
+    const deps = setup(0);
+    const create = vi.fn(async () => { throw new SettingsLockedError(); });
+    await expect(createServicesOrAsk(create, deps)).resolves.toBeNull();
+    expect(deps.relaunch).toHaveBeenCalledOnce();
+    expect(create).toHaveBeenCalledOnce();
+  });
+
+  it('starts over only on that explicit choice', async () => {
+    const deps = setup(1);
+    const create = vi.fn(async ({ resetLockedSettings }: { resetLockedSettings: boolean }) => {
+      if (!resetLockedSettings) throw new SettingsLockedError();
+      return services;
+    });
+    await expect(createServicesOrAsk(create, deps)).resolves.toBe(services);
+    expect(deps.relaunch).not.toHaveBeenCalled();
+  });
+
+  it('quits, and offers that as the way to dismiss the dialog', async () => {
+    const deps = setup(2);
+    const create = vi.fn(async () => { throw new SettingsLockedError(); });
+    await expect(createServicesOrAsk(create, deps)).resolves.toBeNull();
+    expect(create).toHaveBeenCalledOnce();
+    expect(deps.relaunch).not.toHaveBeenCalled();
+    expect(deps.showMessageBox).toHaveBeenCalledWith(
+      expect.objectContaining({ buttons: ['Try Again', 'Start With Defaults', 'Quit'], defaultId: 0, cancelId: 2 }),
+    );
+  });
+
+  it('leaves every other failure to the caller', async () => {
+    const deps = setup(1);
+    const create = vi.fn(async () => { throw new Error('disk full'); });
+    await expect(createServicesOrAsk(create, deps)).rejects.toThrow('disk full');
+    expect(deps.showMessageBox).not.toHaveBeenCalled();
   });
 });
 

@@ -15,7 +15,7 @@ import type {
 
 type NotificationConstructor = typeof import('electron').Notification;
 
-import { createSecureStore } from './secureStore';
+import { createSecureStore, SettingsLockedError } from './secureStore';
 import { createOutputRootService, DEFAULT_SETTINGS, type StoreSchema } from './outputRoots';
 import { createBackendProcessService, isSkipBackendEnabled } from './backendProcess';
 import { createMainWindowService, installSessionPermissionPolicy } from './mainWindow';
@@ -55,6 +55,8 @@ type MainProcessDependencies = {
   /** Packaged builds replace the default menu (see applicationMenu.ts). */
   Menu?: Pick<typeof MenuType, 'buildFromTemplate' | 'setApplicationMenu'>;
   logger?: Console;
+  /** The user chose to start over while the keychain keeps the settings locked. */
+  resetLockedSettings?: boolean;
 };
 
 /**
@@ -71,6 +73,44 @@ export function installProcessErrorHandlers(
   target.on('uncaughtException', (error, origin) => {
     logger.error(`[main] Uncaught exception (${origin}):`, error);
   });
+}
+
+/**
+ * Builds the services, and asks what to do when the system keychain does not
+ * unlock the settings. Resolves null when the app should exit instead: the
+ * user quit, or a new instance is about to try again. Electron keeps the
+ * keychain's answer for the life of the process, so only a restart asks anew.
+ */
+export async function createServicesOrAsk<T>(
+  create: (options: { resetLockedSettings: boolean }) => Promise<T>,
+  { showMessageBox, relaunch }: { showMessageBox: (options: MessageBoxOptions) => Promise<{ response: number }>; relaunch: () => void },
+): Promise<T | null> {
+  try {
+    return await create({ resetLockedSettings: false });
+  } catch (error) {
+    if (!(error instanceof SettingsLockedError)) {
+      throw error;
+    }
+  }
+
+  const buttons = ['Try Again', 'Start With Defaults', 'Quit'];
+  const { response } = await showMessageBox({
+    type: 'warning',
+    title: 'Settings Locked',
+    message: 'Your system keychain did not unlock the Vision Studio settings',
+    detail:
+      'Nothing was changed. Unlock the keychain, then choose Try Again.\n\nStart With Defaults keeps the locked settings file next to a new one. No project or image is deleted, but you set your output folder and add your provider accounts again.',
+    buttons,
+    defaultId: 0,
+    cancelId: 2,
+  });
+  if (buttons[response] === 'Start With Defaults') {
+    return create({ resetLockedSettings: true });
+  }
+  if (buttons[response] === 'Try Again') {
+    relaunch();
+  }
+  return null;
 }
 
 type QuitEvent = { preventDefault: () => void };
@@ -144,6 +184,7 @@ export async function createMainProcessServices({
   autoUpdater,
   Menu,
   logger = console,
+  resetLockedSettings = false,
 }: MainProcessDependencies) {
   // safeStorage reports encryption as unavailable before 'ready' on Windows
   // and Linux, which used to leave the store plaintext for good. Refuse to
@@ -163,6 +204,7 @@ export async function createMainProcessServices({
     onSettingsReset: (keptAt) => {
       resetSettingsKeptAt = keptAt;
     },
+    resetLockedSettings,
     options: {
       defaults: {
         recentProjects: [],

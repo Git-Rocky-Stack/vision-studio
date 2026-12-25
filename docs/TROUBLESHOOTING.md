@@ -72,8 +72,15 @@ is deleted; set your output folder and add your provider accounts again.
 Version 4.0.1 and earlier could not start at all in that case. Update, or rename
 `config.json` in the app's data folder.
 
-"The system keychain is not available" is different: nothing was reset. Unlock
-the keychain, then start the app again.
+### "Settings Locked"
+
+Your system keychain did not unlock the settings this time. Nothing was changed.
+Unlock the keychain, then choose **Try Again**: the app restarts and reads your
+settings. **Start With Defaults** is there for a keychain that will not open
+again. It keeps the old settings and their key next to the new ones, as
+`config.json.unreadable-<number>` and `store-encryption-key.unreadable-<number>`
+with the same number. To go back, close the app, move the new `config.json` and
+`store-encryption-key` away, and take that ending off the old pair.
 
 ## Backend offline
 

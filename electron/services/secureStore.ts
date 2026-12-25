@@ -5,6 +5,7 @@ import path from 'node:path';
 import { isAsyncEncryptionAvailable, type AsyncSafeStorageLike } from './asyncSafeStorage';
 
 const KEY_FILE_NAME = 'store-encryption-key';
+const STORE_KEY_BYTES = 32;
 const DEFAULT_STORE_NAME = 'config';
 const DEFAULT_FILE_EXTENSION = 'json';
 
@@ -40,7 +41,26 @@ type CreateSecureStoreParams<T extends object> = {
    * over from its defaults, with the path the old file was kept at.
    */
   onSettingsReset?: (keptAt: string) => void;
+  /**
+   * The user chose to start over instead of waiting for the keychain: put the
+   * locked key and settings aside, where SettingsLockedError would be thrown.
+   */
+  resetLockedSettings?: boolean;
 };
+
+/**
+ * The settings are encrypted, and the system keychain did not unlock them this
+ * time. Nothing on disk was changed: they open again once the keychain does.
+ */
+export class SettingsLockedError extends Error {
+  constructor(options?: ErrorOptions) {
+    super(
+      'Your settings are encrypted and the system keychain did not unlock them. Unlock it, then start Vision Studio again.',
+      options,
+    );
+    this.name = 'SettingsLockedError';
+  }
+}
 
 const noopLogger: LoggerLike = {
   warn: () => undefined,
@@ -128,17 +148,78 @@ function writeKeyFileAtomically(keyPath: string, encryptedKey: Buffer) {
   }
 }
 
-/** Move a file that cannot be read out of the way, without deleting it. */
-function setAside(filePath: string) {
-  const keptAt = `${filePath}.unreadable-${Date.now()}`;
+/**
+ * Move a file that cannot be read out of the way, without deleting it. A key
+ * and the settings it opens share one stamp, so the pair can be put back.
+ */
+function setAside(filePath: string, stamp: number) {
+  const keptAt = `${filePath}.unreadable-${stamp}`;
   fs.renameSync(filePath, keptAt);
   return keptAt;
+}
+
+/**
+ * How Electron reports ciphertext that its OS key does not open. A keychain
+ * that is only unavailable for now rejects with another message; neither error
+ * carries a code or a property to tell them apart.
+ */
+const CIPHERTEXT_REJECTED = 'Error while decrypting the ciphertext';
+
+/** The key provider that made a ciphertext ("v10", "v11"), or null if none did. */
+function providerTagOf(ciphertext: Buffer) {
+  return /^v\d\d/.exec(ciphertext.toString('latin1', 0, 3))?.[0] ?? null;
+}
+
+/**
+ * Whether a wrapped key can never be opened again: it is damaged, or the OS
+ * keychain works but holds another key than the one that wrapped it. That is
+ * so when the profile moved to another account or PC, or when the app was
+ * killed on its first start, before Chromium saved the OS key (about ten
+ * seconds). Any other failure may pass, so it is not proof.
+ */
+async function isKeyLost(encryptedKey: Buffer, error: unknown, safeStorage: AsyncSafeStorageLike) {
+  const provider = providerTagOf(encryptedKey);
+  if (!provider) {
+    return true;
+  }
+  if (!(error instanceof Error) || !error.message.startsWith(CIPHERTEXT_REJECTED)) {
+    return false;
+  }
+  try {
+    const probe = await safeStorage.encryptStringAsync(KEY_FILE_NAME);
+    return providerTagOf(probe) === provider && (await safeStorage.decryptStringAsync(probe)).result === KEY_FILE_NAME;
+  } catch {
+    return false;
+  }
+}
+
+type UnwrappedKey = { result: string; shouldReEncrypt: boolean };
+
+/** The stored key, or null when it is lost for good. Throws SettingsLockedError when it may not be. */
+async function unwrapStoredKey(keyPath: string, safeStorage: AsyncSafeStorageLike): Promise<UnwrappedKey | null> {
+  let encryptedKey: Buffer;
+  try {
+    encryptedKey = Buffer.from(fs.readFileSync(keyPath, 'utf8'), 'base64');
+  } catch (error) {
+    throw new SettingsLockedError({ cause: error });
+  }
+  try {
+    const decrypted = await safeStorage.decryptStringAsync(encryptedKey);
+    // An emptied or zeroed file decrypts to an empty string, not an error.
+    return Buffer.from(decrypted.result, 'base64').length === STORE_KEY_BYTES ? decrypted : null;
+  } catch (error) {
+    if (await isKeyLost(encryptedKey, error, safeStorage)) {
+      return null;
+    }
+    throw new SettingsLockedError({ cause: error });
+  }
 }
 
 async function getOrCreateEncryptionKey(
   userDataPath: string,
   safeStorage: AsyncSafeStorageLike,
-  logger: LoggerLike
+  logger: LoggerLike,
+  { resetLocked, stamp }: { resetLocked: boolean; stamp: number }
 ): Promise<Buffer | null> {
   if (!(await isAsyncEncryptionAvailable(safeStorage))) {
     logger.warn('[Store] OS encryption is unavailable; keeping electron-store plaintext for this launch.');
@@ -148,18 +229,18 @@ async function getOrCreateEncryptionKey(
   fs.mkdirSync(userDataPath, { recursive: true });
   const keyPath = path.join(userDataPath, KEY_FILE_NAME);
 
-  let decrypted: { result: string; shouldReEncrypt: boolean } | null = null;
+  let decrypted: UnwrappedKey | null = null;
   if (fs.existsSync(keyPath)) {
     try {
-      const encryptedKey = Buffer.from(fs.readFileSync(keyPath, 'utf8'), 'base64');
-      decrypted = await safeStorage.decryptStringAsync(encryptedKey);
-    } catch {
-      // The OS encrypts, but with another key than the one that wrapped this:
-      // the profile moved to another account or PC, or the app was killed on
-      // its first start, before Chromium saved the OS key (about ten seconds).
-      // That key is gone, so a new one is made.
+      decrypted = await unwrapStoredKey(keyPath, safeStorage);
+    } catch (error) {
+      if (!resetLocked) {
+        throw error;
+      }
+    }
+    if (!decrypted) {
       logger.warn('[Store] Could not decrypt the existing store encryption key; keeping it aside and making a new one.');
-      setAside(keyPath);
+      setAside(keyPath, stamp);
     }
   }
 
@@ -177,7 +258,7 @@ async function getOrCreateEncryptionKey(
     return Buffer.from(decrypted.result, 'base64');
   }
 
-  const key = crypto.randomBytes(32);
+  const key = crypto.randomBytes(STORE_KEY_BYTES);
   const encryptedKey = await safeStorage.encryptStringAsync(key.toString('base64'));
   writeKeyFileAtomically(keyPath, encryptedKey);
   return key;
@@ -188,6 +269,10 @@ async function getOrCreateEncryptionKey(
  * (safeStorage). Call only after the app's 'ready' event: before it,
  * safeStorage.isAsyncEncryptionAvailable() resolves false on Windows and
  * Linux and the store silently stays plaintext.
+ *
+ * Settings that can never be read again are kept aside and replaced by the
+ * defaults (onSettingsReset). Settings the keychain merely did not unlock are
+ * left alone: that throws SettingsLockedError.
  */
 export async function createSecureStore<T extends object>({
   Store,
@@ -196,9 +281,14 @@ export async function createSecureStore<T extends object>({
   userDataPath,
   logger = noopLogger,
   onSettingsReset,
+  resetLockedSettings = false,
 }: CreateSecureStoreParams<T>): Promise<StoreInstance<T>> {
   const configPath = getConfigPath(userDataPath, options);
-  const encryptionKey = await getOrCreateEncryptionKey(userDataPath, safeStorage, logger);
+  const stamp = Date.now();
+  const encryptionKey = await getOrCreateEncryptionKey(userDataPath, safeStorage, logger, {
+    resetLocked: resetLockedSettings,
+    stamp,
+  });
   let shouldRewritePlaintextConfig = false;
 
   if (encryptionKey && isProbablyPlainJson(configPath)) {
@@ -214,11 +304,12 @@ export async function createSecureStore<T extends object>({
 
   // Without the OS keychain an encrypted file reads as damaged. It is not, so
   // it stays where it is: the next start with the keychain unlocked reads it.
-  const hasStoreKey = fs.existsSync(path.join(userDataPath, KEY_FILE_NAME));
-  if (!encryptionKey && hasStoreKey && fs.existsSync(configPath) && !isProbablyPlainJson(configPath)) {
-    throw new Error(
-      'Your settings are encrypted and the system keychain is not available. Unlock it, then start Vision Studio again.',
-    );
+  const keyPath = path.join(userDataPath, KEY_FILE_NAME);
+  if (!encryptionKey && fs.existsSync(keyPath) && fs.existsSync(configPath) && !isProbablyPlainJson(configPath)) {
+    if (!resetLockedSettings) {
+      throw new SettingsLockedError();
+    }
+    setAside(keyPath, stamp);
   }
 
   const openStore = () =>
@@ -237,7 +328,7 @@ export async function createSecureStore<T extends object>({
     if (!(error instanceof SyntaxError) || !fs.existsSync(configPath)) {
       throw error;
     }
-    const keptAt = setAside(configPath);
+    const keptAt = setAside(configPath, stamp);
     logger.warn(`[Store] Could not read the saved settings; starting with the defaults. The old file is ${keptAt}`);
     store = openStore();
     onSettingsReset?.(keptAt);

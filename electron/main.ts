@@ -10,6 +10,7 @@ import { dirname } from 'path';
 import {
   createMainProcessServices,
   createQuitCoordinator,
+  createServicesOrAsk,
   installProcessErrorHandlers,
   type MainProcessServices,
 } from './services/mainProcess';
@@ -47,23 +48,28 @@ function bootstrap() {
       // Built after 'ready': safeStorage cannot encrypt the store any earlier
       // on Windows and Linux. Async: the store key is unwrapped with
       // safeStorage.decryptStringAsync.
-      let services: MainProcessServices;
+      let services: MainProcessServices | null;
       try {
-        services = await createMainProcessServices({
-          app,
-          BrowserWindow,
-          ipcMain,
-          dialog,
-          shell,
-          Notification,
-          session,
-          safeStorage,
-          dirname: __dirname,
-          devServerUrl: process.env.VITE_DEV_SERVER_URL,
-          resourcesPath: process.resourcesPath,
-          autoUpdater: electronUpdater.autoUpdater,
-          Menu,
-        });
+        services = await createServicesOrAsk(
+          ({ resetLockedSettings }) =>
+            createMainProcessServices({
+              app,
+              BrowserWindow,
+              ipcMain,
+              dialog,
+              shell,
+              Notification,
+              session,
+              safeStorage,
+              dirname: __dirname,
+              devServerUrl: process.env.VITE_DEV_SERVER_URL,
+              resourcesPath: process.resourcesPath,
+              autoUpdater: electronUpdater.autoUpdater,
+              Menu,
+              resetLockedSettings,
+            }),
+          { showMessageBox: (options) => dialog.showMessageBox(options), relaunch: () => app.relaunch() },
+        );
       } catch (error) {
         console.error('[main] Vision Studio could not initialise:', error);
         dialog.showErrorBox(
@@ -71,6 +77,10 @@ function bootstrap() {
           `The app failed to initialise:\n${error instanceof Error ? error.message : String(error)}`,
         );
         app.exit(1);
+        return;
+      }
+      if (!services) {
+        app.exit(0);
         return;
       }
 
