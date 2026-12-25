@@ -65,7 +65,10 @@ export const NavBar = memo(function NavBar() {
     if (focusFrameRef.current !== null) cancelAnimationFrame(focusFrameRef.current);
     focusFrameRef.current = window.requestAnimationFrame(() => {
       focusFrameRef.current = null;
-      document.querySelector<HTMLButtonElement>(`[data-testid="nav-${tabId}"]`)?.focus();
+      const tab = document.querySelector<HTMLButtonElement>(`[data-testid="nav-${tabId}"]`);
+      const focused = document.activeElement;
+      // Focus may have gone on since the click, into the prompt for example.
+      if (focused === document.body || tab?.closest('nav')?.contains(focused)) tab?.focus();
     });
   };
 

@@ -2,7 +2,7 @@
  * Performance tests for the Vision Studio renderer.
  *
  * These run against a PRODUCTION build served by `vite preview`
- * (playwright.config.ts webServer[1]), never against the Vite dev server.
+ * (playwright.config.ts webServer), never against the Vite dev server.
  * The dev server serves unbundled ESM with an HMR client attached, which made
  * these numbers measure Vite rather than the app, and measure it
  * non-deterministically: a cold dev server reported 250 resource entries

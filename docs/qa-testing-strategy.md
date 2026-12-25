@@ -292,8 +292,9 @@ export default defineConfig({
 > run `npm run build` first) through `tests/e2e/fixtures/electron.fixture.ts`,
 > or, in `generate-completion.spec.ts`, a direct `electron.launch`. Only
 > `tests/e2e/performance/performance.spec.ts` drives a plain browser, against
-> `vite preview` on `127.0.0.1:4273`. Each run starts two web servers: the
-> Vite dev server on :5173 and `npm run build && npm run preview:web`.
+> `vite preview` on `127.0.0.1:4273`. Each run starts that server with
+> `npm run build && npm run preview:web`; no dev server, app profile or real
+> backend is involved.
 > Page objects live in `tests/e2e/pages/`.
 
 **E2E tests (3-5 maximum):**
