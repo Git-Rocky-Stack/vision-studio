@@ -232,6 +232,7 @@ export function TimelineClipInspector({
     [activeTimelineRetakeTakeId, selectedRetakeTakes],
   );
   const [aiActionError, setAiActionError] = useState<string | null>(null);
+  const [aiActionNotices, setAiActionNotices] = useState<string[]>([]);
   const [takeDeleteTargetId, setTakeDeleteTargetId] = useState<string | null>(null);
   const [clipDeleteTargetId, setClipDeleteTargetId] = useState<string | null>(null);
 
@@ -278,6 +279,8 @@ export function TimelineClipInspector({
           : generationBinding?.lastRunSummary?.status === 'queued'
             ? 'Queued for generation'
             : 'No AI binding yet';
+  const boundLoras = generationBinding?.settings.loras;
+  const boundLoraCount = Array.isArray(boundLoras) ? boundLoras.length : 0;
   const canExtendShot = generationBinding?.generationType === 'video';
   const retakeStatusMessage = !isVideoClip
     ? 'Retakes are only available for video clips.'
@@ -304,6 +307,7 @@ export function TimelineClipInspector({
 
   const handleAiAction = async (operation: 'regenerate' | 'variant' | 'extend' | 'retake') => {
     setAiActionError(null);
+    setAiActionNotices([]);
 
     if (operation === 'retake' && !selectedRetakeRange) {
       setAiActionError('Select a retake range before generating a candidate.');
@@ -311,11 +315,12 @@ export function TimelineClipInspector({
     }
 
     try {
-      await runTimelineClipGeneration({
+      const result = await runTimelineClipGeneration({
         operation,
         clipId: clip.id,
         retakeRangeId: operation === 'retake' ? selectedRetakeRange?.id : undefined,
       });
+      setAiActionNotices(result.notices);
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Timeline AI action failed.';
       setAiActionError(message);
@@ -1033,6 +1038,7 @@ export function TimelineClipInspector({
                   {generationBinding.referenceSetIds.length} reference set
                   {generationBinding.referenceSetIds.length === 1 ? '' : 's'}, {generationBinding.variantIds.length}{' '}
                   variant{generationBinding.variantIds.length === 1 ? '' : 's'}
+                  {boundLoraCount > 0 ? `, ${boundLoraCount} LoRA${boundLoraCount === 1 ? '' : 's'}` : null}
                 </dd>
               </dl>
 
@@ -1075,6 +1081,9 @@ export function TimelineClipInspector({
                   <span className="text-status-error">{aiActionError}</span>
                 </p>
               ) : null}
+              {aiActionNotices.map((notice) => (
+                <p key={notice} className="mt-3 type-caption">{notice}</p>
+              ))}
             </>
           ) : (
             <p className="mt-3 type-caption">

@@ -5,11 +5,22 @@ import type { AppState } from '@/store/appStore.types';
 import type { AssetRecord, AssetJobStatus } from '@/types/assets';
 import type { JobStatus, UserAccountsSnapshot } from '@/types/electron';
 import type { MediaAsset, ReferenceSet } from '@/types/media';
-import type { ImageGenerationRequestPayload, PromptHistoryEntry } from '@/types/generation';
+import type {
+  AccelerationRequestPayload,
+  ImageGenerationRequestPayload,
+  LoraSelectionPayload,
+  PromptHistoryEntry,
+} from '@/types/generation';
 import type { ClipGenerationBinding, TimelineClip, TimelineSequence, TimelineTrack } from '@/types/timeline';
 import { computeDimensions } from '@/types/resolution';
-import { SVD_REFERENCE_ERROR } from '@/features/generate/validation';
+import { SVD_REFERENCE_ERROR, videoModelUsesInputImage } from '@/features/generate/validation';
+import {
+  fromAccelerationResult,
+  toAccelerationRequestPayload,
+} from '@/features/generation/accelerationRequest';
+import { VIDEO_DURATION_MAX_SECONDS, VIDEO_DURATION_MIN_SECONDS } from '@/features/generation/requestLimits';
 import { resolveCanvasControlLayers } from '@/features/generation/resolveCanvasControlLayers';
+import { collectRunNotices } from '@/features/generation/runNotices';
 import {
   getActiveUserAccount,
   isHostedStillImageRoute,
@@ -20,6 +31,11 @@ import {
 import { getOutputAssetId, resolveOutputRoot } from '@/features/workflow/runWorkflowExecution';
 import { DEFAULT_POLL_INTERVAL_MS, watchJob } from '@/features/jobs/watchJob';
 import { resolveAssetThumbnail, resolveStoredAssetPath, toPreviewUrl } from '@/features/assets/assetRecords';
+import {
+  HUGGINGFACE_VIDEO_LORA_UNSUPPORTED_MESSAGE,
+  OPENROUTER_LORA_UNSUPPORTED_MESSAGE,
+  resolveHuggingFaceLoraAdapter,
+} from '../../../shared/hostedLoraRouting';
 
 type TimelineStore = UseBoundStore<StoreApi<AppState>>;
 
@@ -32,6 +48,8 @@ export const TIMELINE_JOB_LOST_MESSAGE =
   'Lost connection to the AI backend while the timeline job was running. Please retry.';
 export const TIMELINE_JOB_STALLED_MESSAGE =
   'The timeline job stopped reporting progress and was given up on. Please retry.';
+export const START_FRAME_NOT_SAVED_MESSAGE =
+  'This clip was made from a Start Frame, and the frame is not saved with the clip. Set it again in Generate to make a new variant.';
 
 type GenerationType = 'image' | 'video';
 type TimelineGenerationOperation = 'generate' | 'regenerate' | 'variant' | 'extend' | 'retake';
@@ -60,6 +78,8 @@ interface TimelineGenerationElectronApi {
       steps?: number;
       model?: string;
       seed?: number;
+      loras?: LoraSelectionPayload[];
+      acceleration_settings?: AccelerationRequestPayload;
     }) => Promise<{ success: boolean; jobId?: string; error?: string }>;
     getStatus: (jobId: string) => Promise<JobStatus>;
     cancel: (jobId: string) => Promise<{ success: boolean; error?: string }>;
@@ -87,6 +107,14 @@ interface TimelineGenerationInput {
   fps?: number;
   sourceMediaAssetId?: string | null;
   referenceSetIds?: string[];
+  /** The LoRA mix. An empty list means none; leave it out to reuse the clip's own. */
+  loras?: LoraSelectionPayload[];
+  /** Strength of an inpaint or reference pass; not sent without one. */
+  denoisingStrength?: number;
+  /** An explicit image-to-video frame (a data URL). It is never written to a record. */
+  startFrameImage?: string | null;
+  /** Run this one image on a hosted provider, whatever the account's saved route. */
+  providerOverride?: 'openrouter' | 'huggingface' | null;
 }
 
 interface TimelineGenerationStatusPatch {
@@ -131,6 +159,9 @@ interface ResolvedTimelineGenerationInput {
   fps: number;
   sourceMediaAssetId: string | null;
   referenceSetIds: string[];
+  loras: LoraSelectionPayload[];
+  denoisingStrength: number | undefined;
+  usesStartFrame: boolean;
 }
 
 interface TimelineGenerationRunResult {
@@ -139,6 +170,8 @@ interface TimelineGenerationRunResult {
   outputAssetId: string | null;
   bindingId: string | null;
   retakeTakeId: string | null;
+  /** What the run did differently from what was asked, such as a LoRA it left out. */
+  notices: string[];
 }
 
 export async function runTimelineClipGeneration({
@@ -161,6 +194,7 @@ export async function runTimelineClipGeneration({
       outputAssetId: null,
       bindingId: null,
       retakeTakeId: null,
+      notices: [],
     };
   }
 
@@ -176,7 +210,8 @@ export async function runTimelineClipGeneration({
   }
   const accountSnapshot = await electron.accounts.list().catch(() => null);
   const activeAccount = getActiveUserAccount(accountSnapshot);
-  const stillImageRoute = resolveStillImageRoute(activeAccount);
+  const providerOverride = input?.providerOverride ?? null;
+  const stillImageRoute = resolveStillImageRoute(activeAccount, providerOverride);
   const videoRoute = resolveVideoRoute(activeAccount);
 
   const existingBinding = targetClip?.generationBindingId
@@ -229,7 +264,7 @@ export async function runTimelineClipGeneration({
       ? {
           ...resolved,
           generationType: 'video',
-          duration: Math.max(0.12, (targetRetakeRange.endMs - targetRetakeRange.startMs) / 1000),
+          duration: resolveRetakeSeconds(targetRetakeRange.endMs - targetRetakeRange.startMs),
         }
       : resolved;
   // Re-resolve the request model against the active route. The runner is the
@@ -286,9 +321,33 @@ export async function runTimelineClipGeneration({
     throw new Error('Extend Shot is only available for motion clips.');
   }
 
+  const { loras } = providerResolved;
+  let huggingFaceLoraAdapter: string | null = null;
+  if (loras.length > 0 && hostedRoute) {
+    // A hosted route that cannot run the mix refuses it here: a run without
+    // the LoRAs the user picked is a wrong result, not a fallback.
+    if (providerResolved.generationType === 'video') {
+      throw new Error(HUGGINGFACE_VIDEO_LORA_UNSUPPORTED_MESSAGE);
+    }
+    if (activeRoute.provider === 'openrouter') {
+      throw new Error(OPENROUTER_LORA_UNSUPPORTED_MESSAGE);
+    }
+    const decision = resolveHuggingFaceLoraAdapter(loras, state.availableModels);
+    if (!decision.ok) {
+      throw new Error(decision.reason);
+    }
+    huggingFaceLoraAdapter = decision.adapterRepoId;
+  }
+
+  // Hosted video is prompt-only, so no image input is resolved for it.
+  const startFrameImage =
+    providerResolved.generationType === 'video' && !hostedRoute ? input?.startFrameImage ?? null : null;
+  if (providerResolved.usesStartFrame && !startFrameImage && !hostedRoute) {
+    throw new Error(START_FRAME_NOT_SAVED_MESSAGE);
+  }
   const sourceImagePath =
-    providerResolved.generationType === 'video'
-      ? resolveVideoSourcePath({
+    providerResolved.generationType === 'video' && !hostedRoute
+      ? startFrameImage ?? resolveVideoSourcePath({
           state,
           clip: targetClip,
           binding: existingBinding,
@@ -374,6 +433,10 @@ export async function runTimelineClipGeneration({
     throw error;
   }
 
+  // Acceleration is a setting of the local engine; a hosted provider has none.
+  const accelerationPayload = hostedRoute
+    ? {}
+    : { acceleration_settings: toAccelerationRequestPayload(state.accelerationSettings) };
   const submitPayload =
     providerResolved.generationType === 'video'
       ? {
@@ -386,6 +449,8 @@ export async function runTimelineClipGeneration({
           steps: providerResolved.steps,
           model: providerResolved.model,
           seed: providerResolved.seed === -1 ? undefined : providerResolved.seed,
+          ...(loras.length ? { loras } : {}),
+          ...accelerationPayload,
         }
       : {
           prompt: providerResolved.prompt,
@@ -410,6 +475,14 @@ export async function runTimelineClipGeneration({
                 inpaint: canvasControlLayers.inpaint,
               }
             : {}),
+          ...(providerResolved.denoisingStrength !== undefined &&
+          (canvasControlLayers?.referenceImages.length || canvasControlLayers?.inpaint)
+            ? { denoising_strength: providerResolved.denoisingStrength }
+            : {}),
+          ...(loras.length ? { loras } : {}),
+          ...(huggingFaceLoraAdapter ? { __huggingFaceLoraAdapter: huggingFaceLoraAdapter } : {}),
+          ...(providerOverride ? { __providerOverride: providerOverride } : {}),
+          ...accelerationPayload,
         };
 
   // submitPayload is built from the same generationType branch above, so the
@@ -466,6 +539,9 @@ export async function runTimelineClipGeneration({
 
   const jobParams = {
     ...submitPayload,
+    // Job and asset params are persisted, and a frame can be megabytes: the
+    // record notes that a Start Frame was used, never its bytes.
+    ...(startFrameImage ? { image_path: undefined, start_frame: true } : {}),
     output_root: outputRoot,
     source: 'timeline',
     timelineOperation: operation,
@@ -581,6 +657,7 @@ export async function runTimelineClipGeneration({
       outputAssetId: null,
       bindingId: nextBindingBase?.id ?? null,
       retakeTakeId,
+      notices: [],
     };
   }
 
@@ -642,6 +719,7 @@ export async function runTimelineClipGeneration({
       outputAssetId: null,
       bindingId: nextBindingBase?.id ?? null,
       retakeTakeId,
+      notices: [],
     };
   }
 
@@ -694,6 +772,9 @@ export async function runTimelineClipGeneration({
     },
   };
   state.syncAssetsFromJobStatus(finalJobStatus);
+  if (!hostedRoute) {
+    state.setLastAppliedAcceleration(fromAccelerationResult(finalStatus.result?.acceleration));
+  }
 
   const outputAssetId = getOutputAssetId(finalStatus);
   const outputRecord = outputAssetId
@@ -856,7 +937,22 @@ export async function runTimelineClipGeneration({
     outputAssetId,
     bindingId: resultingBindingId,
     retakeTakeId,
+    notices: collectRunNotices(finalStatus.result, store.getState().availableModels),
   };
+}
+
+/**
+ * The backend renders whole seconds, so a retake asks for the shortest run
+ * that covers its range; playback uses only the range itself.
+ */
+function resolveRetakeSeconds(rangeMs: number) {
+  const seconds = Math.max(VIDEO_DURATION_MIN_SECONDS, Math.ceil(rangeMs / 1000));
+  if (seconds > VIDEO_DURATION_MAX_SECONDS) {
+    throw new Error(
+      `A retake range can be at most ${VIDEO_DURATION_MAX_SECONDS} seconds long. Shorten the range and try again.`,
+    );
+  }
+  return seconds;
 }
 
 function resolveTargetClip(state: AppState, clipId?: string) {
@@ -925,6 +1021,16 @@ function resolveGenerationInput({
   const duration =
     input?.duration ?? getNumberSetting(binding, 'duration') ?? state.advancedGeneration.duration;
   const fps = input?.fps ?? getNumberSetting(binding, 'fps') ?? state.advancedGeneration.fps;
+  // A clip records the mix it was made with, so its AI actions repeat it. An
+  // empty mix from the panel is a choice, not a gap to fill from the record.
+  const loras = input?.loras ?? getLoraSetting(binding);
+  const denoisingStrength = input?.denoisingStrength ?? getNumberSetting(binding, 'denoisingStrength');
+  // A run from the panel states its own source; only a clip's AI action
+  // depends on what the clip was made from.
+  const usesStartFrame =
+    generationType === 'video' &&
+    videoModelUsesInputImage(model, state.availableModels) &&
+    (input?.generationType ? Boolean(input.startFrameImage) : binding?.settings.startFrame === true);
   const referenceSetIds =
     input?.referenceSetIds ?? collectReferenceSetIds(state, project?.id ?? null, scene?.id ?? null, clip, binding);
 
@@ -946,6 +1052,9 @@ function resolveGenerationInput({
       getStringSetting(binding, 'sourceMediaAssetId') ??
       resolveClipSourceMediaAssetId(state, clip),
     referenceSetIds,
+    loras,
+    denoisingStrength,
+    usesStartFrame,
   };
 }
 
@@ -1051,9 +1160,13 @@ function resolvePrimaryReferencePath(
     generationType === 'video'
       ? ['motion', 'composition', 'character', 'style', 'pose']
       : ['composition', 'style', 'character', 'pose', 'motion'];
+  // Narrowest scope first, the order the Generate panel resolves and names its
+  // primary reference in; the store keeps the sets in creation order.
+  const scopePriority: ReferenceSet['scope'][] = ['adhoc', 'clip', 'scene', 'project'];
 
   const items = referenceSets
     .filter((referenceSet) => referenceSetIds.includes(referenceSet.id))
+    .sort((left, right) => scopePriority.indexOf(left.scope) - scopePriority.indexOf(right.scope))
     .flatMap((referenceSet, scopeIndex) =>
       referenceSet.items
         .map((item) => {
@@ -1180,6 +1293,9 @@ function buildBindingSettings(
     sourceMediaAssetId: resolved.sourceMediaAssetId,
     sourceClipId,
     operation,
+    loras: resolved.loras,
+    ...(resolved.denoisingStrength !== undefined ? { denoisingStrength: resolved.denoisingStrength } : {}),
+    ...(resolved.usesStartFrame ? { startFrame: true } : {}),
   };
 }
 
@@ -1257,6 +1373,17 @@ function patchBindingIfPresent(
 function getNumberSetting(binding: ClipGenerationBinding | null, key: string) {
   const value = binding?.settings[key];
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
+function getLoraSetting(binding: ClipGenerationBinding | null): LoraSelectionPayload[] {
+  const value = binding?.settings.loras;
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value.flatMap((entry: unknown) => {
+    const { id, weight } = (entry ?? {}) as { id?: unknown; weight?: unknown };
+    return typeof id === 'string' && typeof weight === 'number' && Number.isFinite(weight) ? [{ id, weight }] : [];
+  });
 }
 
 function getStringSetting(binding: ClipGenerationBinding | null, key: string) {

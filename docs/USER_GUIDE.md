@@ -421,7 +421,7 @@ written as MP4.
 - **Reference images for a still** are also layers on the **Control** tab: choose
   **Add Reference Layer**, put the full path of an image file in **Source Path**,
   and draw a mask. One visible reference layer runs image-to-image over the whole
-  frame, controlled by **Denoising strength** (0 to 1, default 0.75; lower stays
+  frame, controlled by **Denoising strength** (0.05 to 1, default 0.75; lower stays
   closer to the source); two or more condition the render through IP-Adapter
   (SD 1.5, SDXL, and FLUX.1 [dev] once downloaded).
 - **Reference Inputs** on the Generate panel (Current Run, the active scene, or
@@ -758,8 +758,8 @@ video and audio tracks.
   one.
 - **Retakes**: select a video clip and choose **Retake**, mark the part to redo
   with **In** and **Out**, choose **Create**, then **Done**. **Generate Retake**
-  in the clip inspector makes a new take, and each take offers **Accept** and
-  **Reject**; **Revert** goes back to the original. Clips that were generated
+  in the clip inspector makes a new take of up to 10 seconds, and each take
+  offers **Accept** and **Reject**; **Revert** goes back to the original. Clips that were generated
   also offer **Regenerate In Place**, **Create Variant** and **Extend Shot**.
 - **Export MP4** renders the sequence (or its range) to H.264 video with AAC
   audio. Export runs on the local engine, so it needs the backend running.
