@@ -25,6 +25,11 @@ export interface ModelInfo {
   format?: string | null;
 }
 
+/** On disk and usable. The registry also lists catalog models that are not. */
+export function isModelInstalled(model: Pick<ModelInfo, 'status'>): boolean {
+  return model.status === 'ready';
+}
+
 /**
  * The Foundry's atomic unit. A superset of ModelInfo - a ModelRecord is
  * always assignable where a ModelInfo is expected (M1 reuses ModelStatus).

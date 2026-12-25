@@ -244,11 +244,12 @@ export function EditPropertiesPanel() {
     [],
   );
 
-  // The Crop tool's controls live in the Crop tab: picking the tool (strip or
-  // C key) opens it. Keyed on the tool alone so the tab can still be left.
+  // The Crop and Text tools' controls live in their tabs: picking the tool
+  // (strip, or the C or X key) opens its tab. Keyed on the tool alone so the
+  // tab can still be left.
   useEffect(() => {
-    if (activeEditTool === 'crop') {
-      setActiveTab('crop');
+    if (activeEditTool === 'crop' || activeEditTool === 'text') {
+      setActiveTab(activeEditTool);
     }
   }, [activeEditTool]);
 

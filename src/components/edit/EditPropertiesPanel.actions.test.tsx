@@ -109,6 +109,14 @@ describe('EditPropertiesPanel actions', () => {
     expect(screen.getByRole('tab', { name: /crop/i })).toHaveAttribute('aria-selected', 'true');
   });
 
+  it('opens the Text tab when the Text tool is picked', () => {
+    render(<EditPropertiesPanel />);
+    act(() => {
+      useAppStore.getState().setActiveEditTool('text');
+    });
+    expect(screen.getByRole('tab', { name: /^text$/i })).toHaveAttribute('aria-selected', 'true');
+  });
+
   it('sizes the crop from the latest image, even when an older one loads last', async () => {
     // Each image loads only when the test says so, in any order.
     class ControlledImage {

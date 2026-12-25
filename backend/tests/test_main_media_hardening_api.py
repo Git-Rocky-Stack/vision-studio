@@ -234,6 +234,34 @@ def test_export_closes_video_readers_even_when_encoding_fails(outputs, monkeypat
     assert _FakeReader.instances and all(r.closed for r in _FakeReader.instances)
 
 
+def _written_size(path):
+    reader = main.imageio.get_reader(str(path))
+    try:
+        return tuple(reader.get_meta_data()["source_size"])
+    finally:
+        reader.close()
+
+
+def test_export_writes_the_requested_size(outputs):
+    # 1080 is not a multiple of 16: imageio's default block size wrote 1088.
+    still = outputs / "imports" / "still.png"
+    main.Image.new("RGB", (64, 64), "navy").save(still)
+    target = outputs / "cut.mp4"
+    main.export_timeline_video_file(main.TimelineExportRequest(
+        output_path=str(target), width=1920, height=1080,
+        frames=[{"layers": [{"source_path": str(still), "media_type": "image"}]}]))
+    assert _written_size(target) == (1920, 1080)
+
+
+def test_generated_video_keeps_a_size_that_is_not_a_multiple_of_16(outputs):
+    from utils.direct_video_generator import DirectVideoGenerator
+
+    target = outputs / "clip.mp4"
+    frames = [main.Image.new("RGB", (1000, 568), "navy")] * 2
+    DirectVideoGenerator._export_frames_to_video(None, frames, str(target), 12)
+    assert _written_size(target) == (1000, 568)
+
+
 # --- B15: ffmpeg mux has a timeout and honors cancel ------------------------------------
 
 def _sleeper(seconds: float):

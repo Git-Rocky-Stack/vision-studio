@@ -35,6 +35,12 @@ def test_system_info_reports_the_availability_contract():
             assert isinstance(entry["reason"], str) and entry["reason"]
 
 
+def test_models_count_leaves_out_catalog_models_that_are_not_installed(monkeypatch):
+    records = [{"status": "ready"}, {"status": "not_found"}, {"status": "downloading"}, {"status": "ready"}]
+    monkeypatch.setattr(main.model_registry, "list_records", lambda: records)
+    assert TestClient(main.app).get("/api/system/info").json()["models_count"] == 2
+
+
 def test_availability_composes_accelerator_and_retrieval(monkeypatch):
     seen = {}
 

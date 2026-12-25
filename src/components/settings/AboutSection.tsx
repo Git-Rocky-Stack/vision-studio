@@ -60,7 +60,7 @@ function updateStatusLine(status: UpdaterStatus | null): string {
   if (status === null) return 'Automatic updates run in the installed app.';
   switch (status.state) {
     case 'disabled':
-      return 'Automatic updates run in the installed app.';
+      return status.message ?? 'Automatic updates run in the installed app.';
     case 'checking':
       return 'Checking for updates';
     case 'available':

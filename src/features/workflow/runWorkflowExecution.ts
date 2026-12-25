@@ -1,6 +1,7 @@
 import type { StoreApi, UseBoundStore } from 'zustand';
 
 import type { AppState } from '@/store/appStore.types';
+import { viewerItemIdForAsset } from '@/features/assets/assetRecords';
 import { useAppStore } from '@/store/appStore';
 import type { JobStatus, GenerationParams, UserAccountsSnapshot } from '@/types/electron';
 import type { WorkflowExecutionSummary } from '@/types/workflow';
@@ -323,7 +324,7 @@ async function followWorkflowRun({
 
       const outputAssetId = getOutputAssetId(finalStatus);
       if (outputAssetId) {
-        state.setActiveViewerItemId(outputAssetId);
+        state.setActiveViewerItemId(viewerItemIdForAsset(outputAssetId));
         state.setCenterView('viewer');
       }
 

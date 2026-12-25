@@ -3,6 +3,7 @@ import { cn } from '@/utils/cn';
 import { withAlpha } from '@/utils/colorUtils';
 import { useAppStore } from '@/store/appStore';
 import { Button } from '@/components/ui/Button';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { useFocusWhen } from '@/hooks/useFocusWhen';
 import { Led } from '@/components/hardware';
 import { DisclosureState } from '@/components/ui/DisclosureState';
@@ -52,6 +53,19 @@ export function StylePresetsBar({ activePresets, onTogglePreset }: StylePresetsB
   // effective state; inverting the raw value made the first click a no-op.
   const toggleGroup = (cat: string) => {
     setCollapsed((prev) => ({ ...prev, [cat]: prev[cat] === false }));
+  };
+
+  const [pendingRemoval, setPendingRemoval] = useState<{ id: string; name: string; modifier: string } | null>(null);
+
+  // An applied style is switched off first, which takes its wording back out
+  // of the prompt: once the style is gone there is nothing left to switch off.
+  const confirmRemoval = () => {
+    if (!pendingRemoval) return;
+    if (activePresets.includes(pendingRemoval.id)) {
+      onTogglePreset(pendingRemoval.id, pendingRemoval.modifier);
+    }
+    removeCustomStylePreset(pendingRemoval.id);
+    setPendingRemoval(null);
   };
 
   // Add Style popover
@@ -174,7 +188,7 @@ export function StylePresetsBar({ activePresets, onTogglePreset }: StylePresetsB
                         {preset.isCustom && (
                           <button
                             type="button"
-                            onClick={() => removeCustomStylePreset(preset.id)}
+                            onClick={() => setPendingRemoval({ id: preset.id, name: preset.name, modifier: preset.modifier })}
                             aria-label={`Remove style ${preset.name}`}
                             className="mono-label ml-0.5 h-7 rounded-md px-1.5 text-text-muted transition hover:bg-elevated hover:text-status-error"
                           >
@@ -190,6 +204,17 @@ export function StylePresetsBar({ activePresets, onTogglePreset }: StylePresetsB
           );
         })}
       </div>
+
+      <ConfirmDialog
+        open={pendingRemoval !== null}
+        title="Remove style"
+        message={`Remove the style "${pendingRemoval?.name ?? ''}"? Its wording also leaves the prompt if it is applied.`}
+        confirmLabel="Remove"
+        cancelLabel="Cancel"
+        variant="danger"
+        onConfirm={confirmRemoval}
+        onCancel={() => setPendingRemoval(null)}
+      />
 
       {/* Add custom preset */}
       <div className="relative" ref={popoverRef}>

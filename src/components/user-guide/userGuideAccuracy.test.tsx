@@ -466,9 +466,8 @@ describe('User Guide accuracy', () => {
     expect(text).toContain(`width up to ${stroke?.[1]}`);
     expect([TEXT_LAYER_DEFAULT_STYLE.shadowEnabled, TEXT_LAYER_DEFAULT_STYLE.strokeEnabled]).toEqual([false, false]);
     expect(text).toMatch(/Both start off/);
-    // EditCanvas.tsx gives the text tool a cursor and nothing else.
-    expect(sourceOf('src/components/edit/EditCanvas.tsx')).not.toMatch(/activeEditTool === 'text'/);
-    expect(text).toMatch(/The Text tool \(X\) only changes the pointer/);
+    expect(sourceOf('src/components/edit/EditPropertiesPanel.tsx')).toMatch(/activeEditTool === 'text'/);
+    expect(text).toMatch(/The Text tool \(X\) opens this tab/);
   });
 
   it('describes filter Intensity and Stack filters as the pixel pipeline applies them', () => {

@@ -78,6 +78,17 @@ describe('PerformancePanel', () => {
       }
     });
 
+    it('ends the reason with one full stop, whether or not the backend sent one', () => {
+      reportAvailability({
+        quantization: { available: false, reason: 'optimum-quanto is not installed.' },
+        tensorrt: { available: false, reason: 'No model family has been verified for TensorRT yet' },
+      });
+      render(<PerformancePanel />);
+
+      expect(screen.getByText(/verified for TensorRT yet\. Generations run without it\./)).toBeInTheDocument();
+      expect(screen.getByText(/is not installed\. Generations run without it\./)).toBeInTheDocument();
+    });
+
     it('disables quantization and TensorRT up front with the reason when the build lacks them', () => {
       reportAvailability({
         quantization: { available: false, reason: 'optimum-quanto is not installed.' },
