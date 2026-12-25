@@ -479,6 +479,28 @@ describe('DockviewLayout', () => {
     });
   });
 
+  it('draws the overlay on the Generate stage, where its control is', async () => {
+    useAppStore.setState({ activeTab: 'generate', centerView: 'canvas', iterationView: 'panel' });
+    render(<DockviewLayout />);
+    await screen.findByTestId('timeline-playback-preview');
+    expect(screen.queryByTestId('mock-canvas')).not.toBeInTheDocument();
+
+    act(() => useAppStore.setState({ iterationView: 'overlay' }));
+
+    expect(await screen.findByTestId('mock-canvas')).toBeInTheDocument();
+    expect(screen.queryByTestId('timeline-playback-preview')).not.toBeInTheDocument();
+  });
+
+  it('lets the Viewer open while the overlay is selected', async () => {
+    useAppStore.setState({ activeTab: 'generate', centerView: 'canvas', iterationView: 'overlay' });
+    render(<DockviewLayout />);
+
+    fireEvent.click(await screen.findByTestId('center-tab-viewer'));
+
+    expect(useAppStore.getState().centerView).toBe('viewer');
+    expect(screen.getByTestId('center-tab-viewer')).toHaveAttribute('aria-selected', 'true');
+  });
+
   it('supports keyboard resizing for the left dock splitter', async () => {
     const user = userEvent.setup();
     useAppStore.setState({ activeTab: 'generate' });

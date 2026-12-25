@@ -154,11 +154,15 @@ export async function createMainProcessServices({
 
   // Async since Electron 45: the store key is unwrapped with
   // safeStorage.decryptStringAsync (the sync API is removed in Electron 46).
+  let resetSettingsKeptAt: string | null = null;
   const store = await createSecureStore<StoreSchema>({
     Store,
     safeStorage,
     userDataPath: app.getPath('userData'),
     logger,
+    onSettingsReset: (keptAt) => {
+      resetSettingsKeptAt = keptAt;
+    },
     options: {
       defaults: {
         recentProjects: [],
@@ -354,6 +358,18 @@ export async function createMainProcessServices({
     outputRoots.rememberOutputRoot(outputRoots.getResolvedOutputDirectory());
 
     openWindow();
+
+    if (resetSettingsKeptAt) {
+      void showMessageBox({
+        type: 'warning',
+        title: 'Settings Reset',
+        message: 'Your settings could not be read, so Vision Studio started with the defaults',
+        detail: `No project or image was deleted. Set your output folder and add your provider accounts again in Settings.\n\nThe old settings file was kept at:\n${resetSettingsKeptAt}`,
+        buttons: ['OK'],
+      }).catch((error: unknown) => {
+        logger.error('Could not show the settings reset notice:', error);
+      });
+    }
 
     if (shouldAutostartBackend()) {
       const started = await backend.start();

@@ -2,7 +2,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { makeRateLimitedStatus } from '@/features/jobs/rateLimitedStatus.testutil';
 import { useAppStore } from '@/store/appStore';
-import { runTimelineClipGeneration } from './runTimelineClipGeneration';
+import { START_FRAME_NOT_SAVED_MESSAGE, runTimelineClipGeneration } from './runTimelineClipGeneration';
+import {
+  HUGGINGFACE_VIDEO_LORA_UNSUPPORTED_MESSAGE,
+  OPENROUTER_LORA_UNSUPPORTED_MESSAGE,
+} from '../../../shared/hostedLoraRouting';
 
 describe('runTimelineClipGeneration', () => {
   beforeEach(() => {
@@ -267,7 +271,7 @@ describe('runTimelineClipGeneration', () => {
       expect.objectContaining({
         prompt: 'make the hand motion cleaner',
         image_path: 'C:/vision-studio-output/source/frame.png',
-        duration: 1.25,
+        duration: 2,
       }),
     );
     expect(result.cancelled).toBe(false);
@@ -1176,6 +1180,429 @@ describe('runTimelineClipGeneration', () => {
 
     // Pre-abort bails before submit, so we have no jobId to cancel.
     expect(electron.generation.cancel).not.toHaveBeenCalled();
+  });
+  describe('carries every Generate setting into the timeline run', () => {
+    const imageInput = {
+      prompt: 'hero portrait',
+      generationType: 'image' as const,
+      model: 'sdxl',
+      width: 1024,
+      height: 1024,
+      steps: 25,
+      cfgScale: 7,
+      scheduler: 'Euler a',
+      seed: 9,
+    };
+    const videoInput = {
+      ...imageInput,
+      generationType: 'video' as const,
+      model: 'ltx-video',
+      duration: 4,
+      fps: 24,
+    };
+    const loras = [
+      { id: 'lora-a', weight: 0.8 },
+      { id: 'lora-b', weight: 0.35 },
+    ];
+
+    function completed(jobId: string, type: 'image' | 'video', result: Record<string, unknown> = {}) {
+      return {
+        job_id: jobId,
+        status: 'completed',
+        type,
+        created_at: '2026-04-23T08:30:00.000Z',
+        completed_at: '2026-04-23T08:30:03.000Z',
+        progress: 100,
+        result:
+          type === 'video'
+            ? { video: `/outputs/${jobId}/shot.mp4`, duration: 4, ...result }
+            : { images: [`/outputs/${jobId}/frame.png`], ...result },
+      };
+    }
+
+    function sentImage(electron: ReturnType<typeof makeElectronGenerationMock>) {
+      return electron.generation.generateImage.mock.calls[0][0] as Record<string, unknown>;
+    }
+
+    function sentVideo(electron: ReturnType<typeof makeElectronGenerationMock>) {
+      return electron.generation.generateVideo.mock.calls[0][0] as Record<string, unknown>;
+    }
+
+    it.each(['image', 'video'] as const)('sends the LoRA mix with a %s run and records it on the clip', async (type) => {
+      const { sequence, clip } = seedImageTimelineClip();
+      const electron = makeElectronGenerationMock({
+        submitImage: { success: true, jobId: 'lora-job' },
+        submitVideo: { success: true, jobId: 'lora-job' },
+        statuses: [completed('lora-job', type)],
+      });
+
+      const result = await runTimelineClipGeneration({
+        clipId: clip.id,
+        sequenceId: sequence.id,
+        input: { ...(type === 'image' ? imageInput : videoInput), loras },
+        electron,
+        pollIntervalMs: 0,
+      });
+
+      expect((type === 'image' ? sentImage(electron) : sentVideo(electron)).loras).toEqual(loras);
+      const binding = useAppStore.getState().clipGenerationBindings.find((item) => item.id === result.bindingId)!;
+      expect(binding.settings.loras).toEqual(loras);
+    });
+
+    it('sends CLIP Skip 2, records it on the clip and leaves the default out', async () => {
+      const { sequence, clip } = seedImageTimelineClip();
+      const electron = makeElectronGenerationMock({ statuses: [completed('timeline-image-job', 'image')] });
+
+      const result = await runTimelineClipGeneration({
+        clipId: clip.id,
+        sequenceId: sequence.id,
+        input: { ...imageInput, clipSkip: 2 },
+        electron,
+        pollIntervalMs: 0,
+      });
+
+      expect(sentImage(electron).clip_skip).toBe(2);
+      const binding = useAppStore.getState().clipGenerationBindings.find((item) => item.id === result.bindingId)!;
+      expect(binding.settings.clipSkip).toBe(2);
+
+      const plain = makeElectronGenerationMock({ statuses: [completed('timeline-image-job', 'image')] });
+      await runTimelineClipGeneration({
+        clipId: clip.id,
+        sequenceId: sequence.id,
+        input: { ...imageInput, clipSkip: 1 },
+        electron: plain,
+        pollIntervalMs: 0,
+      });
+      expect(sentImage(plain)).not.toHaveProperty('clip_skip');
+    });
+
+    it('leaves loras out of the request when the mix is empty', async () => {
+      const { sequence, clip } = seedImageTimelineClip();
+      const electron = makeElectronGenerationMock({ statuses: [completed('timeline-image-job', 'image')] });
+
+      await runTimelineClipGeneration({
+        clipId: clip.id,
+        sequenceId: sequence.id,
+        input: { ...imageInput, loras: [] },
+        electron,
+        pollIntervalMs: 0,
+      });
+
+      expect(sentImage(electron)).not.toHaveProperty('loras');
+    });
+
+    it.each(['regenerate', 'variant', 'extend', 'retake'] as const)(
+      'reuses the LoRAs a clip was made with on %s',
+      async (operation) => {
+        const { clip, bindingId } = seedAiBoundVideoClip();
+        const state = useAppStore.getState();
+        const binding = state.clipGenerationBindings.find((item) => item.id === bindingId)!;
+        state.upsertClipGenerationBinding({
+          ...binding,
+          model: 'ltx-video',
+          settings: { ...binding.settings, loras },
+        });
+        const range = state.createTimelineClipRetakeRange(clip.id, { startMs: 0, endMs: 2000 })!;
+        const electron = makeElectronGenerationMock({ statuses: [completed('timeline-video-job', 'video')] });
+
+        await runTimelineClipGeneration({
+          operation,
+          clipId: clip.id,
+          ...(operation === 'retake' ? { retakeRangeId: range.id } : {}),
+          electron,
+          pollIntervalMs: 0,
+        });
+
+        expect(sentVideo(electron).loras).toEqual(loras);
+      },
+    );
+
+    it('drops an emptied mix instead of reviving the clip record', async () => {
+      const { clip, bindingId } = seedAiBoundVideoClip();
+      const state = useAppStore.getState();
+      const binding = state.clipGenerationBindings.find((item) => item.id === bindingId)!;
+      state.upsertClipGenerationBinding({ ...binding, settings: { ...binding.settings, loras } });
+      const electron = makeElectronGenerationMock({ statuses: [completed('timeline-video-job', 'video')] });
+
+      await runTimelineClipGeneration({
+        clipId: clip.id,
+        input: { ...videoInput, loras: [] },
+        electron,
+        pollIntervalMs: 0,
+      });
+
+      expect(sentVideo(electron)).not.toHaveProperty('loras');
+    });
+
+    it('refuses LoRAs on the OpenRouter route instead of running without them', async () => {
+      const { sequence, clip } = seedImageTimelineClip();
+      const electron = makeElectronGenerationMock({ openRouterImageEnabled: true });
+
+      await expect(
+        runTimelineClipGeneration({
+          clipId: clip.id,
+          sequenceId: sequence.id,
+          input: { ...imageInput, loras },
+          electron,
+          pollIntervalMs: 0,
+        }),
+      ).rejects.toThrow(OPENROUTER_LORA_UNSUPPORTED_MESSAGE);
+      expect(electron.generation.generateImage).not.toHaveBeenCalled();
+    });
+
+    it('resolves the one LoRA the HuggingFace image route can run, and refuses a stack', async () => {
+      useAppStore.setState({
+        availableModels: [
+          {
+            id: 'lora-hub', name: 'Hub LoRA', artifact_type: 'lora', capability: 'image',
+            base_architecture: 'flux', source: 'huggingface', repo_id: 'org/hub-lora', revision: null,
+            aux_repo_id: null, size: '', status: 'ready', tier: 'compatible', quality: 'balanced',
+            runtime: 'local', hardware_class: 'creator', vram: '', description: '', license: null, gated: false,
+          },
+        ],
+      });
+      const { sequence, clip } = seedImageTimelineClip();
+      const electron = makeElectronGenerationMock({
+        huggingFaceImageEnabled: true,
+        statuses: [completed('timeline-image-job', 'image')],
+      });
+      const run = (mix: typeof loras) =>
+        runTimelineClipGeneration({
+          clipId: clip.id,
+          sequenceId: sequence.id,
+          input: { ...imageInput, loras: mix },
+          electron,
+          pollIntervalMs: 0,
+        });
+
+      await expect(run(loras)).rejects.toThrow('exactly one LoRA');
+      expect(electron.generation.generateImage).not.toHaveBeenCalled();
+
+      await run([{ id: 'lora-hub', weight: 1 }]);
+      expect(sentImage(electron)).toMatchObject({
+        loras: [{ id: 'lora-hub', weight: 1 }],
+        __huggingFaceLoraAdapter: 'org/hub-lora',
+      });
+    });
+
+    it('refuses LoRAs on the HuggingFace video route instead of running without them', async () => {
+      const { sequence, clip } = seedImageTimelineClip();
+      const electron = makeElectronGenerationMock({ huggingFaceVideoEnabled: true });
+
+      await expect(
+        runTimelineClipGeneration({
+          clipId: clip.id,
+          sequenceId: sequence.id,
+          input: { ...videoInput, loras },
+          electron,
+          pollIntervalMs: 0,
+        }),
+      ).rejects.toThrow(HUGGINGFACE_VIDEO_LORA_UNSUPPORTED_MESSAGE);
+      expect(electron.generation.generateVideo).not.toHaveBeenCalled();
+    });
+
+    it('honours a one-run provider override while the account stays on Local', async () => {
+      const { sequence, clip } = seedImageTimelineClip();
+      const electron = makeElectronGenerationMock({ statuses: [completed('timeline-image-job', 'image')] });
+      const snapshot = await electron.accounts.list();
+      snapshot.accounts[0].openRouter.apiKeyStored = true;
+      snapshot.accounts[0].preferences.openRouterImageModel = 'google/gemini-2.5-flash-image';
+      electron.accounts.list.mockResolvedValue(snapshot);
+
+      await runTimelineClipGeneration({
+        clipId: clip.id,
+        sequenceId: sequence.id,
+        input: { ...imageInput, providerOverride: 'openrouter' },
+        electron,
+        pollIntervalMs: 0,
+      });
+
+      expect(sentImage(electron)).toMatchObject({
+        model: 'google/gemini-2.5-flash-image',
+        __providerOverride: 'openrouter',
+      });
+    });
+
+    it.each(['image', 'video'] as const)('sends the acceleration settings with a local %s run', async (type) => {
+      const { sequence, clip } = seedImageTimelineClip();
+      useAppStore.setState((state) => ({
+        accelerationSettings: { ...state.accelerationSettings, masterEnable: false },
+      }));
+      const electron = makeElectronGenerationMock({
+        statuses: [
+          completed(`timeline-${type}-job`, type, {
+            acceleration: { applied: ['sdpa'], skipped: [], fell_back: [] },
+          }),
+        ],
+      });
+
+      await runTimelineClipGeneration({
+        clipId: clip.id,
+        sequenceId: sequence.id,
+        input: type === 'image' ? imageInput : videoInput,
+        electron,
+        pollIntervalMs: 0,
+      });
+
+      expect((type === 'image' ? sentImage(electron) : sentVideo(electron)).acceleration_settings).toMatchObject({
+        master_enable: false,
+      });
+      expect(useAppStore.getState().lastAppliedAcceleration?.applied).toEqual(['sdpa']);
+    });
+
+    it('sends the denoising strength with a guided pass only', async () => {
+      const { sequence, clip, scene } = seedImageTimelineClip();
+      const run = async () => {
+        const electron = makeElectronGenerationMock({ statuses: [completed('timeline-image-job', 'image')] });
+        await runTimelineClipGeneration({
+          clipId: clip.id,
+          sequenceId: sequence.id,
+          input: { ...imageInput, denoisingStrength: 0.4 },
+          electron,
+          pollIntervalMs: 0,
+        });
+        return sentImage(electron);
+      };
+
+      expect(await run()).not.toHaveProperty('denoising_strength');
+
+      useAppStore.getState().createCanvasControlLayer(scene.id, {
+        name: 'Repair Mask',
+        type: 'inpaint-mask',
+        mask: {
+          type: 'rectangle',
+          points: [{ x: 10, y: 10 }, { x: 90, y: 10 }, { x: 90, y: 90 }, { x: 10, y: 90 }],
+          bounds: { x: 10, y: 10, width: 80, height: 80 },
+          featherRadius: 2,
+          blendEdges: true,
+        },
+      });
+      expect((await run()).denoising_strength).toBe(0.4);
+    });
+
+    it('animates the Start Frame, keeps its bytes out of every record, and says so on regenerate', async () => {
+      const { sequence, clip } = seedImageTimelineClip();
+      const startFrame = 'data:image/png;base64,U1RBUlRGUkFNRQ==';
+      const electron = makeElectronGenerationMock({ statuses: [completed('timeline-video-job', 'video')] });
+
+      const result = await runTimelineClipGeneration({
+        clipId: clip.id,
+        sequenceId: sequence.id,
+        input: { ...videoInput, model: 'svd', startFrameImage: startFrame },
+        electron,
+        pollIntervalMs: 0,
+      });
+
+      expect(sentVideo(electron).image_path).toBe(startFrame);
+      const state = useAppStore.getState();
+      const recorded = JSON.stringify([
+        state.activeJobs, state.completedJobs, state.assetLibrary, state.mediaAssets, state.clipGenerationBindings,
+      ]);
+      expect(recorded).not.toContain('U1RBUlRGUkFNRQ');
+
+      const again = makeElectronGenerationMock({ statuses: [completed('timeline-video-job', 'video')] });
+      await expect(
+        runTimelineClipGeneration({ operation: 'regenerate', clipId: result.clipId!, electron: again, pollIntervalMs: 0 }),
+      ).rejects.toThrow(START_FRAME_NOT_SAVED_MESSAGE);
+      expect(again.generation.generateVideo).not.toHaveBeenCalled();
+    });
+
+    it('picks the run reference over the scene and board references, whatever their order', async () => {
+      const { project, scene, sequence } = seedImageTimelineClip();
+      const reference = (scope: 'project' | 'scene' | 'adhoc') => ({
+        id: `reference-${scope}`,
+        name: scope,
+        scope,
+        projectId: project.id,
+        sceneId: scope === 'project' ? null : scene.id,
+        clipId: null,
+        items: [
+          { id: `item-${scope}`, slot: 'motion' as const, mediaAssetId: null, path: `C:/refs/${scope}.png`, label: scope, orderIndex: 0 },
+        ],
+        notes: '',
+        tags: [],
+        createdAt: '2026-04-22T00:00:00.000Z',
+        updatedAt: '2026-04-22T00:00:00.000Z',
+      });
+      useAppStore.setState({
+        activeTimelineClipId: null,
+        referenceSets: [reference('project'), reference('scene'), reference('adhoc')],
+      });
+      const electron = makeElectronGenerationMock({ statuses: [completed('timeline-video-job', 'video')] });
+
+      await runTimelineClipGeneration({
+        sequenceId: sequence.id,
+        input: { ...videoInput, model: 'svd' },
+        electron,
+        pollIntervalMs: 0,
+      });
+
+      expect(sentVideo(electron).image_path).toBe('C:/refs/adhoc.png');
+    });
+
+    it.each([
+      [500, 1750, 2],
+      [0, 400, 1],
+      [0, 2000, 2],
+    ])('asks for whole seconds covering a retake of %i to %i ms', async (startMs, endMs, seconds) => {
+      const { clip } = seedAiBoundVideoClip();
+      const range = useAppStore.getState().createTimelineClipRetakeRange(clip.id, { startMs, endMs })!;
+      const electron = makeElectronGenerationMock({ statuses: [completed('timeline-video-job', 'video')] });
+
+      await runTimelineClipGeneration({
+        operation: 'retake',
+        clipId: clip.id,
+        retakeRangeId: range.id,
+        electron,
+        pollIntervalMs: 0,
+      });
+
+      expect(sentVideo(electron).duration).toBe(seconds);
+    });
+
+    it('refuses a retake range longer than one video run can cover', async () => {
+      const { clip } = seedAiBoundVideoClip();
+      const state = useAppStore.getState();
+      state.updateTimelineClip(clip.id, { durationMs: 14_000, sourceOutMs: 14_000 });
+      const range = state.createTimelineClipRetakeRange(clip.id, { startMs: 0, endMs: 12_000 })!;
+      const electron = makeElectronGenerationMock({});
+
+      await expect(
+        runTimelineClipGeneration({
+          operation: 'retake',
+          clipId: clip.id,
+          retakeRangeId: range.id,
+          electron,
+          pollIntervalMs: 0,
+        }),
+      ).rejects.toThrow('at most 10 seconds');
+      expect(electron.generation.generateVideo).not.toHaveBeenCalled();
+    });
+
+    it('returns what the backend left out, so the run never drops a LoRA silently', async () => {
+      const { sequence, clip } = seedImageTimelineClip();
+      const electron = makeElectronGenerationMock({
+        statuses: [
+          completed('timeline-image-job', 'image', {
+            guided: { notices: ['The mask was ignored.'] },
+            loras: { applied: [], skipped: [{ id: 'lora-a', reason: 'not installed' }] },
+          }),
+        ],
+      });
+
+      const result = await runTimelineClipGeneration({
+        clipId: clip.id,
+        sequenceId: sequence.id,
+        input: { ...imageInput, loras: [loras[0]] },
+        electron,
+        pollIntervalMs: 0,
+      });
+
+      expect(result.notices).toEqual([
+        'The mask was ignored.',
+        'The LoRA lora-a was left out of this run: it is not installed.',
+      ]);
+    });
   });
 });
 

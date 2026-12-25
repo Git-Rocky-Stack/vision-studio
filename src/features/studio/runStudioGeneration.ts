@@ -4,6 +4,7 @@ import { useAppStore } from '@/store/appStore';
 import type { AppState } from '@/store/appStore.types';
 import { toPreviewUrl, resolveStoredAssetPath } from '@/features/assets/assetRecords';
 import { toAccelerationRequestPayload } from '@/features/generation/accelerationRequest';
+import { toClipSkipPayload } from '@/features/generation/requestLimits';
 import { resolveOutputRoot } from '@/features/workflow/runWorkflowExecution';
 import { DEFAULT_POLL_INTERVAL_MS, watchJob } from '@/features/jobs/watchJob';
 import type { JobStatus } from '@/types/electron';
@@ -109,6 +110,7 @@ export async function runStudioGeneration({
     seed: seed === -1 ? undefined : seed,
     model,
     scheduler,
+    ...toClipSkipPayload(draft?.clipSkip ?? state.advancedGeneration.clipSkip),
     acceleration_settings: toAccelerationRequestPayload(state.accelerationSettings),
   };
 

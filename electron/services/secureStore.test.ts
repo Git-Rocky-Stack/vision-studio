@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import Conf from 'conf';
 import { createSecureStore } from './secureStore';
 
 type StoreOptions = {
@@ -16,6 +17,10 @@ function createTempUserData() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vision-store-'));
   tmpDirs.push(dir);
   return dir;
+}
+
+function asideFiles(userDataPath: string, name: string) {
+  return fs.readdirSync(userDataPath).filter((entry) => entry.startsWith(name) && entry.includes('.unreadable-'));
 }
 
 function createSafeStorage(available = true, { shouldReEncrypt = false } = {}) {
@@ -314,7 +319,7 @@ describe('createSecureStore', () => {
       expect(fs.existsSync(keyPathIn(userDataPath))).toBe(false);
     });
 
-    it('stays plaintext when the existing key cannot be decrypted', async () => {
+    it('replaces a key the OS can no longer unlock, and keeps the old file', async () => {
       const userDataPath = createTempUserData();
       fs.writeFileSync(keyPathIn(userDataPath), 'garbage');
       const safeStorage = createSafeStorage();
@@ -323,7 +328,102 @@ describe('createSecureStore', () => {
 
       await createSecureStore({ Store: FakeStore, safeStorage, userDataPath, options: {} });
 
-      expect(instances[0].options.encryptionKey).toBeUndefined();
+      expect(instances[0].options.encryptionKey).toBeInstanceOf(Buffer);
+      expect(fs.readFileSync(keyPathIn(userDataPath), 'utf8')).not.toBe('garbage');
+      expect(asideFiles(userDataPath, 'store-encryption-key')).toHaveLength(1);
+    });
+  });
+
+  // Killed within about ten seconds of its first start, the app has its store
+  // key on disk but Chromium has not yet saved the OS key that unlocks it. The
+  // app then failed every later start with "config.json is not valid JSON".
+  // These use the real settings library, whose errors are the point.
+  describe('a settings file that can never be read again', () => {
+    class RealStore extends Conf<Record<string, unknown>> {
+      constructor(options: Record<string, unknown>) {
+        super({ ...options, cwd: realStoreDir } as never);
+      }
+    }
+    let realStoreDir = '';
+    const Store = RealStore as unknown as Parameters<typeof createSecureStore>[0]['Store'];
+    const options = { defaults: { theme: 'dark' } };
+
+    async function seedEncryptedSettings() {
+      realStoreDir = createTempUserData();
+      const store = await createSecureStore({
+        Store, safeStorage: createSafeStorage(), userDataPath: realStoreDir, options,
+      });
+      store.set('theme' as never, 'light' as never);
+      return realStoreDir;
+    }
+
+    it('starts with defaults, keeps the old file and reports it', async () => {
+      const userDataPath = await seedEncryptedSettings();
+      const oldBytes = fs.readFileSync(path.join(userDataPath, 'config.json'));
+      const safeStorage = createSafeStorage();
+      safeStorage.decryptStringAsync.mockRejectedValueOnce(new Error('another OS key'));
+      const onSettingsReset = vi.fn();
+
+      const store = await createSecureStore({ Store, safeStorage, userDataPath, options, onSettingsReset });
+
+      expect(store.get('theme' as never)).toBe('dark');
+      const [aside] = asideFiles(userDataPath, 'config.json');
+      expect(fs.readFileSync(path.join(userDataPath, aside))).toEqual(oldBytes);
+      expect(onSettingsReset).toHaveBeenCalledWith(path.join(userDataPath, aside));
+
+      // The next start is an ordinary one: same key, settings kept.
+      store.set('theme' as never, 'light' as never);
+      const next = await createSecureStore({ Store, safeStorage: createSafeStorage(), userDataPath, options });
+      expect(next.get('theme' as never)).toBe('light');
+    });
+
+    it('recovers from a file a power cut left full of zeros', async () => {
+      const userDataPath = await seedEncryptedSettings();
+      fs.writeFileSync(path.join(userDataPath, 'config.json'), Buffer.alloc(512));
+      const onSettingsReset = vi.fn();
+
+      const store = await createSecureStore({
+        Store, safeStorage: createSafeStorage(), userDataPath, options, onSettingsReset,
+      });
+
+      expect(store.get('theme' as never)).toBe('dark');
+      expect(onSettingsReset).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves the files alone while the OS keychain is unavailable, and says what to do', async () => {
+      const userDataPath = await seedEncryptedSettings();
+      const before = fs.readFileSync(path.join(userDataPath, 'config.json'));
+
+      await expect(
+        createSecureStore({ Store, safeStorage: createSafeStorage(false), userDataPath, options }),
+      ).rejects.toThrow(/keychain is not available.*Unlock it/);
+
+      expect(fs.readFileSync(path.join(userDataPath, 'config.json'))).toEqual(before);
+      expect(asideFiles(userDataPath, '')).toEqual([]);
+      const later = await createSecureStore({ Store, safeStorage: createSafeStorage(), userDataPath, options });
+      expect(later.get('theme' as never)).toBe('light');
+    });
+
+    it('recovers a damaged file on a system that never had a keychain', async () => {
+      realStoreDir = createTempUserData();
+      fs.writeFileSync(path.join(realStoreDir, 'config.json'), Buffer.alloc(512));
+
+      const store = await createSecureStore({
+        Store, safeStorage: createSafeStorage(false), userDataPath: realStoreDir, options,
+      });
+
+      expect(store.get('theme' as never)).toBe('dark');
+      expect(asideFiles(realStoreDir, 'config.json')).toHaveLength(1);
+    });
+
+    it('keeps settings that open normally', async () => {
+      const userDataPath = await seedEncryptedSettings();
+      const onSettingsReset = vi.fn();
+      const store = await createSecureStore({
+        Store, safeStorage: createSafeStorage(), userDataPath, options, onSettingsReset,
+      });
+      expect(store.get('theme' as never)).toBe('light');
+      expect(onSettingsReset).not.toHaveBeenCalled();
     });
   });
 });

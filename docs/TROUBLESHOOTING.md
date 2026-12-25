@@ -61,6 +61,20 @@ PyTorch publishes no macOS x64 wheels for the version the app ships.
   install `libfuse2t64`.
 - The build is made on Ubuntu 22.04 and needs its glibc version or newer.
 
+### "Settings Reset", or "config.json is not valid JSON"
+
+The settings file is encrypted with a key that your system unlocks. When that
+key is lost (the profile was copied to another PC or account) or the file was
+damaged by a power cut, the settings cannot be read. Vision Studio then starts
+with the defaults and tells you where it kept the old file. No project or image
+is deleted; set your output folder and add your provider accounts again.
+
+Version 4.0.1 and earlier could not start at all in that case. Update, or rename
+`config.json` in the app's data folder.
+
+"The system keychain is not available" is different: nothing was reset. Unlock
+the keychain, then start the app again.
+
 ## Backend offline
 
 The header pill reads **Backend offline** or **Backend failed to start** (or
@@ -248,8 +262,11 @@ could not. Nothing was changed.
 - **My reference image did not change a still.** Images under **Reference Inputs**
   are used for Stable Video Diffusion. For a still, add a **Reference** layer on
   the **Canvas** tab's **Control** tab.
-- **CLIP Skip makes no difference.** The control is not connected to generation
-  yet.
+- **CLIP Skip makes no difference.** It applies to SD 1.5 models only. SDXL
+  always reads prompts the way 2 does, and other models have no such setting.
+- **My prompt weights did nothing.** The built-in engine reads marks such as
+  `(word:1.3)` or `[word]` as plain text. A run through ComfyUI applies the
+  `(word:1.3)` form.
 
 ## Hosted routes (OpenRouter, Hugging Face)
 

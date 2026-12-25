@@ -251,7 +251,7 @@ describe('KeyboardShortcuts', () => {
       // Canvas tab's Properties panel unmounts, so the Story canvas never
       // reaches it).
       expect(group('Timeline').scope).toBe('Generate tab, Stage view');
-      expect(group('Preview Canvas').scope).toBe('Story tab canvas');
+      expect(group('Preview Canvas').scope).toBe('Story tab canvas, and the Stage with Overlay on');
       expect(group('Region Mask').scope).toBe('Canvas tab, Control or Region tab open');
     });
 
@@ -259,6 +259,17 @@ describe('KeyboardShortcuts', () => {
       const descriptions = SHORTCUT_GROUPS.flatMap((g) => g.shortcuts.map((s) => s.description));
       expect(descriptions.some((d) => /image preview/i.test(d))).toBe(false);
       expect(descriptions.some((d) => /nav rail/i.test(d))).toBe(false);
+    });
+
+    it('lists the keys of a focused asset card', () => {
+      expect(group('Assets').scope).toBe('An asset card focused');
+      expect(group('Assets').shortcuts.map((item) => item.chords.flat().join(' '))).toEqual([
+        'Left Right Up Down',
+        'Home End',
+        'Space',
+        'Enter',
+        'Delete',
+      ]);
     });
 
     it('lists every key the handlers accept as an alternative', () => {

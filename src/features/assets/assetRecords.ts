@@ -180,6 +180,11 @@ export function resolveMediaPlaceholderPreview(type: 'video' | 'audio', label: s
  * Display-time preview for an asset record. A video/audio record held in its
  * persisted form (no stored preview) renders its placeholder from its type.
  */
+/** The id the Viewer and the Gallery give an asset; batch results use `batch-`. */
+export function viewerItemIdForAsset(assetId: string): string {
+  return `asset-${assetId}`;
+}
+
 export function resolveAssetThumbnail(
   asset: Pick<AssetRecord, 'type' | 'name' | 'thumbnail' | 'previewUrl'>,
 ): string {

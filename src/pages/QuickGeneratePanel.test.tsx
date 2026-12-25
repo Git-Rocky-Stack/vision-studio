@@ -87,6 +87,22 @@ describe('QuickGeneratePanel', () => {
     await waitFor(() => expect(window.electron.generation.generateImage).toHaveBeenCalledTimes(1));
   });
 
+  it('sends the CLIP Skip set under Advanced, as it does the sampler', async () => {
+    useAppStore.setState({
+      systemInfo: { ...useAppStore.getState().systemInfo, backendConnected: true },
+    });
+    useAppStore.getState().updateAdvancedGeneration({ clipSkip: 2 });
+    render(<QuickGeneratePanel />);
+    fireEvent.change(screen.getByLabelText('Prompt'), { target: { value: 'a lighthouse at dusk' } });
+    fireEvent.click(screen.getByRole('button', { name: /Generate/i }));
+
+    await waitFor(() =>
+      expect(window.electron.generation.generateImage).toHaveBeenCalledWith(
+        expect.objectContaining({ clip_skip: 2 }),
+      ),
+    );
+  });
+
   it('renders as a Carbon Pro inspector without legacy red primary chrome', () => {
     const { container } = render(<QuickGeneratePanel />);
 

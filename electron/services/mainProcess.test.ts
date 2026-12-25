@@ -20,6 +20,8 @@ vi.mock('electron-store', () => ({
   default: class FakeStore {
     private data: Record<string, unknown>;
     constructor(options: { defaults?: Record<string, unknown> }) {
+      // As electron-store does with a file it cannot parse.
+      if (fs.existsSync(path.join(userData, 'config.json'))) throw new SyntaxError('not valid JSON');
       this.data = structuredClone(options.defaults ?? {});
     }
     get store() {
@@ -160,6 +162,29 @@ describe('createMainProcessServices', () => {
     await services.start();
     expect(session.defaultSession.setPermissionRequestHandler).toHaveBeenCalledOnce();
     expect(session.defaultSession.setPermissionCheckHandler).toHaveBeenCalledOnce();
+  });
+
+  it('starts with unreadable settings, and says they were reset and where the old file is', async () => {
+    fs.writeFileSync(path.join(userData, 'config.json'), Buffer.alloc(64));
+    const { services, dialog } = await createServices();
+
+    await services.start();
+
+    const kept = fs.readdirSync(userData).find((name) => name.startsWith('config.json.unreadable-'))!;
+    expect(dialog.showMessageBox).toHaveBeenCalledTimes(1);
+    expect(dialog.showMessageBox).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        title: 'Settings Reset',
+        detail: expect.stringContaining(path.join(userData, kept)),
+      }),
+    );
+  });
+
+  it('says nothing about settings on an ordinary start', async () => {
+    const { services, dialog } = await createServices();
+    await services.start();
+    expect(dialog.showMessageBox).not.toHaveBeenCalled();
   });
 
   it('explains a port conflict instead of the generic timeout text (L3)', async () => {

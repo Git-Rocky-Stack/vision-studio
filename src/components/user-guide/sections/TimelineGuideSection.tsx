@@ -126,7 +126,7 @@ export function TimelineGuideSection() {
             {
               title: 'Generate a candidate take',
               description:
-                'In the inspector, select the range and use Generate Retake. It needs a clip generated as video from the main panel (a video generation binding). The original clip stays intact while the new take generates through the active video route.',
+                'In the inspector, select the range and use Generate Retake. It needs a clip generated as video from the main panel (a video generation binding). The original clip stays intact while the new take generates through the active video route. A range can be at most 10 seconds long, and a take is generated in whole seconds.',
             },
             {
               title: 'Compare candidates',
@@ -198,6 +198,10 @@ export function TimelineGuideSection() {
               Video runs, retakes, and Extend Shot follow the active account&apos;s video provider
               (Local or HuggingFace). Hosted routes keep working while the local backend is
               offline.
+            </span>,
+            <span>
+              A clip keeps the LoRAs it was made with, and its AI actions use them again. If one
+              cannot be used, the run finishes without it and the inspector names it.
             </span>,
             <span>
               Sequence export always runs on the local backend, so an offline backend blocks

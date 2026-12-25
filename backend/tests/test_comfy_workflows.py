@@ -107,6 +107,12 @@ class ComfyWorkflowTests(unittest.TestCase):
         self.assertIsNone(comfy_image_unsupported_reason("flux-dev", "euler", False))
         self.assertIsNotNone(comfy_video_unsupported_reason("svd", True))
 
+    def test_clip_skip_keeps_an_sd15_request_off_comfyui(self):
+        # The fixed workflow has no CLIP layer node, so it would ignore it.
+        self.assertIsNotNone(comfy_image_unsupported_reason("sd-1-5", "euler", False, clip_skip=2))
+        self.assertIsNone(comfy_image_unsupported_reason("sd-1-5", "euler", False, clip_skip=1))
+        self.assertIsNone(comfy_image_unsupported_reason("sdxl-base", "euler", False, clip_skip=2))
+
     def test_the_video_workflow_runs_svd_only(self):
         self.assertIsNone(comfy_video_unsupported_reason("svd-xt", False))
         self.assertIsNotNone(comfy_video_unsupported_reason("ltx-video", False))

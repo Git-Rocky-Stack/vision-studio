@@ -11,7 +11,7 @@ import type { GenerationDraft } from '@/types/generation';
 import { DEFAULT_GENERATION_CONFIG } from '@/types/project';
 import { cn } from '@/utils/cn';
 import { extractFrameToEdit } from '@/features/media/frameExtraction';
-import { resolveAssetThumbnail } from '@/features/assets/assetRecords';
+import { resolveAssetThumbnail, viewerItemIdForAsset } from '@/features/assets/assetRecords';
 import { ReviewDensityToggle } from './ReviewDensityToggle';
 
 type CompareMode = Exclude<AppState['comparisonMode'], 'off'>;
@@ -40,6 +40,7 @@ interface ViewerItem {
   height: number | null;
   steps: number | null;
   cfgScale: number | null;
+  clipSkip: number | null;
   scheduler: string | null;
   runtime: string | null;
   createdAt: number;
@@ -101,7 +102,7 @@ export function WorkbenchViewer() {
 
   const items = useMemo<ViewerItem[]>(() => {
     const assets = assetLibrary.map((asset) => ({
-      id: `asset-${asset.id}`,
+      id: viewerItemIdForAsset(asset.id),
       label: asset.name || 'Generated asset',
       source: asset.type === 'video' ? 'Video asset' : 'Image asset',
       imagePath: asset.type === 'video' ? asset.path : asset.previewUrl || asset.path,
@@ -117,6 +118,7 @@ export function WorkbenchViewer() {
       height: asset.height ?? getNumberParam(asset.params, 'height'),
       steps: getNumberParam(asset.params, 'steps'),
       cfgScale: getNumberParam(asset.params, 'cfgScale', 'cfg_scale'),
+      clipSkip: getNumberParam(asset.params, 'clipSkip', 'clip_skip'),
       scheduler: getStringParam(asset.params, 'scheduler'),
       runtime: null,
       createdAt: new Date(asset.createdAt).getTime(),
@@ -139,6 +141,7 @@ export function WorkbenchViewer() {
       height: getNumberParam(result.params, 'height'),
       steps: getNumberParam(result.params, 'steps'),
       cfgScale: getNumberParam(result.params, 'cfgScale', 'cfg_scale'),
+      clipSkip: getNumberParam(result.params, 'clipSkip', 'clip_skip'),
       scheduler: getStringParam(result.params, 'scheduler'),
       runtime: `${result.generationTime.toFixed(1)}s`,
       createdAt: new Date(result.createdAt).getTime(),
@@ -176,6 +179,7 @@ export function WorkbenchViewer() {
         height: null,
         steps: null,
         cfgScale: null,
+        clipSkip: null,
         scheduler: null,
         runtime: null,
         createdAt: 0,
@@ -714,6 +718,7 @@ function toGenerationDraft(item: ViewerItem): GenerationDraft {
     cfgScale: item.cfgScale ?? 7.5,
     model: item.model ?? 'flux-dev',
     scheduler: item.scheduler ?? 'Euler a',
+    clipSkip: item.clipSkip ?? 1,
     seed: item.seed ?? -1,
   };
 }
@@ -725,6 +730,7 @@ function toSceneGenerationConfig(item: ViewerItem) {
     steps: item.steps ?? DEFAULT_GENERATION_CONFIG.steps,
     cfgScale: item.cfgScale ?? DEFAULT_GENERATION_CONFIG.cfgScale,
     scheduler: item.scheduler ?? DEFAULT_GENERATION_CONFIG.scheduler,
+    clipSkip: item.clipSkip ?? DEFAULT_GENERATION_CONFIG.clipSkip,
     seed: item.seed ?? DEFAULT_GENERATION_CONFIG.seed,
     width: item.width ?? DEFAULT_GENERATION_CONFIG.width,
     height: item.height ?? DEFAULT_GENERATION_CONFIG.height,

@@ -313,8 +313,9 @@ kernels support, so generation runs on the CPU.
 Defaults, under **Advanced**: 25 sampling steps (1 to 50), CFG scale 7.5 (1 to
 20), scheduler **Euler a**, and seed **-1** (a new random seed each run). Type a
 fixed seed to make a run repeatable; **Random** fills in a new one. **CLIP Skip**
-is on the panel but is not connected to generation yet: 1 and 2 give the same
-result. For video: duration 5 s at 24 fps, subject to the
+is for SD 1.5 models: 2 reads the prompt from the layer before the last, which
+many SD 1.5 checkpoints ask for. SDXL always works that way, and other models
+have no such setting. For video: duration 5 s at 24 fps, subject to the
 [clip length limits](#video).
 
 Before a local run the **Run Readiness** check at the bottom of the panel tells
@@ -370,7 +371,8 @@ With more than one branch, tabs switch between them and **Delete** removes the
 current branch after asking. That removes history only: the files stay in Assets.
 The 300 most recent iterations, plus the ones you pinned, are kept across a
 restart. **Panel**, **Timeline** and **Overlay** choose how the history is drawn;
-Overlay draws it over the [Story](#story) tab canvas.
+Overlay draws it over the canvas, which takes the place of the timeline preview
+on the Stage while it is on, and over the [Story](#story) tab canvas.
 
 ### Style presets
 
@@ -384,8 +386,8 @@ choosing the style again no longer finds it, and you delete it by hand.
 
 **Add Style** saves your own: a **Name** and a **Prompt modifier**, the text it adds.
 Two styles cannot share a name. Yours appear in a **Custom** group at the top and
-are kept across a restart. **Remove**, next to a custom style, deletes it without
-asking; wording it already added stays in the prompt, so take the style off first.
+are kept across a restart. **Remove**, next to a custom style, asks first; if the
+style is applied, its wording leaves the prompt with it.
 **Studio** offers built-in styles only.
 
 ### Video
@@ -402,7 +404,8 @@ duration and frame-rate controls.
   ignores a Start Frame.
 
 You can ask for 1 to 10 seconds at 12, 16, 24 or 30 fps, but each model has a
-frame limit on the local engine, and a longer request is cut to it:
+frame limit on the local engine, and a longer request is cut to it. The panel
+warns you, with the length you will get, when that happens:
 
 | Model | Frame limit | Longest clip at 24 fps | At 12 fps |
 |-------|-------------|------------------------|-----------|
@@ -421,7 +424,7 @@ written as MP4.
 - **Reference images for a still** are also layers on the **Control** tab: choose
   **Add Reference Layer**, put the full path of an image file in **Source Path**,
   and draw a mask. One visible reference layer runs image-to-image over the whole
-  frame, controlled by **Denoising strength** (0 to 1, default 0.75; lower stays
+  frame, controlled by **Denoising strength** (0.05 to 1, default 0.75; lower stays
   closer to the source); two or more condition the render through IP-Adapter
   (SD 1.5, SDXL, and FLUX.1 [dev] once downloaded).
 - **Reference Inputs** on the Generate panel (Current Run, the active scene, or
@@ -633,8 +636,7 @@ click **Send to Edit**. For a video, **Extract to Edit** takes the current frame
 #### Text
 
 Type under **Content**, set the look, and choose **Add Text**. The text lands in the
-centre of the image as its own layer. The Text tool (X) only changes the pointer; it
-does not place text.
+centre of the image as its own layer. The Text tool (X) opens this tab.
 
 | Control | Range |
 |---------|-------|
@@ -758,8 +760,8 @@ video and audio tracks.
   one.
 - **Retakes**: select a video clip and choose **Retake**, mark the part to redo
   with **In** and **Out**, choose **Create**, then **Done**. **Generate Retake**
-  in the clip inspector makes a new take, and each take offers **Accept** and
-  **Reject**; **Revert** goes back to the original. Clips that were generated
+  in the clip inspector makes a new take of up to 10 seconds, and each take
+  offers **Accept** and **Reject**; **Revert** goes back to the original. Clips that were generated
   also offer **Regenerate In Place**, **Create Variant** and **Extend Shot**.
 - **Export MP4** renders the sequence (or its range) to H.264 video with AAC
   audio. Export runs on the local engine, so it needs the backend running.

@@ -81,7 +81,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
   },
   {
     title: 'Preview Canvas',
-    scope: 'Story tab canvas',
+    scope: 'Story tab canvas, and the Stage with Overlay on',
     shortcuts: [
       { chords: [['+'], ['=']], description: 'Zoom in' },
       { chords: [['-']], description: 'Zoom out' },
@@ -101,6 +101,17 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       { chords: [['B']], description: 'Brush' },
       { chords: [['E']], description: 'Erase' },
       { chords: [['I']], description: 'Invert mask' },
+    ],
+  },
+  {
+    title: 'Assets',
+    scope: 'An asset card focused',
+    shortcuts: [
+      { chords: [['Left'], ['Right'], ['Up'], ['Down']], description: 'Move to the neighbouring asset' },
+      { chords: [['Home'], ['End']], description: 'First / last asset' },
+      { chords: [['Space']], description: 'Select or deselect the asset' },
+      { chords: [['Enter']], description: 'Open in the Viewer (not audio)' },
+      { chords: [['Delete']], description: 'Delete the asset (asks first)' },
     ],
   },
   {

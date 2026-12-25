@@ -112,7 +112,8 @@ describe('LaunchpadPanel: recent work', () => {
 
     const state = useAppStore.getState();
     expect(state.centerView).toBe('viewer');
-    expect(state.activeViewerItemId).toBe('asset-1');
+    // The Viewer keys an asset by this id; anything else opens the newest item.
+    expect(state.activeViewerItemId).toBe('asset-asset-1');
   });
 
   it('says the library is empty instead of showing a hollow strip', () => {

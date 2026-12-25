@@ -31,6 +31,9 @@ COMFY_SAMPLERS: Dict[str, Tuple[str, str]] = {
 }
 
 
+SD15_CHECKPOINT = "v1-5-pruned-emaonly.safetensors"
+
+
 class ComfyUnsupportedRequest(ValueError):
     """The fixed ComfyUI workflow cannot run this request as asked (model,
     sampler or LoRAs). Raised before anything is queued, so the job can run
@@ -58,14 +61,18 @@ def comfy_checkpoint_for(model: str) -> Optional[str]:
     if "sdxl" in value:
         return "sdxl_base.safetensors"
     if "sd-1-5" in value or "stable-diffusion-v1-5" in value:
-        return "v1-5-pruned-emaonly.safetensors"
+        return SD15_CHECKPOINT
     return None
 
 
-def comfy_image_unsupported_reason(model: str, scheduler: str, has_loras: bool) -> Optional[str]:
+def comfy_image_unsupported_reason(
+    model: str, scheduler: str, has_loras: bool, clip_skip: int = 1,
+) -> Optional[str]:
     """Why the ComfyUI image workflow cannot run this request, or None."""
     if has_loras:
         return "LoRAs run on the built-in engine only."
+    if clip_skip > 1 and comfy_checkpoint_for(model) == SD15_CHECKPOINT:
+        return "CLIP Skip runs on the built-in engine only."
     if comfy_checkpoint_for(model) is None:
         return f"ComfyUI has no checkpoint mapped for model '{model}'."
     if comfy_sampler_for(scheduler) is None:

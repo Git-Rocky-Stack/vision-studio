@@ -35,6 +35,11 @@ type CreateSecureStoreParams<T extends object> = {
   safeStorage: AsyncSafeStorageLike;
   userDataPath: string;
   logger?: LoggerLike;
+  /**
+   * Called when the saved settings could not be read and the store started
+   * over from its defaults, with the path the old file was kept at.
+   */
+  onSettingsReset?: (keptAt: string) => void;
 };
 
 const noopLogger: LoggerLike = {
@@ -123,6 +128,13 @@ function writeKeyFileAtomically(keyPath: string, encryptedKey: Buffer) {
   }
 }
 
+/** Move a file that cannot be read out of the way, without deleting it. */
+function setAside(filePath: string) {
+  const keptAt = `${filePath}.unreadable-${Date.now()}`;
+  fs.renameSync(filePath, keptAt);
+  return keptAt;
+}
+
 async function getOrCreateEncryptionKey(
   userDataPath: string,
   safeStorage: AsyncSafeStorageLike,
@@ -136,16 +148,22 @@ async function getOrCreateEncryptionKey(
   fs.mkdirSync(userDataPath, { recursive: true });
   const keyPath = path.join(userDataPath, KEY_FILE_NAME);
 
+  let decrypted: { result: string; shouldReEncrypt: boolean } | null = null;
   if (fs.existsSync(keyPath)) {
-    let decrypted: { result: string; shouldReEncrypt: boolean };
     try {
       const encryptedKey = Buffer.from(fs.readFileSync(keyPath, 'utf8'), 'base64');
       decrypted = await safeStorage.decryptStringAsync(encryptedKey);
     } catch {
-      logger.warn('[Store] Could not decrypt the existing store encryption key; keeping electron-store plaintext for this launch.');
-      return null;
+      // The OS encrypts, but with another key than the one that wrapped this:
+      // the profile moved to another account or PC, or the app was killed on
+      // its first start, before Chromium saved the OS key (about ten seconds).
+      // That key is gone, so a new one is made.
+      logger.warn('[Store] Could not decrypt the existing store encryption key; keeping it aside and making a new one.');
+      setAside(keyPath);
     }
+  }
 
+  if (decrypted) {
     // The OS rotated its key (or offers a stronger one): re-wrap the same
     // store key so the next launch reads it with the current one. The store
     // key itself never changes, so a failure here costs nothing this launch.
@@ -177,6 +195,7 @@ export async function createSecureStore<T extends object>({
   safeStorage,
   userDataPath,
   logger = noopLogger,
+  onSettingsReset,
 }: CreateSecureStoreParams<T>): Promise<StoreInstance<T>> {
   const configPath = getConfigPath(userDataPath, options);
   const encryptionKey = await getOrCreateEncryptionKey(userDataPath, safeStorage, logger);
@@ -193,10 +212,36 @@ export async function createSecureStore<T extends object>({
     }
   }
 
-  const store = new Store({
-    ...options,
-    ...(encryptionKey ? { encryptionKey } : {}),
-  });
+  // Without the OS keychain an encrypted file reads as damaged. It is not, so
+  // it stays where it is: the next start with the keychain unlocked reads it.
+  const hasStoreKey = fs.existsSync(path.join(userDataPath, KEY_FILE_NAME));
+  if (!encryptionKey && hasStoreKey && fs.existsSync(configPath) && !isProbablyPlainJson(configPath)) {
+    throw new Error(
+      'Your settings are encrypted and the system keychain is not available. Unlock it, then start Vision Studio again.',
+    );
+  }
+
+  const openStore = () =>
+    new Store({
+      ...options,
+      ...(encryptionKey ? { encryptionKey } : {}),
+    });
+
+  let store: StoreInstance<T>;
+  try {
+    store = openStore();
+  } catch (error) {
+    // A file that does not parse with this launch's key never will: it was
+    // written with a lost key, or cut short by a power failure. Left in place
+    // it would stop every later start.
+    if (!(error instanceof SyntaxError) || !fs.existsSync(configPath)) {
+      throw error;
+    }
+    const keptAt = setAside(configPath);
+    logger.warn(`[Store] Could not read the saved settings; starting with the defaults. The old file is ${keptAt}`);
+    store = openStore();
+    onSettingsReset?.(keptAt);
+  }
 
   if (encryptionKey && shouldRewritePlaintextConfig) {
     store.store = { ...store.store };

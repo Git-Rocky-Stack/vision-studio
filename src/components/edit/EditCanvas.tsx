@@ -3,7 +3,6 @@ import { Stage, Layer, Group, Rect, Image as KonvaImage, Line, Text, Transformer
 import { useAppStore } from '@/store/appStore';
 import { selectActiveRegionLock } from '@/store/slices/projectSlice';
 import { useShallow } from 'zustand/react/shallow';
-import { cn } from '@/utils/cn';
 import { useResolvedCssColors } from '@/hooks/useResolvedCssColors';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -658,24 +657,20 @@ export function EditCanvas() {
       <div className="sr-only" aria-live="polite">
         {`Editing ${currentImage ? 'image' : 'empty canvas'}. ${formatCount(editLayers.length, 'layer')}. Active tool: ${activeEditTool}.`}
       </div>
-      {/* Region Lock Toolbar - visible when region mode is active */}
-      {regionMode && (
-        <RegionLockToolbar
-          activeTool={activeMaskTool as RegionTool}
-          brushSize={maskBrushSize}
-          isInverted={maskInverted}
-          onToolChange={(tool) => setActiveMaskTool(tool)}
-          onBrushSizeChange={setMaskBrushSize}
-          onInvertToggle={toggleMaskInverted}
-        />
-      )}
-
-      <CanvasControlLayerRail
-        className={cn(
-          'absolute top-4 z-10',
-          regionMode ? 'left-20' : 'left-4',
+      {/* One row, so the mask tools and the layer list can never overlap. */}
+      <div className="pointer-events-none absolute left-4 top-4 z-20 flex items-start gap-2">
+        {regionMode && (
+          <RegionLockToolbar
+            activeTool={activeMaskTool as RegionTool}
+            brushSize={maskBrushSize}
+            isInverted={maskInverted}
+            onToolChange={(tool) => setActiveMaskTool(tool)}
+            onBrushSizeChange={setMaskBrushSize}
+            onInvertToggle={toggleMaskInverted}
+          />
         )}
-      />
+        <CanvasControlLayerRail className="shrink-0" />
+      </div>
 
       {toolNotice && toolNotice.tool === activeEditTool && (
         <p

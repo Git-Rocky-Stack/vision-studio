@@ -198,6 +198,11 @@ def decode_data_url_to_image(image_source: str) -> Iterator[Image.Image]:
         yield image.copy()
 
 
+# imageio scales every frame up to a multiple of 16 unless told otherwise, so
+# 1080 lines came out as 1088. H.264 in yuv420p only needs even sides.
+VIDEO_MACRO_BLOCK_SIZE = 2
+
+
 class DirectVideoGenerator:
     def __init__(self, models_dir: str, output_dir: str):
         self.models_dir = models_dir
@@ -395,7 +400,8 @@ class DirectVideoGenerator:
         return pipeline
 
     def _export_frames_to_video(self, frames, output_path: str, fps: int) -> None:
-        writer = imageio.get_writer(output_path, fps=fps)
+        writer = imageio.get_writer(
+            output_path, fps=fps, macro_block_size=VIDEO_MACRO_BLOCK_SIZE)
         try:
             for frame in frames:
                 if isinstance(frame, Image.Image):

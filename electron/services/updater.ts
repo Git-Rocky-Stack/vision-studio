@@ -77,6 +77,9 @@ export const UPDATE_RECHECK_INTERVAL_MS = 4 * 60 * 60 * 1000;
 
 const STATUS_CHANNEL = 'updater:status';
 
+const MAC_UPDATES_OFF_MESSAGE =
+  'Automatic updates are off on macOS. Install a new version by downloading it.';
+
 /** Why the updater is off, or null when it runs. */
 export function resolveUpdaterDisabledReason({
   isPackaged,
@@ -112,6 +115,10 @@ export function createUpdaterService({
   const enabled = disabledReason === null;
 
   let status: UpdaterStatus = enabled ? { state: 'idle' } : { state: 'disabled' };
+  // A dev build says nothing more; an installed Mac app has to say why.
+  if (!enabled && isPackaged && platform === 'darwin') {
+    status = { state: 'disabled', message: MAC_UPDATES_OFF_MESSAGE };
+  }
   let started = false;
   /**
    * Version of the update the last check found and that is not downloaded

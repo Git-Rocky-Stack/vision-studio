@@ -478,6 +478,7 @@ class DirectGenerator:
         loras: Optional[List[Dict[str, Any]]] = None,
         guided: Optional[Dict[str, Any]] = None,
         should_cancel: Optional[Callable[[], bool]] = None,
+        clip_skip: int = 1,
     ) -> Dict[str, Any]:
         """Generate an image.
 
@@ -542,6 +543,7 @@ class DirectGenerator:
                 acceleration_settings,
                 loras,
                 guided,
+                clip_skip,
             )
 
             return result
@@ -598,6 +600,7 @@ class DirectGenerator:
         acceleration_settings=None,
         loras: Optional[List[Dict[str, Any]]] = None,
         guided: Optional[Dict[str, Any]] = None,
+        clip_skip: int = 1,
     ) -> Dict[str, Any]:
         """Synchronous generation (runs in thread pool)"""
 
@@ -723,6 +726,12 @@ class DirectGenerator:
             "generator": generator,
             "callback_on_step_end": _on_step_end,
         }
+        # The app counts layers from the last one (1 = last); diffusers counts
+        # how many to skip. SD 1.5 only: SDXL always reads the layer before the
+        # last, which is what CLIP Skip 2 means for its checkpoints.
+        if clip_skip > 1 and (
+                (_resolve_record(model_name) or {}).get("base_architecture") == "sd15"):
+            call_kwargs["clip_skip"] = clip_skip - 1
 
         guided_report: Optional[Dict[str, Any]] = None
         if pass_plan.kind == "none":

@@ -1,6 +1,6 @@
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/appStore';
-import type { DownloadJob } from '@/types/model';
+import { isModelInstalled, type DownloadJob } from '@/types/model';
 import { DownloadRow } from './DownloadRow';
 import { InstalledModelCard } from './InstalledModelCard';
 import { LibraryRootsManager } from './LibraryRootsManager';
@@ -36,7 +36,9 @@ export function LibrarySection() {
     VISIBLE_DOWNLOAD_STATUSES.has(job.status),
   );
   const downloadingIds = new Set(activeJobs.map((job) => job.model_id));
-  const installed = availableModels.filter((model) => !downloadingIds.has(model.id));
+  const installed = availableModels.filter(
+    (model) => isModelInstalled(model) && !downloadingIds.has(model.id),
+  );
 
   const nameFor = (modelId: string) =>
     availableModels.find((model) => model.id === modelId)?.name ?? modelId;

@@ -181,7 +181,7 @@ export function CanvasGuideSection() {
             <span>
               In the <strong>Text</strong> tab, type under Content, set the look, and choose{' '}
               <strong>Add Text</strong>. The text lands in the centre of the image as its own layer.
-              The Text tool (X) only changes the pointer; it does not place text.
+              The Text tool (X) opens this tab.
             </span>,
             <span>
               Select a text layer, on the canvas or in Layers, and the tab shows Editing and its

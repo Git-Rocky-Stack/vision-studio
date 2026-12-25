@@ -94,7 +94,7 @@ export function PerformancePanel() {
               </div>
               {missing ? (
                 <p id={reasonId} className="type-caption">
-                  Unavailable: {missing.reason || UNAVAILABLE_IN_BUILD_REASON} Generations run
+                  Unavailable: {(missing.reason || UNAVAILABLE_IN_BUILD_REASON).replace(/\.?$/, '.')} Generations run
                   without it.
                 </p>
               ) : null}
