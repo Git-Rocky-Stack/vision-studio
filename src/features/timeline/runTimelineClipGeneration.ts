@@ -31,6 +31,8 @@ import {
   isHostedVideoRoute,
   resolveStillImageRoute,
   resolveVideoRoute,
+  type HostedProvider,
+  type OffDeviceProvider,
 } from '@/features/accounts/providerRouting';
 import { getOutputAssetId, resolveOutputRoot } from '@/features/workflow/runWorkflowExecution';
 import { DEFAULT_POLL_INTERVAL_MS, watchJob } from '@/features/jobs/watchJob';
@@ -59,6 +61,22 @@ export const TIMELINE_JOB_STALLED_MESSAGE =
   'The timeline job stopped reporting progress and was given up on. Please retry.';
 export const START_FRAME_NOT_SAVED_MESSAGE =
   'This clip was made from a Start Frame, and the frame is not saved with the clip. Set it again in Generate to make a new variant.';
+
+/**
+ * The clip was made on a hosted provider, and the account now runs locally.
+ * Its model does not exist on the local engine, and a hosted run is billed to
+ * the user's key, so the user says where it goes: call again with
+ * `providerOverride` (one of `providers`) or with `model` (`localModel`).
+ */
+export class ClipRouteChoiceError extends Error {
+  constructor(
+    readonly providers: OffDeviceProvider[],
+    readonly localModel: string,
+  ) {
+    super('This clip was made on a hosted provider, and your account now runs locally. Choose where to run it.');
+    this.name = 'ClipRouteChoiceError';
+  }
+}
 
 type GenerationType = 'image' | 'video';
 type TimelineGenerationOperation = 'generate' | 'regenerate' | 'variant' | 'extend' | 'retake';
@@ -89,6 +107,7 @@ interface TimelineGenerationElectronApi {
       seed?: number;
       loras?: LoraSelectionPayload[];
       acceleration_settings?: AccelerationRequestPayload;
+      __providerOverride?: 'huggingface';
     }) => Promise<{ success: boolean; jobId?: string; error?: string }>;
     getStatus: (jobId: string) => Promise<JobStatus>;
     cancel: (jobId: string) => Promise<{ success: boolean; error?: string }>;
@@ -123,8 +142,8 @@ interface TimelineGenerationInput {
   denoisingStrength?: number;
   /** An explicit image-to-video frame (a data URL). It is never written to a record. */
   startFrameImage?: string | null;
-  /** Run this one image on a hosted provider, whatever the account's saved route. */
-  providerOverride?: 'openrouter' | 'huggingface' | null;
+  /** Make this one run on a hosted provider, whatever the account's saved route. Video has HuggingFace only. */
+  providerOverride?: OffDeviceProvider | null;
 }
 
 interface TimelineGenerationStatusPatch {
@@ -223,7 +242,8 @@ export async function runTimelineClipGeneration({
   const activeAccount = getActiveUserAccount(accountSnapshot);
   const providerOverride = input?.providerOverride ?? null;
   const stillImageRoute = resolveStillImageRoute(activeAccount, providerOverride);
-  const videoRoute = resolveVideoRoute(activeAccount);
+  const videoProviderOverride = providerOverride === 'huggingface' ? providerOverride : null;
+  const videoRoute = resolveVideoRoute(activeAccount, videoProviderOverride);
 
   const existingBinding = targetClip?.generationBindingId
     ? state.clipGenerationBindings.find((binding) => binding.id === targetClip.generationBindingId) ?? null
@@ -278,6 +298,16 @@ export async function runTimelineClipGeneration({
           duration: resolveRetakeSeconds(targetRetakeRange.endMs - targetRetakeRange.startMs),
         }
       : resolved;
+  if (existingBinding && !input?.model) {
+    const madeOn = resolveClipProviders(existingBinding, state, activeAccount);
+    const route = effectiveResolved.generationType === 'image' ? stillImageRoute : videoRoute;
+    if (madeOn && route.provider === 'local') {
+      throw new ClipRouteChoiceError(
+        madeOn,
+        effectiveResolved.generationType === 'image' ? state.selectedImageModelId : state.generateForm.videoModel,
+      );
+    }
+  }
   // Re-resolve the request model against the active route. The runner is the
   // authoritative routing point for the timeline: hosted still-image AND hosted
   // video both override the incoming (local) model so a local checkpoint id like
@@ -394,7 +424,7 @@ export async function runTimelineClipGeneration({
           negativePrompt: providerResolved.negativePrompt,
           model: providerResolved.model,
           generationType: providerResolved.generationType,
-          settings: buildBindingSettings(providerResolved, operation, targetClip.id),
+          settings: buildBindingSettings(providerResolved, activeRoute.provider, operation, targetClip.id),
           referenceSetIds: providerResolved.referenceSetIds,
           lastRunSummary: {
             status: 'queued' as const,
@@ -461,6 +491,7 @@ export async function runTimelineClipGeneration({
           model: providerResolved.model,
           seed: providerResolved.seed === -1 ? undefined : providerResolved.seed,
           ...(loras.length ? { loras } : {}),
+          ...(videoProviderOverride ? { __providerOverride: videoProviderOverride } : {}),
           ...accelerationPayload,
         }
       : {
@@ -532,7 +563,7 @@ export async function runTimelineClipGeneration({
       negativePrompt: providerResolved.negativePrompt,
       model: providerResolved.model,
       settings: {
-        ...buildBindingSettings(providerResolved, operation, targetClip.id),
+        ...buildBindingSettings(providerResolved, activeRoute.provider, operation, targetClip.id),
         jobId,
         retakeRangeStartMs: targetRetakeRange.startMs,
         retakeRangeEndMs: targetRetakeRange.endMs,
@@ -821,7 +852,7 @@ export async function runTimelineClipGeneration({
       model: providerResolved.model,
       status: 'candidate',
       settings: {
-        ...buildBindingSettings(providerResolved, operation, targetClip.id),
+        ...buildBindingSettings(providerResolved, activeRoute.provider, operation, targetClip.id),
         jobId,
         retakeRangeStartMs: targetRetakeRange.startMs,
         retakeRangeEndMs: targetRetakeRange.endMs,
@@ -854,7 +885,7 @@ export async function runTimelineClipGeneration({
         negativePrompt: providerResolved.negativePrompt,
         model: providerResolved.model,
         generationType: providerResolved.generationType,
-        settings: buildBindingSettings(providerResolved, operation, targetClip.id),
+        settings: buildBindingSettings(providerResolved, activeRoute.provider, operation, targetClip.id),
         referenceSetIds: providerResolved.referenceSetIds,
         lastRunSummary: {
           status: 'complete',
@@ -901,7 +932,7 @@ export async function runTimelineClipGeneration({
       negativePrompt: providerResolved.negativePrompt,
       model: providerResolved.model,
       generationType: providerResolved.generationType,
-      settings: buildBindingSettings(providerResolved, operation, targetClip?.id ?? null),
+      settings: buildBindingSettings(providerResolved, activeRoute.provider, operation, targetClip?.id ?? null),
       referenceSetIds: providerResolved.referenceSetIds,
       variantIds: [],
       lastRunSummary: {
@@ -1291,8 +1322,33 @@ function buildGeneratedClipLabel(
   return generationType === 'video' ? 'Generated Video Clip' : 'Generated Image Clip';
 }
 
+/**
+ * The hosted providers a clip may have been made on, or null when it was made
+ * locally. Clips from before 4.0.2 do not name one, but a hosted model id does:
+ * it is "owner/model", and no local model id has a slash.
+ */
+function resolveClipProviders(
+  binding: ClipGenerationBinding,
+  state: AppState,
+  activeAccount: Parameters<typeof resolveStillImageRoute>[0],
+): OffDeviceProvider[] | null {
+  const recorded = getStringSetting(binding, 'provider');
+  if (recorded === 'openrouter' || recorded === 'huggingface') {
+    return [recorded];
+  }
+  if (recorded || !binding.model.includes('/') || state.availableModels.some((model) => model.id === binding.model)) {
+    return null;
+  }
+  return binding.generationType === 'video'
+    ? ['huggingface']
+    : (['openrouter', 'huggingface'] as const).filter(
+        (provider) => resolveStillImageRoute(activeAccount, provider).configured,
+      );
+}
+
 function buildBindingSettings(
   resolved: ResolvedTimelineGenerationInput,
+  provider: HostedProvider,
   operation: TimelineGenerationOperation,
   sourceClipId: string | null,
 ) {
@@ -1309,6 +1365,7 @@ function buildBindingSettings(
     sourceMediaAssetId: resolved.sourceMediaAssetId,
     sourceClipId,
     operation,
+    provider,
     loras: resolved.loras,
     ...(resolved.denoisingStrength !== undefined ? { denoisingStrength: resolved.denoisingStrength } : {}),
     ...(resolved.usesStartFrame ? { startFrame: true } : {}),

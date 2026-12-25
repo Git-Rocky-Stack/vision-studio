@@ -763,6 +763,8 @@ video and audio tracks.
   in the clip inspector makes a new take of up to 10 seconds, and each take
   offers **Accept** and **Reject**; **Revert** goes back to the original. Clips that were generated
   also offer **Regenerate In Place**, **Create Variant** and **Extend Shot**.
+  For a clip made on OpenRouter or HuggingFace while your account now runs
+  locally, they first ask whether to run there again or on your local model.
 - **Export MP4** renders the sequence (or its range) to H.264 video with AAC
   audio. Export runs on the local engine, so it needs the backend running.
 

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { makeRateLimitedStatus } from '@/features/jobs/rateLimitedStatus.testutil';
 import { useAppStore } from '@/store/appStore';
-import { START_FRAME_NOT_SAVED_MESSAGE, runTimelineClipGeneration } from './runTimelineClipGeneration';
+import { ClipRouteChoiceError, START_FRAME_NOT_SAVED_MESSAGE, runTimelineClipGeneration } from './runTimelineClipGeneration';
 import {
   HUGGINGFACE_VIDEO_LORA_UNSUPPORTED_MESSAGE,
   OPENROUTER_LORA_UNSUPPORTED_MESSAGE,
@@ -1420,6 +1420,143 @@ describe('runTimelineClipGeneration', () => {
       expect(sentImage(electron)).toMatchObject({
         model: 'google/gemini-2.5-flash-image',
         __providerOverride: 'openrouter',
+      });
+    });
+
+    // A clip made on a hosted provider names that provider's model, which the
+    // local engine does not have. Its AI actions must not guess where to go.
+    describe('repeats a hosted clip after the account is back on Local', () => {
+      const operations = ['regenerate', 'variant', 'extend', 'retake'] as const;
+
+      function seedHostedClip(settings: Record<string, unknown>, model = 'Lightricks/LTX-Video') {
+        const seeded = seedAiBoundVideoClip();
+        const state = useAppStore.getState();
+        const binding = state.clipGenerationBindings.find((item) => item.id === seeded.bindingId)!;
+        state.upsertClipGenerationBinding({ ...binding, model, settings: { ...binding.settings, ...settings } });
+        const range = state.createTimelineClipRetakeRange(seeded.clip.id, { startMs: 0, endMs: 2000 })!;
+        return { ...seeded, retakeRangeId: range.id };
+      }
+
+      const localAccount = async (hosted: { token?: boolean; key?: boolean } = {}) => {
+        const electron = makeElectronGenerationMock({ statuses: [completed('timeline-video-job', 'video')] });
+        const snapshot = await electron.accounts.list();
+        const [account] = snapshot.accounts;
+        account.huggingFace.tokenStored = hosted.token ?? true;
+        account.preferences.huggingFaceVideoModel = 'Lightricks/LTX-Video';
+        account.openRouter.apiKeyStored = hosted.key ?? false;
+        account.preferences.openRouterImageModel = 'google/gemini-2.5-flash-image';
+        electron.accounts.list.mockResolvedValue(snapshot);
+        return electron;
+      };
+
+      const rejection = async (run: Promise<unknown>) => {
+        const error = await run.then(() => null, (reason: unknown) => reason);
+        expect(error).toBeInstanceOf(ClipRouteChoiceError);
+        return error as ClipRouteChoiceError;
+      };
+
+      it.each(operations)('asks where to run %s, and submits nothing', async (operation) => {
+        const { clip, bindingId, retakeRangeId } = seedHostedClip({ provider: 'huggingface' });
+        const before = useAppStore.getState().clipGenerationBindings.find((item) => item.id === bindingId);
+        const electron = await localAccount();
+
+        const error = await rejection(
+          runTimelineClipGeneration({ operation, clipId: clip.id, retakeRangeId, electron, pollIntervalMs: 0 }),
+        );
+
+        expect(error.providers).toEqual(['huggingface']);
+        expect(error.localModel).toBe('ltx-video');
+        expect(electron.generation.generateVideo).not.toHaveBeenCalled();
+        expect(electron.generation.generateImage).not.toHaveBeenCalled();
+        expect(useAppStore.getState().clipGenerationBindings.find((item) => item.id === bindingId)).toEqual(before);
+      });
+
+      it.each(operations)('runs %s on the provider the user picked', async (operation) => {
+        const { clip, retakeRangeId } = seedHostedClip({ provider: 'huggingface' });
+        const electron = await localAccount();
+
+        await runTimelineClipGeneration({
+          operation, clipId: clip.id, retakeRangeId, electron, pollIntervalMs: 0,
+          input: { providerOverride: 'huggingface' },
+        });
+
+        expect(sentVideo(electron)).toMatchObject({ model: 'Lightricks/LTX-Video', __providerOverride: 'huggingface' });
+      });
+
+      it('runs on the local model the user picked, and is a local clip from then on', async () => {
+        const { clip, bindingId } = seedHostedClip({ provider: 'huggingface' });
+        const electron = await localAccount();
+
+        await runTimelineClipGeneration({
+          operation: 'regenerate', clipId: clip.id, electron, pollIntervalMs: 0, input: { model: 'ltx-video' },
+        });
+
+        expect(sentVideo(electron).model).toBe('ltx-video');
+        expect(sentVideo(electron)).not.toHaveProperty('__providerOverride');
+        const binding = useAppStore.getState().clipGenerationBindings.find((item) => item.id === bindingId)!;
+        expect(binding.model).toBe('ltx-video');
+        expect(binding.settings.provider).toBe('local');
+      });
+
+      it('says what is missing when the picked provider has no credentials', async () => {
+        const { clip } = seedHostedClip({ provider: 'huggingface' });
+        const electron = await localAccount({ token: false });
+
+        await expect(
+          runTimelineClipGeneration({
+            operation: 'regenerate', clipId: clip.id, electron, pollIntervalMs: 0,
+            input: { providerOverride: 'huggingface' },
+          }),
+        ).rejects.toThrow('no token is stored');
+        expect(electron.generation.generateVideo).not.toHaveBeenCalled();
+      });
+
+      it('recognises a clip from before the provider was recorded', async () => {
+        const { clip } = seedHostedClip({});
+        const error = await rejection(
+          runTimelineClipGeneration({
+            operation: 'regenerate', clipId: clip.id, electron: await localAccount(), pollIntervalMs: 0,
+          }),
+        );
+        expect(error.providers).toEqual(['huggingface']);
+      });
+
+      it('offers only providers that are set up when an older still does not say which made it', async () => {
+        const { clip, bindingId } = seedHostedClip({}, 'google/gemini-2.5-flash-image');
+        const state = useAppStore.getState();
+        const binding = state.clipGenerationBindings.find((item) => item.id === bindingId)!;
+        state.upsertClipGenerationBinding({ ...binding, generationType: 'image' });
+
+        const error = await rejection(
+          runTimelineClipGeneration({
+            operation: 'regenerate', clipId: clip.id, electron: await localAccount({ key: true, token: false }),
+            pollIntervalMs: 0,
+          }),
+        );
+        expect(error.providers).toEqual(['openrouter']);
+      });
+
+      it('does not ask for a clip made locally', async () => {
+        const { clip } = seedHostedClip({ provider: 'local' }, 'ltx-video');
+        const electron = await localAccount();
+        await runTimelineClipGeneration({ operation: 'regenerate', clipId: clip.id, electron, pollIntervalMs: 0 });
+        expect(sentVideo(electron).model).toBe('ltx-video');
+      });
+
+      it('records the provider of a one-run override', async () => {
+        const { sequence, clip } = seedImageTimelineClip();
+        const electron = await localAccount({ key: true });
+        electron.generation.getStatus.mockResolvedValue(completed('timeline-image-job', 'image'));
+
+        await runTimelineClipGeneration({
+          clipId: clip.id, sequenceId: sequence.id, electron, pollIntervalMs: 0,
+          input: { ...imageInput, providerOverride: 'openrouter' },
+        });
+
+        expect(useAppStore.getState().clipGenerationBindings.at(-1)).toMatchObject({
+          model: 'google/gemini-2.5-flash-image',
+          settings: { provider: 'openrouter' },
+        });
       });
     });
 
