@@ -77,8 +77,16 @@ function isProbablyPlainJson(configPath: string) {
     return false;
   }
 
-  const raw = fs.readFileSync(configPath);
-  const text = raw.toString('utf8').trimStart();
+  // The first character alone does not tell: an encrypted file starts with
+  // random bytes, and about 1 in 128 starts with one of these. Random bytes
+  // are not UTF-8 text all the way through, though, and JSON always is.
+  let text: string;
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(fs.readFileSync(configPath)).trimStart();
+  } catch (error) {
+    if (error instanceof TypeError) return false;
+    throw error;
+  }
   return text.startsWith('{') || text.startsWith('[');
 }
 

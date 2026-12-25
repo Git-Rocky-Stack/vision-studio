@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -444,6 +445,30 @@ describe('createSecureStore', () => {
         expect(onSettingsReset).not.toHaveBeenCalled();
         const healthy = await createSecureStore({ Store, safeStorage: createSafeStorage(), userDataPath, options });
         expect(healthy.get('theme' as never)).toBe('light');
+      });
+
+      // The file starts with a random IV, so about 1 save in 128 starts like JSON.
+      it.each(['{', '['])('knows an encrypted file that happens to start with %s', async (firstCharacter) => {
+        const randomBytes = crypto.randomBytes;
+        const spy = vi.spyOn(crypto, 'randomBytes').mockImplementation(((size: number) => {
+          const bytes = randomBytes(size);
+          if (size === 16) bytes.write(firstCharacter);
+          return bytes;
+        }) as typeof crypto.randomBytes);
+        let userDataPath: string;
+        try {
+          userDataPath = await seedEncryptedSettings();
+        } finally {
+          spy.mockRestore();
+        }
+        const before = fs.readFileSync(path.join(userDataPath, 'config.json'));
+        expect(before.toString('latin1', 0, 1)).toBe(firstCharacter);
+
+        await expect(
+          createSecureStore({ Store, safeStorage: createSafeStorage(false), userDataPath, options }),
+        ).rejects.toBeInstanceOf(SettingsLockedError);
+
+        expect(fs.readFileSync(path.join(userDataPath, 'config.json'))).toEqual(before);
       });
 
       it('changes no file when the key file cannot be read', async () => {
