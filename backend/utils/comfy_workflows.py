@@ -7,6 +7,8 @@ from __future__ import annotations
 import random
 from typing import Dict, List, Optional, Tuple
 
+from utils.prompt_weights import comfy_prompt
+
 
 def _normalize_seed(seed: int | None) -> int:
     if seed is None or seed == -1:
@@ -117,11 +119,11 @@ def build_image_workflow(
             "class_type": "CheckpointLoaderSimple",
         },
         "2": {
-            "inputs": {"text": prompt, "clip": ["1", 1]},
+            "inputs": {"text": comfy_prompt(prompt), "clip": ["1", 1]},
             "class_type": "CLIPTextEncode",
         },
         "3": {
-            "inputs": {"text": negative_prompt, "clip": ["1", 1]},
+            "inputs": {"text": comfy_prompt(negative_prompt), "clip": ["1", 1]},
             "class_type": "CLIPTextEncode",
         },
         "4": {

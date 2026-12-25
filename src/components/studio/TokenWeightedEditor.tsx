@@ -54,7 +54,7 @@ export const TokenWeightedEditor = memo(function TokenWeightedEditor({
       {/* Editor container */}
       <div className="relative">
         {/* Token highlight overlay */}
-        <TokenHighlighter tokens={parsed.tokens} />
+        <TokenHighlighter rawText={parsed.rawText} tokens={parsed.tokens} />
 
         {/* Textarea - transparent text so overlay highlights show through,
             but visible when no tokens are parsed. Prompt text is body copy, so
@@ -86,7 +86,7 @@ export const TokenWeightedEditor = memo(function TokenWeightedEditor({
 
       {hasWeights && (
         <p className="type-caption">
-          The built-in engine reads weight marks as plain text. ComfyUI applies the (word:1.3) form.
+          Weights work on the built-in engine and ComfyUI. OpenRouter and HuggingFace read the marks as plain text.
         </p>
       )}
     </div>

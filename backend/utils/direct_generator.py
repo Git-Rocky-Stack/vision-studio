@@ -42,6 +42,7 @@ from utils.device import free_accelerator_memory, is_out_of_memory, resolve_devi
 from utils.gpu_gate import gpu_work
 from utils.job_manager import GenerationCancelled
 from utils.pipeline_cache import register_pipeline_owner, release_other_pipeline_caches
+from utils.prompt_weights import apply_prompt_weights, clip_skip_supported
 
 # #34 guided passes (all modules import with no torch/diffusers).
 from guided.controlnet_registry import resolve_controlnet_stack
@@ -861,8 +862,8 @@ class DirectGenerator:
                     guided_report["outpaint"] = dict(pass_plan.outpaint)
 
             with loras_applied(pipeline, loras or [], _resolve_lora_record) as lora_result:
-                with torch.inference_mode():
-                    output = run_pipeline(**call_kwargs)
+                with torch.inference_mode(), clip_skip_supported(run_pipeline):
+                    output = run_pipeline(**apply_prompt_weights(run_pipeline, call_kwargs))
 
             # Save the image before the ControlNet weights are released.
             image = output.images[0]

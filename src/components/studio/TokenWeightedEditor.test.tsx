@@ -10,11 +10,19 @@ function renderEditor(value: string) {
 }
 
 describe('TokenWeightedEditor', () => {
-  // The highlight reads as "this is weighted", and the built-in engine has no
-  // weight parser: the marks reach the model as text.
-  it.each(['a (red:1.4) door', 'a ((red)) door', 'a [red] door'])('says weights are plain text here: %s', (value) => {
+  it.each(['a (red:1.4) door', 'a ((red)) door', 'a [red] door'])('says where weights work: %s', (value) => {
     renderEditor(value);
-    expect(screen.getByText(/The built-in engine reads weight marks as plain text/)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Weights work on the built-in engine and ComfyUI. OpenRouter and HuggingFace read the marks as plain text.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('draws the highlight over the text as typed, marks included', () => {
+    const value = 'a (red (big:1.4) door) at [night]';
+    const { container } = render(<TokenWeightedEditor label="Prompt" value={value} onChange={vi.fn()} />);
+    expect(container.querySelector('[aria-hidden="true"]')).toHaveTextContent(value, { normalizeWhitespace: false });
   });
 
   it('says nothing about weights when the prompt has none', () => {

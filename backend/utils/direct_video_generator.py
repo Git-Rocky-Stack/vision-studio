@@ -48,6 +48,7 @@ from utils.direct_generator import (
 )
 from foundry.lora import loras_applied
 from utils.pipeline_cache import register_pipeline_owner, release_other_pipeline_caches
+from utils.prompt_weights import apply_prompt_weights
 from foundry.accelerator import (
     DEFAULT_ACCELERATION_SETTINGS,
     accelerate_pipeline,
@@ -464,11 +465,11 @@ class DirectVideoGenerator:
         with loras_applied(pipeline, effective_loras, _resolve_lora_record) as lora_result:
             with _inference_mode():
                 if strategy == "text-to-video":
-                    output = pipeline(
-                        prompt=prompt,
-                        negative_prompt="worst quality, blurry, distorted",
+                    output = pipeline(**apply_prompt_weights(pipeline, {
+                        "prompt": prompt,
+                        "negative_prompt": "worst quality, blurry, distorted",
                         **call_kwargs,
-                    )
+                    }))
                 else:
                     with decode_data_url_to_image(image_path) as source_image:
                         source = source_image.convert("RGB").resize(

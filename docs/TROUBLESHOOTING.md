@@ -272,9 +272,12 @@ could not. Nothing was changed.
   the **Canvas** tab's **Control** tab.
 - **CLIP Skip makes no difference.** It applies to SD 1.5 models only. SDXL
   always reads prompts the way 2 does, and other models have no such setting.
-- **My prompt weights did nothing.** The built-in engine reads marks such as
-  `(word:1.3)` or `[word]` as plain text. A run through ComfyUI applies the
-  `(word:1.3)` form.
+- **My prompt weights did nothing.** They work on the built-in engine and through
+  ComfyUI. OpenRouter and Hugging Face read marks such as `(word:1.3)` as plain
+  text. FLUX does not use a negative prompt, so weights there have no effect.
+- **Brackets in my prompt changed the picture.** `(word)` and `[word]` are
+  weights. Type `\(` and `\)`, or `\[` and `\]`, for the characters themselves.
+  See [Prompt weights](./USER_GUIDE.md#prompt-weights).
 
 ## Hosted routes (OpenRouter, Hugging Face)
 

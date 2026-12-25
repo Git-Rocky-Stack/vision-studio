@@ -110,8 +110,8 @@ describe('BUILT_IN_PROMPT_TEMPLATES', () => {
   });
 
   it('writes prompts in plain language, with no A1111 weighting syntax', () => {
-    // The backend passes prompts to diffusers verbatim; it has no weighting
-    // parser, so "(term:1.3)" and "[term]" would reach the model as literal text.
+    // OpenRouter and HuggingFace have no weighting parser, so "(term:1.3)" and
+    // "[term]" would reach a hosted model as literal text.
     for (const template of BUILT_IN_PROMPT_TEMPLATES) {
       for (const text of [template.promptText, template.negativePrompt ?? '']) {
         expect(text, template.id).not.toMatch(/\([^()]*:\s*\d+(?:\.\d+)?\s*\)/);

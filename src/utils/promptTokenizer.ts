@@ -2,226 +2,112 @@ import type { ParsedPrompt, PromptToken } from '@/types/promptStudio';
 
 const MIN_WEIGHT = 0.1;
 const MAX_WEIGHT = 2.0;
+const EMPHASIS = 1.1;
+const DE_EMPHASIS = 0.9;
 const CLIP_TOKEN_MULTIPLIER = 1.3;
 const CLIP_TOKEN_LIMIT = 75;
 
+const ESCAPABLE = '()[]\\';
+const CLOSER_FOR: Record<string, string> = { '(': ')', '[': ']' };
+const WEIGHT_SUFFIX = /:\s*([+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+))\s*$/;
+
+type Emphasis = Pick<PromptToken, 'syntaxType'> & { factor: number };
+/** `opens` is null for a closing mark, which includes the weight before it. */
+interface Mark {
+  end: number;
+  opens: Emphasis | null;
+}
+
 /**
- * Parses A1111-style prompt syntax into structured tokens with computed weights.
+ * Parses A1111-style prompt syntax into tokens with computed weights.
  *
- * Supported syntax:
- * - Plain text -> weight 1.0, syntaxType 'normal'
- * - `(word:1.5)` -> explicit weight, syntaxType 'weighted', clamped to [0.1, 2.0]
- * - `(word)` -> emphasis (+0.1 per layer), syntaxType 'emphasis'
- * - `((word))` -> nested emphasis (1.1 * 1.1 = 1.21)
- * - `[word]` -> deemphasis (-0.1 per layer), syntaxType 'deemphasis'
- * - `[[word]]` -> nested deemphasis (0.9 * 0.9 = 0.81)
+ * - `(word:1.5)` sets a weight, `(word)` is 1.1 and `[word]` is 0.9
+ * - nested marks multiply: `((word))` is 1.21, `(a (b:1.2))` gives b 1.32
+ * - weights are kept within 0.1 and 2.0
+ * - `\(`, `\)`, `\[`, `\]` and `\\` are the characters themselves
+ * - a mark without a partner, or around nothing, is plain text
  *
- * Malformed syntax (unclosed parens, unmatched brackets) is treated as plain text.
+ * The built-in engine reads prompts with the same rules
+ * (backend/utils/prompt_weights.py); tests/fixtures/prompt-weight-cases.json
+ * keeps the two in step.
  */
 export function parsePrompt(rawText: string): ParsedPrompt {
-  if (!rawText) {
-    return { rawText: '', tokens: [], tokenCount: 0, exceedsLimit: false };
-  }
-
+  const marks = findMarks(rawText);
   const tokens: PromptToken[] = [];
-  let pos = 0;
+  const open: Emphasis[] = [];
+  let text = '';
+  let startIndex = 0;
 
-  while (pos < rawText.length) {
-    // Try structured syntax first
-    const structured = tryParseStructured(rawText, pos);
-    if (structured) {
-      tokens.push(structured.token);
-      pos = structured.endIndex;
-      continue;
-    }
-
-    // Accumulate contiguous plain text into a single token
-    const start = pos;
-    let end = pos;
-    while (end < rawText.length && !tryParseStructured(rawText, end)) {
-      end++;
-    }
+  // A token's range takes in the marks around it, so the ranges cover the prompt.
+  const flush = (endIndex: number) => {
+    if (!text) return;
     tokens.push({
-      text: rawText.slice(start, end),
-      weight: 1.0,
-      syntaxType: 'normal',
-      startIndex: start,
-      endIndex: end,
+      text,
+      weight: clampWeight(open.reduce((weight, { factor }) => weight * factor, 1)),
+      syntaxType: open.at(-1)?.syntaxType ?? 'normal',
+      startIndex,
+      endIndex,
     });
-    pos = end;
+    text = '';
+    startIndex = endIndex;
+  };
+
+  let pos = 0;
+  while (pos < rawText.length) {
+    const mark = marks.get(pos);
+    if (mark?.opens) {
+      flush(pos);
+      open.push(mark.opens);
+      pos = mark.end;
+    } else if (mark) {
+      flush(mark.end);
+      tokens[tokens.length - 1].endIndex = mark.end;
+      startIndex = mark.end;
+      open.pop();
+      pos = mark.end;
+    } else {
+      if (isEscape(rawText, pos)) pos++;
+      text += rawText[pos];
+      pos++;
+    }
   }
+  flush(rawText.length);
 
   const tokenCount = approximateClipTokens(tokens);
-  const exceedsLimit = tokenCount > CLIP_TOKEN_LIMIT;
-
-  return { rawText, tokens, tokenCount, exceedsLimit };
+  return { rawText, tokens, tokenCount, exceedsLimit: tokenCount > CLIP_TOKEN_LIMIT };
 }
 
-/**
- * Result of parsing a single structured token at a given position.
- */
-interface TokenParseResult {
-  token: PromptToken;
-  endIndex: number;
+function isEscape(text: string, pos: number): boolean {
+  return text[pos] === '\\' && pos + 1 < text.length && ESCAPABLE.includes(text[pos + 1]);
 }
 
-/**
- * Attempts to parse a structured token (weighted, emphasis, or deemphasis) at `pos`.
- * Returns null if no structured syntax starts at `pos`.
- */
-function tryParseStructured(text: string, pos: number): TokenParseResult | null {
-  // Try weighted syntax: (text:weight)
-  const weighted = tryParseWeighted(text, pos);
-  if (weighted) return weighted;
-
-  // Try emphasis: (text) or nested ((text))
-  const emphasis = tryParseEmphasis(text, pos);
-  if (emphasis) return emphasis;
-
-  // Try deemphasis: [text] or nested [[text]]
-  const deemphasis = tryParseDeemphasis(text, pos);
-  if (deemphasis) return deemphasis;
-
-  return null;
-}
-
-/**
- * Tries to parse weighted syntax `(text:weight)` starting at `pos`.
- * Returns null if the character at `pos` is not '(' or the syntax is malformed.
- */
-function tryParseWeighted(text: string, pos: number): TokenParseResult | null {
-  if (text[pos] !== '(') return null;
-
-  const closeIndex = findMatchingParen(text, pos);
-  if (closeIndex === -1) return null;
-
-  const inner = text.slice(pos + 1, closeIndex);
-
-  // Check for explicit weight: (text:1.5)
-  const colonIndex = inner.lastIndexOf(':');
-  if (colonIndex === -1) return null; // no weight separator -- let emphasis handle it
-
-  const content = inner.slice(0, colonIndex);
-  const weightStr = inner.slice(colonIndex + 1);
-
-  const weight = parseFloat(weightStr);
-  if (isNaN(weight)) return null;
-
-  if (content.length === 0) return null;
-
-  const clampedWeight = clampWeight(weight);
-
-  return {
-    token: {
-      text: content,
-      weight: clampedWeight,
-      syntaxType: 'weighted',
-      startIndex: pos,
-      endIndex: closeIndex + 1,
-    },
-    endIndex: closeIndex + 1,
-  };
-}
-
-/**
- * Tries to parse emphasis syntax `(text)` with nesting support.
- * Each nesting level multiplies weight by 1.1.
- * `((word))` -> 1.1 * 1.1 = 1.21
- */
-function tryParseEmphasis(text: string, pos: number): TokenParseResult | null {
-  if (text[pos] !== '(') return null;
-
-  // Weighted syntax would have already matched if there's a colon,
-  // so this must be pure emphasis
-
-  const closeIndex = findMatchingParen(text, pos);
-  if (closeIndex === -1) return null;
-
-  // Count nesting depth of opening parens
-  let depth = 0;
-  let currentPos = pos;
-  while (currentPos < text.length && text[currentPos] === '(') {
-    depth++;
-    currentPos++;
-  }
-
-  // Find depth consecutive closing parens
-  const closePattern = ')'.repeat(depth);
-  const closePos = text.indexOf(closePattern, currentPos);
-  if (closePos === -1) return null;
-
-  const content = text.slice(currentPos, closePos);
-  if (content.length === 0) return null;
-
-  // Ensure content doesn't contain a colon-weight pattern (that would be weighted)
-  // Since weighted already didn't match, we know there's no valid weight after colon
-
-  const weight = Math.pow(1.1, depth);
-
-  return {
-    token: {
-      text: content,
-      weight: clampWeight(weight),
-      syntaxType: 'emphasis',
-      startIndex: pos,
-      endIndex: closePos + depth,
-    },
-    endIndex: closePos + depth,
-  };
-}
-
-/**
- * Tries to parse deemphasis syntax `[text]` with nesting support.
- * Each nesting level multiplies weight by 0.9.
- * `[[word]]` -> 0.9 * 0.9 = 0.81
- */
-function tryParseDeemphasis(text: string, pos: number): TokenParseResult | null {
-  if (text[pos] !== '[') return null;
-
-  // Count nesting depth of opening brackets
-  let depth = 0;
-  let currentPos = pos;
-  while (currentPos < text.length && text[currentPos] === '[') {
-    depth++;
-    currentPos++;
-  }
-
-  // Find depth consecutive closing brackets
-  const closePattern = ']'.repeat(depth);
-  const closePos = text.indexOf(closePattern, currentPos);
-  if (closePos === -1) return null;
-
-  const content = text.slice(currentPos, closePos);
-  if (content.length === 0) return null;
-
-  const weight = Math.pow(0.9, depth);
-
-  return {
-    token: {
-      text: content,
-      weight: clampWeight(weight),
-      syntaxType: 'deemphasis',
-      startIndex: pos,
-      endIndex: closePos + depth,
-    },
-    endIndex: closePos + depth,
-  };
-}
-
-/**
- * Finds the matching closing parenthesis for the '(' at `openPos`.
- * Returns the index of ')', or -1 if unmatched.
- */
-function findMatchingParen(text: string, openPos: number): number {
-  let depth = 0;
-  for (let i = openPos; i < text.length; i++) {
-    if (text[i] === '(') depth++;
-    else if (text[i] === ')') {
-      depth--;
-      if (depth === 0) return i;
+/** Every mark that has a partner, by the position it starts at. */
+function findMarks(text: string): Map<number, Mark> {
+  const marks = new Map<number, Mark>();
+  const openMarks: number[] = [];
+  for (let pos = 0; pos < text.length; pos++) {
+    const char = text[pos];
+    if (isEscape(text, pos)) {
+      pos++;
+    } else if (char in CLOSER_FOR) {
+      openMarks.push(pos);
+    } else if (openMarks.length > 0 && CLOSER_FOR[text[openMarks[openMarks.length - 1]]] === char) {
+      const start = openMarks.pop()!;
+      const suffix = char === ')' ? WEIGHT_SUFFIX.exec(text.slice(start + 1, pos)) : null;
+      const contentEnd = suffix ? start + 1 + suffix.index : pos;
+      if (contentEnd === start + 1) continue;
+      marks.set(start, {
+        end: start + 1,
+        opens: suffix
+          ? { syntaxType: 'weighted', factor: Number(suffix[1]) }
+          : char === ')'
+            ? { syntaxType: 'emphasis', factor: EMPHASIS }
+            : { syntaxType: 'deemphasis', factor: DE_EMPHASIS },
+      });
+      marks.set(contentEnd, { end: pos + 1, opens: null });
     }
   }
-  return -1;
+  return marks;
 }
 
 /**

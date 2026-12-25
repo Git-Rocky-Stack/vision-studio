@@ -242,6 +242,13 @@ export function GenerateGuideSection() {
               which feeds the Generate panel, rather than a disconnected editor.
             </span>,
             <span>
+              <strong>Weights</strong>: <code>(word:1.3)</code> makes a word count for more,{' '}
+              <code>(word)</code> is 1.1 and <code>[word]</code> is 0.9, within 0.1 to 2. They work
+              in every prompt box on the built-in engine and ComfyUI; OpenRouter and HuggingFace
+              read the marks as plain text. Type <code>{'\\('}</code> and <code>{'\\)'}</code> for
+              brackets that are part of the text.
+            </span>,
+            <span>
               <strong>Negatives</strong> suggests negative prompt terms with the active
               account&apos;s prompt provider (OpenRouter or HuggingFace), and falls back to
               built-in heuristics covering portrait, photo, text, product, landscape, and anime

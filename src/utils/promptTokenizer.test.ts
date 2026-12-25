@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { parsePrompt } from './promptTokenizer';
+import weightCases from '../../tests/fixtures/prompt-weight-cases.json';
 
 describe('parsePrompt', () => {
+  describe('weight cases shared with the engine', () => {
+    it.each(weightCases.cases)('$name: $raw', ({ raw, segments }) => {
+      const { tokens } = parsePrompt(raw);
+      expect(tokens.map((token) => [token.text, token.weight])).toEqual(segments);
+      // The overlay draws these slices over the prompt, so they must cover it.
+      expect(tokens.map((token) => raw.slice(token.startIndex, token.endIndex)).join('')).toBe(raw);
+    });
+  });
+
   // ── Plain text ────────────────────────────────────────────────────────
 
   describe('plain text', () => {

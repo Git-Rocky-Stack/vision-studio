@@ -323,6 +323,24 @@ you whether the model is installed and how it fits your GPU. If the run is
 likely to run out of VRAM, the **over-budget dialog** opens instead of letting
 it fail half-way - see [Over budget](#over-budget).
 
+### Prompt weights
+
+Marks in a prompt or negative prompt make a word count for more or less:
+
+| You type | Weight |
+| --- | --- |
+| `(word:1.3)` | 1.3, or any number from 0.1 to 2.0 |
+| `(word)` | 1.1 |
+| `[word]` | 0.9 |
+
+Marks can hold several words, and marks inside marks multiply: `((word))` is
+1.21. A higher or lower number is taken as 2.0 or 0.1. For a bracket that is part
+of the text, type `\(`, `\)`, `\[` or `\]`.
+
+Weights work on the built-in engine, for still images and for AnimateDiff and
+LTX Video, and through ComfyUI. OpenRouter and Hugging Face read the marks as
+plain text. **Studio** highlights each weighted part as you type.
+
 ### Where results land
 
 A finished image opens in the viewer in the centre of the window and is added to
