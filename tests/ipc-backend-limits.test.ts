@@ -51,6 +51,37 @@ describe('IPC limits match the backend', () => {
     expect(accepts('generation:generate-image', [{ ...request, clip_skip: 0 }])).toBe(false);
   });
 
+  describe('the Start Frame', () => {
+    const request = (image_path: string) => [{ prompt: 'waves', width: 1024, height: 576, duration: 4, fps: 24, image_path }];
+    const dataUrl = (mime: string, bytes: Buffer) => `data:${mime};base64,${bytes.toString('base64')}`;
+    const maxBytes = () =>
+      backendNumber(mainPy, /^MAX_START_FRAME_BYTES = (\d+) \* 1024 \* 1024$/m, 'MAX_START_FRAME_BYTES') * 1024 * 1024;
+
+    it('is accepted as the drop zone sends it: an ordinary image, inline', () => {
+      const png = readFileSync(path.join(repoRoot, 'public/s2.png'));
+      expect(png.length).toBeGreaterThan(4096);
+      expect(accepts('generation:generate-video', request(dataUrl('image/png', png)))).toBe(true);
+      expect(accepts('generation:generate-video', request(dataUrl('image/jpeg', png)))).toBe(true);
+      expect(accepts('generation:generate-video', request(dataUrl('image/webp', png)))).toBe(true);
+    });
+
+    it('is capped at the size the backend decodes', () => {
+      expect(accepts('generation:generate-video', request(dataUrl('image/jpeg', Buffer.alloc(maxBytes()))))).toBe(true);
+      expect(accepts('generation:generate-video', request(dataUrl('image/jpeg', Buffer.alloc(maxBytes() + 3))))).toBe(false);
+    });
+
+    it('is refused in a form the backend does not decode', () => {
+      expect(accepts('generation:generate-video', request('data:image/svg+xml;base64,AAAA'))).toBe(false);
+      expect(accepts('generation:generate-video', request('data:image/png,AAAA'))).toBe(false);
+      expect(accepts('generation:generate-video', request('data:text/html;base64,AAAA'))).toBe(false);
+    });
+
+    it('may still be a file path, with the path limit unchanged', () => {
+      expect(accepts('generation:generate-video', request('C:/outputs/frame.png'))).toBe(true);
+      expect(accepts('generation:generate-video', request('a'.repeat(4097)))).toBe(false);
+    });
+  });
+
   it('the frame limits the panel warns about are the generator limits', () => {
     const source = readFileSync(
       path.resolve(__dirname, '../backend/utils/direct_video_generator.py'),

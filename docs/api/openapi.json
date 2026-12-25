@@ -152,7 +152,7 @@
         },
         "responses": {
           "200": { "description": "Job accepted", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/JobResponse" } } } },
-          "400": { "description": "image_path is a file outside the allowed media roots" },
+          "400": { "description": "image_path is a file outside the allowed media roots, or a data: URL that cannot be used (start-frame-invalid, start-frame-too-large)" },
           "429": { "$ref": "#/components/responses/RateLimited" }
         }
       }
@@ -1085,7 +1085,7 @@
         "required": ["prompt"],
         "properties": {
           "prompt": { "type": "string", "maxLength": 4000 },
-          "image_path": { "type": "string", "nullable": true, "description": "Optional input image for image-to-video: an image data: URL, or a file path inside the allowed media roots (400 otherwise)" },
+          "image_path": { "type": "string", "nullable": true, "description": "Optional input image for image-to-video: a base64 data: URL of a PNG, JPEG or WebP image up to 24 MB, or a file path inside the allowed media roots (400 otherwise)" },
           "width": { "type": "integer", "minimum": 256, "maximum": 1920, "default": 1024, "description": "Snapped down to a multiple of 8" },
           "height": { "type": "integer", "minimum": 256, "maximum": 1080, "default": 576, "description": "Snapped down to a multiple of 8" },
           "fps": { "type": "integer", "minimum": 12, "maximum": 60, "default": 24 },

@@ -39,6 +39,8 @@ REFUSAL_CODES: frozenset[str] = frozenset({
     "media-outside-allowed-folders",
     "media-path-invalid",
     "source-not-found",
+    "start-frame-invalid",
+    "start-frame-too-large",
     # Timeline export destination.
     "export-path-on-network-share",
     "export-folder-missing",

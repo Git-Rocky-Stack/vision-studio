@@ -51,6 +51,7 @@ if sys.platform == "darwin":
 # ---------------------------------------------------------------------------
 
 import asyncio
+import base64
 import hashlib
 import hmac
 import json
@@ -63,6 +64,7 @@ import time
 import uuid
 from dataclasses import asdict
 from datetime import datetime
+from io import BytesIO
 from pathlib import Path
 from typing import Dict, List, Literal, Set
 from contextlib import asynccontextmanager
@@ -801,14 +803,49 @@ def resolve_guided_media_paths(request: "ImageGenerationRequest") -> "ImageGener
     return request.model_copy(update=update) if update else request
 
 
+# The Start Frame arrives inline, as a data: URL. The desktop shell has the same
+# size limit and formats (shared/startFrame.ts).
+MAX_START_FRAME_BYTES = 24 * 1024 * 1024
+START_FRAME_DATA_URL = re.compile(r"data:image/(?:png|jpeg|webp);base64,")
+START_FRAME_FORMATS = ("PNG", "JPEG", "WEBP")
+
+
+def _check_start_frame(data_url: str) -> None:
+    """Refuse an inline Start Frame the job could not decode."""
+    prefix = START_FRAME_DATA_URL.match(data_url)
+    if prefix is None:
+        raise MediaPathError("The start frame is not a PNG, JPEG or WebP data URL.",
+                             error_code="start-frame-invalid")
+    # Four base64 characters carry three bytes; checked before decoding any.
+    if (len(data_url) - prefix.end()) // 4 * 3 > MAX_START_FRAME_BYTES:
+        raise MediaPathError("The start frame is too large.", error_code="start-frame-too-large")
+    try:
+        image_bytes = base64.b64decode(data_url[prefix.end():], validate=True)
+        with Image.open(BytesIO(image_bytes), formats=START_FRAME_FORMATS):
+            pass  # The header is enough here; the job decodes the pixels.
+    except (ValueError, OSError, Image.DecompressionBombError) as exc:
+        raise MediaPathError("The start frame could not be decoded.",
+                             error_code="start-frame-invalid") from exc
+
+
 def resolve_video_input_image(image_path: Optional[str]) -> Optional[str]:
-    """Image-to-video input: a data: URL passes through (decoded in memory);
-    a file path must resolve inside the allowed media roots (B6)."""
+    """Image-to-video input: a data: URL is checked and passes through (decoded
+    in memory); a file path must resolve inside the allowed media roots (B6)."""
     if not image_path:
         return image_path
-    if image_path.startswith("data:image/"):
+    if image_path.startswith("data:"):
+        _check_start_frame(image_path)
         return image_path
     return resolve_backend_media_path(image_path)
+
+
+def video_job_params(request: "VideoGenerationRequest") -> Dict[str, Any]:
+    """The request as the job keeps it. An inline Start Frame can be megabytes,
+    and params are stored and listed with the job: only its use is recorded."""
+    params = request.model_dump()
+    if (request.image_path or "").startswith("data:"):
+        params.update(image_path=None, start_frame=True)
+    return params
 
 
 class VideoGenerationRequest(BaseModel):
@@ -2339,9 +2376,6 @@ async def generate_with_comfyui(job_id: str, request: ImageGenerationRequest) ->
 
 def _write_data_url_image(data_url: str, target_dir: Path) -> str:
     """Decode an image data: URL to <target_dir>/input.png; returns the path."""
-    import base64
-    from io import BytesIO
-
     _, _, encoded = data_url.partition(",")
     target_dir.mkdir(parents=True, exist_ok=True)
     target = target_dir / "input.png"
@@ -2513,7 +2547,7 @@ async def generate_video(
         id=job_id,
         type="video",
         status=JobStatus.PENDING,
-        params=video_request.model_dump(),
+        params=video_job_params(video_request),
         output_dir=os.path.join(OUTPUT_DIR, job_id)
     )
 

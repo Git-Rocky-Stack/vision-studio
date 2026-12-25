@@ -576,7 +576,7 @@ Body - `VideoGenerationRequest`:
 | Field | Type | Default | Range / values |
 |-------|------|---------|----------------|
 | `prompt` | string | - (required) | at most 4000 characters |
-| `image_path` | string \| null | `null` | optional input image (image-to-video): an image `data:` URL, or a file path inside the media allow-list (`400` otherwise) |
+| `image_path` | string \| null | `null` | optional input image (image-to-video): a base64 `data:` URL of a PNG, JPEG or WebP image up to 24 MB, or a file path inside the media allow-list (`400` otherwise). A `data:` URL is not kept with the job: its `params` hold `image_path: null` and `start_frame: true` |
 | `width` | int | `1024` | 256–1920, snapped down to a multiple of 8 |
 | `height` | int | `576` | 256–1080, snapped down to a multiple of 8 |
 | `fps` | int | `24` | 12–60 |
@@ -589,7 +589,7 @@ Body - `VideoGenerationRequest`:
 
 On the built-in engine the clip asks for `fps` x `duration` frames (minimum 8), capped per model family: AnimateDiff 32, SVD 25, LTX rounded to the nearest 8k+1 up to 257. The result reports what was produced (`frames`, and `duration` = frames / fps) next to `requested_duration`. With ComfyUI connected, an image-to-video job (one with `image_path`) whose `model` is an SVD model and that has no `loras` goes to ComfyUI's SVD-XT workflow instead: it receives `image_path`, size, `fps`, `steps` and `seed`, renders 14 frames, and ignores `prompt` and `duration` (`backend/utils/comfy_workflows.py`). Any other image-to-video job (another model, or `loras`), and any job whose upload or queue call ComfyUI does not accept, runs on the built-in engine (`comfy_video_unsupported_reason`). Text-to-video always runs on the built-in engine; if that engine is unavailable while ComfyUI is connected, the job fails with an error saying ComfyUI runs image-to-video only. (Versions before 3.5.0 sent every video job to ComfyUI, where text-to-video failed for want of an input image.)
 
-Returns `JobResponse`. Errors: `400` when the media allow-list refuses `image_path` (`media-outside-allowed-folders`, `media-on-network-share`, `media-path-invalid`); FastAPI's `422` array for an invalid body; `429` `RATE_LIMITED`.
+Returns `JobResponse`. Errors: `400` when the media allow-list refuses `image_path` (`media-outside-allowed-folders`, `media-on-network-share`, `media-path-invalid`) or a `data:` URL cannot be used (`start-frame-invalid`, `start-frame-too-large`); FastAPI's `422` array for an invalid body; `429` `RATE_LIMITED`.
 
 ### 2.5 Jobs
 

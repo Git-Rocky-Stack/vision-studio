@@ -398,7 +398,7 @@ duration and frame-rate controls.
 
 - **Stable Video Diffusion** animates a still image: set a **Start Frame**, or
   attach a reference image under **Reference Inputs**, first (the panel warns
-  until you do).
+  until you do). A Start Frame is a PNG, JPEG or WebP image of up to 24 MB.
 - **AnimateDiff** works from a prompt and ignores a Start Frame.
 - **LTX Video** works from a prompt, once you have downloaded it, and also
   ignores a Start Frame.

@@ -264,6 +264,7 @@ could not. Nothing was changed.
   25 for Stable Video Diffusion, 32 for AnimateDiff, 257 for LTX Video. Lower the
   frame rate for a longer clip, or join clips on the timeline. See
   [Video](./USER_GUIDE.md#video).
+- **My Start Frame was refused.** Use a PNG, JPEG or WebP image of up to 24 MB.
 - **My Start Frame was ignored.** Only Stable Video Diffusion uses it. AnimateDiff
   and LTX Video work from the prompt alone, and so does hosted video.
 - **My reference image did not change a still.** Images under **Reference Inputs**

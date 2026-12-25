@@ -4,6 +4,8 @@ cancellable ffmpeg mux, B14 request bounds.
 
 Integration tier (the _api.py suffix disables the local-auth middleware).
 """
+import base64
+import io
 import pathlib
 import sys
 import time
@@ -122,10 +124,60 @@ def test_generate_video_refuses_input_image_outside_the_roots(outputs, tmp_path,
     assert response.status_code == 400
 
 
-def test_video_input_data_url_passes_through():
-    data_url = "data:image/png;base64,AAAA"
+def _data_url(image_format: str = "PNG", mime: str = "image/png") -> str:
+    buffer = io.BytesIO()
+    Image.effect_noise((160, 90), 64).convert("RGB").save(buffer, image_format)
+    return f"data:{mime};base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
+
+
+@pytest.mark.parametrize("image_format, mime", [
+    ("PNG", "image/png"), ("JPEG", "image/jpeg"), ("WEBP", "image/webp"),
+])
+def test_video_input_data_url_passes_through(image_format, mime):
+    data_url = _data_url(image_format, mime)
     assert main.resolve_video_input_image(data_url) == data_url
     assert main.resolve_video_input_image(None) is None
+
+
+def test_generate_video_runs_with_the_start_frame_but_does_not_keep_it(outputs, client, monkeypatch):
+    received = []
+
+    async def process(job_id, request):
+        received.append(request.image_path)
+
+    monkeypatch.setattr(main, "process_video_generation", process)
+    data_url = _data_url()
+    assert len(data_url) > 4096
+
+    response = client.post("/api/generate/video", json={"prompt": "waves", "image_path": data_url})
+
+    assert response.status_code == 200, response.text
+    assert received == [data_url]
+    # Every progress tick stores the job, and every status read returns it.
+    params = main.job_manager.get_job(response.json()["job_id"]).params
+    assert params["image_path"] is None
+    assert params["start_frame"] is True
+
+
+@pytest.mark.parametrize("image_path", [
+    "data:image/png;base64,AAAA",
+    "data:image/png;base64,not base64!",
+    "data:image/png,AAAA",
+    "data:image/svg+xml;base64,AAAA",
+    _data_url("GIF", "image/png"),
+])
+def test_generate_video_refuses_a_start_frame_it_cannot_decode(outputs, client, image_path):
+    response = client.post("/api/generate/video", json={"prompt": "waves", "image_path": image_path})
+    assert response.status_code == 400, response.text
+    assert response.json()["detail"]["error_code"] == "start-frame-invalid"
+
+
+def test_generate_video_refuses_an_oversized_start_frame(outputs, client, monkeypatch):
+    data_url = _data_url()
+    monkeypatch.setattr(main, "MAX_START_FRAME_BYTES", 1024)
+    response = client.post("/api/generate/video", json={"prompt": "waves", "image_path": data_url})
+    assert response.status_code == 400, response.text
+    assert response.json()["detail"]["error_code"] == "start-frame-too-large"
 
 
 # --- B14 request bounds ------------------------------------------------------------
