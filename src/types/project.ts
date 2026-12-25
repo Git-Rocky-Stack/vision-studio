@@ -193,7 +193,9 @@ export interface CanvasControlLayer {
   referenceSetId?: string;
   preprocessor?: string;
   weight?: number;
+  /** Percent of the run, 0 to 100, as the panel shows it. Unset means 0. */
   startStep?: number;
+  /** Percent of the run, 0 to 100, as the panel shows it. Unset means 100. */
   endStep?: number;
   controlMode?: string;
   prompt?: string;

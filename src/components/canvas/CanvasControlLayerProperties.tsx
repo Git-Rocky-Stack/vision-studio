@@ -15,6 +15,7 @@ import {
   REFERENCE_ADAPTERS,
   requiredReferenceRecords,
 } from '@/features/generation/referenceSupport';
+import { hasValidStepRange } from '@/features/generation/resolveCanvasControlLayers';
 import type { CanvasControlLayer, CanvasControlLayerType, MaskType } from '@/types/project';
 import { formatDimensions } from '@/utils/formatUtils';
 import { fieldClass } from '@/components/ui/field';
@@ -93,16 +94,12 @@ export const CanvasControlLayerProperties = memo(function CanvasControlLayerProp
   const supportsPromptOverrides = layer.type === 'inpaint-mask';
   const hasSource = Boolean(layer.sourcePath || layer.sourceMediaAssetId || layer.referenceSetId);
   const hasMask = layer.mask.points.length > 0;
-  const hasValidStepRange =
-    layer.startStep === undefined ||
-    layer.endStep === undefined ||
-    layer.startStep <= layer.endStep;
   const readinessIssues = [
     ...(hasMask ? [] : ['Draw a mask on the canvas.']),
     ...(layer.type === 'controlnet' && !hasSource ? ['Attach a ControlNet source image or media asset.'] : []),
     ...(layer.type === 'reference-image' && !hasSource ? ['Attach the reference image for this layer.'] : []),
     ...(layer.type === 'controlnet' && !layer.preprocessor ? ['Choose a ControlNet preprocessor.'] : []),
-    ...(hasValidStepRange ? [] : ['Start Step must be less than or equal to End Step.']),
+    ...(hasValidStepRange(layer) ? [] : ['Start Step must be lower than End Step, both from 0 to 100.']),
   ];
   const isReady = readinessIssues.length === 0;
 

@@ -180,8 +180,8 @@ describe('resolveCanvasControlLayers', () => {
         sourceMediaAssetId: 'asset-controlnet',
         preprocessor: 'openpose',
         weight: 0.8,
-        startStep: 0,
-        endStep: 0.6,
+        startStep: 10,
+        endStep: 60,
       }),
       buildLayer({
         id: 'reference-layer',
@@ -213,6 +213,8 @@ describe('resolveCanvasControlLayers', () => {
         source_path: 'C:/vision-studio-inputs/pose-map.png',
         preprocessor: 'openpose',
         strength: 0.8,
+        start_step: 0.1,
+        end_step: 0.6,
       }),
     ]);
     expect(resolved.referenceImages).toEqual([
@@ -229,6 +231,48 @@ describe('resolveCanvasControlLayers', () => {
         prompt: 'restore the missing shoulder detail',
       }),
     );
+  });
+
+  describe('start and end step', () => {
+    const resolveLayer = (overrides: Partial<CanvasControlLayer>) =>
+      resolveCanvasControlLayers({
+        scene: buildScene([
+          buildLayer({ name: 'Guide', sourcePath: 'C:/guide.png', preprocessor: 'canny', ...overrides }),
+        ]),
+        mediaAssets,
+        referenceSets,
+        generationType: 'image',
+        baseImagePath: 'C:/vision-studio-output/current/frame.png',
+      });
+
+    it.each([
+      [5, 80, 0.05, 0.8],
+      [0, 100, 0, 1],
+      [undefined, undefined, 0, 1],
+      [25, undefined, 0.25, 1],
+      [undefined, 40, 0, 0.4],
+    ])('sends %s to %s percent as the fraction the backend takes', (startStep, endStep, start, end) => {
+      const resolved = resolveLayer({ startStep, endStep });
+      expect(resolved.errors).toEqual([]);
+      expect(resolved.controlnet[0]).toMatchObject({ start_step: start, end_step: end });
+    });
+
+    it.each([
+      [80, 20],
+      [50, 50],
+      [100, undefined],
+      [undefined, 0],
+      [-5, 50],
+      [0, 101],
+    ])('reports %s to %s, which the pipeline would refuse', (startStep, endStep) => {
+      expect(resolveLayer({ startStep, endStep }).errors).toEqual([
+        'Guide needs a Start Step lower than its End Step, both from 0 to 100.',
+      ]);
+    });
+
+    it('ignores steps left on a layer switched to a type that does not use them', () => {
+      expect(resolveLayer({ type: 'inpaint-mask', startStep: 80, endStep: 20 }).errors).toEqual([]);
+    });
   });
 
   it('threads layer weight into reference strength (#34 PR4 IP-Adapter scale)', () => {

@@ -99,6 +99,32 @@ describe('CanvasControlLayerProperties', () => {
     expect(screen.getByText(/layer ready for generation/i)).toBeInTheDocument();
   });
 
+  it('edits the steps as percent and flags a range the pipeline would refuse', () => {
+    const onUpdate = vi.fn();
+    const panel = (overrides: Partial<CanvasControlLayer>) => (
+      <CanvasControlLayerProperties
+        layer={buildLayer(overrides)}
+        activeMaskTool="select"
+        onMaskToolChange={vi.fn()}
+        onUpdate={onUpdate}
+        onDelete={vi.fn()}
+      />
+    );
+    const { rerender } = render(panel({ startStep: 0, endStep: 100 }));
+    const issue = 'Start Step must be lower than End Step, both from 0 to 100.';
+
+    expect(screen.queryByText(issue)).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Control layer end step'), { target: { value: '60' } });
+    expect(onUpdate).toHaveBeenCalledWith({ endStep: 60 });
+
+    rerender(panel({ startStep: 50, endStep: 50 }));
+    expect(screen.getByText(issue)).toBeInTheDocument();
+    rerender(panel({ startStep: 0, endStep: 120 }));
+    expect(screen.getByText(issue)).toBeInTheDocument();
+    rerender(panel({ type: 'inpaint-mask', startStep: 80, endStep: 20 }));
+    expect(screen.queryByText(issue)).not.toBeInTheDocument();
+  });
+
   it('offers only the active family preprocessors in a select and forwards changes', () => {
     const onUpdate = vi.fn();
     render(

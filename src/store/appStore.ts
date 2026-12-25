@@ -926,9 +926,10 @@ export const PERSISTED_SOURCE_KEYS = [
  * 1 drops those keys and stores video/audio assets without placeholder SVGs;
  * 2 drops the composition layers the preview never drew (controlNet,
  * regionMasks - #J17); 3 clears the workflow checkpoint names older builds
- * chose for the user (see clearAssumedWorkflowCheckpoints).
+ * chose for the user (see clearAssumedWorkflowCheckpoints); 4 stores control
+ * layer steps as percent only (see convertFractionSteps).
  */
-export const PERSIST_VERSION = 3;
+export const PERSIST_VERSION = 4;
 
 /**
  * Checkpoint names older builds wrote into workflow graphs without the user
@@ -967,6 +968,35 @@ function clearAssumedWorkflowCheckpoints(workflows: unknown[]): unknown[] {
   });
 }
 
+/**
+ * Older builds showed control layer steps as 0 to 100 but sent the number
+ * unchanged to a backend that takes 0 to 1. So the only pairs that ever ran
+ * were fractions with the start below the end: those become the percent that
+ * gives the same run. Any other pair was refused and is already percent.
+ */
+function convertFractionSteps(projects: unknown[]): unknown[] {
+  const toPercent = (step: unknown) =>
+    typeof step === 'number' ? Math.round(step * 10_000) / 100 : step;
+  return projects.map((entry) => {
+    const project = entry as { scenes?: unknown } | null;
+    if (!project || !Array.isArray(project.scenes)) return entry;
+    const scenes = project.scenes.map((value: unknown) => {
+      const scene = value as { canvasControlLayers?: unknown } | null;
+      if (!scene || !Array.isArray(scene.canvasControlLayers)) return value;
+      const canvasControlLayers = scene.canvasControlLayers.map((item: unknown) => {
+        const layer = item as { startStep?: unknown; endStep?: unknown } | null;
+        if (!layer) return item;
+        const start = typeof layer.startStep === 'number' ? layer.startStep : 0;
+        const end = typeof layer.endStep === 'number' ? layer.endStep : 1;
+        if (!(start >= 0 && start < end && end <= 1)) return item;
+        return { ...layer, startStep: toPercent(layer.startStep), endStep: toPercent(layer.endStep) };
+      });
+      return { ...scene, canvasControlLayers };
+    });
+    return { ...project, scenes };
+  });
+}
+
 const DEAD_COMPOSITION_LAYERS = ['controlNet', 'regionMasks'] as const;
 
 const DEAD_PERSISTED_KEYS = ['darkMode', 'recentProjects', 'generationMode', 'migrationStatus'] as const;
@@ -995,6 +1025,9 @@ export function migratePersistedAppState(persistedState: unknown, fromVersion: n
   }
   if (fromVersion < 3 && Array.isArray(next.workflowRecords)) {
     next.workflowRecords = clearAssumedWorkflowCheckpoints(next.workflowRecords as unknown[]);
+  }
+  if (fromVersion < 4 && Array.isArray(next.projects)) {
+    next.projects = convertFractionSteps(next.projects as unknown[]);
   }
   return next;
 }
