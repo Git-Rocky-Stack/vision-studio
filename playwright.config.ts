@@ -72,6 +72,9 @@ export default defineConfig({
   webServer: [
     {
       command: 'npm run dev -- --host 127.0.0.1',
+      // `npm run dev` also launches Electron. Without this it starts the real
+      // backend on the port the specs mock.
+      env: { VISION_STUDIO_SKIP_BACKEND: '1' },
       url: 'http://127.0.0.1:5173',
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,

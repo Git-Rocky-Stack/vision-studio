@@ -405,8 +405,10 @@ As implemented, the **Full Test Suite** job of
 [`.github/workflows/release.yml`](../.github/workflows/release.yml) runs on
 `windows-latest` before **Build Windows** may start: `npm run typecheck`,
 `npx vitest run`, `python -m pytest`, `npm run build`, then the whole
-Playwright suite (`npx playwright test`, which includes the accessibility,
-visual and performance specs) with `VISION_STUDIO_SKIP_BACKEND=1`. A manual
+Playwright suite (`npx playwright test --fail-on-flaky-tests`, which includes
+the accessibility, visual and performance specs) with
+`VISION_STUDIO_SKIP_BACKEND=1`. A test that passes only on its retry fails the
+job. A manual
 run can skip E2E with the `skip_e2e` input. `release-mac-linux.yml` runs no
 test suite; its gate is a live `/api/health` smoke test of each built backend
 bundle (`generation_available` must be `true`).

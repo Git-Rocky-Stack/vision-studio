@@ -79,7 +79,8 @@ jobs:
 
       - name: E2E tests
         if: ${{ !inputs.skip_e2e }}
-        run: npx playwright test --reporter=list,junit --output=test-results/e2e
+        # A test that passes only on its retry fails the release.
+        run: npx playwright test --fail-on-flaky-tests --reporter=list,junit --output=test-results/e2e
         env:
           VISION_STUDIO_SKIP_BACKEND: "1"
 
