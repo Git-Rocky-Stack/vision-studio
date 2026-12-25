@@ -3,6 +3,7 @@
 Every text-to-image and text-to-video family the runtime resolver can load is
 here, because each hands its text encoders' output over in its own layout.
 """
+import inspect
 import pathlib
 import sys
 
@@ -327,3 +328,35 @@ def test_the_video_generator_applies_the_weights(monkeypatch, tmp_path):
     plain, again, weighted = ([frame.tobytes() for frame in clip] for clip in clips)
     assert plain == again
     assert weighted != plain
+
+
+def _pipeline_classes():
+    from diffusers.pipelines import auto_pipeline
+    from guided.pipelines import _CONTROLNET_VARIANT_CLASSES
+
+    names = {entry.pipeline_class for entry in PIPELINE_BY_FAMILY.values()} | set(_CONTROLNET_VARIANT_CLASSES.values())
+    # What from_pipe derives for a guided run.
+    for mapping in (auto_pipeline.AUTO_IMAGE2IMAGE_PIPELINES_MAPPING, auto_pipeline.AUTO_INPAINT_PIPELINES_MAPPING,
+                    auto_pipeline.AUTO_TEXT2IMAGE_PIPELINES_MAPPING):
+        for family in ("stable-diffusion", "stable-diffusion-xl", "stable-diffusion-3", "flux"):
+            for key in (family, f"{family}-controlnet"):
+                if key in mapping:
+                    names.add(mapping[key].__name__)
+    return sorted(names - {"StableVideoDiffusionPipeline"})
+
+
+@pytest.mark.parametrize("name", _pipeline_classes())
+def test_every_pipeline_the_app_can_build_takes_what_the_encoder_returns(name):
+    pipeline = getattr(diffusers, name)
+    encode = inspect.signature(pipeline.encode_prompt).parameters
+    call = inspect.signature(pipeline.__call__).parameters
+
+    expected = {"prompt_embeds"}
+    if "prompt_2" in encode:
+        expected.add("pooled_prompt_embeds")
+    if "prompt_attention_mask" in encode:
+        expected.add("prompt_attention_mask")
+    if "do_classifier_free_guidance" in encode:  # all but FLUX
+        expected |= {f"negative_{key}" for key in expected}
+    assert expected <= set(call)
+    assert call["prompt"].default is None
