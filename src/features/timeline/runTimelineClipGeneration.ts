@@ -18,7 +18,11 @@ import {
   fromAccelerationResult,
   toAccelerationRequestPayload,
 } from '@/features/generation/accelerationRequest';
-import { VIDEO_DURATION_MAX_SECONDS, VIDEO_DURATION_MIN_SECONDS } from '@/features/generation/requestLimits';
+import {
+  VIDEO_DURATION_MAX_SECONDS,
+  VIDEO_DURATION_MIN_SECONDS,
+  toClipSkipPayload,
+} from '@/features/generation/requestLimits';
 import { resolveCanvasControlLayers } from '@/features/generation/resolveCanvasControlLayers';
 import { collectRunNotices } from '@/features/generation/runNotices';
 import {
@@ -107,6 +111,7 @@ interface TimelineGenerationInput {
   steps?: number;
   cfgScale?: number;
   scheduler?: string;
+  clipSkip?: number;
   seed?: number;
   duration?: number;
   fps?: number;
@@ -159,6 +164,7 @@ interface ResolvedTimelineGenerationInput {
   steps: number;
   cfgScale: number;
   scheduler: string;
+  clipSkip: number;
   seed: number;
   duration: number;
   fps: number;
@@ -467,6 +473,7 @@ export async function runTimelineClipGeneration({
           seed: providerResolved.seed === -1 ? undefined : providerResolved.seed,
           model: providerResolved.model,
           scheduler: providerResolved.scheduler,
+          ...toClipSkipPayload(providerResolved.clipSkip),
           ...(canvasControlLayers?.controlnet.length
             ? { controlnet: canvasControlLayers.controlnet }
             : {}),
@@ -1022,6 +1029,8 @@ function resolveGenerationInput({
     getStringSetting(binding, 'scheduler') ??
     state.generationDraft?.scheduler ??
     state.advancedGeneration.scheduler;
+  const clipSkip =
+    input?.clipSkip ?? getNumberSetting(binding, 'clipSkip') ?? state.advancedGeneration.clipSkip;
   const seed = input?.seed ?? getNumberSetting(binding, 'seed') ?? state.advancedGeneration.seed;
   const duration =
     input?.duration ?? getNumberSetting(binding, 'duration') ?? state.advancedGeneration.duration;
@@ -1049,6 +1058,7 @@ function resolveGenerationInput({
     steps,
     cfgScale,
     scheduler,
+    clipSkip,
     seed,
     duration,
     fps,
@@ -1292,6 +1302,7 @@ function buildBindingSettings(
     steps: resolved.steps,
     cfgScale: resolved.cfgScale,
     scheduler: resolved.scheduler,
+    clipSkip: resolved.clipSkip,
     seed: resolved.seed,
     duration: resolved.duration,
     fps: resolved.fps,

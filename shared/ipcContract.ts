@@ -183,6 +183,7 @@ export const imageGenerationRequestSchema = z.looseObject({
   seed: finite.optional(),
   model: z.string().max(MAX_ID_CHARS).optional(),
   scheduler: z.string().max(128).optional(),
+  clip_skip: z.number().int().min(1).max(2).optional(),
   controlnet: z.array(controlNetLayerSchema).max(64).optional(),
   reference_images: z.array(referenceImageLayerSchema).max(64).optional(),
   image_path: pathArg.optional(),

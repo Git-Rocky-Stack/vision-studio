@@ -718,6 +718,9 @@ class ImageGenerationRequest(BaseModel):
     seed: int = Field(default=-1, ge=-1, le=SEED_MAX, description="Random seed (-1 for random)")
     model: str = Field(default="flux-dev", description="Model to use")
     scheduler: str = Field(default="euler", max_length=64, description="Scheduler/sampler")
+    clip_skip: int = Field(
+        default=1, ge=1, le=2,
+        description="CLIP layer the prompt is read from, counted from the last (SD 1.5 only)")
     acceleration_settings: Optional[AccelerationSettingsRequest] = Field(
         default=None, description="M9 acceleration toggles (auto/on/off per optimization)")
     loras: List[LoraSelection] = Field(default_factory=list, description="#136 local LoRA adapters")
@@ -2275,7 +2278,8 @@ async def generate_with_comfyui(job_id: str, request: ImageGenerationRequest) ->
     # The fixed workflow has no LoRA nodes and a fixed checkpoint map: a
     # request it cannot honour runs on the built-in engine instead of
     # running a different model or dropping the LoRAs (nothing is queued).
-    unsupported = comfy_image_unsupported_reason(request.model, request.scheduler, bool(request.loras))
+    unsupported = comfy_image_unsupported_reason(
+        request.model, request.scheduler, bool(request.loras), clip_skip=request.clip_skip)
     if unsupported is not None:
         raise ComfyQueueError(unsupported)
 
@@ -2437,6 +2441,7 @@ async def generate_direct(job_id: str, request: ImageGenerationRequest) -> Dict:
         seed=request.seed if request.seed != -1 else None,
         model_name=request.model,
         scheduler=request.scheduler,
+        clip_skip=request.clip_skip,
         acceleration_settings=accel_settings,
         loras=[l.model_dump() for l in request.loras],
         guided=_guided_payload(request),

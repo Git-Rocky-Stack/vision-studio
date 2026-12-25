@@ -313,8 +313,9 @@ kernels support, so generation runs on the CPU.
 Defaults, under **Advanced**: 25 sampling steps (1 to 50), CFG scale 7.5 (1 to
 20), scheduler **Euler a**, and seed **-1** (a new random seed each run). Type a
 fixed seed to make a run repeatable; **Random** fills in a new one. **CLIP Skip**
-is on the panel but is not connected to generation yet: 1 and 2 give the same
-result. For video: duration 5 s at 24 fps, subject to the
+is for SD 1.5 models: 2 reads the prompt from the layer before the last, which
+many SD 1.5 checkpoints ask for. SDXL always works that way, and other models
+have no such setting. For video: duration 5 s at 24 fps, subject to the
 [clip length limits](#video).
 
 Before a local run the **Run Readiness** check at the bottom of the panel tells
@@ -403,7 +404,8 @@ duration and frame-rate controls.
   ignores a Start Frame.
 
 You can ask for 1 to 10 seconds at 12, 16, 24 or 30 fps, but each model has a
-frame limit on the local engine, and a longer request is cut to it:
+frame limit on the local engine, and a longer request is cut to it. The panel
+warns you, with the length you will get, when that happens:
 
 | Model | Frame limit | Longest clip at 24 fps | At 12 fps |
 |-------|-------------|------------------------|-----------|

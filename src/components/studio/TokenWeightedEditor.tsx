@@ -30,6 +30,7 @@ export const TokenWeightedEditor = memo(function TokenWeightedEditor({
   const parsed = useMemo(() => parsePrompt(value), [value]);
 
   const isOverLimit = parsed.tokenCount > maxTokens;
+  const hasWeights = parsed.tokens.some((token) => token.syntaxType !== 'normal');
 
   return (
     <div className="flex flex-col gap-1.5">
@@ -79,7 +80,13 @@ export const TokenWeightedEditor = memo(function TokenWeightedEditor({
       {/* Over-limit warning */}
       {isOverLimit && (
         <p className="type-caption text-status-warning">
-          Over the token limit. Shorten the prompt or weight the key terms.
+          Over the token limit. SD 1.5 and SDXL ignore the words past it, so shorten the prompt.
+        </p>
+      )}
+
+      {hasWeights && (
+        <p className="type-caption">
+          The built-in engine reads weight marks as plain text. ComfyUI applies the (word:1.3) form.
         </p>
       )}
     </div>

@@ -28,6 +28,21 @@ describe('VideoControls', () => {
     expect(duration).toHaveAttribute('aria-valuemax', '10');
   });
 
+  it('warns when the model cannot make a clip that long', () => {
+    renderControls({ duration: 5, fps: 24, frameLimit: 25 });
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'This model makes at most 25 frames, so the clip will be about 1s at 24 fps, not 5s.',
+    );
+  });
+
+  it('says nothing when the clip fits, or when the limit is unknown', () => {
+    renderControls({ duration: 1, fps: 24, frameLimit: 25 });
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    cleanup();
+    renderControls({ duration: 10, fps: 30, frameLimit: null });
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
   it('reports a duration change to the store-backed handler', () => {
     const props = renderControls({ duration: 7 });
     const duration = screen.getByRole('slider', { name: 'Duration (seconds)' });

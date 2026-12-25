@@ -402,11 +402,11 @@ describe('User Guide accuracy', () => {
     expect(text).toContain(`default ${useAppStore.getState().generateForm.denoisingStrength}`);
   });
 
-  it('says CLIP Skip changes nothing for as long as no request carries it', () => {
-    // When CLIP Skip is wired up this fails: describe what it does instead.
-    expect(sourceOf('shared/ipcContract.ts')).not.toMatch(/clip_?skip/i);
-    expect(sourceOf('src/pages/GeneratePanel.tsx')).not.toMatch(/clip_?skip/i);
-    expect(textOf(<GenerateGuideSection />)).toMatch(/CLIP Skip is not connected to generation yet/);
+  it('describes CLIP Skip for the one model family the generator applies it to', () => {
+    expect(sourceOf('backend/utils/direct_generator.py')).toMatch(
+      /if clip_skip > 1 and \(\s*\(_resolve_record\(model_name\) or \{\}\)\.get\("base_architecture"\) == "sd15"\)/,
+    );
+    expect(textOf(<GenerateGuideSection />)).toMatch(/CLIP Skip is for SD 1\.5 models/);
   });
 
   it('covers the review dock and iteration history', () => {

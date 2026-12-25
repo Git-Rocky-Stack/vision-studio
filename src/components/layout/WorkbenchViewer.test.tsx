@@ -55,6 +55,22 @@ describe('WorkbenchViewer', () => {
 
   afterEach(cleanup);
 
+  it('branches a variant with the CLIP Skip the render was made with', () => {
+    seedVideoAsset();
+    useAppStore.setState((state) => ({
+      assetLibrary: state.assetLibrary.map((asset) => ({
+        ...asset,
+        type: 'image' as const,
+        params: { model: 'sd-1-5', clip_skip: 2 },
+      })),
+    }));
+    render(<WorkbenchViewer />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Branch Variant' }));
+
+    expect(useAppStore.getState().generationDraft?.clipSkip).toBe(2);
+  });
+
   it('renders a playable video preview for video assets', () => {
     seedVideoAsset();
 

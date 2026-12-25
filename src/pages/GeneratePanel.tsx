@@ -17,12 +17,18 @@ import { computeDimensions } from '@/types/resolution';
 import {
   clearResolvedGenerationError,
   SVD_REFERENCE_ERROR,
+  videoModelUsesInputImage,
 } from '@/features/generate/validation';
 import { resolveCanvasControlLayers } from '@/features/generation/resolveCanvasControlLayers';
 import { resolveControlNetPreflight } from '@/features/generation/controlnetSupport';
 import { resolveReferencePreflight } from '@/features/generation/referenceSupport';
 import { toAccelerationRequestPayload } from '@/features/generation/accelerationRequest';
-import { DENOISING_STRENGTH_MAX, DENOISING_STRENGTH_MIN } from '@/features/generation/requestLimits';
+import {
+  DENOISING_STRENGTH_MAX,
+  DENOISING_STRENGTH_MIN,
+  VIDEO_FRAME_LIMITS,
+  toClipSkipPayload,
+} from '@/features/generation/requestLimits';
 import { getActiveUserAccount } from '@/features/accounts/providerRouting';
 import { runTimelineClipGeneration } from '@/features/timeline/runTimelineClipGeneration';
 import {
@@ -398,6 +404,8 @@ export function GeneratePanel() {
   // (AnimateDiff spatial UNet, LTX). svd has no LoRA conditioning.
   const videoLorasEnabled =
     selectedVideoBaseArch === 'animatediff' || selectedVideoBaseArch === 'ltx';
+  // Only Stable Video Diffusion reads an image; the others run on the prompt.
+  const videoReadsImage = videoModelUsesInputImage(imageConfig.videoModel, availableModels);
 
   const { aspectRatio, resolutionTier, customWidth, customHeight } = useAppStore(useShallow(s => ({
     aspectRatio: s.aspectRatio,
@@ -639,6 +647,7 @@ export function GeneratePanel() {
       cfgScale: generationDraft.cfgScale,
       scheduler: generationDraft.scheduler,
       seed: generationDraft.seed,
+      ...(generationDraft.clipSkip !== undefined ? { clipSkip: generationDraft.clipSkip } : {}),
     });
 
     setGenerationDraft(null);
@@ -938,6 +947,7 @@ export function GeneratePanel() {
             steps: advancedGeneration.steps,
             cfgScale: advancedGeneration.cfgScale,
             scheduler: advancedGeneration.scheduler,
+            clipSkip: advancedGeneration.clipSkip,
             seed: advancedGeneration.seed,
             ...(imageConfig.generationType === 'video'
               ? {
@@ -991,6 +1001,7 @@ export function GeneratePanel() {
           seed: advancedGeneration.seed === -1 ? undefined : advancedGeneration.seed,
           model: useOpenRouterImage || useHuggingFaceImage ? hostedImageModel : imageConfig.model,
           scheduler: advancedGeneration.scheduler,
+          ...toClipSkipPayload(advancedGeneration.clipSkip),
           ...(resolvedCanvasControlLayers.controlnet.length > 0
             ? { controlnet: resolvedCanvasControlLayers.controlnet }
             : {}),
@@ -1498,7 +1509,7 @@ export function GeneratePanel() {
         <GenerateSectionCard
           sectionId="reference-inputs"
           title="Reference Inputs"
-          description="Attach reusable guide media for the current pass, the active scene, and the broader board."
+          description="Images kept with the current run, the active scene, and the whole board."
           summary={referenceSummary}
           collapsible
           collapsed={isGenerateSectionCollapsed('reference-inputs')}
@@ -1508,7 +1519,7 @@ export function GeneratePanel() {
             <ReferenceMediaPanel
               testId="generate-run-reference-panel"
               title="Current Run"
-              description="Prompt-specific references that travel with this generation pass."
+              description="References recorded with this run."
               scope="adhoc"
               projectId={activeProjectId}
               sceneId={activeSceneId}
@@ -1541,7 +1552,12 @@ export function GeneratePanel() {
             ) : null}
 
             {imageConfig.generationType === 'image' ? (
-              <div className="recessed-well px-3 py-3">
+              <div className="recessed-well space-y-3 px-3 py-3">
+                <p data-testid="reference-inputs-hint" className="type-caption">
+                  These images do not change a still image. To guide one, add a Reference, ControlNet
+                  or Inpaint Mask layer in the Control tab on Canvas. Denoising strength applies to
+                  the Reference and Inpaint Mask layers.
+                </p>
                 <Slider
                   label="Denoising strength"
                   value={refConfig.denoisingStrength}
@@ -1553,8 +1569,12 @@ export function GeneratePanel() {
                 />
               </div>
             ) : (
-              <p className="type-caption">
-                {startFrameImage
+              <p data-testid="reference-inputs-hint" className="type-caption">
+                {huggingFaceVideoEnabled
+                  ? 'Hosted video works from the prompt alone and ignores these images.'
+                  : !videoReadsImage
+                  ? 'This model works from the prompt alone and ignores these images. Stable Video Diffusion uses them.'
+                  : startFrameImage
                   ? 'The Start Frame in Motion drives this run; references stay attached for later passes.'
                   : motionReferenceImage
                     ? `Primary motion reference ready${motionReferenceLabel ? `: ${motionReferenceLabel}` : ''}.`
@@ -1587,7 +1607,9 @@ export function GeneratePanel() {
                 <p data-testid="start-frame-hint" className="mt-1.5 type-caption">
                   {huggingFaceVideoEnabled
                     ? 'Hosted video routes are prompt-only; the start frame is used on the Local route.'
-                    : 'Animates from this image (image-to-video). Leave empty to use the primary reference or run text-to-video.'}
+                    : videoReadsImage
+                    ? 'Stable Video Diffusion animates this image. Leave it empty to use the primary reference.'
+                    : 'This model works from the prompt alone and ignores a start frame. Stable Video Diffusion uses one.'}
                 </p>
               </div>
               <VideoControls
@@ -1595,6 +1617,11 @@ export function GeneratePanel() {
                 fps={advancedGeneration.fps}
                 onDurationChange={handleDurationChange}
                 onFpsChange={handleFpsChange}
+                frameLimit={
+                  huggingFaceVideoEnabled
+                    ? null
+                    : (VIDEO_FRAME_LIMITS[selectedVideoBaseArch ?? ''] ?? null)
+                }
               />
               <LoRAMixer
                 configs={refConfig.loraConfigs}

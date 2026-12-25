@@ -2,6 +2,7 @@ import { useState, useCallback, useRef, useEffect, useId } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/appStore';
 import { toAccelerationRequestPayload } from '@/features/generation/accelerationRequest';
+import { toClipSkipPayload } from '@/features/generation/requestLimits';
 import {
   appJobWatcher,
   selectLatestRunningJob,
@@ -218,6 +219,7 @@ export function QuickGeneratePanel() {
         seed: advancedGeneration.seed === -1 ? undefined : advancedGeneration.seed,
         model: requestedModel,
         scheduler: advancedGeneration.scheduler,
+        ...toClipSkipPayload(advancedGeneration.clipSkip),
         acceleration_settings: toAccelerationRequestPayload(
           useAppStore.getState().accelerationSettings,
         ),

@@ -147,14 +147,17 @@ vi.mock('@/components/generate/VideoControls', () => ({
     fps,
     onDurationChange,
     onFpsChange,
+    frameLimit,
   }: {
     duration: number;
     fps: number;
+    frameLimit?: number | null;
     onDurationChange: (value: number) => void;
     onFpsChange: (value: number) => void;
   }) => (
     <div>
       <span data-testid="video-controls-values">{`${duration}s ${fps}fps`}</span>
+      <span data-testid="video-controls-limit">{frameLimit ?? 'none'}</span>
       <button type="button" onClick={() => onDurationChange(8)}>Set Duration 8</button>
       <button type="button" onClick={() => onFpsChange(30)}>Set FPS 30</button>
     </div>
@@ -920,6 +923,15 @@ describe('GeneratePanel', () => {
         loras: [{ id: 'lora-test', weight: 0.7 }],
         denoisingStrength: 0.35,
       });
+    });
+
+    it('hands an image run its CLIP Skip', async () => {
+      useAppStore.getState().updateAdvancedGeneration({ clipSkip: 2 });
+      render(<GeneratePanel />);
+      submit();
+
+      await waitFor(() => expect(runTimelineClipGeneration).toHaveBeenCalledTimes(1));
+      expect(timelineInput()?.clipSkip).toBe(2);
     });
 
     it('hands a video run its LoRAs and Start Frame', async () => {
@@ -1707,6 +1719,36 @@ describe('GeneratePanel', () => {
       fireEvent.click(screen.getByRole('button', { name: /^Video$/ }));
       expect(screen.getByText('Start Frame Drop Zone')).toBeInTheDocument();
       expect(screen.queryByText('End Frame Drop Zone')).toBeNull();
+    });
+
+    it('says a prompt-only video model ignores the Start Frame and references', () => {
+      seedDurableReferenceImage();
+      useAppStore.setState({ availableModels: [videoModel('ltx-video', 'ltx'), videoModel('svd', 'svd')] });
+      render(<GeneratePanel />);
+      fireEvent.click(screen.getByRole('button', { name: /^Video$/ }));
+
+      expect(screen.getByTestId('start-frame-hint')).toHaveTextContent(/works from the prompt alone/);
+      expect(screen.getByTestId('reference-inputs-hint')).toHaveTextContent(/works from the prompt alone/);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Use SVD' }));
+      expect(screen.getByTestId('start-frame-hint')).toHaveTextContent(/animates this image/);
+      expect(screen.getByTestId('reference-inputs-hint')).toHaveTextContent(/Primary motion reference ready/);
+    });
+
+    it('says Reference Inputs do not change a still image, and what does', () => {
+      render(<GeneratePanel />);
+      expect(screen.getByTestId('reference-inputs-hint')).toHaveTextContent(
+        /do not change a still image.*Control tab on Canvas/,
+      );
+    });
+
+    it('tells the video controls how many frames the model can make', () => {
+      useAppStore.setState({ availableModels: [videoModel('ltx-video', 'ltx'), videoModel('svd', 'svd')] });
+      render(<GeneratePanel />);
+      fireEvent.click(screen.getByRole('button', { name: /^Video$/ }));
+      expect(screen.getByTestId('video-controls-limit')).toHaveTextContent('257');
+      fireEvent.click(screen.getByRole('button', { name: 'Use SVD' }));
+      expect(screen.getByTestId('video-controls-limit')).toHaveTextContent('25');
     });
 
     it('sends the Start Frame as image_path and keeps the frame out of the job params', async () => {

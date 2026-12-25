@@ -1249,6 +1249,33 @@ describe('runTimelineClipGeneration', () => {
       expect(binding.settings.loras).toEqual(loras);
     });
 
+    it('sends CLIP Skip 2, records it on the clip and leaves the default out', async () => {
+      const { sequence, clip } = seedImageTimelineClip();
+      const electron = makeElectronGenerationMock({ statuses: [completed('timeline-image-job', 'image')] });
+
+      const result = await runTimelineClipGeneration({
+        clipId: clip.id,
+        sequenceId: sequence.id,
+        input: { ...imageInput, clipSkip: 2 },
+        electron,
+        pollIntervalMs: 0,
+      });
+
+      expect(sentImage(electron).clip_skip).toBe(2);
+      const binding = useAppStore.getState().clipGenerationBindings.find((item) => item.id === result.bindingId)!;
+      expect(binding.settings.clipSkip).toBe(2);
+
+      const plain = makeElectronGenerationMock({ statuses: [completed('timeline-image-job', 'image')] });
+      await runTimelineClipGeneration({
+        clipId: clip.id,
+        sequenceId: sequence.id,
+        input: { ...imageInput, clipSkip: 1 },
+        electron: plain,
+        pollIntervalMs: 0,
+      });
+      expect(sentImage(plain)).not.toHaveProperty('clip_skip');
+    });
+
     it('leaves loras out of the request when the mix is empty', async () => {
       const { sequence, clip } = seedImageTimelineClip();
       const electron = makeElectronGenerationMock({ statuses: [completed('timeline-image-job', 'image')] });

@@ -8,6 +8,7 @@ import {
   DENOISING_STRENGTH_MIN,
   VIDEO_DURATION_MAX_SECONDS,
   VIDEO_DURATION_MIN_SECONDS,
+  VIDEO_FRAME_LIMITS,
 } from '../src/features/generation/requestLimits';
 
 /**
@@ -40,6 +41,23 @@ describe('IPC limits match the backend', () => {
     };
     expect([DENOISING_STRENGTH_MIN, DENOISING_STRENGTH_MAX]).toEqual(range('denoising_strength'));
     expect([VIDEO_DURATION_MIN_SECONDS, VIDEO_DURATION_MAX_SECONDS]).toEqual(range('duration'));
+  });
+
+  it('CLIP Skip is accepted over the same range on both sides', () => {
+    expect(mainPy).toMatch(/clip_skip: int = Field\(\s*default=1, ge=1, le=2/);
+    const request = { prompt: 'x', width: 512, height: 512, steps: 1, cfg_scale: 1 };
+    expect(accepts('generation:generate-image', [{ ...request, clip_skip: 2 }])).toBe(true);
+    expect(accepts('generation:generate-image', [{ ...request, clip_skip: 3 }])).toBe(false);
+    expect(accepts('generation:generate-image', [{ ...request, clip_skip: 0 }])).toBe(false);
+  });
+
+  it('the frame limits the panel warns about are the generator limits', () => {
+    const source = readFileSync(
+      path.resolve(__dirname, '../backend/utils/direct_video_generator.py'),
+      'utf-8',
+    );
+    const match = /VIDEO_FRAME_LIMITS = (\{[^}]*\})/.exec(source);
+    expect(JSON.parse(match![1])).toEqual(VIDEO_FRAME_LIMITS);
   });
 
   it('models:search caps the query and page as GET /api/models/search does', () => {
