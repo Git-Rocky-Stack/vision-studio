@@ -81,6 +81,13 @@ export const BACKEND_CRASH_WINDOW_MS = 5 * 60_000;
 export const BACKEND_RESTART_BASE_DELAY_MS = 2_000;
 export const BACKEND_RESTART_MAX_DELAY_MS = 30_000;
 
+/**
+ * How long a status poll waits. Loading a large model holds the backend up for
+ * seconds, and a missed answer shows it as not running until the next poll. A
+ * backend that is really gone refuses the connection at once.
+ */
+export const BACKEND_STATUS_TIMEOUT_MS = 10_000;
+
 /** Timeout for the job-list query that guards closing the window. */
 export const ACTIVE_JOBS_QUERY_TIMEOUT_MS = 1_500;
 
@@ -1049,7 +1056,10 @@ export function createBackendProcessService({
       return true;
     }
     const verified =
-      (await probeBackendIdentity({ token: getBackendAuthToken(), requestTimeoutMs: 1000 })) === 'verified';
+      (await probeBackendIdentity({
+        token: getBackendAuthToken(),
+        requestTimeoutMs: BACKEND_STATUS_TIMEOUT_MS,
+      })) === 'verified';
     if (!isAlive(current) && isExternalBackendEnabled(env)) {
       // An externally-managed backend (manual `python main.py`, E2E harness)
       // has no child whose exit would clear the gate, so this fresh handshake
@@ -1078,7 +1088,7 @@ export function createBackendProcessService({
       try {
         const response = await fetch(`${BACKEND_ORIGIN}/api/system/info`, {
           headers: backendAuthHeaders(),
-          signal: AbortSignal.timeout(3000),
+          signal: AbortSignal.timeout(BACKEND_STATUS_TIMEOUT_MS),
         });
         if (response.ok) {
           return { ...await response.json(), backendConnected: true };
