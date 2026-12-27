@@ -18,28 +18,9 @@ except Exception:
 
 pytestmark = pytest.mark.skipif(not HAS_DEPS, reason="requires torch + diffusers")
 
-DELETED_RUNWAYML_REPO = "runwayml/stable-diffusion-v1-5"
-SD15_COMMUNITY_MIRROR = "stable-diffusion-v1-5/stable-diffusion-v1-5"
+def test_nothing_installed_means_no_source_never_a_repository(tmp_path):
+    from utils.direct_video_generator import resolve_animatediff_sources, resolve_video_model_source
 
-
-def test_default_base_is_the_mirror_not_the_deleted_runwayml_repo(tmp_path):
-    # With no pre-seeded local bundle and no record repos, the historical
-    # fallback must resolve the live mirror, never the deleted runwayml repo.
-    from utils.direct_video_generator import resolve_animatediff_sources
-
-    base, adapter = resolve_animatediff_sources(str(tmp_path))
-    assert base == SD15_COMMUNITY_MIRROR
-    assert base != DELETED_RUNWAYML_REPO
-    assert adapter == "guoyww/animatediff-motion-adapter-v1-5-2"
-
-
-def test_record_repos_win_over_defaults(tmp_path):
-    from utils.direct_video_generator import resolve_animatediff_sources
-
-    base, adapter = resolve_animatediff_sources(
-        str(tmp_path),
-        base_repo="some/base",
-        adapter_repo="some/adapter",
-    )
-    assert base == "some/base"
-    assert adapter == "some/adapter"
+    assert resolve_animatediff_sources(str(tmp_path)) is None
+    assert resolve_video_model_source(str(tmp_path), "svd") is None
+    assert resolve_video_model_source(str(tmp_path), "svd", default="D:/library/svd") == "D:/library/svd"

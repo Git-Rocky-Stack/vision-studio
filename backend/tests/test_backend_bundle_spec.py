@@ -12,6 +12,7 @@ main.spec takes its data list from selfcheck.BUNDLED_DATA (the frozen
 assert against that list plus the spec text. Parsing the spec itself would
 require PyInstaller, which stub CI does not install.
 """
+import json
 import pathlib
 
 import selfcheck
@@ -52,6 +53,17 @@ def test_ffmpeg_gpl_notice_and_license_ship_in_the_bundle():
     for name in ("FFMPEG-NOTICE.md", "GPL-3.0.txt"):
         assert (BACKEND_ROOT / "licenses" / name).is_file(), f"licenses/{name} is missing"
         assert (f"licenses/{name}", "licenses") in BUNDLED, f"main.spec does not bundle licenses/{name}"
+
+
+def test_every_hosted_model_has_a_license_text_that_ships_in_the_bundle():
+    # The licenses let us pass the weights on only together with their terms.
+    texts = json.loads((BACKEND_ROOT / "foundry" / "license-texts.json").read_text(encoding="utf-8"))
+    manifest = json.loads((BACKEND_ROOT / "foundry" / "provision-manifest.json").read_text(encoding="utf-8"))
+    assert ("licenses/models", "licenses/models") in BUNDLED
+    for entry in manifest["auto_set"]:
+        if "mirror" in entry:
+            name = texts["model_texts"].get(entry["id"]) or texts["licenses"][entry["license"]]["text"]
+            assert (BACKEND_ROOT / "licenses" / "models" / name).is_file(), entry["id"]
 
 
 def test_db_migrations_ship_as_files_and_modules():

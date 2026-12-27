@@ -90,14 +90,18 @@ def resolve_plan(model_id: str, overrides: Optional[Dict[str, Any]] = None):
     loader-facing source attributes derived from the registry record (these
     never travel over the API):
 
-    - ``load_source``      local diffusers snapshot dir or the record's repo_id
+    - ``load_source``      local diffusers folder, or None: never a repository
+                           name, so a load can never download
     - ``checkpoint_path``  local .safetensors checkpoint (single-file plans)
-    - ``config_repo_id``   repo_id of ``plan.config_catalog_id`` - the pinned
-                           ``config=`` for from_single_file, never key-sniffed
-    - ``adapter_repo_id``  the record's aux repo (AnimateDiff motion adapter)
+    - ``config_dir``       local ``config=`` folder for a single file
+                           (foundry/pipeline_configs.py)
+    - ``parts_dir``        FLUX only: the text encoders, VAE and tokenizers its
+                           single files leave out
     """
-    from main import MODELS_DIR, consent_store, model_registry, probe_hardware
+    from main import MODELS_DIR, consent_store, model_manager, model_registry, probe_hardware
+    from foundry.pipeline_configs import flux_config_dir, flux_parts_dir, single_file_config_dir
     from foundry.runtime_resolver import resolve_model_runtime
+    from foundry.safetensors_header import read_safetensors_header
 
     record = model_registry.get_record(model_id)
     if record is None:
@@ -118,14 +122,15 @@ def resolve_plan(model_id: str, overrides: Optional[Dict[str, Any]] = None):
         (loc for loc in locations if os.path.isfile(loc) and loc.endswith(".safetensors")),
         None,
     )
-    plan.load_source = next(
-        (loc for loc in locations if os.path.isdir(loc)), None
-    ) or record.get("repo_id")
-    plan.config_repo_id = None
-    if plan.config_catalog_id:
-        config_record = model_registry.get_record(plan.config_catalog_id)
-        plan.config_repo_id = (config_record or {}).get("repo_id")
-    plan.adapter_repo_id = record.get("aux_repo_id")
+    plan.load_source = next((loc for loc in locations if os.path.isdir(loc)), None)
+    plan.config_dir = plan.parts_dir = None
+    if plan.single_file and plan.checkpoint_path:
+        if record.get("base_architecture") == "flux":
+            plan.config_dir = flux_config_dir(read_safetensors_header(plan.checkpoint_path))
+            plan.parts_dir = flux_parts_dir(model_manager.installed_paths)
+        else:
+            plan.config_dir = single_file_config_dir(
+                plan.config_catalog_id, model_manager.installed_paths)
     return plan
 
 
@@ -161,6 +166,42 @@ def pipeline_class_for(plan) -> Any:
             f"pipeline class '{plan.pipeline_class}' is not available in this diffusers build"
         )
     return pipeline_cls
+
+
+def not_installed_message(model_name: str) -> str:
+    return f"Model '{model_name}' is not installed. Install it from the Foundry first."
+
+
+def require_config_dir(model_name: str, plan) -> str:
+    """The local config for a single-file load, or a refusal: without one,
+    diffusers would fetch it from the internet."""
+    config_dir = getattr(plan, "config_dir", None)
+    if not config_dir:
+        raise ModelLoadRefusedError(
+            f"'{model_name}' is a single file and needs the settings that come with "
+            f"'{plan.config_catalog_id}'. Install that model from the Foundry first."
+        )
+    return config_dir
+
+
+def load_flux_checkpoint(pipeline_cls, plan, dtype) -> Any:
+    """A FLUX file is the transformer alone: join it with the text encoders, VAE
+    and tokenizers that install with FLUX.1 [schnell]."""
+    if not plan.parts_dir:
+        raise ModelLoadRefusedError(
+            "FLUX models use the text encoders and VAE that come with FLUX.1 [schnell]. "
+            "Install FLUX.1 [schnell] from the Foundry first."
+        )
+    transformer = diffusers.FluxTransformer2DModel.from_single_file(
+        plan.checkpoint_path, config=plan.config_dir, subfolder="transformer",
+        torch_dtype=dtype, local_files_only=True,
+    )
+    scheduler = diffusers.FlowMatchEulerDiscreteScheduler.from_pretrained(
+        plan.config_dir, subfolder="scheduler", local_files_only=True)
+    return pipeline_cls.from_pretrained(
+        plan.parts_dir, transformer=transformer, scheduler=scheduler,
+        torch_dtype=dtype, use_safetensors=True, local_files_only=True,
+    )
 
 
 class UnknownSchedulerError(ValueError):
@@ -392,25 +433,26 @@ class DirectGenerator:
                 raise ModelLoadRefusedError(
                     f"Model '{model_name}' has no local safetensors checkpoint to load"
                 )
-            # config= pinned from the catalog entry (Spike D adj. 3) - the
-            # checkpoint's keys are NEVER sniffed to guess a config repo.
-            pipeline = pipeline_cls.from_single_file(
-                checkpoint,
-                config=getattr(plan, "config_repo_id", None),
-                torch_dtype=dtype,
-            )
+            if str(plan.pipeline_class).startswith("Flux"):
+                pipeline = load_flux_checkpoint(pipeline_cls, plan, dtype)
+            else:
+                pipeline = pipeline_cls.from_single_file(
+                    checkpoint,
+                    config=require_config_dir(model_name, plan),
+                    torch_dtype=dtype,
+                    local_files_only=True,
+                )
         else:
             source = getattr(plan, "load_source", None)
             if not source:
-                raise ModelLoadRefusedError(
-                    f"Model '{model_name}' has no repo or local snapshot to load from"
-                )
+                raise ModelLoadRefusedError(not_installed_message(model_name))
             # use_safetensors=True is NON-NEGOTIABLE: never fall back from
             # safetensors to pickle weights (M4 gate residual).
             pipeline = pipeline_cls.from_pretrained(
                 source,
                 torch_dtype=dtype,
                 use_safetensors=True,
+                local_files_only=True,
             )
 
         if plan.offload and self.device != "cpu":

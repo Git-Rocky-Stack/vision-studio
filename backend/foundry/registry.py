@@ -22,6 +22,7 @@ class ModelRegistry:
         models_dir: str,
         catalog_path: str,
         status_provider: Optional[Callable[[str], Optional[str]]] = None,
+        location_provider: Optional[Callable[[str], List[str]]] = None,
     ):
         self.models_dir = models_dir
         self.catalog_path = catalog_path
@@ -32,6 +33,9 @@ class ModelRegistry:
         # app). It knows how flat single-file artifacts are stored and tracks
         # in-flight downloads, which the dir-based check below cannot.
         self._status_provider = status_provider
+        # Where the app's own installed copy is (empty while not installed). Known
+        # from the install layout, so it needs no scan.
+        self._location_provider = location_provider
         # M3: indexed records (HF cache / linked roots / app tree), applied by
         # the IndexService. Keyed by canonical id; replaced wholesale per scan.
         self._indexed: Dict[str, ModelRecord] = {}
@@ -141,6 +145,9 @@ class ModelRegistry:
             data["identity"] = indexed.identity
             data["availability"] = indexed.availability
             data["library_root_id"] = indexed.library_root_id
+        installed = self._location_provider(record.id) if self._location_provider else []
+        if installed:
+            data["locations"] = list(installed)
         data["status"] = self._live_status(record)
         return data
 

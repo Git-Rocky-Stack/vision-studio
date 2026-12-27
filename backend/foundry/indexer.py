@@ -188,9 +188,23 @@ def scan_tree(
     return artifacts, next_signatures
 
 
+def _app_model_id(path: str, app_paths: Dict[str, str]) -> Optional[str]:
+    """The catalog id whose install holds ``path`` (keys are normcased paths)."""
+    current = os.path.normcase(os.path.normpath(path))
+    while current:
+        if current in app_paths:
+            return app_paths[current]
+        parent = os.path.dirname(current)
+        if parent == current:
+            return None
+        current = parent
+    return None
+
+
 def artifact_to_record(
     artifact: IndexedArtifact,
     filename_reconciliation: Dict[str, str],
+    app_paths: Optional[Dict[str, str]] = None,
 ) -> ModelRecord:
     """IndexedArtifact -> ModelRecord (spec 4.6 reconciliation rules).
 
@@ -199,7 +213,7 @@ def artifact_to_record(
     a stable `local-<hash16>` experimental record.
     """
     filename = os.path.basename(artifact.path)
-    catalog_id = filename_reconciliation.get(filename)
+    catalog_id = _app_model_id(artifact.path, app_paths or {}) or filename_reconciliation.get(filename)
     if catalog_id is not None:
         record_id = catalog_id
     else:

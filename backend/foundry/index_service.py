@@ -100,6 +100,9 @@ class IndexService:
         self._roots = roots_store
         self._models_dir = models_dir
         self._state_path = state_path
+        # Install path -> catalog id for the app's own copies (main.py binds it),
+        # so a scan reports them under their catalog id, never a second time.
+        self.app_paths: Dict[str, str] = {}
         # signatures: root_id ->
         #   {normalized path: [mtime_ns, size, type, identity, tier, tier_reason]}
         # (legacy pre-M4 4-entry values tolerated; see foundry.indexer.Signatures)
@@ -267,7 +270,10 @@ class IndexService:
             excluded_top_level_dirs=APP_TREE_EXCLUDED_DIRS if root_id == APP_ROOT_ID else (),
         )
         self._signatures[root_id] = next_signatures
-        records = [artifact_to_record(artifact, reconciliation) for artifact in artifacts]
+        app_paths = {
+            os.path.normcase(os.path.normpath(p)): model_id for p, model_id in self.app_paths.items()
+        } if root_id == APP_ROOT_ID else {}
+        records = [artifact_to_record(a, reconciliation, app_paths) for a in artifacts]
         if root_id != APP_ROOT_ID:
             self._last_records[root_id] = records
         return records

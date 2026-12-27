@@ -1,0 +1,3 @@
+# Copies of published files: keep them byte for byte on every platform.
+backend/pipeline_configs/** -text
+backend/licenses/models/** -text

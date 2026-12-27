@@ -140,7 +140,7 @@ from foundry.convert import ConvertUnavailableError, convert_pickle_to_safetenso
 from foundry.download_manager import DownloadManager
 from foundry.library_roots import RootsStore
 from foundry.index_service import APP_ROOT_ID, IndexService, app_owned_locations
-from foundry.provisioning import load_provision_manifest
+from foundry.provisioning import install_layouts, load_provision_manifest
 from foundry.provision_orchestrator import ProvisionOrchestrator, UnknownProvisionModelsError
 from foundry.download_errors import RemoteCodeUnsupportedError
 from foundry.security_policy import ConsentStore
@@ -267,6 +267,7 @@ model_registry = ModelRegistry(
     models_dir=MODELS_DIR,
     catalog_path=_CATALOG_PATH,
     status_provider=_composed_status_provider,
+    location_provider=model_manager.installed_paths,
 )
 # Late-bind the registry the manager needs for file resolution at run time.
 download_manager._registry = model_registry
@@ -280,6 +281,19 @@ index_service = IndexService(
     state_path=os.path.join(_FOUNDRY_STATE_DIR, "index_state.json"),
 )
 consent_store = ConsentStore(os.path.join(_FOUNDRY_STATE_DIR, "consents.json"))
+
+
+def _index_library() -> None:
+    """Refresh the library index (blocking). At startup it finds the models in
+    linked folders; after a download, a model that is not in the catalog. A
+    failed scan is logged: it can be repeated with POST /api/models/scan."""
+    try:
+        index_service.scan()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Library index failed: %s", exc)
+
+
+download_manager.on_installed = _index_library
 
 
 def _allowed_media_roots() -> List[str]:
@@ -304,16 +318,24 @@ download_manager._consent_lookup = lambda model_id: consent_store.get(model_id)
 # aggregate progress, and the idempotent/resumable start.
 _provision_manifest = load_provision_manifest()
 
-# #34 PR4: late-bind the VS-mirror lookup (like the registry/consent above).
-# A manifest entry carrying a license-gated `mirror` stanza gives the manager
-# an R2 fallback for infrastructure failures; entries without one keep
-# today's behavior exactly.
+# Late-bound like the registry/consent above. A manifest entry with a `mirror`
+# stanza downloads from the Vision Studio server first, which needs no account;
+# an entry without one (its license forbids hosting) uses its original host.
 _provision_mirrors = {
     entry["id"]: entry["mirror"]
     for entry in _provision_manifest.get("auto_set", [])
     if entry.get("mirror")
 }
 download_manager._mirror_lookup = _provision_mirrors.get
+
+# What each app install consists of: a model reads Ready only when all of it is
+# on disk, and its record then carries the local path the loaders open.
+model_manager.layouts = install_layouts(_provision_manifest, MODELS_DIR)
+index_service.app_paths = {
+    path: model_id
+    for model_id, layout in model_manager.layouts.items()
+    for path in ModelManager.install_paths(model_id, layout)
+}
 
 provision_orchestrator = ProvisionOrchestrator(
     manifest=_provision_manifest,
@@ -421,11 +443,14 @@ async def lifespan(app: FastAPI):
     # Load available models
     await model_manager.scan_models()
     logger.info(f"Found {len(model_manager.available_models)} models")
+    # In the background: a large linked library must not hold up the start.
+    library_index = asyncio.create_task(asyncio.to_thread(_index_library))
 
     yield
 
     # Shutdown
     logger.info("Shutting down...")
+    await library_index
     if comfy_client:
         await comfy_client.disconnect()
     # Drain the job-history writer so the last status changes reach the DB.
@@ -3306,6 +3331,8 @@ async def resolve_runtime(request: Request, model_id: str):
         raise HTTPException(status_code=404, detail=f"Model '{model_id}' not found")
     loop = asyncio.get_running_loop()
     profile = await loop.run_in_executor(None, probe_hardware, MODELS_DIR)
+    # A load unloads the resident model first, so its memory counts as free here.
+    profile.vram_free_bytes += await asyncio.to_thread(process_reserved_vram_bytes)
     # The plan reads safetensors headers from disk (B11): off the loop too.
     plan = await asyncio.to_thread(
         resolve_model_runtime, record, profile, consent_store.get(model_id))
