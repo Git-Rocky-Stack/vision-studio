@@ -135,6 +135,7 @@ Run on a machine (or user account) that has never had Vision Studio installed.
 | GEN-30 | SD 1.5 with a fixed seed: "a red apple and a green pear", then "a (red apple:1.6) and a green pear"; repeat on SDXL. On FLUX, use "a red apple and a (green pear:0.3)" as the second prompt *(new in this release)* | Both finish on each model; the weighted image differs and favours the apple | | | | | |
 | GEN-31 | SD 1.5 with a fixed seed: **CLIP Skip** 1, then 2 *(new in this release)* | Both finish; the images differ | | | | | |
 | GEN-32 | **Video**, **Stable Video Diffusion**: drop a photo of several MB on **Start Frame** and generate; then drop a text file *(fixed in this release)* | The clip starts from the photo; the text file is refused with a reason | | | | | |
+| GEN-33 | FLUX.1 [schnell], 4 steps, on an NVIDIA card with 12 GB or less and at least 44 GB of system memory free: generate twice *(new in this release)* | Each picture takes about a minute or less, and the second shows no over-budget dialog | | | | | |
 | GEN-23 | **Story > Templates**: apply a template | Size, prompt scaffold, steps and CFG set for a new project | | | | | |
 | GEN-24 | Notifications on: generate with the app in the background | Desktop notification on completion; with **Generation Complete** off, none | | | | | |
 

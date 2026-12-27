@@ -215,6 +215,19 @@ def process_reserved_vram_bytes(torch_module: Any = _UNSET) -> int:
     return 0
 
 
+def resident_ram_bytes(pipelines) -> int:
+    """System memory the loaded pipelines hold: a load frees it first, so a fit
+    check counts it as available, like ``process_reserved_vram_bytes``."""
+    total = 0
+    for pipeline in pipelines:
+        for component in getattr(pipeline, "components", {}).values():
+            for parameter in getattr(component, "parameters", list)():
+                tensor = getattr(parameter, "_data", parameter)  # a compressed weight wraps its bytes
+                if tensor.device.type == "cpu":
+                    total += tensor.numel() * tensor.element_size()
+    return total
+
+
 def is_out_of_memory(exc: BaseException) -> bool:
     """True when exc is an accelerator out-of-memory condition on ANY backend.
 

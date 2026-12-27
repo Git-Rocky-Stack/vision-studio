@@ -279,6 +279,10 @@ could not. Nothing was changed.
   25 for Stable Video Diffusion, 32 for AnimateDiff, 257 for LTX Video. Lower the
   frame rate for a longer clip, or join clips on the timeline. See
   [Video](./USER_GUIDE.md#video).
+- **FLUX takes many minutes a picture.** On an NVIDIA card with 12 GB or less it
+  runs one layer at a time, which is fast but needs about 44 GB of free system
+  memory. With less it falls back to a much slower way. Close other programs, and
+  under **Settings > Performance** leave **Quantization** on **Auto** or **Off**.
 - **Stable Video Diffusion is very slow.** The clip does not fit in the free GPU
   memory. Choose **16:9** (1024 x 576) or a smaller size, and close other
   programs that use the GPU.

@@ -310,7 +310,9 @@ FLUX.1 [schnell], so install that one too.
    optional.
 4. Under **Style and Model**, choose an installed model in the Model picker - for
    a first test, Stable Diffusion 1.5 is the fastest and lightest; SDXL and
-   FLUX.1 [schnell] give better results and need more VRAM.
+   FLUX.1 [schnell] give better results and need more VRAM. On an NVIDIA card with
+   12 GB or less, FLUX needs about 44 GB of free system memory to run at a good
+   speed.
 5. Under **Output**, choose an aspect ratio and a size: **Standard** (512 px on
    the long edge), **High** (768) or **Ultra** (1024). **Custom** takes any width
    and height from 256 to 2048.

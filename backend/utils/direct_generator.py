@@ -36,7 +36,7 @@ except ImportError as e:
         "diffusers import failed: %s. Direct image generation disabled.", e)
 
 # M9 acceleration seam (import-safe: accelerator imports no torch at module load).
-from foundry.accelerator import DEFAULT_ACCELERATION_SETTINGS, accelerate_pipeline
+from foundry.accelerator import DEFAULT_ACCELERATION_SETTINGS, accelerate_pipeline, offload_by_layer
 from foundry.lora import loras_applied
 from utils.device import free_accelerator_memory, is_out_of_memory, resolve_device
 from utils.gpu_gate import gpu_work
@@ -407,6 +407,10 @@ class DirectGenerator:
         if plan.refusal:
             raise ModelLoadRefusedError(plan.refusal)
 
+        plan.layer_offload = (
+            str(self.device).startswith("cuda")
+            and offload_by_layer(plan, getattr(plan, "hardware_profile", None), requested_acceleration))
+
         ladder = list(plan.fallback_ladder)
         slicing_max = False
         while True:
@@ -474,7 +478,12 @@ class DirectGenerator:
             # The accelerator device is passed explicitly: diffusers defaults
             # to CUDA, which would break the MPS bundle. On a cpu-only box
             # offload is meaningless - plain .to("cpu") below.
-            pipeline.enable_model_cpu_offload(device=self.device)
+            if getattr(plan, "layer_offload", False) is True:
+                pipeline.enable_group_offload(
+                    onload_device=torch.device(self.device), offload_type="leaf_level",
+                    use_stream=True, low_cpu_mem_usage=True)
+            else:
+                pipeline.enable_model_cpu_offload(device=self.device)
         else:
             pipeline = pipeline.to(self.device)
 

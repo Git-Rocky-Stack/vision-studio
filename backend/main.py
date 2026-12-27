@@ -93,7 +93,7 @@ from utils.comfy_workflows import (
 from utils.direct_video_generator import VIDEO_MACRO_BLOCK_SIZE, DirectVideoGenerator
 from utils.model_manager import ModelManager
 from utils.direct_generator import DirectGenerator, ModelLoadRefusedError, is_supported_scheduler
-from utils.device import process_reserved_vram_bytes
+from utils.device import process_reserved_vram_bytes, resident_ram_bytes
 from foundry.accelerator import (
     DEFAULT_ACCELERATION_SETTINGS,
     AccelerationSettingsRequest,
@@ -3333,6 +3333,11 @@ async def resolve_runtime(request: Request, model_id: str):
     profile = await loop.run_in_executor(None, probe_hardware, MODELS_DIR)
     # A load unloads the resident model first, so its memory counts as free here.
     profile.vram_free_bytes += await asyncio.to_thread(process_reserved_vram_bytes)
+    loaded = [
+        pipeline for generator in (direct_generator, direct_video_generator) if generator is not None
+        for pipeline in list(generator.pipelines.values())
+    ]
+    profile.system_ram_available_bytes += await asyncio.to_thread(resident_ram_bytes, loaded)
     # The plan reads safetensors headers from disk (B11): off the loop too.
     plan = await asyncio.to_thread(
         resolve_model_runtime, record, profile, consent_store.get(model_id))
