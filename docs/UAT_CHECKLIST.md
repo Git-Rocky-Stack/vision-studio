@@ -65,7 +65,7 @@ Run on a machine (or user account) that has never had Vision Studio installed.
 | ID | Steps | Expected result | Win GPU | Win CPU | Mac | Lnx GPU | Lnx CPU |
 |----|-------|-----------------|---------|---------|-----|---------|---------|
 | FR-01 | Wait for the backend after first launch | **Welcome to Vision Studio** screen appears, offering **Install core**, **Install everything** and **Custom**, with the GPU line, the download size and a disk-check line *(new in this release)* | | | | | |
-| FR-02 | Read **What installs, and under which terms** | Lists the integrity check, the pickle-format auto-consent, the Stability AI Community License link and the gated models (SD 3.5 Large, SD 3.5 Medium) | | | | | |
+| FR-02 | Read **What installs, and under which terms** | Says the models come from the Vision Studio server and need no account; lists the integrity check, the pickle-format auto-consent and the Stability AI Community License link *(changed in this release)* | | | | | |
 | FR-03 | On a drive with too little space (or simulate it), open the screen | "Not enough disk space" message; an install too large for the free space cannot start; **Re-check** visible and updates the message after freeing space | | | | | |
 | FR-04 | Click **Skip for now** | Screen closes; app usable; **Foundry** shows the **Model Library** card with **Install remaining** and **Open setup screen** | | | | | |
 | FR-05 | **Foundry > Open setup screen**, then press Esc | Screen reopens; Esc closes it | | | | | |
@@ -73,8 +73,8 @@ Run on a machine (or user account) that has never had Vision Studio installed.
 | FR-07 | Click **Continue in background** | Screen closes; header pill reads **Model provisioning in progress**; downloads continue | | | | | |
 | FR-08 | **Pause all**, wait, **Resume all** (or **Pause** / **Resume** on the Foundry card) | Downloads stop and resume from where they stopped, not from zero | | | | | |
 | FR-09 | Quit during a download and relaunch | Partially downloaded models resume; completed ones stay installed | | | | | |
-| FR-10 | Without a Hugging Face token, let SD 3.5 Large download | Row fails with a gated message and shows **Accept license** | | | | | |
-| FR-11 | Save a Hugging Face token in the Foundry header, accept the licence via **Accept license**, then **Retry failed** | SD 3.5 Large and Medium download and verify | | | | | |
+| FR-10 | Without a Hugging Face token, let SD 3.5 Large and FLUX.1 [schnell] download *(changed in this release)* | Both download and verify; nothing asks for an account or a licence click | | | | | |
+| FR-11 | Disconnect the network with a model installed, restart, and render with it *(new in this release)* | The render finishes; nothing is downloaded | | | | | |
 | FR-12 | **Cancel setup** > **Stop downloads** | Confirmation shown first; downloads stop; installed models remain | | | | | |
 | FR-13 | Complete the set | Card reads **All 34 models installed** (the AI Director embedder installs with the set but is not counted); **Verify and repair** completes without errors | | | | | |
 | FR-14 | Confirm FLUX.1 [dev], FLUX Fill, LTX Video, ControlNet Union FLUX and IP-Adapter FLUX are **not** in the set | They are absent from the setup list; features needing them say the model is missing | | | | | |

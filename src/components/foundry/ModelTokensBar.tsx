@@ -78,7 +78,8 @@ function TokenRow({
 }
 
 /**
- * Hugging Face + CivitAI access tokens for gated/rate-limited hub access.
+ * Hugging Face + CivitAI access tokens for gated/rate-limited hub access. Models
+ * the Vision Studio server hosts never need one.
  * Tokens are write-only: encrypted by the main process (auth IPC ->
  * downloadTokens.ts) and never surfaced back to the renderer.
  */
@@ -89,8 +90,8 @@ export function ModelTokensBar() {
       <div>
         <h2 className="type-section">Access Tokens</h2>
         <p className="mt-1 type-caption">
-          For gated or rate-limited downloads. Tokens are saved encrypted on this computer and
-          cannot be read back.
+          The setup models need no token. Add one for gated or rate-limited models you find in
+          Discover. Tokens are saved encrypted on this computer and cannot be read back.
         </p>
       </div>
       <TokenRow

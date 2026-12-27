@@ -60,8 +60,8 @@ export function TroubleshootingGuideSection() {
               folder first. For a library root, map the share to a drive letter and add that folder.
             </span>,
             <span>
-              <strong>A gated model</strong> needs its license accepted on huggingface.co by the
-              account that owns your token. Choose Accept license, then try the download again.
+              <strong>A gated model</strong>, such as FLUX.1 [dev], needs its license accepted on
+              huggingface.co by the account that owns your token. Choose Accept license, then try the download again.
             </span>,
             <span>
               <strong>A missing guide model</strong> means a ControlNet or IP-Adapter model the

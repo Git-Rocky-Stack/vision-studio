@@ -255,7 +255,7 @@ export interface ProvisionModel {
   approx_bytes: number;
   /** Registry weight format (e.g. 'pickle' | 'safetensors' | 'onnx'); null when unknown. */
   format: string | null;
-  /** Upstream repo is license-gated (needs an HF account/token). */
+  /** Needs a Hugging Face account: gated there and not on the Vision Studio server. */
   gated: boolean;
   status: ProvisionModelStatus;
   progress: number;

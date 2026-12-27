@@ -203,7 +203,8 @@ def model_rows(
             "tier": entry_tier(entry),
             # Registry-known weight format (pickle/safetensors/onnx) so the
             # first-run disclosure derives the informed-auto-consent list from
-            # data, and manifest 'gated' so HF-account needs surface pre-start.
+            # data, and 'gated' so an HF-account need would surface pre-start
+            # (no shipped entry has one: hosted models need no account).
             "format": formats.get(entry["id"]),
             "gated": bool(entry.get("gated", False)),
             # A runtime artifact (the AI Director embedder) that downloads

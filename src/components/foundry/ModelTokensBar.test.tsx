@@ -70,6 +70,7 @@ describe('ModelTokensBar', () => {
     render(<ModelTokensBar />);
 
     expect(screen.getByRole('heading', { level: 2, name: 'Access Tokens' })).toHaveClass('type-section');
+    expect(screen.getByText(/The setup models need no token/)).toBeInTheDocument();
   });
 
   it('does not save an empty token', () => {

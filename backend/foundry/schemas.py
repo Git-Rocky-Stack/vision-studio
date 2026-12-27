@@ -90,7 +90,7 @@ class ProvisionModelSchema(BaseModel):
     # Registry weight format (pickle/safetensors/onnx); None when unknown. The
     # first-run disclosure derives the informed-auto-consent list from this.
     format: Optional[str] = None
-    # Upstream repo is license-gated (needs an HF account/token).
+    # Needs an HF account: gated upstream and not hosted on our own server.
     gated: bool = False
     # A runtime artifact (the AI Director embedder) that downloads with the
     # set but is never listed in the model library; model counts leave it out.

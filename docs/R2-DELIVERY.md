@@ -1,13 +1,13 @@
-# R2 Delivery Runbook - Installer Hosting, Update Feed, Model Mirror
+# R2 Delivery Runbook - Installer Hosting, Update Feed, Model Server
 
 **Track:** self-contained installer PR4 (spec `docs/superpowers/specs/2026-07-06-self-contained-installer-design.md` §7/§10)
 **Status:** code + tooling shipped; the bucket/DNS/signing steps below are release-time operations.
 
 Vision Studio's heavy installer (~6 GB) cannot ship as a GitHub release asset
 (2 GB/asset cap). Delivery runs on Cloudflare R2 instead: the installer + the
-`electron-updater` feed live behind `updates.vision-studio-x.com`, and permitted
-model weights can be mirrored behind `models.vision-studio-x.com` as a fallback
-for fragile upstreams. GitHub Releases still carry the notes and a download
+`electron-updater` feed live behind `updates.vision-studio-x.com`, and every
+model we may pass on downloads from `models.vision-studio-x.com`, so users need no
+other account (section 5). GitHub Releases still carry the notes and a download
 pointer - never the multi-GB binaries.
 
 ## 1. Bucket layout
@@ -27,7 +27,7 @@ mac/                                  <- macOS feed + artifacts (Apple Silicon o
 linux/                                <- Linux feed + artifacts
   Vision-Studio-<ver>-x86_64.AppImage <- electron-builder renders ${arch} as x86_64 for AppImage
   latest-linux.yml                    <- feed (uploaded LAST)
-models/<model-id>/<file-path>         <- VS mirror weights (see section 5)
+models/<model-id>/<file-path>         <- model weights and their licences (section 5)
 ```
 
 Each platform prefix must match that platform's electron-builder `publish.url`
@@ -40,8 +40,7 @@ pairs.
 
 1. **Create the bucket** (dashboard → R2 → Create bucket, or `wrangler r2 bucket create vision-studio-delivery`).
 2. **Custom domains** (bucket → Settings → Custom Domains): attach
-   `updates.vision-studio-x.com` (and `models.vision-studio-x.com` at mirror
-   go-live). R2 custom domains are served through Cloudflare - **zero egress
+   `updates.vision-studio-x.com` and `models.vision-studio-x.com`. R2 custom domains are served through Cloudflare - **zero egress
    fees** and normal CDN caching. Do not use the `r2.dev` development URL for
    production (rate-limited, no cache).
 3. **API token** (R2 → Manage API Tokens): *Object Read & Write*, scoped to
@@ -173,12 +172,12 @@ Rates as of 2026-07 (verify at
 | Writes (Class A) | $4.50/M ops | first 2,500/day free, then $0.004/10k |
 | Reads (Class B) | $0.36/M ops | first 2,500/day free, then $0.004/10k |
 
-Worked example - 6 GB installer + ~60 GB mirrored weights stored, 1,000
+Worked example - ~75 GB of installers and feeds + ~161 GB of model weights stored, 1,000
 installs/month (each pulling the installer + up to the full model set):
 
-- **Storage:** 66 GB ≈ **$0.99/mo** on R2 (vs $0.40 on B2 - negligible either way).
-- **Egress:** up to ~66 TB/month. **R2: $0.** B2: ~66 TB − 0.2 TB free ≈
-  **~$660/mo** (B2 through Cloudflare's CDN can reduce this, but that
+- **Storage:** 236 GB ≈ **$3.54/mo** on R2 (vs $1.42 on B2 - negligible either way).
+- **Egress:** up to ~168 TB/month. **R2: $0.** B2: ~168 TB − 0.7 TB free ≈
+  **~$1,670/mo** (B2 through Cloudflare's CDN can reduce this, but that
   re-introduces R2's own architecture with more moving parts).
 - Update deltas ride the blockmap, so recurring update egress is a fraction of
   installer size.
@@ -186,48 +185,49 @@ installs/month (each pulling the installer + up to the full model set):
 **Egress dominates at any adoption level; R2's zero-egress custom domain wins
 decisively.** Storage-price differences are cents. Decision: **R2.**
 
-## 5. Model mirror go-live - §10 open question 3 (RESOLVED: upstream-primary + fallback)
+## 5. The model server
 
-Strategy: models provision from their pinned upstreams (HF LFS-verified);
-the VS mirror is a **fallback only**, added per-model for fragile or
-high-value upstreams (first candidate: `sd-1-5`, whose original
-`runwayml` repo was deleted). This is the spec's own recommendation - lowest
-cost, full resilience where it matters.
+Every model whose licence lets us pass it on downloads from
+`https://models.vision-studio-x.com/models/<id>/`, so users need no Hugging Face
+account. The original publisher is the fallback. The set is 34 models, 158 files,
+about 161 GB (roughly $2.40 a month at R2's storage price, with no egress fee).
 
-To put a model on the mirror:
+**What decides the file list.** `backend/foundry/provision-overrides.json` holds
+`mirror_base_url` and the pins. The manifest build gives every redistributable
+entry a `mirror` stanza with exactly the files it installs, their sizes and their
+sha256. OpenPose gets none: CMU's licence does not let us host it. Neither do the
+FLUX.1 [dev] family and LTX Video, which are not in the set at all.
 
-1. Stage the exact files locally (the same paths the primary serves).
-2. Upload: `node scripts/publish-r2.cjs --mirror --dir <staging-dir> --prefix models/<model-id>/`
-   (`--mirror` uploads every staged file recursively - weights are
-   `.safetensors`/`.onnx`/`.ckpt`, which the release-artifact filter
-   deliberately excludes - and requires explicit `--dir`/`--prefix` so
-   weights can never land under the `win/` feed by accident.)
-3. Hash every uploaded file: `Get-FileHash -Algorithm SHA256 <file>`.
-4. Add the stanza to `backend/foundry/provision-overrides.json`:
+**Uploading.** The **Host models** workflow (`.github/workflows/host-models.yml`)
+runs when the manifest changes on `main` or a `release/**` branch, or by hand. It
+runs `scripts/host-models.cjs` once per model, with the `R2_*` secrets:
 
-```jsonc
-"mirrors": {
-  "sd-1-5": {
-    "base_url": "https://models.vision-studio-x.com/models/sd-1-5",
-    "files": [
-      { "name": "model_index.json", "sha256": "<real hash>", "bytes": 541 },
-      { "name": "unet/diffusion_pytorch_model.safetensors", "sha256": "<real hash>", "bytes": 3438167540 }
-    ]
-  }
-}
-```
+- files stream from their source to R2 and are hashed on the way, so wrong bytes
+  never become an object;
+- an object that is already there is kept, and never overwritten;
+- it writes only under `models/<id>/`, never under `win/`, `mac/` or `linux/`;
+- `LICENSE.txt` and `NOTICE.txt` go up beside the weights, from
+  `backend/licenses/models/` and `license-texts.json`;
+- it ends by checking every file at its public address.
 
-5. Regenerate the manifest from `backend/` (`venv/Scripts/python.exe -m foundry.provisioning`;
-   `foundry` is a package under `backend/`, so the module does not resolve from
-   the repository root) and ship through a normal PR.
+`node scripts/host-models.cjs --dry-run` prints the plan and `--verify` checks the
+public addresses. Neither needs credentials.
 
-The build refuses a mirror stanza for anything outside the redistributable
-auto-set (hosting weights **is** redistribution - FLUX-nc and CMU OpenPose can
-never acquire one), refuses missing/invalid sha256, non-https URLs, and unsafe
-file names. At runtime the `DownloadManager` uses the mirror only on
-infrastructure failure - never for license gates, disk refusals, or user
-cancellation - and verifies every mirrored file's sha256 before it can land.
-**Never fabricate hashes; they come from the files you uploaded.**
+**Sources that need a sign-in.** FLUX.1 [schnell] and SD 3.5 are gated on Hugging
+Face. `scripts/host-model-sources.json` names open copies of the same files; the
+sha256 must match the official one, so a different file cannot get through.
+
+**Adding or changing a model.**
+
+1. Edit the catalog and the pins, then rebuild from `backend/`:
+   `venv/Scripts/python.exe -m foundry.provisioning` (`foundry` is a package under
+   `backend/`, so it does not resolve from the repository root).
+2. Push to a release branch and wait for **Host models** to pass. A build must not
+   ship before that: its users would fall back to the original publisher.
+3. A changed file under the same name is refused, because released versions still
+   ask for the old one. Give it a new name or a new model id.
+
+**Never invent a hash.** They come from the publisher's metadata or from the file.
 
 ## 6. Web-installer stub - IMPLEMENTED (2026-07-11, by necessity)
 

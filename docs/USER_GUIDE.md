@@ -40,7 +40,7 @@ runs as a single instance: opening it again brings the window that is already
 open to the front.
 
 Plan for the disk space the models need as well as the app: the full first-run
-model set is about 248 GB (see [section 2](#2-first-run-the-model-library)).
+model set is about 162 GB (see [section 2](#2-first-run-the-model-library)).
 8 GB of RAM is the minimum; 16 GB and an NVIDIA GPU with 8 GB or more of VRAM, or
 an Apple M-series chip, are recommended. NVIDIA cards must be Turing (RTX 20 /
 GTX 16 series) or newer, RTX 50-series included, with driver 580 or newer;
@@ -98,8 +98,8 @@ build supports reads **Unsupported GPU, runs on CPU** with the card's name.
 
 ### What the first-run set contains
 
-The set is 35 entries (34 library models plus the AI Director's text embedder), about 248 GB in total, every one installed from its pinned
-upstream source and checked against its recorded hash before use:
+The set is 35 entries (34 library models plus the AI Director's text embedder), about 162 GB in total. Every
+file is checked against its recorded hash before use:
 
 - **Image:** Stable Diffusion 1.5, Stable Diffusion XL (base and refiner),
   Stable Diffusion 3.5 Large and Medium, FLUX.1 [schnell], plus the SD 1.5 and
@@ -117,7 +117,7 @@ upstream source and checked against its recorded hash before use:
   (see [AI Director](#ai-director)).
 
 Download sizes on the setup screen are in binary units, so the whole set on a
-fresh install reads 230.5 GB - the same ~248 GB, counted in GiB.
+fresh install reads 150.7 GB - the same ~162 GB, counted in GiB.
 
 ### Non-commercial: the OpenPose annotator
 
@@ -190,23 +190,18 @@ your models with what is left to download:
 Every download also checks free space for itself, so a drive that fills up
 part-way stops that download with an error rather than corrupting it.
 
-### Gated models: Stable Diffusion 3.5
+### Where the models come from
 
-Stable Diffusion 3.5 Large and Medium are in the set but are gated on Hugging
-Face: you need a free Hugging Face account, an access token, and to accept each
-model's licence. The setup screen says so before you start.
+The models in the set download from the Vision Studio server
+(`models.vision-studio-x.com`). You need no account, no token and no sign-in, for
+Stable Diffusion 3.5 and FLUX.1 [schnell] too. If the server cannot deliver a
+file, the app tries the model's original publisher. An interrupted download
+continues where it stopped, also after a restart. After installing, a model
+renders without an internet connection.
 
-1. Create a token on huggingface.co (Settings > Access Tokens; read access is
-   enough).
-2. In Vision Studio, open **Foundry** and paste it into **Hugging Face token** at
-   the top, then click **Save**. "Saved" means it is stored encrypted and kept
-   for the next launch; "Saved until you quit" means your system offers no
-   encryption, so it is held in memory only.
-3. When a gated model's row shows **Accept license**, click it. Your browser opens
-   the model's page; accept the licence there, then return and retry: **Retry
-   failed** on the setup screen, or, for a model you acquired from Discover,
-   remove the failed job with **Cancel download** under **Library > Downloads**
-   and acquire it again.
+The one exception is the
+[OpenPose annotator](#non-commercial-the-openpose-annotator), which comes from
+its publisher and needs no account either.
 
 The Stability AI models install under the Stability AI Community License, which
 is free for individuals and organizations under $1M annual revenue; the setup
@@ -285,12 +280,24 @@ kernels support, so generation runs on the CPU.
 
 ### Getting a model that is not in the set
 
-1. **Foundry > Discover**, search Hugging Face (for example "FLUX.1-dev" or
+These come from their own publisher. Some are gated on Hugging Face, FLUX.1 [dev]
+among them: you need a free Hugging Face account, an access token, and to accept
+the model's licence.
+
+1. For a gated model, create a token on huggingface.co (Settings > Access Tokens;
+   read access is enough). Paste it into **Hugging Face token** at the top of the
+   Foundry and click **Save**. "Saved" means it is stored encrypted and kept for
+   the next launch; "Saved until you quit" means your system offers no
+   encryption, so it is held in memory only.
+2. **Foundry > Discover**, search Hugging Face (for example "FLUX.1-dev" or
    "LTX-Video").
-2. **Acquire** the result. If it is gated, the card shows **Accept license**:
-   accept it on Hugging Face (with your token saved in the Foundry header), remove
-   the failed job under **Library > Downloads**, then acquire again.
-3. When it shows **Installed**, it appears in the Generate panel's Model picker.
+3. **Acquire** the result. If it is gated, the card shows **Accept license**:
+   accept it in your browser, remove the failed job with **Cancel download** under
+   **Library > Downloads**, then acquire again.
+4. When it shows **Installed**, it appears in the Generate panel's Model picker.
+
+FLUX.1 [dev] and FLUX.1 Fill use the text encoders and VAE that install with
+FLUX.1 [schnell], so install that one too.
 
 ## 4. Your first image
 

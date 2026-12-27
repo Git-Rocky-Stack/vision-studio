@@ -147,6 +147,14 @@ describe('pre-start view', () => {
     expect(screen.getByText('2 models')).toBeInTheDocument();
   });
 
+  it('says the models come from our server and need no account', () => {
+    seed(snapshot({ models: [model()] }), { hardwareProfile: hardware(500 * GB) });
+    render(<FirstRunProvisioning />);
+    const disclosure = screen.getByTestId('provision-disclosure');
+    expect(disclosure).toHaveTextContent(/download from the Vision Studio server and need no account/);
+    expect(disclosure).not.toHaveTextContent(/Hugging Face|mirror/);
+  });
+
   it('names gated models needing a Hugging Face account', () => {
     seed(snapshot({
       models: [model(), model({ id: 'sd3.5-large', name: 'SD 3.5 Large', gated: true })],

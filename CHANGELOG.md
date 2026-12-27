@@ -24,6 +24,12 @@ video and control layers. Curated release notes:
 
 ### Changed
 
+- **Setup models download from the Vision Studio server and need no account.** SD
+  3.5 and FLUX.1 [schnell] needed a Hugging Face account, a token and an accepted
+  licence. The original publisher is the fallback. The OpenPose annotator still
+  comes from its publisher, because its licence does not let anyone else host it.
+- **The full set is 162 GB instead of 248 GB.** SD 3.5 and Stable Video Diffusion
+  no longer download duplicate weights the app never opened.
 - **Brackets in a prompt are weights.** They used to reach the model as plain
   characters, so a prompt with brackets gives a different picture with the same
   seed. `\(`, `\)`, `\[` and `\]` keep them as text.
@@ -52,6 +58,19 @@ video and control layers. Curated release notes:
   to the local engine and failed.
 - **Timeline runs use the LoRAs, acceleration settings, denoising strength and
   Start Frame** set in Generate. They were left out without a message.
+- **An installed model renders from disk.** The first render downloaded the whole
+  model again from Hugging Face, or failed with a sign-in error. It now needs no
+  internet connection.
+- **FLUX.1 [schnell] runs on the built-in engine.** Its text encoders and VAE were
+  never downloaded. An existing install needs about 10 GB more. FLUX.1 [dev] and
+  Fill use the same parts.
+- **A model is Ready only when all of it is on disk.** One file was enough before,
+  so an interrupted download was never finished. Removing a model deletes every
+  file.
+- **Interrupted downloads continue where they stopped**, also after a restart, and
+  a network error is no longer reported as a damaged file.
+- **The memory warning no longer appears on every render after the first.** It
+  counted the model already loaded as memory in use.
 - **Model downloads show their progress.** A model that is one large file stayed at
   0% with no speed until it finished, and the Foundry list showed 1% at most.
 - **Retakes work for any range up to 10 seconds.**

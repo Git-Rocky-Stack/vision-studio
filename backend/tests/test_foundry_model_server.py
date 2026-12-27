@@ -222,3 +222,31 @@ def test_a_model_the_server_does_not_have_goes_to_its_original_host(tmp_path):
     assert _run(_manager(tmp_path, None), server, upstream=upstream).status == "ready"
     upstream.assert_awaited_once()
     assert server.requests == []
+
+
+def _old_hub_partial(tmp_path, name, subdir=""):
+    """The partial file huggingface_hub leaves for ``name`` (4.0.1 and older)."""
+    from huggingface_hub._local_folder import get_local_download_paths
+
+    paths = get_local_download_paths(tmp_path / "models" / "checkpoints" / subdir, name)
+    partial = paths.incomplete_path("etag")
+    partial.parent.mkdir(parents=True, exist_ok=True)
+    partial.write_bytes(b"half a model")
+    return partial
+
+
+@pytest.mark.parametrize("subdir", ["", "parts"])
+def test_a_partial_file_from_an_older_version_is_removed(tmp_path, subdir):
+    partial = _old_hub_partial(tmp_path, "unet/w.json", subdir)
+    other = _old_hub_partial(tmp_path, "another-model.safetensors")
+    name = f"{subdir}/unet/w.json".lstrip("/")
+    assert _run(_manager(tmp_path, _stanza(_file(name, SMALL))), Server({name: SMALL})).status == "ready"
+    assert not partial.exists()
+    assert other.exists()
+
+
+def test_a_switch_to_the_original_host_leaves_no_partial_file(tmp_path):
+    job = _run(_manager(tmp_path, _stanza(_file("w.json", SMALL))), Server({"w.json": SMALL[:-3]}),
+               upstream=mock.AsyncMock(return_value=[]))
+    assert job.status == "ready"
+    assert not list((tmp_path / "models").rglob("*.incomplete"))

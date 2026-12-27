@@ -200,8 +200,9 @@ If a run still fails with "CUDA out of memory":
 ### Gated models: 401 / 403, "is gated"
 
 A download fails with "Model '...' is gated. Accept the license at ..." and the
-row shows **Accept license**. Stable Diffusion 3.5 and FLUX.1 [dev] are gated on
-Hugging Face.
+row shows **Accept license**. This happens for models you find in Discover, such as
+FLUX.1 [dev]. The models in the first-run set come from the Vision Studio server
+and never ask for an account.
 
 1. Make sure your Hugging Face token is saved: **Foundry**, **Hugging Face
    token**, **Save**. "Saved until you quit" means your system has no secure
@@ -209,20 +210,34 @@ Hugging Face.
 2. Click **Accept license**, sign in to Hugging Face in your browser and accept the
    licence on the model page. The token must belong to the same Hugging Face
    account.
-3. Retry: **Retry failed** on the setup screen, or remove the failed job under
-   **Foundry > Library > Downloads** and acquire the model again.
+3. Remove the failed job under **Foundry > Library > Downloads** and acquire the
+   model again.
 
 A CivitAI download that answers 401 or 403 needs a CivitAI API key in **CivitAI
 token**.
+
+### "the model server responded ..." or "stopped responding"
+
+The Vision Studio server could not deliver a file, and the model's original
+publisher could not either. Check your internet connection, and that a firewall or
+proxy allows `models.vision-studio-x.com`. Then choose **Retry failed**: the
+download continues where it stopped.
+
+### "Install FLUX.1 [schnell] from the Foundry first"
+
+FLUX models share text encoders and a VAE that install with FLUX.1 [schnell]. An
+install made before 4.0.2 does not have them: the Foundry shows FLUX.1 [schnell]
+as not installed, and **Install remaining** adds the missing 10 GB. It keeps the
+file you already have.
 
 ### Not enough disk space
 
 The setup screen shows "Not enough disk space: ... needed, only ... free" and
 **Install everything** is disabled, or a download stops with a disk-space error.
-The full first-run set needs about 248 GB on the drive that holds your models
+The full first-run set needs about 162 GB on the drive that holds your models
 (the app's data folder); **Install core** and **Custom** need less. Free up
 space, then click **Re-check** on the setup screen, or **Retry failed** / acquire
-again. A paused or failed Hugging Face download keeps its partial files and
+again. A paused or failed download keeps its partial files and
 resumes where it stopped; a CivitAI download starts over. **Cancel setup** and
 **Cancel download** delete the partial files.
 

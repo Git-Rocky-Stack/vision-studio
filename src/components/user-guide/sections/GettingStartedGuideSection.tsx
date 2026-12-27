@@ -82,7 +82,7 @@ export function GettingStartedGuideSection() {
               <strong>Discover</strong> searches Hugging Face or CivitAI for image and video
               models. Acquire downloads one into your library; pickle checkpoints ask for consent
               first, repositories that need to run their own code are refused, and gated models
-              link to their license page. CivitAI mature results are hidden unless you opt in for
+              link to their license page. The setup models need no account. CivitAI mature results are hidden unless you opt in for
               the session.
             </span>,
             <span>

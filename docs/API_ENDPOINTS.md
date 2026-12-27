@@ -835,10 +835,11 @@ Snapshot of the first-run starter set (provisioned on the user's machine, never 
 - `tiers` - the same byte-weighted aggregate per tier, so a first-run screen can show "core ready" independently of the extended set.
 - `reverify` - progress of the background integrity re-hash (`state` ∈ `idle | running | done | error`).
 - `manifest_only` - `true` for a runtime artifact that installs with the set but is never listed in the Model Library (the AI Director embedder); the app leaves it out of its model counts. `total_count` still counts it.
-- `non_commercial` - `true` (default `false`) for a model in the set whose license allows non-commercial use only (today the OpenPose annotator, allowlisted in `provision-overrides.json` `non_commercial_auto`). It downloads from its upstream on the user's behalf, is never bundled or mirrored, and is always `extended`; the app labels it and links `license_url`.
+- `non_commercial` - `true` (default `false`) for a model in the set whose license allows non-commercial use only (today the OpenPose annotator, allowlisted in `provision-overrides.json` `non_commercial_auto`). It downloads from its upstream on the user's behalf, is never bundled or hosted on the Vision Studio server, and is always `extended`; the app labels it and links `license_url`.
+- `gated` - `true` when the model needs a Hugging Face account. No shipped entry does: the gated ones are hosted on the Vision Studio server.
 - `license_url` - the canonical URL of the model's license text (`foundry/licenses.py`); `null` when the license is unknown.
 
-Every Hugging Face entry in the manifest is pinned to a 40-hex commit with its exact file list and per-file size + sha256 (Hub LFS metadata; a few non-LFS SD 3.5 config/tokenizer files that the Hub does not expose to anonymous metadata calls carry their git blob id instead). Downloads fetch at the pinned commit and hash every file; a mismatch deletes the file and fails the model as corrupt. Direct-URL entries are sha256-verified as before.
+Every Hugging Face entry in the manifest is pinned to a 40-hex commit with its exact file list and per-file size + sha256. Every entry except the OpenPose annotator also has a `mirror` stanza naming the same files on the Vision Studio server (`models.vision-studio-x.com`). Downloads use that server first, without any auth header, and the pinned original source if it cannot deliver. Partial files resume with a `Range` request, a file already on disk with the right hash is kept, and every file is sha256-verified before it moves into place.
 
 #### `POST /api/models/provision/start` - `tags=[Models]`, limit `30/min`
 
@@ -846,7 +847,7 @@ Starts (or resumes) downloading missing members of the set through the download 
 
 Optional JSON body `{ "model_ids": ["sd-1-5", "edit-u2net", ...] }` (at most 256 ids; more is FastAPI's `422`) provisions only those entries - e.g. the `core` tier first. Every id must be in the manifest's auto-set, else `400 { "detail": { "error_code": "unknown-provision-models", "message": "...", "unknown": [...] } }` and nothing starts. An omitted body, `null` or an empty list provisions the whole set (the previous behavior).
 
-Pickle-format members of the curated set are granted pickle consent automatically, and the grant is recorded (`backend/foundry/provision_orchestrator.py`). The optional `X-HF-Token` header is forwarded for the gated SD 3.5 pipelines and is never persisted or logged.
+Pickle-format members of the curated set are granted pickle consent automatically, and the grant is recorded (`backend/foundry/provision_orchestrator.py`). The optional `X-HF-Token` header is used only when a file falls back to Hugging Face, and is never persisted or logged.
 
 #### `POST /api/models/provision/{action}` - `tags=[Models]`, limit `30/min`
 

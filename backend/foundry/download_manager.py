@@ -452,7 +452,7 @@ class DownloadManager:
             # Each path already checked its files and moved them into place;
             # the model-level verify is the presence of every one of them.
             self._verify(filenames, self._target_dir(record))
-            self._partials.pop(model_id, None)
+            self._delete_partials(model_id)  # left by the source that did not deliver
             await self._installed()
 
             job.progress = 1.0
@@ -662,6 +662,11 @@ class DownloadManager:
                 continue
             os.makedirs(os.path.dirname(target), exist_ok=True)
             self._note_partial(model_id, target + ".incomplete")
+            # Versions up to 4.0.1 fetched from the Hub: its partials end with this job.
+            parts = file["name"].split("/")
+            for depth in range(len(parts)):
+                self._note_partial(
+                    model_id, "/".join(parts[depth:]), os.path.join(target_dir, *parts[:depth]))
             self._fetch_hosted_file(f"{base_url}/{quote(file['name'])}", target, file, sink)
         return [file["name"] for file in files]
 
