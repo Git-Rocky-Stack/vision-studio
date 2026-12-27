@@ -64,6 +64,9 @@ video and control layers. Curated release notes:
 - **FLUX.1 [schnell] runs on the built-in engine.** Its text encoders and VAE were
   never downloaded. An existing install needs about 10 GB more. FLUX.1 [dev] and
   Fill use the same parts.
+- **Stable Video Diffusion runs when GPU memory is tight.** Every run on an 8 GB
+  card failed with a message about tiling, which its decoder does not have. It
+  now also works through each step in halves, so a 1024 x 576 clip fits on the card.
 - **A model is Ready only when all of it is on disk.** One file was enough before,
   so an interrupted download was never finished. Removing a model deletes every
   file.

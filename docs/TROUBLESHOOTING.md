@@ -279,6 +279,9 @@ could not. Nothing was changed.
   25 for Stable Video Diffusion, 32 for AnimateDiff, 257 for LTX Video. Lower the
   frame rate for a longer clip, or join clips on the timeline. See
   [Video](./USER_GUIDE.md#video).
+- **Stable Video Diffusion is very slow.** The clip does not fit in the free GPU
+  memory. Choose **16:9** (1024 x 576) or a smaller size, and close other
+  programs that use the GPU.
 - **My Start Frame was refused.** Use a PNG, JPEG or WebP image of up to 24 MB.
 - **My Start Frame was ignored.** Only Stable Video Diffusion uses it. AnimateDiff
   and LTX Video work from the prompt alone, and so does hosted video.

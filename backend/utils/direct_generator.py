@@ -204,6 +204,20 @@ def load_flux_checkpoint(pipeline_cls, plan, dtype) -> Any:
     )
 
 
+def enable_vae_tiling(pipeline) -> bool:
+    """Decode in tiles to save memory. False when the VAE cannot: diffusers gives
+    every VAE the method and raises from it where tiling does not exist."""
+    vae = getattr(pipeline, "vae", None)
+    if vae is None:
+        return False
+    try:
+        vae.enable_tiling()
+    except NotImplementedError:
+        logger.info("%s has no tiling", type(vae).__name__)
+        return False
+    return True
+
+
 class UnknownSchedulerError(ValueError):
     """The requested sampler name is not one this backend can build.
 
@@ -464,8 +478,8 @@ class DirectGenerator:
         else:
             pipeline = pipeline.to(self.device)
 
-        if plan.vae_tiling and hasattr(pipeline, "vae"):
-            pipeline.vae.enable_tiling()
+        if plan.vae_tiling:
+            enable_vae_tiling(pipeline)
 
         # Memory optimizations (attention slicing + fused attention) and
         # torch.compile are now owned by the M9 accel layer, applied once in

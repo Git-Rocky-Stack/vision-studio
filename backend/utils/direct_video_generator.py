@@ -39,6 +39,7 @@ from utils.gpu_gate import gpu_work
 from utils.job_manager import GenerationCancelled
 from utils.direct_generator import (
     ModelLoadRefusedError,
+    enable_vae_tiling,
     not_installed_message,
     require_config_dir,
     _resolve_lora_record,
@@ -51,6 +52,7 @@ from utils.direct_generator import (
 from foundry.lora import loras_applied
 from utils.pipeline_cache import register_pipeline_owner, release_other_pipeline_caches
 from utils.prompt_weights import apply_prompt_weights
+from utils.svd_low_memory import fit_svd_to_small_card
 from foundry.accelerator import (
     DEFAULT_ACCELERATION_SETTINGS,
     accelerate_pipeline,
@@ -195,6 +197,12 @@ def decode_data_url_to_image(image_source: str) -> Iterator[Image.Image]:
 # imageio scales every frame up to a multiple of 16 unless told otherwise, so
 # 1080 lines came out as 1088. H.264 in yuv420p only needs even sides.
 VIDEO_MACRO_BLOCK_SIZE = 2
+
+
+def frames_per_decode(pipeline) -> int:
+    """How many SVD frames to decode at once: 8 is the diffusers-documented
+    memory/speed balance, 2 is for a card too small for that."""
+    return 2 if getattr(pipeline, "vs_small_card", False) is True else 8
 
 
 class DirectVideoGenerator:
@@ -378,6 +386,11 @@ class DirectVideoGenerator:
 
     def _apply_plan_runtime_flags(self, pipeline, plan, slicing_max: bool):
         """Post-load flags from the plan - shared by both load branches."""
+        # Only SVD's decoder has no tiling, so a tight plan saves memory in other ways.
+        pipeline.vs_small_card = bool(plan.vae_tiling) and not enable_vae_tiling(pipeline)
+        if pipeline.vs_small_card:
+            fit_svd_to_small_card(pipeline, self.device)
+
         if plan.offload and self.device != "cpu":
             # Offload manages device placement itself - no manual .to(device).
             # Device passed explicitly: diffusers defaults to CUDA, which
@@ -385,9 +398,6 @@ class DirectVideoGenerator:
             pipeline.enable_model_cpu_offload(device=self.device)
         else:
             pipeline = pipeline.to(self.device)
-
-        if plan.vae_tiling and hasattr(pipeline, "vae"):
-            pipeline.vae.enable_tiling()
 
         # Attention slicing + fused attention + compile are owned by the M9
         # accel layer (applied once in load_model). slicing_max stays a
@@ -472,9 +482,8 @@ class DirectVideoGenerator:
                         )
                     if family == "svd":
                         # The VAE decodes every frame at once by default - the
-                        # VRAM peak of an SVD run. 8 at a time is the
-                        # diffusers-documented memory/speed balance.
-                        call_kwargs["decode_chunk_size"] = 8
+                        # VRAM peak of an SVD run.
+                        call_kwargs["decode_chunk_size"] = frames_per_decode(pipeline)
                     output = pipeline(source, **call_kwargs)
 
         frames = output.frames[0]
