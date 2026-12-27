@@ -348,6 +348,9 @@ Weights work on the built-in engine, for still images and for AnimateDiff and
 LTX Video, and through ComfyUI. OpenRouter and Hugging Face read the marks as
 plain text. **Studio** highlights each weighted part as you type.
 
+FLUX models react mostly to lower weights. To favour the apple there, type
+`a red apple and a (green pear:0.3)` instead of raising the apple.
+
 ### Where results land
 
 A finished image opens in the viewer in the centre of the window and is added to
