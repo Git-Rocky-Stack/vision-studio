@@ -43,8 +43,9 @@ def _stanza(*files, base_url=BASE_URL):
 class Server:
     """requests.get double: serves ranges, and can fail or drop a connection."""
 
-    def __init__(self, payloads, status=200, ranges=True, drop_after=()):
+    def __init__(self, payloads, status=200, ranges=True, drop_after=(), first_statuses=()):
         self.payloads, self.status, self.ranges = payloads, status, ranges
+        self.first_statuses = list(first_statuses)  # answers before the normal ones
         self.drops = list(drop_after)  # chunks served before each drop, in order
         self.requests = []
         self.on_chunk = None
@@ -59,7 +60,8 @@ class Server:
     class _Response:
         def __init__(self, server, payload, start):
             partial = bool(start) and server.ranges
-            self.status_code = server.status if server.status != 200 else (206 if partial else 200)
+            status = server.first_statuses.pop(0) if server.first_statuses else server.status
+            self.status_code = status if status != 200 else (206 if partial else 200)
             self.headers = {}
             self._server, self._body = server, payload[start:] if partial else payload
 
@@ -129,6 +131,30 @@ def test_a_dropped_connection_continues_where_it_stopped(tmp_path):
     assert job.status == "ready"
     assert server.requests == [("w.safetensors", 0), ("w.safetensors", 2 * CHUNK), ("w.safetensors", 3 * CHUNK)]
     assert _checkpoint(tmp_path, "w.safetensors").read_bytes() == LARGE
+
+
+@pytest.mark.parametrize("status", [429, 500, 503, 522])
+def test_a_brief_server_error_is_tried_again(tmp_path, status):
+    server = Server({"w.safetensors": LARGE}, first_statuses=[status, status])
+    job = _run(_manager(tmp_path, _stanza(_file("w.safetensors", LARGE))), server)
+    assert (job.status, job.error) == ("ready", None)
+    assert len(server.requests) == 3
+
+
+def test_a_missing_file_is_not_asked_for_again(tmp_path):
+    server = Server({}, status=404)
+    _run(_manager(tmp_path, _stanza(_file("w.json", SMALL))), server, upstream=mock.AsyncMock(return_value=[]))
+    assert len(server.requests) == 1
+
+
+def test_resuming_needs_room_for_the_rest_of_the_file_only(tmp_path):
+    partial = _checkpoint(tmp_path, "w.safetensors.incomplete")
+    partial.parent.mkdir(parents=True)
+    partial.write_bytes(LARGE[:2 * CHUNK])
+    rest = len(LARGE) - 2 * CHUNK
+    job = _run(_manager(tmp_path, _stanza(_file("w.safetensors", LARGE))), Server({"w.safetensors": LARGE}),
+               free=dm_module._DISK_HEADROOM_BYTES + rest)
+    assert (job.status, job.error) == ("ready", None)
 
 
 def test_a_server_that_ignores_ranges_starts_the_file_again(tmp_path):

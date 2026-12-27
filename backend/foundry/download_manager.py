@@ -78,8 +78,9 @@ _ACTIVE_STATES = {"queued", "downloading", "paused", "verifying"}
 # the latency variance measured in Spike C.
 _CIVITAI_CHUNK_BYTES = 1024 * 1024
 _CIVITAI_TIMEOUT = (5, 60)
-# Waits between attempts when the model server's connection keeps failing.
-_RETRY_DELAYS = (1, 3, 10)
+# Waits between attempts when the model server keeps failing: long enough to
+# outlast a router restart, since giving up means another source from zero.
+_RETRY_DELAYS = (1, 5, 15, 30)
 _CIVITAI_MAX_REDIRECTS = 5
 
 # Pickle-bearing suffixes: acquired only with explicit per-model consent
@@ -647,7 +648,9 @@ class DownloadManager:
             target = os.path.join(target_dir, *file["name"].split("/"))
             if os.path.isfile(target) and os.path.getsize(target) == file["bytes"]:
                 continue
-            missing.append(file["bytes"])
+            partial = target + ".incomplete"
+            have = os.path.getsize(partial) if os.path.isfile(partial) else 0
+            missing.append(max(file["bytes"] - have, 0))
         self._preflight_disk(sum(missing), target_dir)
         job.total_bytes = sum(file["bytes"] for file in files)
         sink = ProgressSink(job.total_bytes, cancel_event=self._cancel_events[model_id])
@@ -695,10 +698,12 @@ class DownloadManager:
                     headers={"Range": f"bytes={offset}-"} if offset else None,
                 )
                 try:
-                    if response.status_code not in (200, 206):
-                        raise DownloadFailedError(
-                            f"the model server responded HTTP {response.status_code} for {name}")
-                    if response.status_code == 200:
+                    status = response.status_code
+                    if status == 429 or status >= 500:
+                        raise ConnectionError(f"HTTP {status} for {name}")  # passes: try again
+                    if status not in (200, 206):
+                        raise DownloadFailedError(f"the model server responded HTTP {status} for {name}")
+                    if status == 200:
                         offset = before = 0  # the whole file: a range was not honored
                     sink.start_file(expected_size=size, initial=offset)
                     with open(incomplete, "ab" if offset else "wb") as handle:
