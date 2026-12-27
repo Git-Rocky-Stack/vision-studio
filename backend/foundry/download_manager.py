@@ -7,6 +7,10 @@ asyncio.Tasks keyed by model id, pause/resume/cancel lifecycle + intent, the
 fast/precise (Xet) toggle, per-call token injection (never stored/logged), and
 the live status the registry composes through its status_provider.
 
+Models the Vision Studio server hosts (manifest ``mirror``) come from there
+first, so no account is needed anywhere; their original host is the fallback.
+Every file is sha256-checked and an interrupted one resumes.
+
 Records carrying a download_url (CivitAI search results, the #34 github
 release weights) take the direct-URL branch instead: first-hop
 host-allowlisted https GET, streamed to <target>.incomplete, sha256-verified
@@ -29,11 +33,13 @@ GET /models/downloads; it is deliberately NOT written onto ModelRecord.
 """
 
 import asyncio
+import errno
 import hashlib
 import logging
 import os
 import shutil
 import threading
+import time
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -72,6 +78,8 @@ _ACTIVE_STATES = {"queued", "downloading", "paused", "verifying"}
 # the latency variance measured in Spike C.
 _CIVITAI_CHUNK_BYTES = 1024 * 1024
 _CIVITAI_TIMEOUT = (5, 60)
+# Waits between attempts when the model server's connection keeps failing.
+_RETRY_DELAYS = (1, 3, 10)
 _CIVITAI_MAX_REDIRECTS = 5
 
 # Pickle-bearing suffixes: acquired only with explicit per-model consent
@@ -224,9 +232,12 @@ class DownloadManager:
         # Per-model consent oracle (ConsentStore.get). None or any failure
         # reads as "no consent" - the filter in _resolve_files fails closed.
         self._consent_lookup = consent_lookup
-        # #34 PR4: model_id -> manifest mirror stanza ({base_url, files}) for
-        # the VS R2 fallback, or None. Absent lookup/stanza = today's behavior.
+        # model_id -> manifest mirror stanza ({base_url, files}): the Vision
+        # Studio server's copy, or None for a model it may not host.
         self._mirror_lookup = mirror_lookup
+        # Runs in a worker thread once a download is on disk, before its job
+        # reads ready (main.py indexes the library here).
+        self.on_installed: Optional[Callable[[], None]] = None
         # Manifest integrity pins: model_id -> [snapshot{repo_id, revision,
         # subdir, files[{path, size, sha256|git_oid}]}], bound by the
         # provisioning orchestrator (register_manifest_pins).
@@ -435,32 +446,14 @@ class DownloadManager:
         cancel_event = self._cancel_events[model_id]
 
         try:
-            if record.get("download_url") or record.get("source") in _DIRECT_URL_HOSTS:
-                # Direct-URL branch (civitai + github records): stream + sha256
-                # verify + atomic move all happen in the worker thread; then
-                # the same verifying -> ready transition the HF path uses.
-                # Source-routed even without a download_url so a malformed
-                # record refuses HERE instead of leaking into the HF path.
-                await asyncio.to_thread(self._download_direct, model_id, record, token)
-                job.status = "verifying"
-                self._verify([_direct_filename(model_id, record)], self._target_dir(record))
-                self._partials.pop(model_id, None)
-                job.progress = 1.0
-                job.speed = 0.0
-                job.eta = 0.0
-                job.status = "ready"
-                return
-
-            filenames = await self._download_hf_with_mirror_fallback(
-                model_id, record, token, cancel_event
-            )
+            filenames = await self._acquire(model_id, record, token, cancel_event)
 
             job.status = "verifying"
-            # The library already did per-file size-consistency + atomic move
-            # (the mirror path its own sha256 + atomic replace); the repo-level
-            # verify is the presence of every target file.
+            # Each path already checked its files and moved them into place;
+            # the model-level verify is the presence of every one of them.
             self._verify(filenames, self._target_dir(record))
             self._partials.pop(model_id, None)
+            await self._installed()
 
             job.progress = 1.0
             job.speed = 0.0
@@ -486,6 +479,10 @@ class DownloadManager:
                 job.gate_url = mapped.gate_url
         finally:
             self._cleanup_task(model_id)
+
+    async def _installed(self) -> None:
+        if self.on_installed is not None:
+            await asyncio.to_thread(self.on_installed)
 
     async def _download_hf(self, model_id: str, record: dict, token: Optional[str],
                            cancel_event: threading.Event) -> List[str]:
@@ -576,149 +573,160 @@ class DownloadManager:
         logger.warning("pinned integrity check failed for %s", pinned.get("path"))
         raise IntegrityError(pinned.get("path") or path)
 
-    async def _download_hf_with_mirror_fallback(
+    async def _acquire(
         self, model_id: str, record: dict, token: Optional[str],
         cancel_event: threading.Event,
     ) -> List[str]:
-        """Primary HF fetch with the VS-mirror fallback (#34 PR4).
+        """Fetch a model: from the Vision Studio server when it is hosted there,
+        so nobody needs an account, else from its original host.
 
-        The mirror is tried ONLY on infrastructure failure. It never routes
-        around a trust boundary: cancellation/pause and the disk refusal
-        propagate untouched, and a license gate needs the USER's acceptance -
-        serving gated weights from the mirror would defeat the gate. If both
-        legs fail, the surfaced error carries the mapped PRIMARY cause (the
-        actionable one) with the mirror failure noted for debugging.
+        A hosted model falls back to the original host when the server cannot
+        deliver it. A pause, a cancel and a full disk end the job either way.
         """
+        mirror = self._mirror_lookup(model_id) if self._mirror_lookup else None
+        if not mirror:
+            return await self._download_upstream(model_id, record, token, cancel_event)
         try:
-            return await self._download_hf(model_id, record, token, cancel_event)
+            return await asyncio.to_thread(self._download_hosted, model_id, record, mirror)
         except (DownloadCancelledError, DiskSpaceError):
             raise
-        except Exception as primary_exc:
-            mapped = (
-                primary_exc
-                if isinstance(primary_exc, DownloadError)
-                else map_hf_exception(
-                    primary_exc, repo_id=record.get("repo_id") or model_id
-                )
-            )
+        except Exception as exc:
+            hosted = exc.reason if isinstance(exc, DownloadFailedError) else str(exc)
+            logger.warning("%s: %s; trying the original host", model_id, hosted)
+        try:
+            return await self._download_upstream(model_id, record, token, cancel_event)
+        except (DownloadCancelledError, DiskSpaceError):
+            raise
+        except Exception as exc:
+            mapped = exc if isinstance(exc, DownloadError) else map_hf_exception(
+                exc, repo_id=record.get("repo_id") or model_id)
             if isinstance(mapped, GatedModelError):
-                raise mapped
-            mirror = self._mirror_lookup(model_id) if self._mirror_lookup else None
-            if not mirror:
-                raise mapped
-            logger.warning(
-                "primary fetch failed for %s (%s); falling back to VS mirror",
-                model_id, mapped,
-            )
-            try:
-                return await asyncio.to_thread(
-                    self._download_from_mirror, model_id, record, mirror
-                )
-            except (DownloadCancelledError, DiskSpaceError):
-                raise
-            except Exception as mirror_exc:
-                raise DownloadFailedError(
-                    f"{mapped}; VS mirror fallback also failed: {mirror_exc}"
-                ) from primary_exc
+                # The original host wants a sign-in; the user does not need one.
+                raise DownloadFailedError(f"{hosted}. Try again later.") from exc
+            raise DownloadFailedError(f"{hosted}. The original host failed too: {mapped}") from exc
 
-    def _download_from_mirror(self, model_id: str, record: dict, mirror: Dict) -> List[str]:
-        """Blocking VS-mirror download (runs in a worker thread).
+    async def _download_upstream(
+        self, model_id: str, record: dict, token: Optional[str],
+        cancel_event: threading.Event,
+    ) -> List[str]:
+        """Fetch from the record's original host. Returns the file names."""
+        if record.get("download_url") or record.get("source") in _DIRECT_URL_HOSTS:
+            # Direct link (civitai + github records). Source-routed even without
+            # a download_url so a malformed record refuses HERE instead of
+            # leaking into the HF path.
+            await asyncio.to_thread(self._download_direct, model_id, record, token)
+            return [_direct_filename(model_id, record)]
+        return await self._download_hf(model_id, record, token, cancel_event)
 
-        Every file streams to ``<target>.incomplete``, is sha256-verified
-        against the manifest stanza (mandatory - no hash, no download), and
-        lands via atomic ``os.replace``: complete-or-absent, the same
-        discipline as the direct-URL path. The mirror is first-party R2 behind
-        a fixed https host, so redirects are unexpected and refused, and no
-        auth header is ever attached.
+    def _download_hosted(self, model_id: str, record: dict, mirror: Dict) -> List[str]:
+        """Blocking download from the Vision Studio server (in a worker thread).
+
+        The whole file list is checked before the first request: https, safe
+        relative names, a sha256 for every file. A file that is already on disk
+        with the right hash is kept. No auth header is ever sent.
         """
         base_url = (mirror.get("base_url") or "").rstrip("/")
         parsed = urlparse(base_url)
         if parsed.scheme != "https" or not parsed.hostname:
-            raise DownloadFailedError(
-                f"refusing non-https VS mirror for {model_id}: {base_url[:80]!r}"
-            )
+            raise DownloadFailedError(f"refusing non-https model server {base_url[:80]!r}")
         files = mirror.get("files") or []
         if not files:
-            raise DownloadFailedError(f"VS mirror for {model_id} lists no files")
-        # Validate the WHOLE stanza before the first byte moves (fail closed;
-        # defense in depth over the manifest build's own validation).
+            raise DownloadFailedError(f"the model server lists no files for {model_id}")
         for file in files:
-            name = (file.get("name") or "").strip()
-            if (
-                not name
-                or "\\" in name
-                or ":" in name
-                or name.startswith("/")
-                or ".." in name.split("/")
-            ):
-                raise DownloadFailedError(f"unsafe VS mirror file name {name!r}")
-            if not (file.get("sha256") or "").strip():
-                raise DownloadFailedError(
-                    f"VS mirror file {name!r} has no sha256 - refusing "
-                    "unverifiable download"
-                )
-
-        import requests  # lazy: keep module import light (mirrors _download_direct)
+            name = file.get("name") or ""
+            if (not name or "\\" in name or ":" in name or name.startswith("/")
+                    or ".." in name.split("/")):
+                raise DownloadFailedError(f"unsafe file name {name!r}")
+            if not file.get("sha256"):
+                raise DownloadFailedError(f"{name!r} has no sha256 - refusing unverifiable download")
 
         job = self._jobs[model_id]
-        cancel_event = self._cancel_events[model_id]
         target_dir = self._target_dir(record)
-        total = sum(int(f.get("bytes") or 0) for f in files)
-        self._preflight_disk(total, target_dir)
-        job.total_bytes = total
-        job.status = "downloading"
-        sink = ProgressSink(total, cancel_event=cancel_event)
-        self._sinks[model_id] = sink
-
-        names: List[str] = []
+        missing = []
         for file in files:
-            name = file["name"].strip()
-            expected = file["sha256"].strip().lower()
-            url = f"{base_url}/{quote(name)}"
-            target = os.path.join(target_dir, *name.split("/"))
-            os.makedirs(os.path.dirname(target), exist_ok=True)
-            incomplete = target + ".incomplete"
-            self._note_partial(model_id, incomplete)
-
-            response = requests.get(
-                url, stream=True, timeout=_CIVITAI_TIMEOUT, allow_redirects=False
-            )
-            hasher = hashlib.sha256()
-            try:
-                status = getattr(response, "status_code", 200)
-                if isinstance(status, int) and status >= 300:
-                    raise DownloadFailedError(
-                        f"VS mirror responded HTTP {status} for {name}"
-                    )
-                sink.start_file(expected_size=int(file.get("bytes") or 0))
-                with open(incomplete, "wb") as handle:
-                    for chunk in response.iter_content(chunk_size=_CIVITAI_CHUNK_BYTES):
-                        if not chunk:
-                            continue
-                        sink.add(len(chunk))  # raises DownloadCancelledError on signal
-                        handle.write(chunk)
-                        hasher.update(chunk)
-                        job.progress = sink.progress
-                        job.speed = sink.speed
-                        job.eta = sink.eta
+            target = os.path.join(target_dir, *file["name"].split("/"))
+            if os.path.isfile(target) and os.path.getsize(target) == file["bytes"]:
+                continue
+            missing.append(file["bytes"])
+        self._preflight_disk(sum(missing), target_dir)
+        job.total_bytes = sum(file["bytes"] for file in files)
+        sink = ProgressSink(job.total_bytes, cancel_event=self._cancel_events[model_id])
+        self._sinks[model_id] = sink
+        job.status = "downloading"
+        for file in files:
+            target = os.path.join(target_dir, *file["name"].split("/"))
+            sink.raise_if_cancelled()
+            if pinned_file_matches(target, {"size": file["bytes"], "sha256": file["sha256"]}):
+                sink.start_file(expected_size=file["bytes"])
                 sink.finish_file()
-            finally:
-                close = getattr(response, "close", None)
-                if callable(close):
-                    close()
+                continue
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            self._note_partial(model_id, target + ".incomplete")
+            self._fetch_hosted_file(f"{base_url}/{quote(file['name'])}", target, file, sink)
+        return [file["name"] for file in files]
 
-            if hasher.hexdigest() != expected:
-                try:
-                    os.remove(incomplete)
-                except OSError:
-                    pass
-                raise DownloadFailedError(
-                    f"VS mirror sha256 mismatch for {name} - corrupt or "
-                    "tampered download"
+    def _fetch_hosted_file(self, url: str, target: str, file: Dict, sink: ProgressSink) -> None:
+        """One file into ``<target>.incomplete``, checked, then moved into place.
+
+        A partial file continues where it stopped, after a pause, a restart of
+        the app or a dropped connection. A connection that keeps failing without
+        delivering anything gives up after ``_RETRY_DELAYS``.
+        """
+        import requests  # lazy: keep module import light
+
+        name, size, incomplete = file["name"], file["bytes"], target + ".incomplete"
+        failures = 0
+        while True:
+            offset = os.path.getsize(incomplete) if os.path.isfile(incomplete) else 0
+            if offset > size:
+                os.remove(incomplete)
+                offset = 0
+            if offset == size and offset:
+                break
+            before = offset
+            try:
+                response = requests.get(
+                    url, stream=True, timeout=_CIVITAI_TIMEOUT, allow_redirects=False,
+                    headers={"Range": f"bytes={offset}-"} if offset else None,
                 )
-            os.replace(incomplete, target)  # atomic: complete-or-absent
-            names.append(name)
-        return names
+                try:
+                    if response.status_code not in (200, 206):
+                        raise DownloadFailedError(
+                            f"the model server responded HTTP {response.status_code} for {name}")
+                    if response.status_code == 200:
+                        offset = before = 0  # the whole file: a range was not honored
+                    sink.start_file(expected_size=size, initial=offset)
+                    with open(incomplete, "ab" if offset else "wb") as handle:
+                        for chunk in response.iter_content(chunk_size=_CIVITAI_CHUNK_BYTES):
+                            sink.add(len(chunk))  # raises DownloadCancelledError on signal
+                            handle.write(chunk)
+                            offset += len(chunk)
+                finally:
+                    response.close()
+                if offset < size:
+                    raise ConnectionError(f"{name} ended early ({offset} of {size} bytes)")
+            except (DownloadCancelledError, DownloadFailedError):
+                raise
+            except OSError as exc:  # requests' errors and ConnectionError are OSErrors
+                if exc.errno == errno.ENOSPC:
+                    raise DownloadFailedError("the disk is full") from exc
+                failures = 0 if offset > before else failures + 1
+                if failures >= len(_RETRY_DELAYS):
+                    raise DownloadFailedError(f"the model server stopped responding: {exc}") from exc
+                logger.info("%s interrupted at %d bytes: %s", name, offset, exc)
+                self._wait_or_cancel(sink, _RETRY_DELAYS[failures])
+        sink.finish_file()
+        if file_digest(incomplete, "sha256") != file["sha256"]:
+            os.remove(incomplete)
+            raise DownloadFailedError(f"{name} did not match its checksum")
+        os.replace(incomplete, target)  # atomic: complete-or-absent
+
+    @staticmethod
+    def _wait_or_cancel(sink: ProgressSink, seconds: float) -> None:
+        deadline = time.monotonic() + seconds
+        while time.monotonic() < deadline:
+            sink.raise_if_cancelled()
+            time.sleep(0.1)
 
     # -- resolution / preflight / per-file download ------------------------
     def _resolve_files(self, model_id: str, record: dict, token: Optional[str] = None):

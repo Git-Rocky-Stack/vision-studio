@@ -125,9 +125,10 @@ def map_hf_exception(exc: Exception, *, repo_id: str) -> DownloadError:
     if isinstance(exc, (EntryNotFoundError, RepositoryNotFoundError)):
         return DownloadFailedError("not_found")
 
-    if isinstance(exc, OSError):
+    if isinstance(exc, OSError) and "consistency check" in str(exc).lower():
         # huggingface_hub raises OSError from http_get when the downloaded size
         # does not match the expected size (the built-in integrity backstop).
+        # Network and disk errors are OSErrors too: they keep their own text.
         return DownloadFailedError("integrity")
 
     return DownloadFailedError(str(exc) or exc.__class__.__name__)

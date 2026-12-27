@@ -107,7 +107,87 @@
         ]
       },
       "approx_bytes": 1717986918,
-      "size_bytes": 6081995918
+      "size_bytes": 6081995918,
+      "mirror": {
+        "base_url": "https://models.vision-studio-x.com/models/animatediff",
+        "files": [
+          {
+            "name": "adapter/config.json",
+            "sha256": "7a82341871beba9826ebb8e608415ae2501686bc2e1ccb7a810e50c4b1e37863",
+            "bytes": 455
+          },
+          {
+            "name": "adapter/diffusion_pytorch_model.safetensors",
+            "sha256": "d95c417ddd4ffe1f7d4df43b51ef1c2c3c4fd7c3fd5ae53c75ef5d798a2213a3",
+            "bytes": 1815329816
+          },
+          {
+            "name": "base/model_index.json",
+            "sha256": "e2f6f22e274374010aec30c79eb2d6e53fff4a36ac0225523a92cb2d41a83347",
+            "bytes": 541
+          },
+          {
+            "name": "base/feature_extractor/preprocessor_config.json",
+            "sha256": "2a1da83b5e1032aaeef397552ddb408dca0d8cd1dc58f61bf6abf38d6f33a0a2",
+            "bytes": 342
+          },
+          {
+            "name": "base/scheduler/scheduler_config.json",
+            "sha256": "699cce92eb7c122e2eb7dfdea78e6187fda76a5ed4a8e42319b85610e620e091",
+            "bytes": 308
+          },
+          {
+            "name": "base/text_encoder/config.json",
+            "sha256": "845df614cb9327ae7bbea027316246fae917827407da6df13572e41b5f93b4cc",
+            "bytes": 617
+          },
+          {
+            "name": "base/text_encoder/model.safetensors",
+            "sha256": "d008943c017f0092921106440254dbbe00b6a285f7883ec8ba160c3faad88334",
+            "bytes": 492265874
+          },
+          {
+            "name": "base/tokenizer/merges.txt",
+            "sha256": "9fd691f7c8039210e0fced15865466c65820d09b63988b0174bfe25de299051a",
+            "bytes": 524619
+          },
+          {
+            "name": "base/tokenizer/special_tokens_map.json",
+            "sha256": "c4864a9376a8401918425bed71fc14fc0e81f9b59ec45c1cf96cccb2df508eac",
+            "bytes": 472
+          },
+          {
+            "name": "base/tokenizer/tokenizer_config.json",
+            "sha256": "00439066fcba73de57644cf41e4e3b9f2dbb09d7f3fc2005898ba52399045882",
+            "bytes": 806
+          },
+          {
+            "name": "base/tokenizer/vocab.json",
+            "sha256": "e089ad92ba36837a0d31433e555c8f45fe601ab5c221d4f607ded32d9f7a4349",
+            "bytes": 1059962
+          },
+          {
+            "name": "base/unet/config.json",
+            "sha256": "78f474de6bab3d893868f37be97b636ae65c0df3073ed3256ca458ff599b5f96",
+            "bytes": 743
+          },
+          {
+            "name": "base/unet/diffusion_pytorch_model.safetensors",
+            "sha256": "19da7aaa4b880e59d56843f1fcb4dd9b599c28a1d9d9af7c1143057c8ffae9f1",
+            "bytes": 3438167540
+          },
+          {
+            "name": "base/vae/config.json",
+            "sha256": "786a7d21647ddea6a04b9675c03d3cb45e90a2f3c6da5fbda2c54ade040036de",
+            "bytes": 547
+          },
+          {
+            "name": "base/vae/diffusion_pytorch_model.safetensors",
+            "sha256": "a2b5134f4dbc140d9c11f11cba3233099e00af40f262f136c691fb7d38d2194c",
+            "bytes": 334643276
+          }
+        ]
+      }
     },
     {
       "id": "annotator-midas",
@@ -138,7 +218,17 @@
         ]
       },
       "approx_bytes": 536870912,
-      "size_bytes": 492757791
+      "size_bytes": 492757791,
+      "mirror": {
+        "base_url": "https://models.vision-studio-x.com/models/annotator-midas",
+        "files": [
+          {
+            "name": "dpt_hybrid-midas-501f0c75.pt",
+            "sha256": "501f0c75b3bca7daec6b3682c5054c09b366765aef6fa3a09d03a5cb4b230853",
+            "bytes": 492757791
+          }
+        ]
+      }
     },
     {
       "id": "annotator-normalbae",
@@ -169,7 +259,17 @@
         ]
       },
       "approx_bytes": 322122547,
-      "size_bytes": 290767728
+      "size_bytes": 290767728,
+      "mirror": {
+        "base_url": "https://models.vision-studio-x.com/models/annotator-normalbae",
+        "files": [
+          {
+            "name": "scannet.pt",
+            "sha256": "03dbf1600c51ee3d45c29f77b77bf1a3b7a24c3452dba62a4ae658f37330c209",
+            "bytes": 290767728
+          }
+        ]
+      }
     },
     {
       "id": "annotator-openpose",
@@ -247,7 +347,22 @@
         ]
       },
       "approx_bytes": 2362232012,
-      "size_bytes": 1445158120
+      "size_bytes": 1445158120,
+      "mirror": {
+        "base_url": "https://models.vision-studio-x.com/models/controlnet-canny-sd15",
+        "files": [
+          {
+            "name": "config.json",
+            "sha256": "8f13c37bac4c495785d6b5edcd604c013776690794d2dddff7579bbc70960801",
+            "bytes": 996
+          },
+          {
+            "name": "diffusion_pytorch_model.safetensors",
+            "sha256": "be713fb941fc7c625f0c7d816b6a19115783a665f3049a8974f127e0c075d9a9",
+            "bytes": 1445157124
+          }
+        ]
+      }
     },
     {
       "id": "controlnet-canny-sd35",
@@ -283,7 +398,22 @@
         ]
       },
       "approx_bytes": 8697308774,
-      "size_bytes": 8614111546
+      "size_bytes": 8614111546,
+      "mirror": {
+        "base_url": "https://models.vision-studio-x.com/models/controlnet-canny-sd35",
+        "files": [
+          {
+            "name": "config.json",
+            "sha256": "f32184c03c9dbe46ad146e173af0d0760c5b9888267888864b0145a52352e488",
+            "bytes": 554
+          },
+          {
+            "name": "diffusion_pytorch_model.safetensors",
+            "sha256": "5f2608a8af55f223250398e04e3c497aa194ddbcb70049f556194c4a2d333865",
+            "bytes": 8614110992
+          }
+        ]
+      }
     },
     {
       "id": "controlnet-canny-sdxl",
@@ -319,7 +449,22 @@
         ]
       },
       "approx_bytes": 8053063680,
-      "size_bytes": 5004169173
+      "size_bytes": 5004169173,
+      "mirror": {
+        "base_url": "https://models.vision-studio-x.com/models/controlnet-canny-sdxl",
+        "files": [
+          {
+            "name": "config.json",
+            "sha256": "81f9bfed178f666c332892cd568a78ed8918fe08aaee994d05428a75ab44f2ca",
+            "bytes": 1309
+          },
+          {
+            "name": "diffusion_pytorch_model.safetensors",
+            "sha256": "ea99040544a999f814fd854575a3aee069a005d026864c8d321b82576706a221",
+            "bytes": 5004167864
+          }
+        ]
+      }
     },
     {
       "id": "controlnet-depth-sd15",
@@ -355,7 +500,22 @@
         ]
       },
       "approx_bytes": 2362232012,
-      "size_bytes": 1445158069
+      "size_bytes": 1445158069,
+      "mirror": {
+        "base_url": "https://models.vision-studio-x.com/models/controlnet-depth-sd15",
+        "files": [
+          {
+            "name": "config.json",
+            "sha256": "ee789f6b46cd8c443c80ffb81e5c05e14b8b3cbec9e861829bfa3d2a6d3ee16f",
+            "bytes": 945
+          },
+          {
+            "name": "diffusion_pytorch_model.safetensors",
+            "sha256": "999aca923ca5e19e70e6afc8d11073cc3c03553ca935b636bd5925df4a1c77d1",
+            "bytes": 1445157124
+          }
+        ]
+      }
     },
     {
       "id": "controlnet-depth-sd35",
@@ -391,7 +551,22 @@
         ]
       },
       "approx_bytes": 8697308774,
-      "size_bytes": 8614111546
+      "size_bytes": 8614111546,
+      "mirror": {
+        "base_url": "https://models.vision-studio-x.com/models/controlnet-depth-sd35",
+        "files": [
+          {
+            "name": "config.json",
+            "sha256": "f32184c03c9dbe46ad146e173af0d0760c5b9888267888864b0145a52352e488",
+            "bytes": 554
+          },
+          {
+            "name": "diffusion_pytorch_model.safetensors",
+            "sha256": "5cd54d6c670ebc864b459f251573bc0f9cb60f2adf644dbd4df4ffab6879b1a1",
+            "bytes": 8614110992
+          }
+        ]
+      }
     },
     {
       "id": "controlnet-depth-sdxl",
@@ -427,7 +602,22 @@
         ]
       },
       "approx_bytes": 8053063680,
-      "size_bytes": 5004169134
+      "size_bytes": 5004169134,
+      "mirror": {
+        "base_url": "https://models.vision-studio-x.com/models/controlnet-depth-sdxl",
+        "files": [
+          {
+            "name": "config.json",
+            "sha256": "5cbf68b91bd3065716b88b9ef85785023fef6f59ffae2d5762b05553cef9450d",
+            "bytes": 1274
+          },
+          {
+            "name": "diffusion_pytorch_model.safetensors",
+            "sha256": "b760b1ed26970c7c60abbcef08e7238bb9428bee510a405aff239e06a1471945",
+            "bytes": 5004167860
+          }
+        ]
+      }
     },
     {
       "id": "controlnet-normal-sd15",
@@ -463,7 +653,22 @@
         ]
       },
       "approx_bytes": 2362232012,
-      "size_bytes": 1445158124
+      "size_bytes": 1445158124,
+      "mirror": {
+        "base_url": "https://models.vision-studio-x.com/models/controlnet-normal-sd15",
+        "files": [
+          {
+            "name": "config.json",
+            "sha256": "8cf73c502d8d140dea82816c7bfb75c3ac588f785350231c895b83edfd4a9642",
+            "bytes": 1000
+          },
+          {
+            "name": "diffusion_pytorch_model.safetensors",
+            "sha256": "e6c3772b35e5cb1869beca97a6ade6e8e5283310462297b10d129e25351983d7",
+            "bytes": 1445157124
+          }
+        ]
+      }
     },
     {
       "id": "controlnet-openpose-sd15",
@@ -499,7 +704,22 @@
         ]
       },
       "approx_bytes": 2362232012,
-      "size_bytes": 1445158123
+      "size_bytes": 1445158123,
+      "mirror": {
+        "base_url": "https://models.vision-studio-x.com/models/controlnet-openpose-sd15",
+        "files": [
+          {
+            "name": "config.json",
+            "sha256": "aa6fecc8745c0d0b26f0d2ca0f686600c8b33177c667d44eb41a51e56e44a697",
+            "bytes": 999
+          },
+          {
+            "name": "diffusion_pytorch_model.safetensors",
+            "sha256": "46b10abb28f3750aba7eea208e188539f7945d9256de9a248cbb9902f2276988",
+            "bytes": 1445157124
+          }
+        ]
+      }
     },
     {
       "id": "controlnet-openpose-sdxl",
@@ -535,7 +755,22 @@
         ]
       },
       "approx_bytes": 2684354560,
-      "size_bytes": 2502140339
+      "size_bytes": 2502140339,
+      "mirror": {
+        "base_url": "https://models.vision-studio-x.com/models/controlnet-openpose-sdxl",
+        "files": [
+          {
+            "name": "config.json",
+            "sha256": "b5b8f9a7619c9452f19407ef73a01ce3f061fcf932de43ddbaca336d12d02801",
+            "bytes": 1235
+          },
+          {
+            "name": "diffusion_pytorch_model.safetensors",
+            "sha256": "b8524e557a7df60d081f5d4a0eb109967d107df217943bf88c2d99b9ebcc06c5",
+            "bytes": 2502139104
+          }
+        ]
+      }
     },
     {
       "id": "controlnet-scribble-sd15",
@@ -571,7 +806,22 @@
         ]
       },
       "approx_bytes": 2362232012,
-      "size_bytes": 1445158123
+      "size_bytes": 1445158123,
+      "mirror": {
+        "base_url": "https://models.vision-studio-x.com/models/controlnet-scribble-sd15",
+        "files": [
+          {
+            "name": "config.json",
+            "sha256": "b92e42e1f42918321c1a927d5ae7a128b16e95e0570961fb7af69c10472c761c",
+            "bytes": 999
+          },
+          {
+            "name": "diffusion_pytorch_model.safetensors",
+            "sha256": "387ade970396c191da0fd229d26bbb64f80b8b3c501a774d9838e54638deccb1",
+            "bytes": 1445157124
+          }
+        ]
+      }
     },
     {
       "id": "controlnet-union-sdxl",
@@ -607,7 +857,22 @@
         ]
       },
       "approx_bytes": 2576980377,
-      "size_bytes": 2512031643
+      "size_bytes": 2512031643,
+      "mirror": {
+        "base_url": "https://models.vision-studio-x.com/models/controlnet-union-sdxl",
+        "files": [
+          {
+            "name": "config.json",
+            "sha256": "b5b8f9a7619c9452f19407ef73a01ce3f061fcf932de43ddbaca336d12d02801",
+            "bytes": 1235
+          },
+          {
+            "name": "diffusion_pytorch_model.safetensors",
+            "sha256": "a9e13fd61f3193887791c8a0dd07a07202174dc47d5ddaea94ea1344f07c7467",
+            "bytes": 2512030408
+          }
+        ]
+      }
     },
     {
       "id": "edit-face-detection",
@@ -625,7 +890,18 @@
         "size": 109497761
       },
       "approx_bytes": 109051904,
-      "size_bytes": 109497761
+      "size_bytes": 109497761,
+      "format": "pickle",
+      "mirror": {
+        "base_url": "https://models.vision-studio-x.com/models/edit-face-detection",
+        "files": [
+          {
+            "name": "edit-face-detection.ckpt",
+            "sha256": "6d1de9c2944f2ccddca5f5e010ea5ae64a39845a86311af6fdf30841b0a5a16d",
+            "bytes": 109497761
+          }
+        ]
+      }
     },
     {
       "id": "edit-face-parsing",
@@ -643,7 +919,18 @@
         "size": 85331193
       },
       "approx_bytes": 84934656,
-      "size_bytes": 85331193
+      "size_bytes": 85331193,
+      "format": "pickle",
+      "mirror": {
+        "base_url": "https://models.vision-studio-x.com/models/edit-face-parsing",
+        "files": [
+          {
+            "name": "edit-face-parsing.ckpt",
+            "sha256": "3d558d8d0e42c20224f13cf5a29c79eba2d59913419f945545d8cf7b72920de2",
+            "bytes": 85331193
+          }
+        ]
+      }
     },
     {
       "id": "edit-gfpgan-v14",
@@ -661,7 +948,18 @@
         "size": 348632874
       },
       "approx_bytes": 349175808,
-      "size_bytes": 348632874
+      "size_bytes": 348632874,
+      "format": "pickle",
+      "mirror": {
+        "base_url": "https://models.vision-studio-x.com/models/edit-gfpgan-v14",
+        "files": [
+          {
+            "name": "edit-gfpgan-v14.ckpt",
+            "sha256": "e2cd4703ab14f4d01fd1383a8a8b266f9a5833dacee8e6a79d3bf21a1b6be5ad",
+            "bytes": 348632874
+          }
+        ]
+      }
     },
     {
       "id": "edit-realesrgan-x4plus",
@@ -679,7 +977,18 @@
         "size": 67040989
       },
       "approx_bytes": 67108864,
-      "size_bytes": 67040989
+      "size_bytes": 67040989,
+      "format": "pickle",
+      "mirror": {
+        "base_url": "https://models.vision-studio-x.com/models/edit-realesrgan-x4plus",
+        "files": [
+          {
+            "name": "edit-realesrgan-x4plus.ckpt",
+            "sha256": "4fa0d38905f75ac06eb49a7951b426670021be3018265fd191d2125df9d682f1",
+            "bytes": 67040989
+          }
+        ]
+      }
     },
     {
       "id": "edit-realesrgan-x4plus-anime",
@@ -697,7 +1006,18 @@
         "size": 17938799
       },
       "approx_bytes": 17825792,
-      "size_bytes": 17938799
+      "size_bytes": 17938799,
+      "format": "pickle",
+      "mirror": {
+        "base_url": "https://models.vision-studio-x.com/models/edit-realesrgan-x4plus-anime",
+        "files": [
+          {
+            "name": "edit-realesrgan-x4plus-anime.ckpt",
+            "sha256": "f872d837d3c90ed2e05227bed711af5671a6fd1c9f7d7e91c911a61f155e99da",
+            "bytes": 17938799
+          }
+        ]
+      }
     },
     {
       "id": "edit-u2net",
@@ -715,7 +1035,18 @@
         "size": 175997641
       },
       "approx_bytes": 176160768,
-      "size_bytes": 175997641
+      "size_bytes": 175997641,
+      "format": "onnx",
+      "mirror": {
+        "base_url": "https://models.vision-studio-x.com/models/edit-u2net",
+        "files": [
+          {
+            "name": "edit-u2net.onnx",
+            "sha256": "8d10d2f3bb75ae3b6d527c77944fc5e7dcd94b29809d47a739a7a728a912b491",
+            "bytes": 175997641
+          }
+        ]
+      }
     },
     {
       "id": "embedder-all-minilm-l6-v2",
@@ -792,8 +1123,63 @@
       },
       "approx_bytes": 94371840,
       "size_bytes": 91567913,
+      "format": "safetensors",
       "manifest_only": true,
-      "format": "safetensors"
+      "mirror": {
+        "base_url": "https://models.vision-studio-x.com/models/embedder-all-minilm-l6-v2",
+        "files": [
+          {
+            "name": "modules.json",
+            "sha256": "84e40c8e006c9b1d6c122e02cba9b02458120b5fb0c87b746c41e0207cf642cf",
+            "bytes": 349
+          },
+          {
+            "name": "config_sentence_transformers.json",
+            "sha256": "061ca9d39661d6c6d6de5ba27f79a1cd5770ea247f8d46412a68a498dc5ac9f3",
+            "bytes": 116
+          },
+          {
+            "name": "sentence_bert_config.json",
+            "sha256": "fc1993fde0a95c24ec6c022539d41cf6e2f7c9721e5415d6fb6897472a9cd4b7",
+            "bytes": 53
+          },
+          {
+            "name": "config.json",
+            "sha256": "953f9c0d463486b10a6871cc2fd59f223b2c70184f49815e7efbcab5d8908b41",
+            "bytes": 612
+          },
+          {
+            "name": "model.safetensors",
+            "sha256": "53aa51172d142c89d9012cce15ae4d6cc0ca6895895114379cacb4fab128d9db",
+            "bytes": 90868376
+          },
+          {
+            "name": "tokenizer.json",
+            "sha256": "be50c3628f2bf5bb5e3a7f17b1f74611b2561a3a27eeab05e5aa30f411572037",
+            "bytes": 466247
+          },
+          {
+            "name": "tokenizer_config.json",
+            "sha256": "acb92769e8195aabd29b7b2137a9e6d6e25c476a4f15aa4355c233426c61576b",
+            "bytes": 350
+          },
+          {
+            "name": "special_tokens_map.json",
+            "sha256": "303df45a03609e4ead04bc3dc1536d0ab19b5358db685b6f3da123d05ec200e3",
+            "bytes": 112
+          },
+          {
+            "name": "vocab.txt",
+            "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3",
+            "bytes": 231508
+          },
+          {
+            "name": "1_Pooling/config.json",
+            "sha256": "4be450dde3b0273bb9787637cfbd28fe04a7ba6ab9d36ac48e92b11e350ffc23",
+            "bytes": 190
+          }
+        ]
+      }
     },
     {
       "id": "flux-schnell",
@@ -820,11 +1206,208 @@
                 "sha256": "9403429e0052277ac2a87ad800adece5481eecefd9ed334e1f348723621d2a0a"
               }
             ]
+          },
+          {
+            "repo_id": "black-forest-labs/FLUX.1-schnell",
+            "revision": "169573f54945f633efbe126a40a5676b4228363c",
+            "subdir": "flux-schnell",
+            "files": [
+              {
+                "path": "model_index.json",
+                "size": 536,
+                "sha256": "24946df21ff25e210486b5f6b14208983a90c9c73f8d48cfa724c0e4e03f7201"
+              },
+              {
+                "path": "scheduler/scheduler_config.json",
+                "size": 274,
+                "sha256": "b129cebacf8f851867ec5c7c4d3f4bf787e232525a53becf4df5a72278a788d5"
+              },
+              {
+                "path": "text_encoder/config.json",
+                "size": 613,
+                "sha256": "d79d5c8c6ce85112a923d621a5412886ddbbb0636210fc0f72f450582e675542"
+              },
+              {
+                "path": "text_encoder/model.safetensors",
+                "size": 246144352,
+                "sha256": "893d67a23f4693ed42cdab4cbad7fe3e727cf59609c40da28a46b5470f9ed082"
+              },
+              {
+                "path": "text_encoder_2/config.json",
+                "size": 782,
+                "sha256": "9001e5a8ae0571a362f806b87b6105dd1a15c33dca237b606d2561164109beeb"
+              },
+              {
+                "path": "text_encoder_2/model-00001-of-00002.safetensors",
+                "size": 4994582224,
+                "sha256": "ec87bffd1923e8b2774a6d240c922a41f6143081d52cf83b8fe39e9d838c893e"
+              },
+              {
+                "path": "text_encoder_2/model-00002-of-00002.safetensors",
+                "size": 4530066360,
+                "sha256": "a5640855b301fcdbceddfa90ae8066cd9414aff020552a201a255ecf2059da00"
+              },
+              {
+                "path": "text_encoder_2/model.safetensors.index.json",
+                "size": 19885,
+                "sha256": "3bacec0f0cf392399d4a385908f67dd73df99c9e9cfee669f148858ba9fbdb0a"
+              },
+              {
+                "path": "tokenizer/merges.txt",
+                "size": 524619,
+                "sha256": "9fd691f7c8039210e0fced15865466c65820d09b63988b0174bfe25de299051a"
+              },
+              {
+                "path": "tokenizer/special_tokens_map.json",
+                "size": 588,
+                "sha256": "2cdb3b8331a60c92fc1e55a13e9fd61fd2293c5a51275fdcccd62b780052530e"
+              },
+              {
+                "path": "tokenizer/tokenizer_config.json",
+                "size": 705,
+                "sha256": "6bdcee9ccce2a16ca2b4c0c5ed00b42c50ea225f4472a8c4c1e963a2902c2881"
+              },
+              {
+                "path": "tokenizer/vocab.json",
+                "size": 1059962,
+                "sha256": "e089ad92ba36837a0d31433e555c8f45fe601ab5c221d4f607ded32d9f7a4349"
+              },
+              {
+                "path": "tokenizer_2/special_tokens_map.json",
+                "size": 2543,
+                "sha256": "7a1985a994c41886db38c719d2a3d2f40606663cc19d7c5d6a85d349320e06d2"
+              },
+              {
+                "path": "tokenizer_2/spiece.model",
+                "size": 791656,
+                "sha256": "d60acb128cf7b7f2536e8f38a5b18a05535c9e14c7a355904270e15b0945ea86"
+              },
+              {
+                "path": "tokenizer_2/tokenizer.json",
+                "size": 2424235,
+                "sha256": "f5dfec163765e18e270537fe896c49f5fad74db1525641d9b255a3008b999596"
+              },
+              {
+                "path": "tokenizer_2/tokenizer_config.json",
+                "size": 20817,
+                "sha256": "1a3d2db64215ed77854dd4208aac5f8361c1b5471cabd19c0ef1472d1a895eb0"
+              },
+              {
+                "path": "vae/config.json",
+                "size": 774,
+                "sha256": "bc1e208f414a315365fbecf426838f43b87c9d5c051219e0968a56e2644b2998"
+              },
+              {
+                "path": "vae/diffusion_pytorch_model.safetensors",
+                "size": 167666902,
+                "sha256": "f5b59a26851551b67ae1fe58d32e76486e1e812def4696a4bea97f16604d40a3"
+              }
+            ]
           }
         ]
       },
       "approx_bytes": 25555055411,
-      "size_bytes": 23782506688
+      "size_bytes": 33725814515,
+      "mirror": {
+        "base_url": "https://models.vision-studio-x.com/models/flux-schnell",
+        "files": [
+          {
+            "name": "flux1-schnell.safetensors",
+            "sha256": "9403429e0052277ac2a87ad800adece5481eecefd9ed334e1f348723621d2a0a",
+            "bytes": 23782506688
+          },
+          {
+            "name": "flux-schnell/model_index.json",
+            "sha256": "24946df21ff25e210486b5f6b14208983a90c9c73f8d48cfa724c0e4e03f7201",
+            "bytes": 536
+          },
+          {
+            "name": "flux-schnell/scheduler/scheduler_config.json",
+            "sha256": "b129cebacf8f851867ec5c7c4d3f4bf787e232525a53becf4df5a72278a788d5",
+            "bytes": 274
+          },
+          {
+            "name": "flux-schnell/text_encoder/config.json",
+            "sha256": "d79d5c8c6ce85112a923d621a5412886ddbbb0636210fc0f72f450582e675542",
+            "bytes": 613
+          },
+          {
+            "name": "flux-schnell/text_encoder/model.safetensors",
+            "sha256": "893d67a23f4693ed42cdab4cbad7fe3e727cf59609c40da28a46b5470f9ed082",
+            "bytes": 246144352
+          },
+          {
+            "name": "flux-schnell/text_encoder_2/config.json",
+            "sha256": "9001e5a8ae0571a362f806b87b6105dd1a15c33dca237b606d2561164109beeb",
+            "bytes": 782
+          },
+          {
+            "name": "flux-schnell/text_encoder_2/model-00001-of-00002.safetensors",
+            "sha256": "ec87bffd1923e8b2774a6d240c922a41f6143081d52cf83b8fe39e9d838c893e",
+            "bytes": 4994582224
+          },
+          {
+            "name": "flux-schnell/text_encoder_2/model-00002-of-00002.safetensors",
+            "sha256": "a5640855b301fcdbceddfa90ae8066cd9414aff020552a201a255ecf2059da00",
+            "bytes": 4530066360
+          },
+          {
+            "name": "flux-schnell/text_encoder_2/model.safetensors.index.json",
+            "sha256": "3bacec0f0cf392399d4a385908f67dd73df99c9e9cfee669f148858ba9fbdb0a",
+            "bytes": 19885
+          },
+          {
+            "name": "flux-schnell/tokenizer/merges.txt",
+            "sha256": "9fd691f7c8039210e0fced15865466c65820d09b63988b0174bfe25de299051a",
+            "bytes": 524619
+          },
+          {
+            "name": "flux-schnell/tokenizer/special_tokens_map.json",
+            "sha256": "2cdb3b8331a60c92fc1e55a13e9fd61fd2293c5a51275fdcccd62b780052530e",
+            "bytes": 588
+          },
+          {
+            "name": "flux-schnell/tokenizer/tokenizer_config.json",
+            "sha256": "6bdcee9ccce2a16ca2b4c0c5ed00b42c50ea225f4472a8c4c1e963a2902c2881",
+            "bytes": 705
+          },
+          {
+            "name": "flux-schnell/tokenizer/vocab.json",
+            "sha256": "e089ad92ba36837a0d31433e555c8f45fe601ab5c221d4f607ded32d9f7a4349",
+            "bytes": 1059962
+          },
+          {
+            "name": "flux-schnell/tokenizer_2/special_tokens_map.json",
+            "sha256": "7a1985a994c41886db38c719d2a3d2f40606663cc19d7c5d6a85d349320e06d2",
+            "bytes": 2543
+          },
+          {
+            "name": "flux-schnell/tokenizer_2/spiece.model",
+            "sha256": "d60acb128cf7b7f2536e8f38a5b18a05535c9e14c7a355904270e15b0945ea86",
+            "bytes": 791656
+          },
+          {
+            "name": "flux-schnell/tokenizer_2/tokenizer.json",
+            "sha256": "f5dfec163765e18e270537fe896c49f5fad74db1525641d9b255a3008b999596",
+            "bytes": 2424235
+          },
+          {
+            "name": "flux-schnell/tokenizer_2/tokenizer_config.json",
+            "sha256": "1a3d2db64215ed77854dd4208aac5f8361c1b5471cabd19c0ef1472d1a895eb0",
+            "bytes": 20817
+          },
+          {
+            "name": "flux-schnell/vae/config.json",
+            "sha256": "bc1e208f414a315365fbecf426838f43b87c9d5c051219e0968a56e2644b2998",
+            "bytes": 774
+          },
+          {
+            "name": "flux-schnell/vae/diffusion_pytorch_model.safetensors",
+            "sha256": "f5b59a26851551b67ae1fe58d32e76486e1e812def4696a4bea97f16604d40a3",
+            "bytes": 167666902
+          }
+        ]
+      }
     },
     {
       "id": "ip-adapter-encoder-clip-vit-l",
@@ -865,7 +1448,27 @@
         ]
       },
       "approx_bytes": 1825361100,
-      "size_bytes": 1710545415
+      "size_bytes": 1710545415,
+      "mirror": {
+        "base_url": "https://models.vision-studio-x.com/models/ip-adapter-encoder-clip-vit-l",
+        "files": [
+          {
+            "name": "config.json",
+            "sha256": "8a09b467700c58138c29d53c605b34ebc69beaadd13274a8a2af8ad2c2f4032a",
+            "bytes": 4519
+          },
+          {
+            "name": "preprocessor_config.json",
+            "sha256": "910e70b3956ac9879ebc90b22fb3bc8a75b6a0677814500101a4c072bd7857bd",
+            "bytes": 316
+          },
+          {
+            "name": "model.safetensors",
+            "sha256": "a2bf730a0c7debf160f7a6b50b3aaf3703e7e88ac73de7a314903141db026dcb",
+            "bytes": 1710540580
+          }
+        ]
+      }
     },
     {
       "id": "ip-adapter-encoder-vit-h",
@@ -901,7 +1504,22 @@
         ]
       },
       "approx_bytes": 2684354560,
-      "size_bytes": 2528374008
+      "size_bytes": 2528374008,
+      "mirror": {
+        "base_url": "https://models.vision-studio-x.com/models/ip-adapter-encoder-vit-h",
+        "files": [
+          {
+            "name": "models/image_encoder/config.json",
+            "sha256": "625d37b31afbf2f0792a87846b3654ee23f20568409e35b78a1f795b04e1a7a1",
+            "bytes": 560
+          },
+          {
+            "name": "models/image_encoder/model.safetensors",
+            "sha256": "6ca9667da1ca9e0b0f75e46bb030f7e011f44f86cbfb8d5a36590fcd7507b030",
+            "bytes": 2528373448
+          }
+        ]
+      }
     },
     {
       "id": "ip-adapter-sd15",
@@ -932,7 +1550,17 @@
         ]
       },
       "approx_bytes": 47185920,
-      "size_bytes": 44642768
+      "size_bytes": 44642768,
+      "mirror": {
+        "base_url": "https://models.vision-studio-x.com/models/ip-adapter-sd15",
+        "files": [
+          {
+            "name": "models/ip-adapter_sd15.safetensors",
+            "sha256": "289b45f16d043d0bf542e45831f971dcdaabe18b656f11e86d9dfba7e9ee3369",
+            "bytes": 44642768
+          }
+        ]
+      }
     },
     {
       "id": "ip-adapter-sdxl",
@@ -963,7 +1591,17 @@
         ]
       },
       "approx_bytes": 751619276,
-      "size_bytes": 698391064
+      "size_bytes": 698391064,
+      "mirror": {
+        "base_url": "https://models.vision-studio-x.com/models/ip-adapter-sdxl",
+        "files": [
+          {
+            "name": "sdxl_models/ip-adapter_sdxl_vit-h.safetensors",
+            "sha256": "ebf05d918348aec7abb02a5e9ecef77e0aaea6914a5c4ea13f50d45eb1681831",
+            "bytes": 698391064
+          }
+        ]
+      }
     },
     {
       "id": "sd-1-5",
@@ -1036,7 +1674,17 @@
         ]
       },
       "approx_bytes": 351272960,
-      "size_bytes": 334643276
+      "size_bytes": 334643276,
+      "mirror": {
+        "base_url": "https://models.vision-studio-x.com/models/sd-vae-ft-mse",
+        "files": [
+          {
+            "name": "diffusion_pytorch_model.safetensors",
+            "sha256": "a1d993488569e928462932c8c38a0760b874d166399b14414135bd9c42df5815",
+            "bytes": 334643276
+          }
+        ]
+      }
     },
     {
       "id": "sd3.5-large",
@@ -1045,7 +1693,7 @@
       "license": "stabilityai-community",
       "license_category": "stability-community",
       "attribution": "Powered by Stability AI",
-      "gated": true,
+      "gated": false,
       "tier": "extended",
       "source": {
         "kind": "hf",
@@ -1058,11 +1706,6 @@
             "subdir": "",
             "files": [
               {
-                "path": ".gitattributes",
-                "size": 1576,
-                "git_oid": "cdd8e48fec284706ec2507c582514d77d071a208"
-              },
-              {
                 "path": "LICENSE.md",
                 "size": 11726,
                 "sha256": "9b60b9d0411f54d4087484ad4acf28ca6fd9f6a84c30ddacb04de2c623254749"
@@ -1073,44 +1716,19 @@
                 "sha256": "619cc1bd60df78aad1485c2c9dd53999b024ada1b9d5b484bce493594ed3c483"
               },
               {
-                "path": "SD3.5L_example_workflow.json",
-                "size": 11575,
-                "git_oid": "17e68c53db215c593cf1a508bef11596c0cd1c70"
-              },
-              {
-                "path": "mmdit.png",
-                "size": 262061,
-                "git_oid": "6b47baaaf4a0ae3867d00a833b7225d0ebceb61e"
-              },
-              {
                 "path": "model_index.json",
                 "size": 706,
-                "git_oid": "d1e85db2887d95ee9e0f6206771a4c52f9233e2f"
+                "sha256": "b5e97ca0d3c0cd9a1e3ed91a71bbdd489de7941b23fe038b3aaa9acf36fd1543"
               },
               {
                 "path": "scheduler/scheduler_config.json",
                 "size": 141,
-                "git_oid": "eca5b2eed3727b3ad375eb20e467e4264120fd5d"
-              },
-              {
-                "path": "sd3.5_large.safetensors",
-                "size": 16460379262,
-                "sha256": "ffef7a279d9134626e6ce0d494fba84fc1c7e720b3c7df2d19a09dc3796d8f93"
-              },
-              {
-                "path": "sd3.5_large_demo.png",
-                "size": 18080198,
-                "sha256": "3017495f2b06abc8388bdcbe3c42a793c02e32afe0e95b1a414976688d4772cd"
+                "sha256": "677e1ed36ca0de4ac8cc766ca58869e8649673d5f1d47eb8f8aef511a18ae8f7"
               },
               {
                 "path": "text_encoder/config.json",
                 "size": 574,
-                "git_oid": "dbda34b6008657d7be7423051c47abd4c94e263a"
-              },
-              {
-                "path": "text_encoder/model.fp16.safetensors",
-                "size": 247323896,
-                "sha256": "71e183d11db0c6b6282a4d9e0abb74125edc8692393e89ed8ee5571005f35cb1"
+                "sha256": "3ae637e6409ed10c125e13b935461060d629ee069eea7cb8c3e9eee26b01ff1a"
               },
               {
                 "path": "text_encoder/model.safetensors",
@@ -1120,12 +1738,7 @@
               {
                 "path": "text_encoder_2/config.json",
                 "size": 570,
-                "git_oid": "35886d089e214b9e35db394d4d3d122a19baf231"
-              },
-              {
-                "path": "text_encoder_2/model.fp16.safetensors",
-                "size": 1389382176,
-                "sha256": "ec310df2af79c318e24d20511b601a591ca8cd4f1fce1d8dff822a356bcdb1f4"
+                "sha256": "786ac791f8ae2168eca583978d89e97b704579e4873a2ca36e2d8b5af561f625"
               },
               {
                 "path": "text_encoder_2/model.safetensors",
@@ -1135,7 +1748,7 @@
               {
                 "path": "text_encoder_3/config.json",
                 "size": 740,
-                "git_oid": "5f020057278e664f8d4875a172b8266a9707c249"
+                "sha256": "9035948b0904c536918a88b5d984a52cfca26a5c57efa9e90149790cf38c151e"
               },
               {
                 "path": "text_encoder_3/model-00001-of-00002.safetensors",
@@ -1148,94 +1761,54 @@
                 "sha256": "f63154532130422309532ff56f11945fbea8266c958e3133e8e5aef85c6293c7"
               },
               {
-                "path": "text_encoder_3/model.fp16-00001-of-00002.safetensors",
-                "size": 4994582104,
-                "sha256": "4f2751ceeb2a96edd693e539dc5d6bba0b8d3814f49a9b3798403a0cec4b2e3d"
-              },
-              {
-                "path": "text_encoder_3/model.fp16-00002-of-00002.safetensors",
-                "size": 4530066248,
-                "sha256": "f63154532130422309532ff56f11945fbea8266c958e3133e8e5aef85c6293c7"
-              },
-              {
-                "path": "text_encoder_3/model.safetensors.index.fp16.json",
-                "size": 20980,
-                "git_oid": "26fbacbb229da635a50237394681830c048fc371"
-              },
-              {
                 "path": "text_encoder_3/model.safetensors.index.json",
                 "size": 19885,
-                "git_oid": "c8728bc3dca59d2616a2a594cbac3ddb9eb77d5b"
-              },
-              {
-                "path": "text_encoders/README.md",
-                "size": 636,
-                "git_oid": "10361bb01afae01826203baa800da32c3cc2d2f2"
-              },
-              {
-                "path": "text_encoders/clip_g.safetensors",
-                "size": 1389382176,
-                "sha256": "ec310df2af79c318e24d20511b601a591ca8cd4f1fce1d8dff822a356bcdb1f4"
-              },
-              {
-                "path": "text_encoders/clip_l.safetensors",
-                "size": 246144152,
-                "sha256": "660c6f5b1abae9dc498ac2d21e1347d2abdb0cf6c0c0c8576cd796491d9a6cdd"
-              },
-              {
-                "path": "text_encoders/t5xxl_fp16.safetensors",
-                "size": 9787841024,
-                "sha256": "6e480b09fae049a72d2a8c5fbccb8d3e92febeb233bbe9dfe7256958a9167635"
-              },
-              {
-                "path": "text_encoders/t5xxl_fp8_e4m3fn.safetensors",
-                "size": 4893934904,
-                "sha256": "7d330da4816157540d6bb7838bf63a0f02f573fc48ca4d8de34bb0cbfd514f09"
+                "sha256": "3bacec0f0cf392399d4a385908f67dd73df99c9e9cfee669f148858ba9fbdb0a"
               },
               {
                 "path": "tokenizer/merges.txt",
                 "size": 524619,
-                "git_oid": "76e821f1b6f0a9709293c3b6b51ed90980b3166b"
+                "sha256": "9fd691f7c8039210e0fced15865466c65820d09b63988b0174bfe25de299051a"
               },
               {
                 "path": "tokenizer/special_tokens_map.json",
                 "size": 588,
-                "git_oid": "cf0682d6de72c1547f41b4f6d7c59f62deffef94"
+                "sha256": "2cdb3b8331a60c92fc1e55a13e9fd61fd2293c5a51275fdcccd62b780052530e"
               },
               {
                 "path": "tokenizer/tokenizer_config.json",
                 "size": 705,
-                "git_oid": "180a4e1be2a7d0b38a44108d6f24f585f35147b1"
+                "sha256": "6bdcee9ccce2a16ca2b4c0c5ed00b42c50ea225f4472a8c4c1e963a2902c2881"
               },
               {
                 "path": "tokenizer/vocab.json",
                 "size": 1059962,
-                "git_oid": "469be27c5c010538f845f518c4f5e8574c78f7c8"
+                "sha256": "e089ad92ba36837a0d31433e555c8f45fe601ab5c221d4f607ded32d9f7a4349"
               },
               {
                 "path": "tokenizer_2/merges.txt",
                 "size": 524619,
-                "git_oid": "76e821f1b6f0a9709293c3b6b51ed90980b3166b"
+                "sha256": "9fd691f7c8039210e0fced15865466c65820d09b63988b0174bfe25de299051a"
               },
               {
                 "path": "tokenizer_2/special_tokens_map.json",
                 "size": 576,
-                "git_oid": "b3b93aa8e7fd8552501067e63e04e2958298c2b2"
+                "sha256": "c4dbb96da703fb38f10ccf0490df2fd476811c5a3e71b7e0189cffeed3224e25"
               },
               {
                 "path": "tokenizer_2/tokenizer_config.json",
                 "size": 856,
-                "git_oid": "f4299b251265219ef1369503c04d837bd9528f0a"
+                "sha256": "e70eb3e2b85a508e32bb81c32c13fc3f2b015548ca469b94627c2f32e445cba1"
               },
               {
                 "path": "tokenizer_2/vocab.json",
                 "size": 1059962,
-                "git_oid": "469be27c5c010538f845f518c4f5e8574c78f7c8"
+                "sha256": "e089ad92ba36837a0d31433e555c8f45fe601ab5c221d4f607ded32d9f7a4349"
               },
               {
                 "path": "tokenizer_3/special_tokens_map.json",
                 "size": 2543,
-                "git_oid": "17ade346a1042cbe0c1436f5bedcbd85c099d582"
+                "sha256": "7a1985a994c41886db38c719d2a3d2f40606663cc19d7c5d6a85d349320e06d2"
               },
               {
                 "path": "tokenizer_3/spiece.model",
@@ -1245,17 +1818,17 @@
               {
                 "path": "tokenizer_3/tokenizer.json",
                 "size": 2424035,
-                "git_oid": "6f055030106071d446e559644b285557a82fefd4"
+                "sha256": "652ffdfc379606bad8edfb653f92dcf28e2e5dbf1cdfe50d685d29b2cad12dd6"
               },
               {
                 "path": "tokenizer_3/tokenizer_config.json",
                 "size": 20617,
-                "git_oid": "15377e70a0e43e060a98bbc5cb6245664d906e6c"
+                "sha256": "83b3e7737eef754efca607d9f580798cc35457daa96052cc60179f095a375c14"
               },
               {
                 "path": "transformer/config.json",
                 "size": 397,
-                "git_oid": "feda980c13a51d63beaa5074de3e03bbadb5b0ab"
+                "sha256": "ee8af543f7c9ec4219a536b3d6cbc8bd0b2e3374b0f6826dbe1ba534483787f9"
               },
               {
                 "path": "transformer/diffusion_pytorch_model-00001-of-00002.safetensors",
@@ -1270,12 +1843,12 @@
               {
                 "path": "transformer/diffusion_pytorch_model.safetensors.index.json",
                 "size": 126867,
-                "git_oid": "8b54a2ceceea4454cc015aa5f808cf31a179e75f"
+                "sha256": "d00651348ec872f9d13ccd6417572c590cb25e7a46e2d96e4145c5deb7498ce2"
               },
               {
                 "path": "vae/config.json",
                 "size": 809,
-                "git_oid": "059ae000f22d9c502030ead3c3f1db2718ae6f1f"
+                "sha256": "58557f2439dfa867450caef425b5d11160be8aa9c34d60dbf23a94a6a94cb060"
               },
               {
                 "path": "vae/diffusion_pytorch_model.safetensors",
@@ -1287,7 +1860,162 @@
         ]
       },
       "approx_bytes": 17179869184,
-      "size_bytes": 71585723216
+      "size_bytes": 27628310248,
+      "mirror": {
+        "base_url": "https://models.vision-studio-x.com/models/sd3.5-large",
+        "files": [
+          {
+            "name": "LICENSE.md",
+            "sha256": "9b60b9d0411f54d4087484ad4acf28ca6fd9f6a84c30ddacb04de2c623254749",
+            "bytes": 11726
+          },
+          {
+            "name": "README.md",
+            "sha256": "619cc1bd60df78aad1485c2c9dd53999b024ada1b9d5b484bce493594ed3c483",
+            "bytes": 10473
+          },
+          {
+            "name": "model_index.json",
+            "sha256": "b5e97ca0d3c0cd9a1e3ed91a71bbdd489de7941b23fe038b3aaa9acf36fd1543",
+            "bytes": 706
+          },
+          {
+            "name": "scheduler/scheduler_config.json",
+            "sha256": "677e1ed36ca0de4ac8cc766ca58869e8649673d5f1d47eb8f8aef511a18ae8f7",
+            "bytes": 141
+          },
+          {
+            "name": "text_encoder/config.json",
+            "sha256": "3ae637e6409ed10c125e13b935461060d629ee069eea7cb8c3e9eee26b01ff1a",
+            "bytes": 574
+          },
+          {
+            "name": "text_encoder/model.safetensors",
+            "sha256": "71e183d11db0c6b6282a4d9e0abb74125edc8692393e89ed8ee5571005f35cb1",
+            "bytes": 247323896
+          },
+          {
+            "name": "text_encoder_2/config.json",
+            "sha256": "786ac791f8ae2168eca583978d89e97b704579e4873a2ca36e2d8b5af561f625",
+            "bytes": 570
+          },
+          {
+            "name": "text_encoder_2/model.safetensors",
+            "sha256": "ec310df2af79c318e24d20511b601a591ca8cd4f1fce1d8dff822a356bcdb1f4",
+            "bytes": 1389382176
+          },
+          {
+            "name": "text_encoder_3/config.json",
+            "sha256": "9035948b0904c536918a88b5d984a52cfca26a5c57efa9e90149790cf38c151e",
+            "bytes": 740
+          },
+          {
+            "name": "text_encoder_3/model-00001-of-00002.safetensors",
+            "sha256": "4f2751ceeb2a96edd693e539dc5d6bba0b8d3814f49a9b3798403a0cec4b2e3d",
+            "bytes": 4994582104
+          },
+          {
+            "name": "text_encoder_3/model-00002-of-00002.safetensors",
+            "sha256": "f63154532130422309532ff56f11945fbea8266c958e3133e8e5aef85c6293c7",
+            "bytes": 4530066248
+          },
+          {
+            "name": "text_encoder_3/model.safetensors.index.json",
+            "sha256": "3bacec0f0cf392399d4a385908f67dd73df99c9e9cfee669f148858ba9fbdb0a",
+            "bytes": 19885
+          },
+          {
+            "name": "tokenizer/merges.txt",
+            "sha256": "9fd691f7c8039210e0fced15865466c65820d09b63988b0174bfe25de299051a",
+            "bytes": 524619
+          },
+          {
+            "name": "tokenizer/special_tokens_map.json",
+            "sha256": "2cdb3b8331a60c92fc1e55a13e9fd61fd2293c5a51275fdcccd62b780052530e",
+            "bytes": 588
+          },
+          {
+            "name": "tokenizer/tokenizer_config.json",
+            "sha256": "6bdcee9ccce2a16ca2b4c0c5ed00b42c50ea225f4472a8c4c1e963a2902c2881",
+            "bytes": 705
+          },
+          {
+            "name": "tokenizer/vocab.json",
+            "sha256": "e089ad92ba36837a0d31433e555c8f45fe601ab5c221d4f607ded32d9f7a4349",
+            "bytes": 1059962
+          },
+          {
+            "name": "tokenizer_2/merges.txt",
+            "sha256": "9fd691f7c8039210e0fced15865466c65820d09b63988b0174bfe25de299051a",
+            "bytes": 524619
+          },
+          {
+            "name": "tokenizer_2/special_tokens_map.json",
+            "sha256": "c4dbb96da703fb38f10ccf0490df2fd476811c5a3e71b7e0189cffeed3224e25",
+            "bytes": 576
+          },
+          {
+            "name": "tokenizer_2/tokenizer_config.json",
+            "sha256": "e70eb3e2b85a508e32bb81c32c13fc3f2b015548ca469b94627c2f32e445cba1",
+            "bytes": 856
+          },
+          {
+            "name": "tokenizer_2/vocab.json",
+            "sha256": "e089ad92ba36837a0d31433e555c8f45fe601ab5c221d4f607ded32d9f7a4349",
+            "bytes": 1059962
+          },
+          {
+            "name": "tokenizer_3/special_tokens_map.json",
+            "sha256": "7a1985a994c41886db38c719d2a3d2f40606663cc19d7c5d6a85d349320e06d2",
+            "bytes": 2543
+          },
+          {
+            "name": "tokenizer_3/spiece.model",
+            "sha256": "d60acb128cf7b7f2536e8f38a5b18a05535c9e14c7a355904270e15b0945ea86",
+            "bytes": 791656
+          },
+          {
+            "name": "tokenizer_3/tokenizer.json",
+            "sha256": "652ffdfc379606bad8edfb653f92dcf28e2e5dbf1cdfe50d685d29b2cad12dd6",
+            "bytes": 2424035
+          },
+          {
+            "name": "tokenizer_3/tokenizer_config.json",
+            "sha256": "83b3e7737eef754efca607d9f580798cc35457daa96052cc60179f095a375c14",
+            "bytes": 20617
+          },
+          {
+            "name": "transformer/config.json",
+            "sha256": "ee8af543f7c9ec4219a536b3d6cbc8bd0b2e3374b0f6826dbe1ba534483787f9",
+            "bytes": 397
+          },
+          {
+            "name": "transformer/diffusion_pytorch_model-00001-of-00002.safetensors",
+            "sha256": "8ec9c4af8093417fded1eec8638f313f5671c7dd0a17a3bf64807bee9954a3e0",
+            "bytes": 9985185992
+          },
+          {
+            "name": "transformer/diffusion_pytorch_model-00002-of-00002.safetensors",
+            "sha256": "a84bad7103aa22d8ddf6baafc7664868b1edcd316ca6dd9c7e1f667345bd99db",
+            "bytes": 6307519304
+          },
+          {
+            "name": "transformer/diffusion_pytorch_model.safetensors.index.json",
+            "sha256": "d00651348ec872f9d13ccd6417572c590cb25e7a46e2d96e4145c5deb7498ce2",
+            "bytes": 126867
+          },
+          {
+            "name": "vae/config.json",
+            "sha256": "58557f2439dfa867450caef425b5d11160be8aa9c34d60dbf23a94a6a94cb060",
+            "bytes": 809
+          },
+          {
+            "name": "vae/diffusion_pytorch_model.safetensors",
+            "sha256": "8f53304a79335b55e13ec50f63e5157fee4deb2f30d5fae0654e2b2653c109dc",
+            "bytes": 167666902
+          }
+        ]
+      }
     },
     {
       "id": "sd3.5-medium",
@@ -1296,7 +2024,7 @@
       "license": "stabilityai-community",
       "license_category": "stability-community",
       "attribution": "Powered by Stability AI",
-      "gated": true,
+      "gated": false,
       "tier": "extended",
       "source": {
         "kind": "hf",
@@ -1309,11 +2037,6 @@
             "subdir": "",
             "files": [
               {
-                "path": ".gitattributes",
-                "size": 1519,
-                "git_oid": "a6344aac8c09253b3b630fb776ae94478aa0275b"
-              },
-              {
                 "path": "LICENSE.md",
                 "size": 11726,
                 "sha256": "9b60b9d0411f54d4087484ad4acf28ca6fd9f6a84c30ddacb04de2c623254749"
@@ -1324,54 +2047,19 @@
                 "sha256": "076c5b3ce1cb9bd33751656cac2b094b6ab93212a82624dab5405f4596737f7a"
               },
               {
-                "path": "SD3.5L_plus_SD3.5M_upscaling_example_workflow.json",
-                "size": 20634,
-                "git_oid": "8534e50bd2c6e1e4c1aa81edb643d822f2fbd8f8"
-              },
-              {
-                "path": "SD3.5M_SLG_example_workflow.json",
-                "size": 16916,
-                "git_oid": "3f54883add37c913e67a2700ab0f1ddcfbb14cf7"
-              },
-              {
-                "path": "SD3.5M_example_workflow.json",
-                "size": 11982,
-                "git_oid": "2d18d11f857505d6261c04fe071b57db8c78639a"
-              },
-              {
-                "path": "mmdit-x.png",
-                "size": 345393,
-                "git_oid": "09063c3533eaaf5f5506f9c2424c4e140c602d56"
-              },
-              {
                 "path": "model_index.json",
                 "size": 706,
-                "git_oid": "d1e85db2887d95ee9e0f6206771a4c52f9233e2f"
+                "sha256": "b5e97ca0d3c0cd9a1e3ed91a71bbdd489de7941b23fe038b3aaa9acf36fd1543"
               },
               {
                 "path": "scheduler/scheduler_config.json",
                 "size": 141,
-                "git_oid": "eca5b2eed3727b3ad375eb20e467e4264120fd5d"
-              },
-              {
-                "path": "sd3.5_medium.safetensors",
-                "size": 5107104286,
-                "sha256": "11fe06e22364b823dfeedc275912336b932b32a293a0b2f35ffac071990cc4de"
-              },
-              {
-                "path": "sd3.5_medium_demo.jpg",
-                "size": 488766,
-                "git_oid": "648b48b7184ea279e088948e84339331f626d277"
+                "sha256": "677e1ed36ca0de4ac8cc766ca58869e8649673d5f1d47eb8f8aef511a18ae8f7"
               },
               {
                 "path": "text_encoder/config.json",
                 "size": 574,
-                "git_oid": "dbda34b6008657d7be7423051c47abd4c94e263a"
-              },
-              {
-                "path": "text_encoder/model.fp16.safetensors",
-                "size": 247323896,
-                "sha256": "71e183d11db0c6b6282a4d9e0abb74125edc8692393e89ed8ee5571005f35cb1"
+                "sha256": "3ae637e6409ed10c125e13b935461060d629ee069eea7cb8c3e9eee26b01ff1a"
               },
               {
                 "path": "text_encoder/model.safetensors",
@@ -1381,12 +2069,7 @@
               {
                 "path": "text_encoder_2/config.json",
                 "size": 570,
-                "git_oid": "35886d089e214b9e35db394d4d3d122a19baf231"
-              },
-              {
-                "path": "text_encoder_2/model.fp16.safetensors",
-                "size": 1389382176,
-                "sha256": "ec310df2af79c318e24d20511b601a591ca8cd4f1fce1d8dff822a356bcdb1f4"
+                "sha256": "786ac791f8ae2168eca583978d89e97b704579e4873a2ca36e2d8b5af561f625"
               },
               {
                 "path": "text_encoder_2/model.safetensors",
@@ -1396,7 +2079,7 @@
               {
                 "path": "text_encoder_3/config.json",
                 "size": 740,
-                "git_oid": "5f020057278e664f8d4875a172b8266a9707c249"
+                "sha256": "9035948b0904c536918a88b5d984a52cfca26a5c57efa9e90149790cf38c151e"
               },
               {
                 "path": "text_encoder_3/model-00001-of-00002.safetensors",
@@ -1409,94 +2092,54 @@
                 "sha256": "f63154532130422309532ff56f11945fbea8266c958e3133e8e5aef85c6293c7"
               },
               {
-                "path": "text_encoder_3/model.fp16-00001-of-00002.safetensors",
-                "size": 4994582104,
-                "sha256": "4f2751ceeb2a96edd693e539dc5d6bba0b8d3814f49a9b3798403a0cec4b2e3d"
-              },
-              {
-                "path": "text_encoder_3/model.fp16-00002-of-00002.safetensors",
-                "size": 4530066248,
-                "sha256": "f63154532130422309532ff56f11945fbea8266c958e3133e8e5aef85c6293c7"
-              },
-              {
-                "path": "text_encoder_3/model.safetensors.index.fp16.json",
-                "size": 20980,
-                "git_oid": "26fbacbb229da635a50237394681830c048fc371"
-              },
-              {
                 "path": "text_encoder_3/model.safetensors.index.json",
                 "size": 19885,
-                "git_oid": "c8728bc3dca59d2616a2a594cbac3ddb9eb77d5b"
-              },
-              {
-                "path": "text_encoders/README.md",
-                "size": 636,
-                "git_oid": "10361bb01afae01826203baa800da32c3cc2d2f2"
-              },
-              {
-                "path": "text_encoders/clip_g.safetensors",
-                "size": 1389382176,
-                "sha256": "ec310df2af79c318e24d20511b601a591ca8cd4f1fce1d8dff822a356bcdb1f4"
-              },
-              {
-                "path": "text_encoders/clip_l.safetensors",
-                "size": 246144152,
-                "sha256": "660c6f5b1abae9dc498ac2d21e1347d2abdb0cf6c0c0c8576cd796491d9a6cdd"
-              },
-              {
-                "path": "text_encoders/t5xxl_fp16.safetensors",
-                "size": 9787841024,
-                "sha256": "6e480b09fae049a72d2a8c5fbccb8d3e92febeb233bbe9dfe7256958a9167635"
-              },
-              {
-                "path": "text_encoders/t5xxl_fp8_e4m3fn.safetensors",
-                "size": 4893934904,
-                "sha256": "7d330da4816157540d6bb7838bf63a0f02f573fc48ca4d8de34bb0cbfd514f09"
+                "sha256": "3bacec0f0cf392399d4a385908f67dd73df99c9e9cfee669f148858ba9fbdb0a"
               },
               {
                 "path": "tokenizer/merges.txt",
                 "size": 524619,
-                "git_oid": "76e821f1b6f0a9709293c3b6b51ed90980b3166b"
+                "sha256": "9fd691f7c8039210e0fced15865466c65820d09b63988b0174bfe25de299051a"
               },
               {
                 "path": "tokenizer/special_tokens_map.json",
                 "size": 588,
-                "git_oid": "cf0682d6de72c1547f41b4f6d7c59f62deffef94"
+                "sha256": "2cdb3b8331a60c92fc1e55a13e9fd61fd2293c5a51275fdcccd62b780052530e"
               },
               {
                 "path": "tokenizer/tokenizer_config.json",
                 "size": 705,
-                "git_oid": "180a4e1be2a7d0b38a44108d6f24f585f35147b1"
+                "sha256": "6bdcee9ccce2a16ca2b4c0c5ed00b42c50ea225f4472a8c4c1e963a2902c2881"
               },
               {
                 "path": "tokenizer/vocab.json",
                 "size": 1059962,
-                "git_oid": "469be27c5c010538f845f518c4f5e8574c78f7c8"
+                "sha256": "e089ad92ba36837a0d31433e555c8f45fe601ab5c221d4f607ded32d9f7a4349"
               },
               {
                 "path": "tokenizer_2/merges.txt",
                 "size": 524619,
-                "git_oid": "76e821f1b6f0a9709293c3b6b51ed90980b3166b"
+                "sha256": "9fd691f7c8039210e0fced15865466c65820d09b63988b0174bfe25de299051a"
               },
               {
                 "path": "tokenizer_2/special_tokens_map.json",
                 "size": 576,
-                "git_oid": "b3b93aa8e7fd8552501067e63e04e2958298c2b2"
+                "sha256": "c4dbb96da703fb38f10ccf0490df2fd476811c5a3e71b7e0189cffeed3224e25"
               },
               {
                 "path": "tokenizer_2/tokenizer_config.json",
                 "size": 856,
-                "git_oid": "f4299b251265219ef1369503c04d837bd9528f0a"
+                "sha256": "e70eb3e2b85a508e32bb81c32c13fc3f2b015548ca469b94627c2f32e445cba1"
               },
               {
                 "path": "tokenizer_2/vocab.json",
                 "size": 1059962,
-                "git_oid": "469be27c5c010538f845f518c4f5e8574c78f7c8"
+                "sha256": "e089ad92ba36837a0d31433e555c8f45fe601ab5c221d4f607ded32d9f7a4349"
               },
               {
                 "path": "tokenizer_3/special_tokens_map.json",
                 "size": 2543,
-                "git_oid": "17ade346a1042cbe0c1436f5bedcbd85c099d582"
+                "sha256": "7a1985a994c41886db38c719d2a3d2f40606663cc19d7c5d6a85d349320e06d2"
               },
               {
                 "path": "tokenizer_3/spiece.model",
@@ -1506,17 +2149,17 @@
               {
                 "path": "tokenizer_3/tokenizer.json",
                 "size": 2424035,
-                "git_oid": "6f055030106071d446e559644b285557a82fefd4"
+                "sha256": "652ffdfc379606bad8edfb653f92dcf28e2e5dbf1cdfe50d685d29b2cad12dd6"
               },
               {
                 "path": "tokenizer_3/tokenizer_config.json",
                 "size": 20617,
-                "git_oid": "15377e70a0e43e060a98bbc5cb6245664d906e6c"
+                "sha256": "83b3e7737eef754efca607d9f580798cc35457daa96052cc60179f095a375c14"
               },
               {
                 "path": "transformer/config.json",
                 "size": 524,
-                "git_oid": "313f18cd3d297a5d77ceab073ef54dbec312c0f0"
+                "sha256": "b6ea8128277df286573ce1937c36ce42a5a84e976331091ffccb1d05893dc299"
               },
               {
                 "path": "transformer/diffusion_pytorch_model.safetensors",
@@ -1526,7 +2169,7 @@
               {
                 "path": "vae/config.json",
                 "size": 809,
-                "git_oid": "059ae000f22d9c502030ead3c3f1db2718ae6f1f"
+                "sha256": "58557f2439dfa867450caef425b5d11160be8aa9c34d60dbf23a94a6a94cb060"
               },
               {
                 "path": "vae/diffusion_pytorch_model.safetensors",
@@ -1538,7 +2181,152 @@
         ]
       },
       "approx_bytes": 5905580032,
-      "size_bytes": 48861581303
+      "size_bytes": 16274913511,
+      "mirror": {
+        "base_url": "https://models.vision-studio-x.com/models/sd3.5-medium",
+        "files": [
+          {
+            "name": "LICENSE.md",
+            "sha256": "9b60b9d0411f54d4087484ad4acf28ca6fd9f6a84c30ddacb04de2c623254749",
+            "bytes": 11726
+          },
+          {
+            "name": "README.md",
+            "sha256": "076c5b3ce1cb9bd33751656cac2b094b6ab93212a82624dab5405f4596737f7a",
+            "bytes": 12100
+          },
+          {
+            "name": "model_index.json",
+            "sha256": "b5e97ca0d3c0cd9a1e3ed91a71bbdd489de7941b23fe038b3aaa9acf36fd1543",
+            "bytes": 706
+          },
+          {
+            "name": "scheduler/scheduler_config.json",
+            "sha256": "677e1ed36ca0de4ac8cc766ca58869e8649673d5f1d47eb8f8aef511a18ae8f7",
+            "bytes": 141
+          },
+          {
+            "name": "text_encoder/config.json",
+            "sha256": "3ae637e6409ed10c125e13b935461060d629ee069eea7cb8c3e9eee26b01ff1a",
+            "bytes": 574
+          },
+          {
+            "name": "text_encoder/model.safetensors",
+            "sha256": "71e183d11db0c6b6282a4d9e0abb74125edc8692393e89ed8ee5571005f35cb1",
+            "bytes": 247323896
+          },
+          {
+            "name": "text_encoder_2/config.json",
+            "sha256": "786ac791f8ae2168eca583978d89e97b704579e4873a2ca36e2d8b5af561f625",
+            "bytes": 570
+          },
+          {
+            "name": "text_encoder_2/model.safetensors",
+            "sha256": "ec310df2af79c318e24d20511b601a591ca8cd4f1fce1d8dff822a356bcdb1f4",
+            "bytes": 1389382176
+          },
+          {
+            "name": "text_encoder_3/config.json",
+            "sha256": "9035948b0904c536918a88b5d984a52cfca26a5c57efa9e90149790cf38c151e",
+            "bytes": 740
+          },
+          {
+            "name": "text_encoder_3/model-00001-of-00002.safetensors",
+            "sha256": "4f2751ceeb2a96edd693e539dc5d6bba0b8d3814f49a9b3798403a0cec4b2e3d",
+            "bytes": 4994582104
+          },
+          {
+            "name": "text_encoder_3/model-00002-of-00002.safetensors",
+            "sha256": "f63154532130422309532ff56f11945fbea8266c958e3133e8e5aef85c6293c7",
+            "bytes": 4530066248
+          },
+          {
+            "name": "text_encoder_3/model.safetensors.index.json",
+            "sha256": "3bacec0f0cf392399d4a385908f67dd73df99c9e9cfee669f148858ba9fbdb0a",
+            "bytes": 19885
+          },
+          {
+            "name": "tokenizer/merges.txt",
+            "sha256": "9fd691f7c8039210e0fced15865466c65820d09b63988b0174bfe25de299051a",
+            "bytes": 524619
+          },
+          {
+            "name": "tokenizer/special_tokens_map.json",
+            "sha256": "2cdb3b8331a60c92fc1e55a13e9fd61fd2293c5a51275fdcccd62b780052530e",
+            "bytes": 588
+          },
+          {
+            "name": "tokenizer/tokenizer_config.json",
+            "sha256": "6bdcee9ccce2a16ca2b4c0c5ed00b42c50ea225f4472a8c4c1e963a2902c2881",
+            "bytes": 705
+          },
+          {
+            "name": "tokenizer/vocab.json",
+            "sha256": "e089ad92ba36837a0d31433e555c8f45fe601ab5c221d4f607ded32d9f7a4349",
+            "bytes": 1059962
+          },
+          {
+            "name": "tokenizer_2/merges.txt",
+            "sha256": "9fd691f7c8039210e0fced15865466c65820d09b63988b0174bfe25de299051a",
+            "bytes": 524619
+          },
+          {
+            "name": "tokenizer_2/special_tokens_map.json",
+            "sha256": "c4dbb96da703fb38f10ccf0490df2fd476811c5a3e71b7e0189cffeed3224e25",
+            "bytes": 576
+          },
+          {
+            "name": "tokenizer_2/tokenizer_config.json",
+            "sha256": "e70eb3e2b85a508e32bb81c32c13fc3f2b015548ca469b94627c2f32e445cba1",
+            "bytes": 856
+          },
+          {
+            "name": "tokenizer_2/vocab.json",
+            "sha256": "e089ad92ba36837a0d31433e555c8f45fe601ab5c221d4f607ded32d9f7a4349",
+            "bytes": 1059962
+          },
+          {
+            "name": "tokenizer_3/special_tokens_map.json",
+            "sha256": "7a1985a994c41886db38c719d2a3d2f40606663cc19d7c5d6a85d349320e06d2",
+            "bytes": 2543
+          },
+          {
+            "name": "tokenizer_3/spiece.model",
+            "sha256": "d60acb128cf7b7f2536e8f38a5b18a05535c9e14c7a355904270e15b0945ea86",
+            "bytes": 791656
+          },
+          {
+            "name": "tokenizer_3/tokenizer.json",
+            "sha256": "652ffdfc379606bad8edfb653f92dcf28e2e5dbf1cdfe50d685d29b2cad12dd6",
+            "bytes": 2424035
+          },
+          {
+            "name": "tokenizer_3/tokenizer_config.json",
+            "sha256": "83b3e7737eef754efca607d9f580798cc35457daa96052cc60179f095a375c14",
+            "bytes": 20617
+          },
+          {
+            "name": "transformer/config.json",
+            "sha256": "b6ea8128277df286573ce1937c36ce42a5a84e976331091ffccb1d05893dc299",
+            "bytes": 524
+          },
+          {
+            "name": "transformer/diffusion_pytorch_model.safetensors",
+            "sha256": "f81eb93a348be218af757dd095cbda45090380d9bbda91049442e0e40bb4cc95",
+            "bytes": 4939433672
+          },
+          {
+            "name": "vae/config.json",
+            "sha256": "58557f2439dfa867450caef425b5d11160be8aa9c34d60dbf23a94a6a94cb060",
+            "bytes": 809
+          },
+          {
+            "name": "vae/diffusion_pytorch_model.safetensors",
+            "sha256": "8f53304a79335b55e13ec50f63e5157fee4deb2f30d5fae0654e2b2653c109dc",
+            "bytes": 167666902
+          }
+        ]
+      }
     },
     {
       "id": "sdxl-base",
@@ -1569,7 +2357,17 @@
         ]
       },
       "approx_bytes": 7408818585,
-      "size_bytes": 6938078334
+      "size_bytes": 6938078334,
+      "mirror": {
+        "base_url": "https://models.vision-studio-x.com/models/sdxl-base",
+        "files": [
+          {
+            "name": "sd_xl_base_1.0.safetensors",
+            "sha256": "31e35c80fc4829d14f90153f4c74cd59c90b779f6afe05a74cd6120b893f7e5b",
+            "bytes": 6938078334
+          }
+        ]
+      }
     },
     {
       "id": "sdxl-refiner",
@@ -1600,7 +2398,17 @@
         ]
       },
       "approx_bytes": 6549825126,
-      "size_bytes": 6075981930
+      "size_bytes": 6075981930,
+      "mirror": {
+        "base_url": "https://models.vision-studio-x.com/models/sdxl-refiner",
+        "files": [
+          {
+            "name": "sd_xl_refiner_1.0.safetensors",
+            "sha256": "7440042bbdc8a24813002c09b6b69b64dc90fded4472613437b7f55f9b7d9c5f",
+            "bytes": 6075981930
+          }
+        ]
+      }
     },
     {
       "id": "sdxl-vae",
@@ -1631,7 +2439,17 @@
         ]
       },
       "approx_bytes": 351272960,
-      "size_bytes": 334641162
+      "size_bytes": 334641162,
+      "mirror": {
+        "base_url": "https://models.vision-studio-x.com/models/sdxl-vae",
+        "files": [
+          {
+            "name": "sdxl.vae.safetensors",
+            "sha256": "235745af8d86bf4a4c1b5b4f529868b37019a10f7c0b2e79ad0abca3a22bc6e1",
+            "bytes": 334641162
+          }
+        ]
+      }
     },
     {
       "id": "svd",
@@ -1653,11 +2471,6 @@
             "subdir": "",
             "files": [
               {
-                "path": ".gitattributes",
-                "size": 1571,
-                "sha256": "847fe1da7aa7eca3fa0fbd4740242b6177a3f4bfe4a3b56753bed95fd614e769"
-              },
-              {
                 "path": "LICENSE.md",
                 "size": 11852,
                 "sha256": "d6f6b1a4dce5c852bd6d7d9482d002baf0ccdb71e662250b73be9eec8764ee8d"
@@ -1666,11 +2479,6 @@
                 "path": "README.md",
                 "size": 8156,
                 "sha256": "0513cc8b8da0aff30c91dbc899babe4d411e2d0ac68b8a0aff40103e1489c6b1"
-              },
-              {
-                "path": "comparison.png",
-                "size": 146654,
-                "sha256": "517263334c2011dd28f819b831ccc32a8dd676895429693477b936dc88600d15"
               },
               {
                 "path": "feature_extractor/preprocessor_config.json",
@@ -1698,24 +2506,9 @@
                 "sha256": "9119b8837600736ae38009c5dc80c76112307cb2d229a2cfb477d54c329ff53d"
               },
               {
-                "path": "output_tile.gif",
-                "size": 18630497,
-                "sha256": "2340a9809e36fa9634633c7cc5fd256737c620ba47151726c85173512dc5c8ff"
-              },
-              {
                 "path": "scheduler/scheduler_config.json",
                 "size": 533,
                 "sha256": "59aa43afc33395efd40fe94c7369c0477b81698f4b65b63e3ae06f26269876d5"
-              },
-              {
-                "path": "svd_xt.safetensors",
-                "size": 9559625980,
-                "sha256": "b2652c23d64a1da5f14d55011b9b6dce55f2e72e395719f1cd1f8a079b00a451"
-              },
-              {
-                "path": "svd_xt_image_decoder.safetensors",
-                "size": 9503252964,
-                "sha256": "99aa889bf6d1ca28e026755b83ba37e3072ad79b45dd4c94fae14bee7482263b"
               },
               {
                 "path": "unet/config.json",
@@ -1752,7 +2545,82 @@
         ]
       },
       "approx_bytes": 10307921510,
-      "size_bytes": 32608938015
+      "size_bytes": 13527280349,
+      "mirror": {
+        "base_url": "https://models.vision-studio-x.com/models/svd",
+        "files": [
+          {
+            "name": "LICENSE.md",
+            "sha256": "d6f6b1a4dce5c852bd6d7d9482d002baf0ccdb71e662250b73be9eec8764ee8d",
+            "bytes": 11852
+          },
+          {
+            "name": "README.md",
+            "sha256": "0513cc8b8da0aff30c91dbc899babe4d411e2d0ac68b8a0aff40103e1489c6b1",
+            "bytes": 8156
+          },
+          {
+            "name": "feature_extractor/preprocessor_config.json",
+            "sha256": "4db495644e3e5bd8fcac52f70e7fc0b413c911086021acf73ac30e5911166e95",
+            "bytes": 518
+          },
+          {
+            "name": "image_encoder/config.json",
+            "sha256": "65da4496f116d2b297fe864e0f31242fbc57e26a5d95b93310f2034e1e90d0ec",
+            "bytes": 685
+          },
+          {
+            "name": "image_encoder/model.fp16.safetensors",
+            "sha256": "ae616c24393dd1854372b0639e5541666f7521cbe219669255e865cb7f89466a",
+            "bytes": 1264217240
+          },
+          {
+            "name": "image_encoder/model.safetensors",
+            "sha256": "ed1e5af7b4042ca30ec29999a4a5cfcac90b7fb610fd05ace834f2dcbb763eab",
+            "bytes": 2528371296
+          },
+          {
+            "name": "model_index.json",
+            "sha256": "9119b8837600736ae38009c5dc80c76112307cb2d229a2cfb477d54c329ff53d",
+            "bytes": 496
+          },
+          {
+            "name": "scheduler/scheduler_config.json",
+            "sha256": "59aa43afc33395efd40fe94c7369c0477b81698f4b65b63e3ae06f26269876d5",
+            "bytes": 533
+          },
+          {
+            "name": "unet/config.json",
+            "sha256": "9c44e614afa89887aeeeae3113ba73a53fabacbc545ae1237c44c99d0e80fb54",
+            "bytes": 984
+          },
+          {
+            "name": "unet/diffusion_pytorch_model.fp16.safetensors",
+            "sha256": "9fbc02e90f37d422f5e3a4aeaee95f6629dc8c45ca211b951626e930daf2bddf",
+            "bytes": 3049435868
+          },
+          {
+            "name": "unet/diffusion_pytorch_model.safetensors",
+            "sha256": "7783d82729af04f26ded4641a5952617fe331fc46add332fb9e47674fecc6ad7",
+            "bytes": 6098682464
+          },
+          {
+            "name": "vae/config.json",
+            "sha256": "8f34272db69f7e2c615da6142ca3f9fdcd7b682bcfd903ceb15035fea79a8303",
+            "bytes": 607
+          },
+          {
+            "name": "vae/diffusion_pytorch_model.fp16.safetensors",
+            "sha256": "af602cd0eb4ad6086ec94fbf1438dfb1be5ec9ac03fd0215640854e90d6463a3",
+            "bytes": 195531910
+          },
+          {
+            "name": "vae/diffusion_pytorch_model.safetensors",
+            "sha256": "5d92aa595a53d9da9faf594f09910ee869d5d567c8bb0362d5095673c69997d6",
+            "bytes": 391017740
+          }
+        ]
+      }
     }
   ],
   "excluded_non_commercial": [
@@ -1770,5 +2638,5 @@
     }
   ],
   "total_approx_bytes": 138120947293,
-  "total_size_bytes": 247517573466
+  "total_size_bytes": 161835142867
 }

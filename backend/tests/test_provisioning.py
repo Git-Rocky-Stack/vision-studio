@@ -185,83 +185,85 @@ _MIRROR_CATALOG = {
     },
 }
 
-_GOOD_MIRROR = {
-    "base_url": "https://models.vision-studio-x.com/sd-1-5",
-    "files": [
-        {
-            "name": "v1-5-pruned-emaonly.safetensors",
-            "sha256": "a" * 64,
-            "bytes": 4265146304,
-        }
-    ],
-}
+_SERVER = "https://models.vision-studio-x.com/models"
 
 
-def test_mirror_stanza_is_emitted_verbatim_for_a_redistributable_entry():
-    manifest = build_provision_manifest(
-        _MIRROR_CATALOG, {"mirrors": {"sd-1-5": _GOOD_MIRROR}}
-    )
-    entry = next(e for e in manifest["auto_set"] if e["id"] == "sd-1-5")
-    assert entry["mirror"]["base_url"] == "https://models.vision-studio-x.com/sd-1-5"
-    assert entry["mirror"]["files"] == _GOOD_MIRROR["files"]
+def _pinned(**file):
+    return {"sd-1-5": {"snapshots": [{
+        "repo_id": "stable-diffusion-v1-5/stable-diffusion-v1-5", "revision": "a" * 40, "subdir": "parts",
+        "files": [{"path": "unet/config.json", "size": 12, **file}],
+    }]}}
 
 
-def test_entries_without_a_mirror_override_carry_no_mirror_key():
-    manifest = build_provision_manifest(_MIRROR_CATALOG, {})
-    entry = next(e for e in manifest["auto_set"] if e["id"] == "sd-1-5")
-    assert "mirror" not in entry
+def _hosted(overrides):
+    return {e["id"]: e.get("mirror") for e in build_provision_manifest(_MIRROR_CATALOG, overrides)["auto_set"]}
 
 
-def test_mirror_for_a_non_redistributable_model_is_refused():
-    # Hosting weights on the VS mirror IS redistribution - the same legal
-    # boundary as bundling. OpenPose is CMU non-commercial (manual_only).
-    with pytest.raises(ValueError, match="annotator-openpose"):
-        build_provision_manifest(
-            _MIRROR_CATALOG, {"mirrors": {"annotator-openpose": _GOOD_MIRROR}}
-        )
+def test_every_pinned_redistributable_model_downloads_from_our_server():
+    hosted = _hosted({"mirror_base_url": _SERVER, "pins": _pinned(sha256="b" * 64)})
+    assert hosted == {"sd-1-5": {
+        "base_url": f"{_SERVER}/sd-1-5",
+        "files": [{"name": "parts/unet/config.json", "sha256": "b" * 64, "bytes": 12}],
+    }}
 
 
-def test_mirror_file_without_sha256_is_refused():
-    mirror = {
-        "base_url": "https://models.vision-studio-x.com/sd-1-5",
-        "files": [{"name": "model.safetensors", "bytes": 10}],
+def test_without_a_server_nothing_is_hosted():
+    assert _hosted({"pins": _pinned(sha256="b" * 64)}) == {"sd-1-5": None}
+
+
+def test_a_non_redistributable_model_is_never_hosted():
+    # Hosting weights is redistribution: the same legal line as bundling them.
+    overrides = {
+        **_nc(), "mirror_base_url": _SERVER,
+        "pins": {**_pinned(sha256="b" * 64), "annotator-openpose": _pinned(sha256="c" * 64)["sd-1-5"]},
     }
+    assert _hosted(overrides)["annotator-openpose"] is None
+
+
+def test_a_hosted_file_needs_a_sha256():
     with pytest.raises(ValueError, match="sha256"):
-        build_provision_manifest(_MIRROR_CATALOG, {"mirrors": {"sd-1-5": mirror}})
+        _hosted({"mirror_base_url": _SERVER, "pins": _pinned(git_oid="d" * 40)})
 
 
-def test_mirror_base_url_must_be_https():
-    mirror = dict(_GOOD_MIRROR, base_url="http://models.vision-studio-x.com/sd-1-5")
+def test_the_server_address_must_be_https():
     with pytest.raises(ValueError, match="https"):
-        build_provision_manifest(_MIRROR_CATALOG, {"mirrors": {"sd-1-5": mirror}})
+        _hosted({"mirror_base_url": "http://models.vision-studio-x.com", "pins": _pinned(sha256="b" * 64)})
 
 
-def test_mirror_file_names_refuse_traversal_and_absolute_paths():
-    for name in ("../evil.bin", "/etc/passwd", "C:/evil.bin", "a\\b.bin"):
-        mirror = {
-            "base_url": "https://models.vision-studio-x.com/sd-1-5",
-            "files": [{"name": name, "sha256": "b" * 64, "bytes": 10}],
-        }
-        with pytest.raises(ValueError, match="file name"):
-            build_provision_manifest(_MIRROR_CATALOG, {"mirrors": {"sd-1-5": mirror}})
-
-
-def test_shipping_manifest_carries_the_sd15_mirror():
-    # R2 mirror go-live 2026-07-11 (docs/R2-DELIVERY.md section 5): sd-1-5 -
-    # the once-deleted runwayml upstream - is the first mirrored model. The
-    # hash is the canonical v1-5-pruned-emaonly.safetensors digest, computed
-    # from the uploaded file (never fabricated).
-    mirrored = {e["id"]: e["mirror"] for e in MANIFEST["auto_set"] if "mirror" in e}
-    assert set(mirrored) == {"sd-1-5"}
-    sd15 = mirrored["sd-1-5"]
-    # The custom domain serves the bucket ROOT, so the models/ key prefix is
-    # part of the URL path (verified live: HEAD 200, exact byte length).
-    assert sd15["base_url"] == "https://models.vision-studio-x.com/models/sd-1-5"
-    assert sd15["files"] == [{
+def test_the_shipping_set_needs_no_other_host_and_no_account():
+    external = [e["id"] for e in MANIFEST["auto_set"] if "mirror" not in e]
+    # CMU's licence does not let anyone else host OpenPose; its host needs no account.
+    assert external == ["annotator-openpose"]
+    assert [e["id"] for e in MANIFEST["auto_set"] if e["gated"]] == []
+    sd15 = next(e for e in MANIFEST["auto_set"] if e["id"] == "sd-1-5")["mirror"]
+    assert sd15 == {"base_url": f"{_SERVER}/sd-1-5", "files": [{
         "name": "v1-5-pruned-emaonly.safetensors",
         "sha256": "6ce0161689b3853acaa03779ec93eafe75a02f4ced659bee03f50797806fa2fa",
         "bytes": 4265146304,
-    }]
+    }]}
+
+
+def test_the_hosted_file_list_is_what_the_model_installs():
+    for entry in MANIFEST["auto_set"]:
+        if "mirror" in entry:
+            assert sum(f["bytes"] for f in entry["mirror"]["files"]) == entry["size_bytes"], entry["id"]
+
+
+def test_flux_schnell_installs_with_its_text_encoders_and_vae():
+    names = {f["name"] for f in next(
+        e for e in MANIFEST["auto_set"] if e["id"] == "flux-schnell")["mirror"]["files"]}
+    assert "flux1-schnell.safetensors" in names
+    for part in ("text_encoder/model.safetensors", "text_encoder_2/model-00002-of-00002.safetensors",
+                 "tokenizer_2/spiece.model", "vae/diffusion_pytorch_model.safetensors", "model_index.json"):
+        assert f"flux-schnell/{part}" in names
+
+
+def test_duplicate_weights_the_engine_never_opens_are_left_out():
+    for model_id in ("sd3.5-large", "sd3.5-medium", "svd"):
+        names = [f["name"] for f in next(
+            e for e in MANIFEST["auto_set"] if e["id"] == model_id)["mirror"]["files"]]
+        assert "model_index.json" in names and "LICENSE.md" in names
+        assert not [n for n in names if n.startswith(("text_encoders/", "sd3.5_", "svd_xt"))]
 
 
 # -- Non-commercial auto-provision allowlist (2026-12-21) ----------------------
@@ -316,14 +318,6 @@ def test_an_allowlisted_non_commercial_model_joins_the_extended_tier_flagged():
     assert "non_commercial" not in sd15
 
 
-def test_non_commercial_allowlist_refuses_a_mirror_stanza():
-    # Hosting non-redistributable weights on the VS mirror is redistribution,
-    # allowlisted or not.
-    overrides = {**_nc(), "mirrors": {"annotator-openpose": _GOOD_MIRROR}}
-    with pytest.raises(ValueError, match="annotator-openpose"):
-        build_provision_manifest(_NC_CATALOG, overrides)
-
-
 def test_non_commercial_allowlist_refuses_the_core_tier():
     overrides = {**_nc(), "tiers": {"core": ["sd-1-5", "annotator-openpose"]}}
     with pytest.raises(ValueError, match="core"):
@@ -357,3 +351,13 @@ def test_non_commercial_allowlist_entry_needs_a_reason():
         with pytest.raises(ValueError, match="reason"):
             build_provision_manifest(
                 _NC_CATALOG, {"non_commercial_auto": {"annotator-openpose": reason}})
+
+
+def _shipping_catalog():
+    path = pathlib.Path(__file__).resolve().parents[1] / "foundry" / "verified-catalog.json"
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def test_the_catalog_asks_for_no_account_for_a_hosted_model():
+    hosted = {e["id"] for e in MANIFEST["auto_set"] if "mirror" in e}
+    assert [i for i, e in _shipping_catalog().items() if i in hosted and e.get("gated")] == []

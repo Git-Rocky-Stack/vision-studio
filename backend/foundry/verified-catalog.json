@@ -36,7 +36,7 @@
     "size": "16 GB", "status": "not_found", "tier": "verified", "quality": "pro",
     "runtime": "local", "hardware_class": "workstation", "vram": "~12 GB",
     "description": "Modern MM-DiT architecture with superior composition and typography.",
-    "license": "stabilityai-community", "gated": true,
+    "license": "stabilityai-community", "gated": false,
     "companions": [], "measured_vram_bytes": null
   },
   "sd3.5-medium": {
@@ -46,7 +46,7 @@
     "size": "5.5 GB", "status": "not_found", "tier": "verified", "quality": "balanced",
     "runtime": "local", "hardware_class": "creator", "vram": "~6 GB",
     "description": "Strong prompt understanding and versatile output with low VRAM.",
-    "license": "stabilityai-community", "gated": true,
+    "license": "stabilityai-community", "gated": false,
     "companions": [], "measured_vram_bytes": null
   },
   "sdxl-base": {

@@ -100,17 +100,6 @@ def test_direct_url_entries_carry_their_exact_size():
             assert entry["size_bytes"] == entry["source"]["size"]
 
 
-def test_pinned_sd15_weights_agree_with_the_vs_mirror_hash():
-    # Two independent anchors for the same bytes must agree: the HF LFS oid
-    # pinned from Hub metadata and the hash of the file uploaded to R2.
-    entry = _entry("sd-1-5")
-    pinned = {f["path"]: f for s in entry["source"]["snapshots"] for f in s["files"]}
-    mirror = {f["name"]: f for f in entry["mirror"]["files"]}
-    name = "v1-5-pruned-emaonly.safetensors"
-    assert pinned[name]["sha256"] == mirror[name]["sha256"]
-    assert pinned[name]["size"] == mirror[name]["bytes"]
-
-
 def test_openpose_annotator_is_pinned_at_the_annotators_commit_normalbae_uses():
     # Sizes and sha256 are the Hub's LFS metadata for lllyasviel/Annotators at
     # this commit (api/models/.../revision/<sha>?blobs=true), never invented.

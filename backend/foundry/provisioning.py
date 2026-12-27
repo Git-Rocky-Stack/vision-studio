@@ -30,6 +30,10 @@ and the committed ``provision-manifest.json`` regenerated with::
 
     python -m foundry.provisioning
 
+``mirror_base_url`` is the Vision Studio server. Every redistributable entry gets
+a ``mirror`` stanza naming its files there; the DownloadManager fetches from it
+first, so users need no account. docs/R2-DELIVERY.md section 5 covers uploads.
+
 ``tiers.core`` names the small first-run set (``"tier": "core"``); every other
 auto-set member is ``"extended"``.
 
@@ -42,9 +46,9 @@ The one, explicit exception is ``non_commercial_auto`` in the overrides: a
 reasoned allowlist of non-commercial models (today the OpenPose annotator) that
 the full install downloads from their upstream on the user's behalf. Their
 license is unchanged - non-commercial, NOT redistributable - so they are never
-bundled and never mirrored. They join the auto-set flagged
-``"non_commercial": true``, extended tier only. The build refuses a mirror
-stanza for one, a core-tier placement, an allowlisted id whose license is
+bundled and never hosted on our server. They join the auto-set flagged
+``"non_commercial": true``, extended tier only. The build refuses a core-tier
+placement for one, an allowlisted id whose license is
 unknown or not non-commercial, the FLUX.1 [dev] family, an id outside the
 catalog, and an entry without a reason.
 """
@@ -55,8 +59,9 @@ import logging
 import os
 import re
 import sys
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
+from foundry.layout import direct_filename, target_dir
 from foundry.licenses import NON_COMMERCIAL, classify_license
 
 logger = logging.getLogger(__name__)
@@ -202,37 +207,19 @@ def _effective_license(
     return known.get(model_id) or record.get("license")
 
 
-def _validate_mirror(model_id: str, mirror: Dict[str, Any]) -> Dict[str, Any]:
-    """Normalize + validate one VS-mirror stanza (#34 PR4). Fail closed.
-
-    The mirror is a first-party R2 origin serving exact copies of the primary
-    files, so: https only, every file named with a safe relative path, and a
-    mandatory per-file sha256 - the DownloadManager's fallback refuses
-    anything unverifiable, and the build refuses to emit it in the first
-    place. Hosting on the mirror is redistribution; the caller only reaches
-    here for redistributable auto-set members.
+def _mirror(entry: Dict[str, Any], base_url: str) -> Dict[str, Any]:
+    """The Vision Studio server's copy of one entry: exactly the files it
+    installs, each with its sha256. Hosting is redistribution, so the caller
+    asks only for redistributable entries. Fail closed.
     """
-    base_url = (mirror.get("base_url") or "").strip()
     if not base_url.startswith("https://"):
-        raise ValueError(f"mirror for {model_id}: base_url must be https ({base_url!r})")
-    files = mirror.get("files") or []
-    if not files:
-        raise ValueError(f"mirror for {model_id}: needs at least one file")
-    normalized = []
-    for file in files:
-        name = (file.get("name") or "").strip()
-        if not _safe_relative_path(name):
-            raise ValueError(f"mirror for {model_id}: unsafe file name {name!r}")
-        sha256 = (file.get("sha256") or "").strip().lower()
-        if not _SHA256_HEX.fullmatch(sha256):
-            raise ValueError(
-                f"mirror for {model_id}: file {name!r} needs a sha256 hex digest"
-            )
-        size = file.get("bytes")
-        if not isinstance(size, int) or size <= 0:
-            raise ValueError(f"mirror for {model_id}: file {name!r} needs positive bytes")
-        normalized.append({"name": name, "sha256": sha256, "bytes": size})
-    return {"base_url": base_url.rstrip("/"), "files": normalized}
+        raise ValueError(f"mirror_base_url must be https ({base_url!r})")
+    files = []
+    for file in install_files(entry):
+        if not file.get("sha256") or not file.get("size"):
+            raise ValueError(f"{entry['id']}: {file['name']} needs a sha256 and a size to be hosted")
+        files.append({"name": file["name"], "sha256": file["sha256"], "bytes": file["size"]})
+    return {"base_url": f"{base_url.rstrip('/')}/{entry['id']}", "files": files}
 
 
 def exact_size_bytes(source: Dict[str, Any]) -> Optional[int]:
@@ -279,10 +266,6 @@ def _non_commercial_allowlist(
             raise ValueError(
                 f"non_commercial_auto {model_id!r} may not be in the core tier: "
                 "non-commercial models install only with the full set")
-        if model_id in (overrides.get("mirrors") or {}):
-            raise ValueError(
-                f"non_commercial_auto {model_id!r} may not carry a mirror stanza: "
-                "it is not redistributable, so it downloads from upstream only")
         validated[model_id] = reason.strip()
     return validated
 
@@ -316,21 +299,23 @@ def _entry(
         # Exact bytes when the pin knows them; the catalog estimate otherwise.
         "size_bytes": exact if exact is not None else (approx or 0),
     }
-    if manifest_only:
-        entry["manifest_only"] = True
+    if source["kind"] == "url" or manifest_only:
+        # A direct file's on-disk extension follows its format.
         if record.get("format"):
             entry["format"] = record["format"]
+    if manifest_only:
+        entry["manifest_only"] = True
     if non_commercial:
         # Allowlisted (non_commercial_auto): downloaded from upstream on the
         # user's behalf, never bundled or mirrored; the app labels it.
         entry["non_commercial"] = True
     if repin.get("reason"):
         entry["repin_reason"] = repin["reason"]
-    mirror = (overrides.get("mirrors") or {}).get(model_id)
-    if mirror is not None:
-        # Only reached for redistributable records (build partitions first);
-        # unknown/non-auto mirror keys are refused in build_provision_manifest.
-        entry["mirror"] = _validate_mirror(model_id, mirror)
+    base_url = overrides.get("mirror_base_url")
+    if base_url and not non_commercial and install_files(entry):
+        entry["mirror"] = _mirror(entry, base_url)
+        # The original host may want a sign-in; our copy does not.
+        entry["gated"] = False
     return entry
 
 
@@ -402,16 +387,6 @@ def build_provision_manifest(
     total = sum(e["approx_bytes"] or 0 for e in auto_set)
     auto_ids = {e["id"] for e in auto_set}
 
-    # A mirror stanza for anything outside the redistributable auto-set is a
-    # licensing error, not a no-op: hosting those weights on the VS mirror
-    # would be unlicensed redistribution (FLUX-nc, CMU OpenPose, typos alike).
-    # Allowlisted non-commercial members are refused earlier, by name.
-    unknown_mirrors = set(overrides.get("mirrors") or {}) - auto_ids
-    if unknown_mirrors:
-        raise ValueError(
-            "mirror overrides exist for models outside the redistributable "
-            f"auto-set: {sorted(unknown_mirrors)}"
-        )
     unknown_pins = set(overrides.get("pins") or {}) - auto_ids
     if unknown_pins:
         raise ValueError(f"pins exist for ids outside the auto-set: {sorted(unknown_pins)}")
@@ -436,6 +411,39 @@ def manifest_pins(manifest: Dict[str, Any]) -> Dict[str, List[Dict[str, Any]]]:
         for entry in manifest.get("auto_set") or []
         if (entry.get("source") or {}).get("snapshots")
     }
+
+
+def install_files(entry: Dict[str, Any], fmt: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Every file of one entry as ``{name, size, sha256|git_oid}``, named
+    relative to the folder it installs into (foundry/layout.py)."""
+    source = entry.get("source") or {}
+    if source.get("kind") == "url":
+        return [{
+            "name": direct_filename(entry["id"], fmt or entry.get("format")),
+            "size": source.get("size"),
+            "sha256": source.get("sha256"),
+        }]
+    files = []
+    for snapshot in source.get("snapshots") or []:
+        subdir = snapshot.get("subdir") or ""
+        for pinned in snapshot["files"]:
+            anchor = {key: pinned[key] for key in ("size", "sha256", "git_oid") if key in pinned}
+            files.append({"name": f"{subdir}/{pinned['path']}" if subdir else pinned["path"], **anchor})
+    return files
+
+
+def install_layouts(
+    manifest: Dict[str, Any], models_dir: str
+) -> Dict[str, Tuple[str, List[str]]]:
+    """model_id -> (folder, file names inside it) for every pinned entry: what
+    must be on disk before the model may read as installed."""
+    layouts: Dict[str, Tuple[str, List[str]]] = {}
+    for entry in manifest.get("auto_set") or []:
+        names = [file["name"] for file in install_files(entry)]
+        if names:
+            layouts[entry["id"]] = (
+                target_dir(models_dir, entry["id"], entry.get("artifact_type")), names)
+    return layouts
 
 
 def manifest_only_records(manifest: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:

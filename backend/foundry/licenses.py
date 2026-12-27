@@ -1,7 +1,7 @@
-"""#34 installer: license classification for bundle / mirror redistribution.
+"""#34 installer: license classification for bundling and hosting.
 
 Bundling model weights into the installer - or hosting them on the Vision
-Studio mirror - is *redistribution*, and every model keeps its own license.
+Studio server - is *redistribution*, and every model keeps its own license.
 This module maps each license id used in ``verified-catalog.json`` to a
 redistribution posture.
 

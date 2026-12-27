@@ -1,0 +1,62 @@
+name: Host models
+
+# Keeps the Vision Studio model server (Cloudflare R2, models/<id>/) in step with
+# the provision manifest, so the app never has to send a user to another host.
+# Adds missing files only; see scripts/host-models.cjs and docs/R2-DELIVERY.md.
+# Release branches count too: files must be there before a build that names them.
+on:
+  push:
+    branches: [main, "release/**"]
+    paths:
+      - backend/foundry/provision-manifest.json
+      - backend/foundry/license-texts.json
+      - backend/licenses/models/**
+      - scripts/host-model*
+      - .github/workflows/host-models.yml
+  workflow_dispatch:
+
+concurrency:
+  group: host-models
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      models: ${{ steps.list.outputs.models }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - id: list
+        run: echo "models=$(node scripts/host-models.cjs --list)" >> "$GITHUB_OUTPUT"
+
+  host:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        model: ${{ fromJSON(needs.plan.outputs.models) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Upload what is missing
+        env:
+          MODEL: ${{ matrix.model }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: node scripts/host-models.cjs --model "$MODEL"

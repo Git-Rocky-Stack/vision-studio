@@ -25,7 +25,9 @@ _PREAMBLE = (
     "`LICENSE`, shipped with the application). The application additionally "
     "bundles the runtime "
     "dependencies and provisions the AI models listed below; each retains its "
-    "own license, linked here in accordance with its terms.\n\n"
+    "own license, linked here in accordance with its terms. The full license "
+    "text of every model Vision Studio hosts ships with the application in "
+    "`licenses/models` and sits beside the hosted files.\n\n"
     "The FLUX.1 [dev] models (non-commercial license) and LTX-Video are NOT "
     "provisioned - they remain optional, user-initiated installs through the "
     "in-app Foundry."
@@ -33,7 +35,7 @@ _PREAMBLE = (
 
 _NON_COMMERCIAL_INTRO = (
     "The full install downloads the models below from their upstream source on "
-    "your behalf. Vision Studio does not bundle or mirror them, and their "
+    "your behalf. Vision Studio does not bundle or host them, and their "
     "licenses restrict how they may be used."
 )
 
