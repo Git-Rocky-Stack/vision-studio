@@ -42,7 +42,7 @@ function makeJob(overrides: Partial<DownloadJob> = {}): DownloadJob {
   return {
     model_id: 'd1',
     status: 'downloading',
-    progress: 10,
+    progress: 0.1,
     speed: 0,
     eta: null,
     total_bytes: 0,

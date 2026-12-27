@@ -46,12 +46,15 @@ class ProgressSink:
 
     def add(self, n: int) -> None:
         """Account ``n`` newly-transferred bytes. Raises on cooperative cancel."""
-        if self._cancel_event is not None and self._cancel_event.is_set():
-            raise DownloadCancelledError("download cancelled")
+        self.raise_if_cancelled()
         if n <= 0:
             return
         self._inflight_bytes += int(n)
         self._update_speed(int(n))
+
+    def raise_if_cancelled(self) -> None:
+        if self._cancel_event is not None and self._cancel_event.is_set():
+            raise DownloadCancelledError("download cancelled")
 
     def finish_file(self) -> None:
         """Mark the current file complete; fold its size into completed bytes."""
@@ -127,6 +130,10 @@ def make_tqdm_class(sink: "ProgressSink") -> type:
     NOT inject ``disable`` or ``name`` (verified in Spike A), so we force
     ``disable=True`` ourselves to suppress any terminal bar while still
     receiving every ``update(n)``.
+
+    For a Xet file hf reports two counts: bytes received and bytes written. It
+    opens a second bar for the received bytes unless the class has an
+    ``update_transfer`` method. This one has, so a file is counted once.
     """
     base = _tqdm_base()
 
@@ -142,6 +149,14 @@ def make_tqdm_class(sink: "ProgressSink") -> type:
         def update(self, n=1):
             sink.add(n)
             return super().update(n)
+
+        def update_transfer(self, n=1):
+            # Received bytes are not progress, but a pause must not wait for
+            # the next write to disk.
+            sink.raise_if_cancelled()
+
+        def set_transfer_postfix_str(self, *args, **kwargs):
+            """hf's rate text for the received bytes; nothing is shown here."""
 
         def close(self):
             sink.finish_file()

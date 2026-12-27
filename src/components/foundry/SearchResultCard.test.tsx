@@ -57,6 +57,14 @@ describe('SearchResultCard', () => {
     delete (window as unknown as { electron?: unknown }).electron;
   });
 
+  it('shows a running download as a percentage', () => {
+    const result = makeResult();
+    useAppStore.setState({ downloads: { [result.id]: makeJob({ model_id: result.id, progress: 0.42 }) } });
+    render(<SearchResultCard result={result} />);
+
+    expect(screen.getByText('Downloading 42%')).toBeInTheDocument();
+  });
+
   it('acquires a clean result directly', () => {
     const enqueueDownload = vi.fn();
     useAppStore.setState({ enqueueDownload, downloads: {} } as never);

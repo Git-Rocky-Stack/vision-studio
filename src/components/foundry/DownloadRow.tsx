@@ -42,7 +42,7 @@ export function DownloadRow({ job, modelName }: DownloadRowProps) {
     if (job.gate_url) void window.electron?.app?.openExternal(job.gate_url);
   };
 
-  const progress = Math.max(0, Math.min(100, Math.round(job.progress)));
+  const progress = Math.max(0, Math.min(100, Math.round(job.progress * 100)));
   const speed = job.status === 'downloading' ? formatSpeed(job.speed) : '';
   const eta = job.status === 'downloading' ? formatEta(job.eta) : '';
   const isActive = ACTIVE_STATUSES.has(job.status);

@@ -2,6 +2,7 @@ import pathlib
 import sys
 import threading
 import unittest
+from types import SimpleNamespace
 
 BACKEND_ROOT = pathlib.Path(__file__).resolve().parents[1]
 if str(BACKEND_ROOT) not in sys.path:
@@ -160,6 +161,38 @@ class MakeTqdmClassTests(unittest.TestCase):
         bar.close()
         self.assertTrue(bar.closed)
         self.assertAlmostEqual(sink.progress, 100 / 200)  # folded into completed
+
+
+class XetReporterContractTests(unittest.TestCase):
+    """huggingface_hub's own Xet reporter drives our bar class, with real tqdm."""
+
+    def _reporter(self, sink, total):
+        from huggingface_hub.utils._xet_progress_reporting import XetDownloadProgressReporter
+        return XetDownloadProgressReporter(
+            reconstruction_desc="file", total=total, log_level=20,
+            tqdm_class=telemetry_module.make_tqdm_class(sink))
+
+    @staticmethod
+    def _report(written, received, total):
+        return SimpleNamespace(
+            total_bytes_completed=written, total_transfer_bytes_completed=received,
+            total_bytes_completion_rate=1.0, total_transfer_bytes_completion_rate=1.0,
+            total_bytes=total)
+
+    def test_received_and_written_bytes_are_not_counted_twice(self):
+        sink = ProgressSink(total_bytes=1000)
+        with self._reporter(sink, 1000) as reporter:
+            reporter.update_progress(self._report(400, 500, 1000))
+            self.assertAlmostEqual(sink.progress, 0.40)
+        self.assertAlmostEqual(sink.progress, 1.0)
+
+    def test_a_pause_stops_the_download_while_only_network_bytes_arrive(self):
+        event = threading.Event()
+        sink = ProgressSink(total_bytes=1000, cancel_event=event)
+        reporter = self._reporter(sink, 1000)
+        event.set()
+        with self.assertRaises(DownloadCancelledError):
+            reporter.update_progress(self._report(0, 100, 1000))
 
 
 if __name__ == "__main__":

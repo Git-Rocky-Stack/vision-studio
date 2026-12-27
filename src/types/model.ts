@@ -98,6 +98,7 @@ export type DownloadStatus =
 export interface DownloadJob {
   model_id: string;
   status: DownloadStatus;
+  /** 0 to 1. */
   progress: number;
   speed: number;
   eta: number | null;

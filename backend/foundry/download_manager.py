@@ -315,7 +315,19 @@ class DownloadManager:
         return job
 
     def list_jobs(self) -> List[DownloadJob]:
+        for model_id in list(self._sinks):
+            self._refresh_progress(model_id)
         return list(self._jobs.values())
+
+    def _refresh_progress(self, model_id: str) -> None:
+        """Copy a running job's live byte count onto the job. The workers do it
+        only between files, and most models are one file."""
+        job, sink = self._jobs.get(model_id), self._sinks.get(model_id)
+        if job is None or sink is None or job.status != "downloading":
+            return
+        job.progress = sink.progress
+        job.speed = sink.speed
+        job.eta = sink.eta
 
     def pause(self, model_id: str) -> Optional[DownloadJob]:
         """Cooperatively pause: signal cancel, keep partials for resume.
@@ -970,6 +982,9 @@ class DownloadManager:
     # -- lifecycle handlers (cancel/pause fleshed out in Tasks 6-8) --------
     def _handle_cancellation(self, model_id: str) -> None:
         job = self._jobs[model_id]
+        self._refresh_progress(model_id)
+        job.speed = 0.0
+        job.eta = None
         if self._intent.get(model_id) == "pause":
             job.status = "paused"  # KEEP .incomplete partials for resume
         else:

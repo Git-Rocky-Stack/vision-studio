@@ -52,6 +52,8 @@ video and control layers. Curated release notes:
   to the local engine and failed.
 - **Timeline runs use the LoRAs, acceleration settings, denoising strength and
   Start Frame** set in Generate. They were left out without a message.
+- **Model downloads show their progress.** A model that is one large file stayed at
+  0% with no speed until it finished, and the Foundry list showed 1% at most.
 - **Retakes work for any range up to 10 seconds.**
 - **Control layer Start Step and End Step work.** The panel takes 0 to 100, but
   the numbers went to the backend unchanged and it takes 0 to 1, so almost every
