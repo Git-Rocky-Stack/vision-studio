@@ -222,8 +222,9 @@ sha256 must match the official one, so a different file cannot get through.
 1. Edit the catalog and the pins, then rebuild from `backend/`:
    `venv/Scripts/python.exe -m foundry.provisioning` (`foundry` is a package under
    `backend/`, so it does not resolve from the repository root).
-2. Push to a release branch and wait for **Host models** to pass. A build must not
-   ship before that: its users would fall back to the original publisher.
+2. Push to a release branch and wait for **Host models** to pass. The
+   release workflow checks the public addresses first and stops if a file is
+   missing: its users would fall back to the original publisher.
 3. A changed file under the same name is refused, because released versions still
    ask for the old one. Give it a new name or a new model id.
 

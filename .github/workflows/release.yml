@@ -40,6 +40,11 @@ jobs:
 
       - run: npm ci
 
+      - name: Every model file is on our server
+        # The app downloads models from there first. A release naming a file that
+        # is missing would send its users to another host (docs/R2-DELIVERY.md).
+        run: node scripts/host-models.cjs --verify
+
       - name: Install backend test dependencies
         run: pip install --require-hashes -r backend/requirements/dev-windows.txt
 
