@@ -2,7 +2,7 @@
 
 All notable changes to Vision Studio will be documented in this file.
 
-## [4.0.2] - Unreleased
+## [4.0.2] - 2026-12-26
 
 Prompt weights on the built-in engine, and fixes across the timeline, settings,
 video and control layers. Curated release notes:

@@ -8,12 +8,15 @@
 
 A professional AI-powered desktop application for image and video generation, free and open source under the [MIT license](LICENSE). No cloud required - generation runs locally on your own GPU by default, and the hosted OpenRouter and Hugging Face routes are opt-in, with your own key. No subscription.
 
-> **Latest published release: v4.0.1.** **Upcoming release: v4.0.2** (in testing, not yet published) - see [What's New](#whats-new) and the [release notes](docs/release-notes/v4.0.2.md); features below marked *(4.0.1)* are new in that release. Download at **[vision-studio-x.com/download](https://vision-studio-x.com/download)**.
+> **Current release: v4.0.2** - see [What's New](#whats-new) and the [release notes](docs/release-notes/v4.0.2.md); features below marked *(4.0.1)* arrived with that version. Download at **[vision-studio-x.com/download](https://vision-studio-x.com/download)**.
 
 ## What's New
 
 ### New in 4.0.2
 
+- **No accounts for models** - every model in the setup screen downloads without a Hugging Face account, Stable Diffusion 3.5 and FLUX.1 [schnell] included
+- **Installed models work offline** - a render no longer needs the internet
+- **Stable Video Diffusion on 8 GB cards** - every run failed there before
 - **Prompt weights** - `(word:1.3)`, `(word)` and `[word]` now work on the built-in engine, in the prompt and the negative prompt
 - **CLIP Skip** - works for SD 1.5 models
 - **Timeline runs use every setting** - LoRAs, acceleration, denoising strength and the Start Frame were left out
