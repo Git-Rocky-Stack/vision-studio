@@ -40,7 +40,7 @@ runs as a single instance: opening it again brings the window that is already
 open to the front.
 
 Plan for the disk space the models need as well as the app: the full first-run
-model set is about 248 GB (see [section 2](#2-first-run-the-model-library)).
+model set is about 162 GB (see [section 2](#2-first-run-the-model-library)).
 8 GB of RAM is the minimum; 16 GB and an NVIDIA GPU with 8 GB or more of VRAM, or
 an Apple M-series chip, are recommended. NVIDIA cards must be Turing (RTX 20 /
 GTX 16 series) or newer, RTX 50-series included, with driver 580 or newer;
@@ -98,8 +98,8 @@ build supports reads **Unsupported GPU, runs on CPU** with the card's name.
 
 ### What the first-run set contains
 
-The set is 35 entries (34 library models plus the AI Director's text embedder), about 248 GB in total, every one installed from its pinned
-upstream source and checked against its recorded hash before use:
+The set is 35 entries (34 library models plus the AI Director's text embedder), about 162 GB in total. Every
+file is checked against its recorded hash before use:
 
 - **Image:** Stable Diffusion 1.5, Stable Diffusion XL (base and refiner),
   Stable Diffusion 3.5 Large and Medium, FLUX.1 [schnell], plus the SD 1.5 and
@@ -117,7 +117,7 @@ upstream source and checked against its recorded hash before use:
   (see [AI Director](#ai-director)).
 
 Download sizes on the setup screen are in binary units, so the whole set on a
-fresh install reads 230.5 GB - the same ~248 GB, counted in GiB.
+fresh install reads 150.7 GB - the same ~162 GB, counted in GiB.
 
 ### Non-commercial: the OpenPose annotator
 
@@ -190,23 +190,18 @@ your models with what is left to download:
 Every download also checks free space for itself, so a drive that fills up
 part-way stops that download with an error rather than corrupting it.
 
-### Gated models: Stable Diffusion 3.5
+### Where the models come from
 
-Stable Diffusion 3.5 Large and Medium are in the set but are gated on Hugging
-Face: you need a free Hugging Face account, an access token, and to accept each
-model's licence. The setup screen says so before you start.
+The models in the set download from the Vision Studio server
+(`models.vision-studio-x.com`). You need no account, no token and no sign-in, for
+Stable Diffusion 3.5 and FLUX.1 [schnell] too. If the server cannot deliver a
+file, the app tries the model's original publisher. An interrupted download
+continues where it stopped, also after a restart. After installing, a model
+renders without an internet connection.
 
-1. Create a token on huggingface.co (Settings > Access Tokens; read access is
-   enough).
-2. In Vision Studio, open **Foundry** and paste it into **Hugging Face token** at
-   the top, then click **Save**. "Saved" means it is stored encrypted and kept
-   for the next launch; "Saved until you quit" means your system offers no
-   encryption, so it is held in memory only.
-3. When a gated model's row shows **Accept license**, click it. Your browser opens
-   the model's page; accept the licence there, then return and retry: **Retry
-   failed** on the setup screen, or, for a model you acquired from Discover,
-   remove the failed job with **Cancel download** under **Library > Downloads**
-   and acquire it again.
+The one exception is the
+[OpenPose annotator](#non-commercial-the-openpose-annotator), which comes from
+its publisher and needs no account either.
 
 The Stability AI models install under the Stability AI Community License, which
 is free for individuals and organizations under $1M annual revenue; the setup
@@ -285,12 +280,24 @@ kernels support, so generation runs on the CPU.
 
 ### Getting a model that is not in the set
 
-1. **Foundry > Discover**, search Hugging Face (for example "FLUX.1-dev" or
+These come from their own publisher. Some are gated on Hugging Face, FLUX.1 [dev]
+among them: you need a free Hugging Face account, an access token, and to accept
+the model's licence.
+
+1. For a gated model, create a token on huggingface.co (Settings > Access Tokens;
+   read access is enough). Paste it into **Hugging Face token** at the top of the
+   Foundry and click **Save**. "Saved" means it is stored encrypted and kept for
+   the next launch; "Saved until you quit" means your system offers no
+   encryption, so it is held in memory only.
+2. **Foundry > Discover**, search Hugging Face (for example "FLUX.1-dev" or
    "LTX-Video").
-2. **Acquire** the result. If it is gated, the card shows **Accept license**:
-   accept it on Hugging Face (with your token saved in the Foundry header), remove
-   the failed job under **Library > Downloads**, then acquire again.
-3. When it shows **Installed**, it appears in the Generate panel's Model picker.
+3. **Acquire** the result. If it is gated, the card shows **Accept license**:
+   accept it in your browser, remove the failed job with **Cancel download** under
+   **Library > Downloads**, then acquire again.
+4. When it shows **Installed**, it appears in the Generate panel's Model picker.
+
+FLUX.1 [dev] and FLUX.1 Fill use the text encoders and VAE that install with
+FLUX.1 [schnell], so install that one too.
 
 ## 4. Your first image
 
@@ -313,14 +320,36 @@ kernels support, so generation runs on the CPU.
 Defaults, under **Advanced**: 25 sampling steps (1 to 50), CFG scale 7.5 (1 to
 20), scheduler **Euler a**, and seed **-1** (a new random seed each run). Type a
 fixed seed to make a run repeatable; **Random** fills in a new one. **CLIP Skip**
-is on the panel but is not connected to generation yet: 1 and 2 give the same
-result. For video: duration 5 s at 24 fps, subject to the
+is for SD 1.5 models: 2 reads the prompt from the layer before the last, which
+many SD 1.5 checkpoints ask for. SDXL always works that way, and other models
+have no such setting. For video: duration 5 s at 24 fps, subject to the
 [clip length limits](#video).
 
 Before a local run the **Run Readiness** check at the bottom of the panel tells
 you whether the model is installed and how it fits your GPU. If the run is
 likely to run out of VRAM, the **over-budget dialog** opens instead of letting
 it fail half-way - see [Over budget](#over-budget).
+
+### Prompt weights
+
+Marks in a prompt or negative prompt make a word count for more or less:
+
+| You type | Weight |
+| --- | --- |
+| `(word:1.3)` | 1.3, or any number from 0.1 to 2.0 |
+| `(word)` | 1.1 |
+| `[word]` | 0.9 |
+
+Marks can hold several words, and marks inside marks multiply: `((word))` is
+1.21. A higher or lower number is taken as 2.0 or 0.1. For a bracket that is part
+of the text, type `\(`, `\)`, `\[` or `\]`.
+
+Weights work on the built-in engine, for still images and for AnimateDiff and
+LTX Video, and through ComfyUI. OpenRouter and Hugging Face read the marks as
+plain text. **Studio** highlights each weighted part as you type.
+
+FLUX models react mostly to lower weights. To favour the apple there, type
+`a red apple and a (green pear:0.3)` instead of raising the apple.
 
 ### Where results land
 
@@ -370,7 +399,8 @@ With more than one branch, tabs switch between them and **Delete** removes the
 current branch after asking. That removes history only: the files stay in Assets.
 The 300 most recent iterations, plus the ones you pinned, are kept across a
 restart. **Panel**, **Timeline** and **Overlay** choose how the history is drawn;
-Overlay draws it over the [Story](#story) tab canvas.
+Overlay draws it over the canvas, which takes the place of the timeline preview
+on the Stage while it is on, and over the [Story](#story) tab canvas.
 
 ### Style presets
 
@@ -384,8 +414,8 @@ choosing the style again no longer finds it, and you delete it by hand.
 
 **Add Style** saves your own: a **Name** and a **Prompt modifier**, the text it adds.
 Two styles cannot share a name. Yours appear in a **Custom** group at the top and
-are kept across a restart. **Remove**, next to a custom style, deletes it without
-asking; wording it already added stays in the prompt, so take the style off first.
+are kept across a restart. **Remove**, next to a custom style, asks first; if the
+style is applied, its wording leaves the prompt with it.
 **Studio** offers built-in styles only.
 
 ### Video
@@ -396,13 +426,17 @@ duration and frame-rate controls.
 
 - **Stable Video Diffusion** animates a still image: set a **Start Frame**, or
   attach a reference image under **Reference Inputs**, first (the panel warns
-  until you do).
+  until you do). A Start Frame is a PNG, JPEG or WebP image of up to 24 MB.
+  On an 8 GB card choose **16:9**, which at **Ultra** is the 1024 x 576 the model
+  was made for. A 1024 x 1024 clip only just fits there, and is several times
+  slower when another program is using the GPU.
 - **AnimateDiff** works from a prompt and ignores a Start Frame.
 - **LTX Video** works from a prompt, once you have downloaded it, and also
   ignores a Start Frame.
 
 You can ask for 1 to 10 seconds at 12, 16, 24 or 30 fps, but each model has a
-frame limit on the local engine, and a longer request is cut to it:
+frame limit on the local engine, and a longer request is cut to it. The panel
+warns you, with the length you will get, when that happens:
 
 | Model | Frame limit | Longest clip at 24 fps | At 12 fps |
 |-------|-------------|------------------------|-----------|
@@ -421,7 +455,7 @@ written as MP4.
 - **Reference images for a still** are also layers on the **Control** tab: choose
   **Add Reference Layer**, put the full path of an image file in **Source Path**,
   and draw a mask. One visible reference layer runs image-to-image over the whole
-  frame, controlled by **Denoising strength** (0 to 1, default 0.75; lower stays
+  frame, controlled by **Denoising strength** (0.05 to 1, default 0.75; lower stays
   closer to the source); two or more condition the render through IP-Adapter
   (SD 1.5, SDXL, and FLUX.1 [dev] once downloaded).
 - **Reference Inputs** on the Generate panel (Current Run, the active scene, or
@@ -633,8 +667,7 @@ click **Send to Edit**. For a video, **Extract to Edit** takes the current frame
 #### Text
 
 Type under **Content**, set the look, and choose **Add Text**. The text lands in the
-centre of the image as its own layer. The Text tool (X) only changes the pointer; it
-does not place text.
+centre of the image as its own layer. The Text tool (X) opens this tab.
 
 | Control | Range |
 |---------|-------|
@@ -758,9 +791,11 @@ video and audio tracks.
   one.
 - **Retakes**: select a video clip and choose **Retake**, mark the part to redo
   with **In** and **Out**, choose **Create**, then **Done**. **Generate Retake**
-  in the clip inspector makes a new take, and each take offers **Accept** and
-  **Reject**; **Revert** goes back to the original. Clips that were generated
+  in the clip inspector makes a new take of up to 10 seconds, and each take
+  offers **Accept** and **Reject**; **Revert** goes back to the original. Clips that were generated
   also offer **Regenerate In Place**, **Create Variant** and **Extend Shot**.
+  For a clip made on OpenRouter or HuggingFace while your account now runs
+  locally, they first ask whether to run there again or on your local model.
 - **Export MP4** renders the sequence (or its range) to H.264 video with AAC
   audio. Export runs on the local engine, so it needs the backend running.
 

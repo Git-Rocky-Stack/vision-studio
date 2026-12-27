@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -58,6 +58,22 @@ describe('NavBar', () => {
     await user.click(screen.getByRole('tab', { name: 'Workflows' }));
 
     expect(useAppStore.getState().activeTab).toBe('workflows');
+  });
+
+  it('does not take focus back from a field focused right after the click', async () => {
+    render(
+      <>
+        <NavBar />
+        <textarea aria-label="Prompt" />
+      </>,
+    );
+
+    // Not user.click: it waits long enough for the frame to pass.
+    fireEvent.click(screen.getByRole('tab', { name: 'Generate' }));
+    screen.getByLabelText('Prompt').focus();
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
+    expect(screen.getByLabelText('Prompt')).toHaveFocus();
   });
 
   it('sets the default sub-mode when switching tabs', async () => {

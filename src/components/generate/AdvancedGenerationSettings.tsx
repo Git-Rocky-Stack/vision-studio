@@ -90,6 +90,10 @@ export function AdvancedGenerationSettings() {
             </button>
           ))}
         </div>
+        <p className="type-caption">
+          For SD 1.5 models. SDXL always reads prompts the way 2 does, and other models have no such
+          setting.
+        </p>
       </div>
 
       <div className="space-y-1.5">

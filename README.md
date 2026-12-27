@@ -8,9 +8,21 @@
 
 A professional AI-powered desktop application for image and video generation, free and open source under the [MIT license](LICENSE). No cloud required - generation runs locally on your own GPU by default, and the hosted OpenRouter and Hugging Face routes are opt-in, with your own key. No subscription.
 
-> **Current release: v4.0.1** - see [What's New](#whats-new) and the [release notes](docs/release-notes/v4.0.1.md); features below marked *(4.0.1)* are new in it. Download at **[vision-studio-x.com/download](https://vision-studio-x.com/download)**.
+> **Current release: v4.0.2** - see [What's New](#whats-new) and the [release notes](docs/release-notes/v4.0.2.md); features below marked *(4.0.1)* arrived with that version. Download at **[vision-studio-x.com/download](https://vision-studio-x.com/download)**.
 
 ## What's New
+
+### New in 4.0.2
+
+- **No accounts for models** - every model in the setup screen downloads without a Hugging Face account, Stable Diffusion 3.5 and FLUX.1 [schnell] included
+- **Installed models work offline** - a render no longer needs the internet
+- **Stable Video Diffusion on 8 GB cards** - every run failed there before
+- **Prompt weights** - `(word:1.3)`, `(word)` and `[word]` now work on the built-in engine, in the prompt and the negative prompt
+- **CLIP Skip** - works for SD 1.5 models
+- **Timeline runs use every setting** - LoRAs, acceleration, denoising strength and the Start Frame were left out
+- **The app always starts** - a settings file it cannot read no longer stops it, and a locked keychain changes nothing
+- **Start Frame takes an ordinary image** - PNG, JPEG or WebP, up to 24 MB
+- **Exact video sizes** - exports are no longer rounded to a multiple of 16
 
 ### New in 4.0.1
 
@@ -31,7 +43,7 @@ A professional AI-powered desktop application for image and video generation, fr
 - **RTX 50-series support** - PyTorch 2.14 on CUDA 13.2, for RTX 20 / GTX 16 cards and newer
 - **Jobs that survive a restart** - generation jobs outlive a backend restart, and a crashed backend restarts itself
 
-Full details: [4.0.1 notes](docs/release-notes/v4.0.1.md), [3.5.0 notes](docs/release-notes/v3.5.0.md) and the [changelog](CHANGELOG.md).
+Full details: [4.0.2 notes](docs/release-notes/v4.0.2.md), [4.0.1 notes](docs/release-notes/v4.0.1.md), [3.5.0 notes](docs/release-notes/v3.5.0.md) and the [changelog](CHANGELOG.md).
 
 ## Screenshots
 
@@ -118,8 +130,8 @@ Full details: [4.0.1 notes](docs/release-notes/v4.0.1.md), [3.5.0 notes](docs/re
 1. Download for your platform from **[vision-studio-x.com/download](https://vision-studio-x.com/download)** - Windows x64, macOS on Apple Silicon, or Linux x64
 2. Run the installer. The AI backend (PyTorch, diffusers, CUDA/MPS) is bundled - there is nothing extra to install. The backend can take a few minutes to start, longest on first launch
 3. Windows builds are code-signed from 3.5.0 on (publisher **Sharif Elsalaymeh**); if SmartScreen still shows "Windows protected your PC" with that publisher while the new signature builds reputation, or for an unsigned build before 3.5.0, click **More info -> Run anyway**. macOS builds are not yet notarized. On macOS 15 or later, try to open the app once, then choose **Open Anyway** under **System Settings > Privacy & Security**; on macOS 14, **right-click -> Open**. On Linux, `chmod +x` the AppImage
-4. On first launch, install starter models (the full set is 34 models, about 248 GB; the app shows 230.5 GB because it counts in GiB) or skip them and download only the models you want through the in-app **Foundry** (~2-24 GB per model, consent-gated) - then start creating
-5. **FLUX.1 [dev] and LTX Video are not in the starter set.** Their licences do not allow Vision Studio to install them for you, so FLUX.1 [dev] (with its Fill, ControlNet Union and IP-Adapter companions) and LTX Video are manual downloads: search for them in **Foundry > Discover**, accept each licence on Hugging Face when the Foundry shows **Accept license**, and add your Hugging Face token at the top of the Foundry. The two Stable Diffusion 3.5 models *are* in the set, but are gated too - they need the same token and licence acceptance
+4. On first launch, install starter models (the full set is 34 models, about 162 GB; the app shows 150.7 GB because it counts in GiB) or skip them and download only the models you want through the in-app **Foundry** (up to 34 GB per model, consent-gated) - then start creating. They download from the Vision Studio server: no account or token needed
+5. **FLUX.1 [dev] and LTX Video are not in the starter set.** Their licences do not allow Vision Studio to install them for you, so FLUX.1 [dev] (with its Fill, ControlNet Union and IP-Adapter companions) and LTX Video are manual downloads: search for them in **Foundry > Discover**, accept each licence on Hugging Face when the Foundry shows **Accept license**, and add your Hugging Face token at the top of the Foundry.
 
 New to the app? The [User Guide](docs/USER_GUIDE.md) walks through install, first run, your first image and everything after it.
 
@@ -324,7 +336,7 @@ vision-studio/
 - Windows 11 / macOS 14 / Ubuntu 24.04
 - NVIDIA GPU with 8GB+ VRAM, or Apple M-series (runs on Metal/MPS)
 - 16 GB RAM
-- 275 GB free disk space to install the full first-run model set (about 248 GB) without a "Space is tight" warning; a few models need far less
+- 180 GB free disk space to install the full first-run model set (about 162 GB) without a "Space is tight" warning; a few models need far less
 
 macOS builds are **Apple Silicon (arm64) only** - PyTorch dropped macOS x64
 wheels at 2.3 - and need **macOS 14 or later**: the release
@@ -406,7 +418,7 @@ covers the rest, including where the logs are.
 
 ### Models not downloading
 - Check internet connection
-- Gated models (FLUX.1 [dev], Stable Diffusion 3.5): accept the license on Hugging Face (the Foundry's **Accept license** link opens it) and paste an access token into the Foundry header. It is saved encrypted and kept across launches, or kept until you quit where the OS offers no encryption (versions before 3.5.0 keep it only until you quit)
+- The starter models need no account. Gated models you find in Discover, such as FLUX.1 [dev], do: accept the license on Hugging Face (the Foundry's **Accept license** link opens it) and paste an access token into the Foundry header. It is saved encrypted and kept across launches, or kept until you quit where the OS offers no encryption (versions before 3.5.0 keep it only until you quit)
 - Or download the files yourself and add their folder with **Add folder** in the Foundry's library roots (a folder on a network share must be mapped to a drive letter first; `\\server\share` paths are refused)
 
 ## Testing

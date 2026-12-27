@@ -1,13 +1,15 @@
 {
-  "_comment": "#34 installer: human-readable names + canonical URLs for every license id that can appear in the auto-set: the redistribution-compatible licenses, plus the non-commercial license of each provision-overrides.json non_commercial_auto member (downloaded from upstream, never bundled or mirrored). 'licensor' names who grants commercial rights for a non-commercial license (THIRD-PARTY-LICENSES 'Non-commercial use only'). Non-redistributable models outside that allowlist never reach THIRD-PARTY-LICENSES.",
+  "_comment": "#34 installer: human-readable names + canonical URLs for every license id that can appear in the auto-set: the redistribution-compatible licenses, plus the non-commercial license of each provision-overrides.json non_commercial_auto member (downloaded from upstream, never bundled or hosted). 'licensor' names who grants commercial rights for a non-commercial license (THIRD-PARTY-LICENSES 'Non-commercial use only'). Non-redistributable models outside that allowlist never reach THIRD-PARTY-LICENSES.",
   "licenses": {
     "mit": {
       "name": "MIT License",
-      "url": "https://opensource.org/license/mit"
+      "url": "https://opensource.org/license/mit",
+      "text": "mit.txt"
     },
     "apache-2.0": {
       "name": "Apache License 2.0",
-      "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      "url": "https://www.apache.org/licenses/LICENSE-2.0",
+      "text": "apache-2.0.txt"
     },
     "bsd-3-clause": {
       "name": "BSD 3-Clause License",
@@ -15,24 +17,39 @@
     },
     "creativeml-openrail-m": {
       "name": "CreativeML Open RAIL-M License",
-      "url": "https://huggingface.co/spaces/CompVis/stable-diffusion-license"
+      "url": "https://huggingface.co/spaces/CompVis/stable-diffusion-license",
+      "text": "creativeml-openrail-m.txt"
     },
     "openrail": {
       "name": "Open RAIL-M License",
-      "url": "https://www.licenses.ai/"
+      "url": "https://www.licenses.ai/",
+      "text": "creativeml-openrail-m.txt"
     },
     "openrail++": {
       "name": "CreativeML Open RAIL++-M License",
-      "url": "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/blob/main/LICENSE.md"
+      "url": "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/blob/main/LICENSE.md",
+      "text": "openrail-plus-plus-m.txt"
     },
     "stabilityai-community": {
       "name": "Stability AI Community License",
-      "url": "https://stability.ai/community-license-agreement"
+      "url": "https://stability.ai/community-license-agreement",
+      "text": "stabilityai-community.txt",
+      "notice": "This Stability AI Model is licensed under the Stability AI Community License, Copyright © Stability AI Ltd. All Rights Reserved"
     },
     "openpose-cmu-noncommercial": {
       "name": "CMU OpenPose Non-Commercial License",
       "url": "https://github.com/CMU-Perceptual-Computing-Lab/openpose/blob/master/LICENSE",
       "licensor": "Carnegie Mellon University"
     }
+  },
+  "_model_texts_comment": "Full licence texts live in backend/licenses/models/ and travel with every hosted copy (LICENSE.txt beside the weights) and with the app. 'text' is the file for a licence; model_texts names a model's own file where its project states a copyright line or extra terms.",
+  "model_texts": {
+    "annotator-midas": "mit-midas.txt",
+    "edit-face-detection": "mit-facexlib.txt",
+    "edit-face-parsing": "mit-facexlib.txt",
+    "ip-adapter-encoder-clip-vit-l": "mit-openai-clip.txt",
+    "edit-realesrgan-x4plus": "bsd-3-clause-realesrgan.txt",
+    "edit-realesrgan-x4plus-anime": "bsd-3-clause-realesrgan.txt",
+    "edit-gfpgan-v14": "gfpgan.txt"
   }
 }

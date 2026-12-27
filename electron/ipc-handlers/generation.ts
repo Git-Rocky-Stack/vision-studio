@@ -38,6 +38,7 @@ import { runOpenRouterImageJob } from './runOpenRouterImageJob';
 import { createHuggingFaceImageJobStore } from './huggingfaceImageJobs';
 import { runHuggingFaceImageJob } from './runHuggingFaceImageJob';
 import {
+  HUGGINGFACE_VIDEO_LORA_UNSUPPORTED_MESSAGE,
   OPENROUTER_LORA_UNSUPPORTED_MESSAGE,
   validateHuggingFaceLoraDispatch,
 } from '../../shared/hostedLoraRouting';
@@ -520,6 +521,11 @@ on('generation:generate-video', async (_event, params) => {
   const providerOverride = params.__providerOverride ?? null;
   const effectiveVideoProvider = providerOverride ?? activeAccount?.preferences.videoGenerationProvider;
   if (activeAccount && effectiveVideoProvider === 'huggingface') {
+    // The hosted video contract has no adapter key: refused, never run without.
+    if (params.loras?.length) {
+      return { success: false, error: HUGGINGFACE_VIDEO_LORA_UNSUPPORTED_MESSAGE };
+    }
+
     if (!activeAccount.huggingFace.tokenStored) {
       return {
         success: false,

@@ -5,6 +5,12 @@ import userEvent from '@testing-library/user-event';
 import { TimelineClipInspector } from './TimelineClipInspector';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { useAppStore } from '@/store/appStore';
+import { ClipRouteChoiceError, runTimelineClipGeneration } from '@/features/timeline/runTimelineClipGeneration';
+
+vi.mock('@/features/timeline/runTimelineClipGeneration', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/features/timeline/runTimelineClipGeneration')>()),
+  runTimelineClipGeneration: vi.fn(),
+}));
 
 // The inspector always renders its delete confirm, so this counts its renders.
 vi.mock('@/components/ui/ConfirmDialog', async (importOriginal) => {
@@ -342,6 +348,94 @@ describe('TimelineClipInspector', () => {
     expect(
       useAppStore.getState().timelineClips.find((item) => item.id === clip.id)?.retakeRanges,
     ).toEqual([]);
+  });
+
+  it('names the LoRAs a clip repeats, and says which one a run left out', async () => {
+    const { clip } = seedTimelineFixture();
+    useAppStore.getState().upsertClipGenerationBinding({
+      id: 'binding-lora',
+      clipId: clip.id,
+      prompt: 'hero walks in',
+      negativePrompt: '',
+      model: 'ltx-video',
+      generationType: 'video',
+      settings: { loras: [{ id: 'lora-a', weight: 0.8 }] },
+      referenceSetIds: [],
+      variantIds: [],
+      lastRunSummary: null,
+    });
+    vi.mocked(runTimelineClipGeneration).mockResolvedValue({
+      cancelled: false,
+      clipId: clip.id,
+      outputAssetId: null,
+      bindingId: 'binding-lora',
+      retakeTakeId: null,
+      notices: ['The LoRA lora-a was left out of this run: it is not installed.'],
+    });
+    render(<TimelineClipInspector />);
+    const actions = screen.getByTestId('timeline-ai-actions');
+    expect(actions).toHaveTextContent('1 LoRA');
+
+    fireEvent.click(screen.getByTestId('timeline-ai-regenerate'));
+    expect(await within(actions).findByText(/lora-a was left out of this run/)).toBeInTheDocument();
+  });
+
+  describe('when a hosted clip has to be told where to run', () => {
+    const done = {
+      cancelled: false, clipId: null, outputAssetId: null, bindingId: null, retakeTakeId: null, notices: [],
+    };
+
+    async function openChoice() {
+      const { clip } = seedTimelineFixture();
+      useAppStore.getState().upsertClipGenerationBinding({
+        id: 'binding-hosted',
+        clipId: clip.id,
+        prompt: 'hero walks in',
+        negativePrompt: '',
+        model: 'google/gemini-2.5-flash-image',
+        generationType: 'image',
+        settings: { provider: 'openrouter' },
+        referenceSetIds: [],
+        variantIds: [],
+        lastRunSummary: null,
+      });
+      vi.mocked(runTimelineClipGeneration)
+        .mockReset()
+        .mockRejectedValueOnce(new ClipRouteChoiceError(['openrouter'], 'flux-dev'))
+        .mockResolvedValue(done);
+      render(<TimelineClipInspector />);
+      fireEvent.click(screen.getByTestId('timeline-ai-variant'));
+      return { clip, choice: await screen.findByTestId('timeline-ai-route-choice') };
+    }
+
+    it('asks, and repeats the same action on the hosted provider when told to', async () => {
+      const { clip, choice } = await openChoice();
+      expect(choice).toHaveTextContent(
+        'This clip was made on OpenRouter, and your account now runs locally. Run it there again, or locally with flux-dev.',
+      );
+
+      fireEvent.click(within(choice).getByRole('button', { name: 'Run on OpenRouter' }));
+
+      expect(runTimelineClipGeneration).toHaveBeenLastCalledWith(
+        expect.objectContaining({ operation: 'variant', clipId: clip.id, input: { providerOverride: 'openrouter' } }),
+      );
+      expect(screen.queryByTestId('timeline-ai-route-choice')).not.toBeInTheDocument();
+    });
+
+    it('repeats it with the named local model when told to', async () => {
+      const { choice } = await openChoice();
+      fireEvent.click(within(choice).getByRole('button', { name: 'Run Locally' }));
+      expect(runTimelineClipGeneration).toHaveBeenLastCalledWith(
+        expect.objectContaining({ operation: 'variant', input: { model: 'flux-dev' } }),
+      );
+    });
+
+    it('runs nothing when cancelled', async () => {
+      const { choice } = await openChoice();
+      fireEvent.click(within(choice).getByRole('button', { name: 'Cancel' }));
+      expect(screen.queryByTestId('timeline-ai-route-choice')).not.toBeInTheDocument();
+      expect(runTimelineClipGeneration).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('follows the playhead in its readout without re-rendering the panel', () => {

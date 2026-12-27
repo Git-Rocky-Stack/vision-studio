@@ -37,7 +37,8 @@ export function PromptArea({
   return (
     <div className="space-y-3">
       {/* Label row: the field name, its length, and the library actions. */}
-      <div className="flex items-center gap-2">
+      {/* Wraps at the default dock width once the count is there. */}
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <label htmlFor="prompt-input" className="mono-label text-text-body">
           Prompt
         </label>

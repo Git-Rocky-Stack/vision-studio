@@ -69,6 +69,8 @@ export interface GenerationDraft {
   model: string;
   scheduler: string;
   seed: number;
+  /** Set when the draft comes from a finished render; absent keeps the current choice. */
+  clipSkip?: number;
 }
 
 /**
@@ -195,6 +197,8 @@ export interface ImageGenerationRequestPayload {
   seed?: number;
   model?: string;
   scheduler?: string;
+  /** CLIP layer the prompt is read from, counted from the last (SD 1.5 only). */
+  clip_skip?: number;
   controlnet?: GenerationControlNetLayerPayload[];
   reference_images?: GenerationReferenceImageLayerPayload[];
   image_path?: string;

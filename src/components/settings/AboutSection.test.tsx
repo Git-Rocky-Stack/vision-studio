@@ -152,6 +152,13 @@ describe('AboutSection', () => {
       expect(screen.getByTestId('about-updates-check')).toBeDisabled();
     });
 
+    it('says why updates are off in an installed app, instead of claiming they run', async () => {
+      mountWithUpdater({ state: 'disabled', message: 'Automatic updates are off on macOS.' });
+
+      expect(await screen.findByText('Automatic updates are off on macOS.')).toBeInTheDocument();
+      expect(screen.queryByText(/run in the installed app/i)).not.toBeInTheDocument();
+    });
+
     it('renders the real download percent pushed by the status stream', async () => {
       mountWithUpdater();
       await waitFor(() => expect(statusCallback).not.toBeNull());

@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { HUGGINGFACE_VIDEO_LORA_UNSUPPORTED_MESSAGE } from '../../shared/hostedLoraRouting';
 
 type Handler = (event: unknown, ...args: any[]) => Promise<any>;
 
@@ -73,7 +74,7 @@ const { configureTrustedRendererLocation } = await import('./ipcSenderPolicy');
 const { TEST_RENDERER_ENTRY, TRUSTED_EVENT, UNTRUSTED_EVENT } = await import('./ipcTestHarness');
 configureTrustedRendererLocation({ rendererEntryFile: TEST_RENDERER_ENTRY, platform: 'linux' });
 
-const { setupGenerationHandlers, kickBackendWebSocket } = await import('./generation');
+const { configureGenerationHandlerServices, setupGenerationHandlers, kickBackendWebSocket } = await import('./generation');
 const { getBackendAuthToken } = await import('../services/backendAuth');
 
 async function invokeRaw(channel: string, event: unknown, ...args: unknown[]) {
@@ -401,6 +402,32 @@ describe('contract enforcement on generation channels', () => {
     } finally {
       harness.verified = true;
     }
+  });
+});
+
+describe('hosted video routing', () => {
+  function useAccount(account: unknown) {
+    configureGenerationHandlerServices({
+      userAccounts: { getActiveAccount: () => account } as never,
+      openRouter: null as never,
+      huggingFace: null as never,
+      outputRoots: null as never,
+    });
+  }
+  afterEach(() => useAccount(undefined));
+
+  it('refuses LoRAs on the HuggingFace route instead of running without them', async () => {
+    useAccount({
+      id: 'account-1',
+      preferences: { videoGenerationProvider: 'huggingface', huggingFaceVideoModel: 'Lightricks/LTX-Video' },
+      huggingFace: { tokenStored: true },
+    });
+    const request = { prompt: 'a wave', width: 512, height: 512, duration: 4, fps: 24 };
+
+    await expect(
+      invoke('generation:generate-video', { ...request, loras: [{ id: 'lora-a', weight: 1 }] }),
+    ).resolves.toEqual({ success: false, error: HUGGINGFACE_VIDEO_LORA_UNSUPPORTED_MESSAGE });
+    await expect(invoke('generation:generate-video', request)).resolves.toMatchObject({ success: true });
   });
 });
 

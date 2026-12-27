@@ -22,7 +22,8 @@ accept either modifier.
   Source: `src/utils/modalGuard.ts`.
 - **Panel shortcuts are live only while that panel is on screen.** The Canvas
   tab tools exist only on the Canvas tab. The generation canvas, with its zoom
-  and context-menu keys, is shown only on the Story tab. The
+  and context-menu keys, is shown on the Story tab, and on the Generate tab's
+  Stage while the iteration **Overlay** view is on. The
   Timeline keys exist only while the Generate tab shows its timeline workspace
   (the **Stage** centre view, which holds the playback preview with the
   timeline under it; not in Studio mode).
@@ -139,8 +140,9 @@ and the same letters then drive the mask tools instead.
 
 The centre canvas on the Story tab is the generation canvas
 (`src/components/layout/Canvas.tsx`), a different surface from the Canvas tab
-editor; it is the only tab that shows it (`CenterContent` in
-`src/components/layout/DockviewLayout.tsx`). Its keys skip text fields and are
+editor (`CenterContent` in `src/components/layout/DockviewLayout.tsx`). The
+Generate tab's Stage shows it too while the iteration **Overlay** view is on, and
+the same keys work there. Its keys skip text fields and are
 not triggered by Ctrl, Cmd or Alt chords.
 
 | Keys | Action | Where it is active | Source file |

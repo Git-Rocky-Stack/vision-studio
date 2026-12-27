@@ -256,11 +256,16 @@ BUNDLED_DATA: Tuple[Tuple[str, str], ...] = (
     ("foundry/provision-overrides.json", "foundry"),
     ("foundry/license-texts.json", "foundry"),
     ("foundry/runtime-licenses.json", "foundry"),
+    # Model layouts and tokenizers for single-file checkpoints: without them the
+    # first render of an installed SD 1.5, SDXL or FLUX model needs the internet.
+    ("pipeline_configs", "pipeline_configs"),
     ("services/retrieval/prompting_kb", "services/retrieval/prompting_kb"),
     # The bundled ffmpeg (imageio-ffmpeg) is GPL-3.0-or-later: its notice,
     # corresponding-source offer and the license text travel with every copy.
     ("licenses/FFMPEG-NOTICE.md", "licenses"),
     ("licenses/GPL-3.0.txt", "licenses"),
+    # The terms of the models our server hosts, for every user who downloads them.
+    ("licenses/models", "licenses/models"),
 )
 
 #: Modules main.spec excludes. None of them may be a runtime dependency:

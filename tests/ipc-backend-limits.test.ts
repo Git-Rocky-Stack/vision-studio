@@ -3,6 +3,13 @@ import path from 'path';
 import { describe, expect, it } from 'vitest';
 
 import { IPC_CONTRACT } from '../shared/ipcContract';
+import {
+  DENOISING_STRENGTH_MAX,
+  DENOISING_STRENGTH_MIN,
+  VIDEO_DURATION_MAX_SECONDS,
+  VIDEO_DURATION_MIN_SECONDS,
+  VIDEO_FRAME_LIMITS,
+} from '../src/features/generation/requestLimits';
 
 /**
  * The IPC contract must not admit what the backend refuses. A request the
@@ -26,6 +33,64 @@ const accepts = (channel: keyof typeof IPC_CONTRACT, args: unknown[]) =>
   IPC_CONTRACT[channel].request.safeParse(args).success;
 
 describe('IPC limits match the backend', () => {
+  it('the generation controls offer only what the request models accept', () => {
+    const range = (field: string) => {
+      const match = new RegExp(`\\b${field}: (?:int|float) = Field\\(\\s*default=[\\d.]+, ge=([\\d.]+), le=([\\d.]+)`).exec(mainPy);
+      if (!match) throw new Error(`backend bound not found: ${field}`);
+      return [Number(match[1]), Number(match[2])];
+    };
+    expect([DENOISING_STRENGTH_MIN, DENOISING_STRENGTH_MAX]).toEqual(range('denoising_strength'));
+    expect([VIDEO_DURATION_MIN_SECONDS, VIDEO_DURATION_MAX_SECONDS]).toEqual(range('duration'));
+  });
+
+  it('CLIP Skip is accepted over the same range on both sides', () => {
+    expect(mainPy).toMatch(/clip_skip: int = Field\(\s*default=1, ge=1, le=2/);
+    const request = { prompt: 'x', width: 512, height: 512, steps: 1, cfg_scale: 1 };
+    expect(accepts('generation:generate-image', [{ ...request, clip_skip: 2 }])).toBe(true);
+    expect(accepts('generation:generate-image', [{ ...request, clip_skip: 3 }])).toBe(false);
+    expect(accepts('generation:generate-image', [{ ...request, clip_skip: 0 }])).toBe(false);
+  });
+
+  describe('the Start Frame', () => {
+    const request = (image_path: string) => [{ prompt: 'waves', width: 1024, height: 576, duration: 4, fps: 24, image_path }];
+    const dataUrl = (mime: string, bytes: Buffer) => `data:${mime};base64,${bytes.toString('base64')}`;
+    const maxBytes = () =>
+      backendNumber(mainPy, /^MAX_START_FRAME_BYTES = (\d+) \* 1024 \* 1024$/m, 'MAX_START_FRAME_BYTES') * 1024 * 1024;
+
+    it('is accepted as the drop zone sends it: an ordinary image, inline', () => {
+      const png = readFileSync(path.join(repoRoot, 'public/s2.png'));
+      expect(png.length).toBeGreaterThan(4096);
+      expect(accepts('generation:generate-video', request(dataUrl('image/png', png)))).toBe(true);
+      expect(accepts('generation:generate-video', request(dataUrl('image/jpeg', png)))).toBe(true);
+      expect(accepts('generation:generate-video', request(dataUrl('image/webp', png)))).toBe(true);
+    });
+
+    it('is capped at the size the backend decodes', () => {
+      expect(accepts('generation:generate-video', request(dataUrl('image/jpeg', Buffer.alloc(maxBytes()))))).toBe(true);
+      expect(accepts('generation:generate-video', request(dataUrl('image/jpeg', Buffer.alloc(maxBytes() + 3))))).toBe(false);
+    });
+
+    it('is refused in a form the backend does not decode', () => {
+      expect(accepts('generation:generate-video', request('data:image/svg+xml;base64,AAAA'))).toBe(false);
+      expect(accepts('generation:generate-video', request('data:image/png,AAAA'))).toBe(false);
+      expect(accepts('generation:generate-video', request('data:text/html;base64,AAAA'))).toBe(false);
+    });
+
+    it('may still be a file path, with the path limit unchanged', () => {
+      expect(accepts('generation:generate-video', request('C:/outputs/frame.png'))).toBe(true);
+      expect(accepts('generation:generate-video', request('a'.repeat(4097)))).toBe(false);
+    });
+  });
+
+  it('the frame limits the panel warns about are the generator limits', () => {
+    const source = readFileSync(
+      path.resolve(__dirname, '../backend/utils/direct_video_generator.py'),
+      'utf-8',
+    );
+    const match = /VIDEO_FRAME_LIMITS = (\{[^}]*\})/.exec(source);
+    expect(JSON.parse(match![1])).toEqual(VIDEO_FRAME_LIMITS);
+  });
+
   it('models:search caps the query and page as GET /api/models/search does', () => {
     const maxQuery = backendNumber(mainPy, /\bq: str = Query\("", max_length=(\d+)\)/, 'search q max_length');
     const maxPage = backendNumber(mainPy, /\bpage: int = Query\(1, ge=1, le=(\d+)\)/, 'search page le');

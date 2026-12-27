@@ -7,6 +7,8 @@ from __future__ import annotations
 import random
 from typing import Dict, List, Optional, Tuple
 
+from utils.prompt_weights import comfy_prompt
+
 
 def _normalize_seed(seed: int | None) -> int:
     if seed is None or seed == -1:
@@ -29,6 +31,9 @@ COMFY_SAMPLERS: Dict[str, Tuple[str, str]] = {
     "ddim": ("ddim", "normal"),
     "unipc": ("uni_pc", "normal"),
 }
+
+
+SD15_CHECKPOINT = "v1-5-pruned-emaonly.safetensors"
 
 
 class ComfyUnsupportedRequest(ValueError):
@@ -58,14 +63,18 @@ def comfy_checkpoint_for(model: str) -> Optional[str]:
     if "sdxl" in value:
         return "sdxl_base.safetensors"
     if "sd-1-5" in value or "stable-diffusion-v1-5" in value:
-        return "v1-5-pruned-emaonly.safetensors"
+        return SD15_CHECKPOINT
     return None
 
 
-def comfy_image_unsupported_reason(model: str, scheduler: str, has_loras: bool) -> Optional[str]:
+def comfy_image_unsupported_reason(
+    model: str, scheduler: str, has_loras: bool, clip_skip: int = 1,
+) -> Optional[str]:
     """Why the ComfyUI image workflow cannot run this request, or None."""
     if has_loras:
         return "LoRAs run on the built-in engine only."
+    if clip_skip > 1 and comfy_checkpoint_for(model) == SD15_CHECKPOINT:
+        return "CLIP Skip runs on the built-in engine only."
     if comfy_checkpoint_for(model) is None:
         return f"ComfyUI has no checkpoint mapped for model '{model}'."
     if comfy_sampler_for(scheduler) is None:
@@ -110,11 +119,11 @@ def build_image_workflow(
             "class_type": "CheckpointLoaderSimple",
         },
         "2": {
-            "inputs": {"text": prompt, "clip": ["1", 1]},
+            "inputs": {"text": comfy_prompt(prompt), "clip": ["1", 1]},
             "class_type": "CLIPTextEncode",
         },
         "3": {
-            "inputs": {"text": negative_prompt, "clip": ["1", 1]},
+            "inputs": {"text": comfy_prompt(negative_prompt), "clip": ["1", 1]},
             "class_type": "CLIPTextEncode",
         },
         "4": {

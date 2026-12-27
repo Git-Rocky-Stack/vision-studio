@@ -14,7 +14,7 @@ function makeJob(overrides: Partial<DownloadJob> = {}): DownloadJob {
   return {
     model_id: 'm1',
     status: 'downloading',
-    progress: 42,
+    progress: 0.42,
     speed: 0,
     eta: null,
     total_bytes: 0,
@@ -39,7 +39,7 @@ describe('DownloadRow', () => {
       pauseDownload: vi.fn(),
       resumeDownload: vi.fn(),
     } as never);
-    render(<DownloadRow job={makeJob({ status: 'downloading', progress: 42 })} modelName="X" />);
+    render(<DownloadRow job={makeJob({ status: 'downloading', progress: 0.42 })} modelName="X" />);
 
     expect(screen.getByText(/42%/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /cancel/i }));

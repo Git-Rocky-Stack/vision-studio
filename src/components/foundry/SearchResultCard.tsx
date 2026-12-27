@@ -111,7 +111,7 @@ export function SearchResultCard({ result }: SearchResultCardProps) {
       }
       const label =
         job.status === 'downloading'
-          ? `Downloading ${Math.round(job.progress)}%`
+          ? `Downloading ${Math.round(job.progress * 100)}%`
           : job.status.charAt(0).toUpperCase() + job.status.slice(1);
       return <BusyIndicator label={label} />;
     }

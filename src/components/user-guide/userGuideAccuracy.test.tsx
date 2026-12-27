@@ -23,11 +23,13 @@ import { StoryGuideSection } from './sections/StoryGuideSection';
 import { WorkflowsGuideSection } from './sections/WorkflowsGuideSection';
 import { TroubleshootingGuideSection } from './sections/TroubleshootingGuideSection';
 import { SHORTCUT_GROUPS } from '@/components/ui/KeyboardShortcuts';
+import { VIDEO_FPS_OPTIONS } from '@/components/generate/VideoControls';
 import {
+  DENOISING_STRENGTH_MAX,
+  DENOISING_STRENGTH_MIN,
   VIDEO_DURATION_MAX_SECONDS,
   VIDEO_DURATION_MIN_SECONDS,
-  VIDEO_FPS_OPTIONS,
-} from '@/components/generate/VideoControls';
+} from '@/features/generation/requestLimits';
 import { TIER_LONG_EDGE } from '@/types/resolution';
 import { PERSISTED_ITERATION_NODE_CAP } from '@/store/slices/iterationSlice';
 import { useAppStore } from '@/store/appStore';
@@ -392,6 +394,7 @@ describe('User Guide accuracy', () => {
     expect(text).toContain(rangeOf('CFG Scale'));
     expect(text).not.toMatch(/past 50/);
     expect(text).toContain(`${VIDEO_DURATION_MIN_SECONDS} to ${VIDEO_DURATION_MAX_SECONDS} seconds`);
+    expect(text).toContain(`Denoising strength (${DENOISING_STRENGTH_MIN} to ${DENOISING_STRENGTH_MAX}, default`);
     expect(text).toContain(`${VIDEO_FPS_OPTIONS.slice(0, -1).join(', ')}, or ${VIDEO_FPS_OPTIONS.at(-1)} FPS`);
     expect(text).toContain(
       `Standard ${TIER_LONG_EDGE.standard}, High ${TIER_LONG_EDGE.high}, or Ultra ${TIER_LONG_EDGE.ultra}`,
@@ -399,11 +402,11 @@ describe('User Guide accuracy', () => {
     expect(text).toContain(`default ${useAppStore.getState().generateForm.denoisingStrength}`);
   });
 
-  it('says CLIP Skip changes nothing for as long as no request carries it', () => {
-    // When CLIP Skip is wired up this fails: describe what it does instead.
-    expect(sourceOf('shared/ipcContract.ts')).not.toMatch(/clip_?skip/i);
-    expect(sourceOf('src/pages/GeneratePanel.tsx')).not.toMatch(/clip_?skip/i);
-    expect(textOf(<GenerateGuideSection />)).toMatch(/CLIP Skip is not connected to generation yet/);
+  it('describes CLIP Skip for the one model family the generator applies it to', () => {
+    expect(sourceOf('backend/utils/direct_generator.py')).toMatch(
+      /if clip_skip > 1 and \(\s*\(_resolve_record\(model_name\) or \{\}\)\.get\("base_architecture"\) == "sd15"\)/,
+    );
+    expect(textOf(<GenerateGuideSection />)).toMatch(/CLIP Skip is for SD 1\.5 models/);
   });
 
   it('covers the review dock and iteration history', () => {
@@ -466,9 +469,8 @@ describe('User Guide accuracy', () => {
     expect(text).toContain(`width up to ${stroke?.[1]}`);
     expect([TEXT_LAYER_DEFAULT_STYLE.shadowEnabled, TEXT_LAYER_DEFAULT_STYLE.strokeEnabled]).toEqual([false, false]);
     expect(text).toMatch(/Both start off/);
-    // EditCanvas.tsx gives the text tool a cursor and nothing else.
-    expect(sourceOf('src/components/edit/EditCanvas.tsx')).not.toMatch(/activeEditTool === 'text'/);
-    expect(text).toMatch(/The Text tool \(X\) only changes the pointer/);
+    expect(sourceOf('src/components/edit/EditPropertiesPanel.tsx')).toMatch(/activeEditTool === 'text'/);
+    expect(text).toMatch(/The Text tool \(X\) opens this tab/);
   });
 
   it('describes filter Intensity and Stack filters as the pixel pipeline applies them', () => {

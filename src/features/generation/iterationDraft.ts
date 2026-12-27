@@ -21,6 +21,7 @@ const DRAFT_DEFAULTS = {
   steps: 25,
   cfgScale: 7.5,
   scheduler: 'Euler a',
+  clipSkip: 1,
   seed: -1,
 } as const;
 
@@ -56,6 +57,7 @@ export function toGenerationDraftFromIteration(
     cfgScale: readNumber(params, 'cfgScale', 'cfg_scale') ?? DRAFT_DEFAULTS.cfgScale,
     model: readString(params, 'model') ?? '',
     scheduler: readString(params, 'scheduler') ?? DRAFT_DEFAULTS.scheduler,
+    clipSkip: readNumber(params, 'clipSkip', 'clip_skip') ?? DRAFT_DEFAULTS.clipSkip,
     // A fork re-explores the same point, so it keeps the seed. A re-roll exists
     // to produce a *different* render, so it releases the seed to random.
     seed: mode === 're-roll' ? -1 : (readNumber(params, 'seed') ?? DRAFT_DEFAULTS.seed),

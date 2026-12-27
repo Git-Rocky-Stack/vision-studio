@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/Button';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/appStore';
 import { cn } from '@/utils/cn';
-import { resolveAssetThumbnail } from '@/features/assets/assetRecords';
+import { resolveAssetThumbnail, viewerItemIdForAsset } from '@/features/assets/assetRecords';
 import type { ActiveSubMode, ActiveTab } from '@/types/navigation';
 
 /**
@@ -47,7 +47,7 @@ const QUICK_ACTIONS: QuickAction[] = [
   {
     id: 'batch',
     label: 'Batch run',
-    hint: 'Sweep prompts or settings in one pass',
+    hint: 'One image for each prompt in a list',
     tab: 'generate',
     subMode: 'batch',
   },
@@ -98,7 +98,7 @@ export const LaunchpadPanel = memo(function LaunchpadPanel() {
   };
 
   const openInViewer = (assetId: string) => {
-    setActiveViewerItemId(assetId);
+    setActiveViewerItemId(viewerItemIdForAsset(assetId));
     setCenterView('viewer');
   };
 

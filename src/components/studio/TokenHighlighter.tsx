@@ -3,12 +3,14 @@ import type { PromptToken } from '@/types/promptStudio';
 import { cn } from '@/utils/cn';
 
 interface TokenHighlighterProps {
+  rawText: string;
   tokens: PromptToken[];
 }
 
 /**
  * Renders colored highlight spans over parsed prompt tokens.
- * Positioned as an absolute overlay matching the textarea text layout.
+ * Positioned as an absolute overlay matching the textarea text layout, so each
+ * span draws the text exactly as typed, marks included, and adds no width.
  *
  * Color mapping:
  * - Normal (weight ~1.0): transparent, no highlight
@@ -18,6 +20,7 @@ interface TokenHighlighterProps {
  * - Deemphasis: blue bg
  */
 export const TokenHighlighter = memo(function TokenHighlighter({
+  rawText,
   tokens,
 }: TokenHighlighterProps) {
   if (tokens.length === 0) return null;
@@ -31,7 +34,7 @@ export const TokenHighlighter = memo(function TokenHighlighter({
           <span
             key={`token-${index}-${token.startIndex}`}
             className={cn(
-              'rounded-sm px-0.5',
+              'rounded-sm',
               // Normal tokens: invisible, just occupy space
               isNormal && 'text-transparent',
               // Weighted > 1.5: heavy weighting is a caution, not an error
@@ -50,7 +53,7 @@ export const TokenHighlighter = memo(function TokenHighlighter({
                 'bg-status-info-muted text-status-info',
             )}
           >
-            {token.text}
+            {rawText.slice(token.startIndex, token.endIndex)}
           </span>
         );
       })}

@@ -348,4 +348,77 @@ test.describe('Design contract', () => {
     await page.waitForTimeout(500);
     expect(await editorWidth()).toBeGreaterThanOrEqual(400);
   });
+
+  test('the mask tools never cover the Canvas Control Layers panel', async ({ page }) => {
+    await page.evaluate(() => {
+      type Actions = Record<string, (...args: unknown[]) => { id: string }>;
+      const store = (window as unknown as { __VISION_STUDIO_STORE__: { getState: () => Actions } })
+        .__VISION_STUDIO_STORE__;
+      const actions = store.getState();
+      const project = actions.createProject('Mask layout', { width: 800, height: 600 });
+      const scene = actions.addScene(project.id);
+      actions.setActiveProject(project.id);
+      actions.setActiveScene(scene.id);
+      actions.setActiveTab('canvas');
+    });
+    await page.getByRole('tab', { name: 'Region', exact: true }).click();
+
+    const tools = page.getByTestId('region-lock-toolbar');
+    const layers = page.getByTestId('canvas-control-layer-rail');
+    // Brush adds the size slider, the widest the tool strip gets.
+    await tools.getByRole('button', { name: /^Brush/ }).click();
+    await expect(tools.getByRole('slider', { name: 'Brush size' })).toBeVisible();
+
+    const toolBox = (await tools.boundingBox())!;
+    const sliderBox = (await tools.getByRole('slider', { name: 'Brush size' }).boundingBox())!;
+    const layerBox = (await layers.boundingBox())!;
+    expect(layerBox.x).toBeGreaterThanOrEqual(toolBox.x + toolBox.width);
+    expect(layerBox.x).toBeGreaterThanOrEqual(sliderBox.x + sliderBox.width);
+  });
+
+  test('the prompt card holds its own buttons once a prompt is typed', async ({ page }) => {
+    await createProject(page);
+    await openTab(page, 'generate');
+    await page.locator('#prompt-input').fill('a lighthouse on a cliff at dusk '.repeat(40));
+
+    const overflow = await page.getByRole('toolbar', { name: 'Prompt library' }).evaluate((bar) => {
+      const field = document.getElementById('prompt-input')!.getBoundingClientRect();
+      const buttons = Array.from(bar.querySelectorAll('button')).map((b) => b.getBoundingClientRect());
+      return Math.max(...buttons.map((b) => b.right)) - field.right;
+    });
+    expect(overflow).toBeLessThanOrEqual(1);
+  });
+
+  test('the iteration Overlay is drawn on the Generate stage', async ({ page }) => {
+    await createProject(page);
+    await openTab(page, 'generate');
+    await page.getByTestId('center-tab-canvas').click();
+    await expect(page.getByTestId('timeline-playback-preview')).toBeVisible();
+
+    // With nothing to draw, the start card stays clear and clickable.
+    await page.getByRole('tab', { name: 'Overlay', exact: true }).first().click();
+    await expect(page.getByText('No iterations to overlay yet.')).toBeVisible();
+    await page.getByRole('button', { name: 'Generate from prompt' }).click({ trial: true });
+
+    await page.evaluate(() => {
+      type Actions = { addIteration: (params: unknown) => void };
+      const store = (window as unknown as { __VISION_STUDIO_STORE__: { getState: () => Actions } })
+        .__VISION_STUDIO_STORE__;
+      store.getState().addIteration({
+        job: {
+          id: 'overlay-job',
+          type: 'image',
+          status: 'completed',
+          progress: 100,
+          params: { prompt: 'a lighthouse' },
+          createdAt: new Date(),
+        },
+        parentId: null,
+        thumbnail: '',
+      });
+    });
+    await expect(page.getByTestId('iteration-canvas-overlay')).toBeVisible();
+    await page.getByTestId('center-tab-viewer').click();
+    await expect(page.getByTestId('center-tab-viewer')).toHaveAttribute('aria-selected', 'true');
+  });
 });

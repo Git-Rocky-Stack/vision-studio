@@ -118,6 +118,42 @@ describe('App', () => {
     await waitFor(() => expect(useAppStore.getState().systemInfo.availability).toEqual(availability));
   });
 
+  it('loads the model list when a backend that was still starting becomes ready', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    let backendConnected = false;
+    let announceStatus: () => void = () => undefined;
+    const models = [{ id: 'sd-1-5', name: 'Stable Diffusion 1.5', status: 'ready' }];
+    (window as unknown as { electron: unknown }).electron = {
+      system: {
+        getInfo: vi.fn(async () => ({
+          gpu_available: true, comfyui_connected: false, models_count: 1, backendConnected,
+        })),
+      },
+      backend: {
+        getStatus: vi.fn(async () => ({ running: true })),
+        onStatusChange: (listener: () => void) => {
+          announceStatus = listener;
+          return () => undefined;
+        },
+      },
+      models: {
+        list: vi.fn(async () => {
+          if (!backendConnected) throw new Error('The AI backend is still starting');
+          return models;
+        }),
+      },
+    };
+
+    render(<App />);
+    await waitFor(() => expect(window.electron.system.getInfo).toHaveBeenCalled());
+    expect(useAppStore.getState().availableModels).toEqual([]);
+
+    backendConnected = true;
+    await act(async () => announceStatus());
+
+    await waitFor(() => expect(useAppStore.getState().availableModels).toEqual(models));
+  });
+
   describe('theme sync (#J6)', () => {
     it('a slow settings read cannot override a newer theme choice', async () => {
       vi.spyOn(console, 'error').mockImplementation(() => undefined);

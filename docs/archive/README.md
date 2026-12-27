@@ -31,6 +31,7 @@ enforces the naming and the banner.
 | [Comprehensive audit](./2026-06-03-comprehensive-audit.md) | 2026-06-03 | `docs/comprehensive-audit-2026-06-03.md` |
 | [Remaining to-dos snapshot](./2026-07-04-current-todos.md) | 2026-07-04 | `docs/current-todos-2026-07-04.md` |
 | [Backend integration plan](./2026-08-23-backend-integration-plan.md) | undated; first seen 2026-08-23 | `BACKEND_PLAN.md` |
+| [Engineering audit (4.0.2 change set)](./2026-12-25-engineering-audit.md) | 2026-12-25 | `ENGINEERING_AUDIT_2026-12-25.md` |
 
 Design specs and implementation plans live in [`../plans/`](../plans/) and
 [`../superpowers/`](../superpowers/), under the same rules.

@@ -51,6 +51,7 @@ if sys.platform == "darwin":
 # ---------------------------------------------------------------------------
 
 import asyncio
+import base64
 import hashlib
 import hmac
 import json
@@ -63,6 +64,7 @@ import time
 import uuid
 from dataclasses import asdict
 from datetime import datetime
+from io import BytesIO
 from pathlib import Path
 from typing import Dict, List, Literal, Set
 from contextlib import asynccontextmanager
@@ -88,7 +90,7 @@ from utils.comfy_workflows import (
     comfy_image_unsupported_reason,
     comfy_video_unsupported_reason,
 )
-from utils.direct_video_generator import DirectVideoGenerator
+from utils.direct_video_generator import VIDEO_MACRO_BLOCK_SIZE, DirectVideoGenerator
 from utils.model_manager import ModelManager
 from utils.direct_generator import DirectGenerator, ModelLoadRefusedError, is_supported_scheduler
 from utils.device import process_reserved_vram_bytes
@@ -138,7 +140,7 @@ from foundry.convert import ConvertUnavailableError, convert_pickle_to_safetenso
 from foundry.download_manager import DownloadManager
 from foundry.library_roots import RootsStore
 from foundry.index_service import APP_ROOT_ID, IndexService, app_owned_locations
-from foundry.provisioning import load_provision_manifest
+from foundry.provisioning import install_layouts, load_provision_manifest
 from foundry.provision_orchestrator import ProvisionOrchestrator, UnknownProvisionModelsError
 from foundry.download_errors import RemoteCodeUnsupportedError
 from foundry.security_policy import ConsentStore
@@ -265,6 +267,7 @@ model_registry = ModelRegistry(
     models_dir=MODELS_DIR,
     catalog_path=_CATALOG_PATH,
     status_provider=_composed_status_provider,
+    location_provider=model_manager.installed_paths,
 )
 # Late-bind the registry the manager needs for file resolution at run time.
 download_manager._registry = model_registry
@@ -278,6 +281,19 @@ index_service = IndexService(
     state_path=os.path.join(_FOUNDRY_STATE_DIR, "index_state.json"),
 )
 consent_store = ConsentStore(os.path.join(_FOUNDRY_STATE_DIR, "consents.json"))
+
+
+def _index_library() -> None:
+    """Refresh the library index (blocking). At startup it finds the models in
+    linked folders; after a download, a model that is not in the catalog. A
+    failed scan is logged: it can be repeated with POST /api/models/scan."""
+    try:
+        index_service.scan()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Library index failed: %s", exc)
+
+
+download_manager.on_installed = _index_library
 
 
 def _allowed_media_roots() -> List[str]:
@@ -302,16 +318,24 @@ download_manager._consent_lookup = lambda model_id: consent_store.get(model_id)
 # aggregate progress, and the idempotent/resumable start.
 _provision_manifest = load_provision_manifest()
 
-# #34 PR4: late-bind the VS-mirror lookup (like the registry/consent above).
-# A manifest entry carrying a license-gated `mirror` stanza gives the manager
-# an R2 fallback for infrastructure failures; entries without one keep
-# today's behavior exactly.
+# Late-bound like the registry/consent above. A manifest entry with a `mirror`
+# stanza downloads from the Vision Studio server first, which needs no account;
+# an entry without one (its license forbids hosting) uses its original host.
 _provision_mirrors = {
     entry["id"]: entry["mirror"]
     for entry in _provision_manifest.get("auto_set", [])
     if entry.get("mirror")
 }
 download_manager._mirror_lookup = _provision_mirrors.get
+
+# What each app install consists of: a model reads Ready only when all of it is
+# on disk, and its record then carries the local path the loaders open.
+model_manager.layouts = install_layouts(_provision_manifest, MODELS_DIR)
+index_service.app_paths = {
+    path: model_id
+    for model_id, layout in model_manager.layouts.items()
+    for path in ModelManager.install_paths(model_id, layout)
+}
 
 provision_orchestrator = ProvisionOrchestrator(
     manifest=_provision_manifest,
@@ -419,11 +443,14 @@ async def lifespan(app: FastAPI):
     # Load available models
     await model_manager.scan_models()
     logger.info(f"Found {len(model_manager.available_models)} models")
+    # In the background: a large linked library must not hold up the start.
+    library_index = asyncio.create_task(asyncio.to_thread(_index_library))
 
     yield
 
     # Shutdown
     logger.info("Shutting down...")
+    await library_index
     if comfy_client:
         await comfy_client.disconnect()
     # Drain the job-history writer so the last status changes reach the DB.
@@ -718,6 +745,9 @@ class ImageGenerationRequest(BaseModel):
     seed: int = Field(default=-1, ge=-1, le=SEED_MAX, description="Random seed (-1 for random)")
     model: str = Field(default="flux-dev", description="Model to use")
     scheduler: str = Field(default="euler", max_length=64, description="Scheduler/sampler")
+    clip_skip: int = Field(
+        default=1, ge=1, le=2,
+        description="CLIP layer the prompt is read from, counted from the last (SD 1.5 only)")
     acceleration_settings: Optional[AccelerationSettingsRequest] = Field(
         default=None, description="M9 acceleration toggles (auto/on/off per optimization)")
     loras: List[LoraSelection] = Field(default_factory=list, description="#136 local LoRA adapters")
@@ -798,14 +828,49 @@ def resolve_guided_media_paths(request: "ImageGenerationRequest") -> "ImageGener
     return request.model_copy(update=update) if update else request
 
 
+# The Start Frame arrives inline, as a data: URL. The desktop shell has the same
+# size limit and formats (shared/startFrame.ts).
+MAX_START_FRAME_BYTES = 24 * 1024 * 1024
+START_FRAME_DATA_URL = re.compile(r"data:image/(?:png|jpeg|webp);base64,")
+START_FRAME_FORMATS = ("PNG", "JPEG", "WEBP")
+
+
+def _check_start_frame(data_url: str) -> None:
+    """Refuse an inline Start Frame the job could not decode."""
+    prefix = START_FRAME_DATA_URL.match(data_url)
+    if prefix is None:
+        raise MediaPathError("The start frame is not a PNG, JPEG or WebP data URL.",
+                             error_code="start-frame-invalid")
+    # Four base64 characters carry three bytes; checked before decoding any.
+    if (len(data_url) - prefix.end()) // 4 * 3 > MAX_START_FRAME_BYTES:
+        raise MediaPathError("The start frame is too large.", error_code="start-frame-too-large")
+    try:
+        image_bytes = base64.b64decode(data_url[prefix.end():], validate=True)
+        with Image.open(BytesIO(image_bytes), formats=START_FRAME_FORMATS):
+            pass  # The header is enough here; the job decodes the pixels.
+    except (ValueError, OSError, Image.DecompressionBombError) as exc:
+        raise MediaPathError("The start frame could not be decoded.",
+                             error_code="start-frame-invalid") from exc
+
+
 def resolve_video_input_image(image_path: Optional[str]) -> Optional[str]:
-    """Image-to-video input: a data: URL passes through (decoded in memory);
-    a file path must resolve inside the allowed media roots (B6)."""
+    """Image-to-video input: a data: URL is checked and passes through (decoded
+    in memory); a file path must resolve inside the allowed media roots (B6)."""
     if not image_path:
         return image_path
-    if image_path.startswith("data:image/"):
+    if image_path.startswith("data:"):
+        _check_start_frame(image_path)
         return image_path
     return resolve_backend_media_path(image_path)
+
+
+def video_job_params(request: "VideoGenerationRequest") -> Dict[str, Any]:
+    """The request as the job keeps it. An inline Start Frame can be megabytes,
+    and params are stored and listed with the job: only its use is recorded."""
+    params = request.model_dump()
+    if (request.image_path or "").startswith("data:"):
+        params.update(image_path=None, start_frame=True)
+    return params
 
 
 class VideoGenerationRequest(BaseModel):
@@ -1062,7 +1127,8 @@ async def get_system_info(request: Request):
         gpu_vram=gpu_vram,
         cuda_version=profile.cuda_version,
         comfyui_connected=comfy_client is not None and comfy_client.connected,
-        models_count=len(model_manager.available_models),
+        # Off the event loop: a record's live status can check the disk.
+        models_count=await asyncio.to_thread(count_installed_models),
         availability=await asyncio.to_thread(
             optional_feature_availability,
             profile.gpu_available,
@@ -1070,6 +1136,12 @@ async def get_system_info(request: Request):
             bool(getattr(profile, "cuda_version", None)),
         ),
     )
+
+
+def count_installed_models() -> int:
+    """Models on disk, from any library root. The registry also lists the
+    catalog models that are not installed yet."""
+    return sum(1 for record in model_registry.list_records() if record["status"] == "ready")
 
 
 def optional_feature_availability(
@@ -1495,7 +1567,8 @@ def export_timeline_video_file(
     os.makedirs(output_dir, exist_ok=True)
 
     frame_count = len(export_request.frames)
-    writer = imageio.get_writer(output_path, fps=export_request.fps)
+    writer = imageio.get_writer(
+        output_path, fps=export_request.fps, macro_block_size=VIDEO_MACRO_BLOCK_SIZE)
     image_cache: Dict[str, Image.Image] = {}
     # One decoder per video source for the whole export (P2), always closed.
     video_sources = TimelineVideoSources()
@@ -2267,7 +2340,8 @@ async def generate_with_comfyui(job_id: str, request: ImageGenerationRequest) ->
     # The fixed workflow has no LoRA nodes and a fixed checkpoint map: a
     # request it cannot honour runs on the built-in engine instead of
     # running a different model or dropping the LoRAs (nothing is queued).
-    unsupported = comfy_image_unsupported_reason(request.model, request.scheduler, bool(request.loras))
+    unsupported = comfy_image_unsupported_reason(
+        request.model, request.scheduler, bool(request.loras), clip_skip=request.clip_skip)
     if unsupported is not None:
         raise ComfyQueueError(unsupported)
 
@@ -2327,9 +2401,6 @@ async def generate_with_comfyui(job_id: str, request: ImageGenerationRequest) ->
 
 def _write_data_url_image(data_url: str, target_dir: Path) -> str:
     """Decode an image data: URL to <target_dir>/input.png; returns the path."""
-    import base64
-    from io import BytesIO
-
     _, _, encoded = data_url.partition(",")
     target_dir.mkdir(parents=True, exist_ok=True)
     target = target_dir / "input.png"
@@ -2429,6 +2500,7 @@ async def generate_direct(job_id: str, request: ImageGenerationRequest) -> Dict:
         seed=request.seed if request.seed != -1 else None,
         model_name=request.model,
         scheduler=request.scheduler,
+        clip_skip=request.clip_skip,
         acceleration_settings=accel_settings,
         loras=[l.model_dump() for l in request.loras],
         guided=_guided_payload(request),
@@ -2500,7 +2572,7 @@ async def generate_video(
         id=job_id,
         type="video",
         status=JobStatus.PENDING,
-        params=video_request.model_dump(),
+        params=video_job_params(video_request),
         output_dir=os.path.join(OUTPUT_DIR, job_id)
     )
 
@@ -3259,6 +3331,8 @@ async def resolve_runtime(request: Request, model_id: str):
         raise HTTPException(status_code=404, detail=f"Model '{model_id}' not found")
     loop = asyncio.get_running_loop()
     profile = await loop.run_in_executor(None, probe_hardware, MODELS_DIR)
+    # A load unloads the resident model first, so its memory counts as free here.
+    profile.vram_free_bytes += await asyncio.to_thread(process_reserved_vram_bytes)
     # The plan reads safetensors headers from disk (B11): off the loop too.
     plan = await asyncio.to_thread(
         resolve_model_runtime, record, profile, consent_store.get(model_id))

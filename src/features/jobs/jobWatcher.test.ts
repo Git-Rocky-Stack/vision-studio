@@ -92,6 +92,21 @@ describe('createJobWatcher (#J1/#J2)', () => {
     expect(watcher.isTracking('job-1')).toBe(false);
   });
 
+  it('reports a LoRA the backend left out of a Generate run', async () => {
+    addActiveJob('job-lora');
+    const electron = makeElectron(async () =>
+      completed('job-lora', { loras: { applied: [], skipped: [{ id: 'lora-a', reason: 'load failed: ValueError' }] } }),
+    );
+
+    const done = watcherFor(electron).track(spec({ jobId: 'job-lora' }));
+    await vi.advanceTimersByTimeAsync(1000);
+    await done;
+
+    expect(useAppStore.getState().lastGuidedNotices).toEqual([
+      expect.stringContaining('The LoRA lora-a was left out of this run: it could not be loaded on this model.'),
+    ]);
+  });
+
   it('feeds the Canvas generation strip: queued on submit, thumbnail on completion', async () => {
     const statuses: JobStatus[] = [{ ...completed('job-1'), status: 'processing', progress: 10 }, completed('job-1')];
     const electron = makeElectron(async () => statuses.shift());

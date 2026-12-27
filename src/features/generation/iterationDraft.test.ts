@@ -42,6 +42,7 @@ describe('toGenerationDraftFromIteration', () => {
         cfg_scale: 6.5,
         model: 'sdxl',
         scheduler: 'DPM++ 2M',
+        clip_skip: 2,
         seed: 42,
       }),
       'fork',
@@ -57,6 +58,7 @@ describe('toGenerationDraftFromIteration', () => {
       cfgScale: 6.5,
       model: 'sdxl',
       scheduler: 'DPM++ 2M',
+      clipSkip: 2,
       seed: 42,
     });
   });

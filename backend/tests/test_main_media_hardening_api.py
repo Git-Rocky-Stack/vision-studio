@@ -4,6 +4,8 @@ cancellable ffmpeg mux, B14 request bounds.
 
 Integration tier (the _api.py suffix disables the local-auth middleware).
 """
+import base64
+import io
 import pathlib
 import sys
 import time
@@ -122,10 +124,60 @@ def test_generate_video_refuses_input_image_outside_the_roots(outputs, tmp_path,
     assert response.status_code == 400
 
 
-def test_video_input_data_url_passes_through():
-    data_url = "data:image/png;base64,AAAA"
+def _data_url(image_format: str = "PNG", mime: str = "image/png") -> str:
+    buffer = io.BytesIO()
+    Image.effect_noise((160, 90), 64).convert("RGB").save(buffer, image_format)
+    return f"data:{mime};base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
+
+
+@pytest.mark.parametrize("image_format, mime", [
+    ("PNG", "image/png"), ("JPEG", "image/jpeg"), ("WEBP", "image/webp"),
+])
+def test_video_input_data_url_passes_through(image_format, mime):
+    data_url = _data_url(image_format, mime)
     assert main.resolve_video_input_image(data_url) == data_url
     assert main.resolve_video_input_image(None) is None
+
+
+def test_generate_video_runs_with_the_start_frame_but_does_not_keep_it(outputs, client, monkeypatch):
+    received = []
+
+    async def process(job_id, request):
+        received.append(request.image_path)
+
+    monkeypatch.setattr(main, "process_video_generation", process)
+    data_url = _data_url()
+    assert len(data_url) > 4096
+
+    response = client.post("/api/generate/video", json={"prompt": "waves", "image_path": data_url})
+
+    assert response.status_code == 200, response.text
+    assert received == [data_url]
+    # Every progress tick stores the job, and every status read returns it.
+    params = main.job_manager.get_job(response.json()["job_id"]).params
+    assert params["image_path"] is None
+    assert params["start_frame"] is True
+
+
+@pytest.mark.parametrize("image_path", [
+    "data:image/png;base64,AAAA",
+    "data:image/png;base64,not base64!",
+    "data:image/png,AAAA",
+    "data:image/svg+xml;base64,AAAA",
+    _data_url("GIF", "image/png"),
+])
+def test_generate_video_refuses_a_start_frame_it_cannot_decode(outputs, client, image_path):
+    response = client.post("/api/generate/video", json={"prompt": "waves", "image_path": image_path})
+    assert response.status_code == 400, response.text
+    assert response.json()["detail"]["error_code"] == "start-frame-invalid"
+
+
+def test_generate_video_refuses_an_oversized_start_frame(outputs, client, monkeypatch):
+    data_url = _data_url()
+    monkeypatch.setattr(main, "MAX_START_FRAME_BYTES", 1024)
+    response = client.post("/api/generate/video", json={"prompt": "waves", "image_path": data_url})
+    assert response.status_code == 400, response.text
+    assert response.json()["detail"]["error_code"] == "start-frame-too-large"
 
 
 # --- B14 request bounds ------------------------------------------------------------
@@ -232,6 +284,34 @@ def test_export_closes_video_readers_even_when_encoding_fails(outputs, monkeypat
     with pytest.raises(RuntimeError):
         main.export_timeline_video_file(request)
     assert _FakeReader.instances and all(r.closed for r in _FakeReader.instances)
+
+
+def _written_size(path):
+    reader = main.imageio.get_reader(str(path))
+    try:
+        return tuple(reader.get_meta_data()["source_size"])
+    finally:
+        reader.close()
+
+
+def test_export_writes_the_requested_size(outputs):
+    # 1080 is not a multiple of 16: imageio's default block size wrote 1088.
+    still = outputs / "imports" / "still.png"
+    main.Image.new("RGB", (64, 64), "navy").save(still)
+    target = outputs / "cut.mp4"
+    main.export_timeline_video_file(main.TimelineExportRequest(
+        output_path=str(target), width=1920, height=1080,
+        frames=[{"layers": [{"source_path": str(still), "media_type": "image"}]}]))
+    assert _written_size(target) == (1920, 1080)
+
+
+def test_generated_video_keeps_a_size_that_is_not_a_multiple_of_16(outputs):
+    from utils.direct_video_generator import DirectVideoGenerator
+
+    target = outputs / "clip.mp4"
+    frames = [main.Image.new("RGB", (1000, 568), "navy")] * 2
+    DirectVideoGenerator._export_frames_to_video(None, frames, str(target), 12)
+    assert _written_size(target) == (1000, 568)
 
 
 # --- B15: ffmpeg mux has a timeout and honors cancel ------------------------------------

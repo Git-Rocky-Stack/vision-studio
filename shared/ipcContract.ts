@@ -17,10 +17,13 @@
  * Push channels (main -> renderer) are declared in IPC_PUSH_SCHEMAS and
  * validated in the preload before a renderer callback sees them.
  *
- * Dependency-free apart from zod and the alias-free shared/ipcTypes.ts.
+ * Dependency-free apart from zod and the alias-free shared/ipcTypes.ts and
+ * shared/startFrame.ts.
  */
 
 import { z } from 'zod';
+
+import { isStartFrameDataUrl } from './startFrame';
 
 import type {
   BackendStatus,
@@ -183,6 +186,7 @@ export const imageGenerationRequestSchema = z.looseObject({
   seed: finite.optional(),
   model: z.string().max(MAX_ID_CHARS).optional(),
   scheduler: z.string().max(128).optional(),
+  clip_skip: z.number().int().min(1).max(2).optional(),
   controlnet: z.array(controlNetLayerSchema).max(64).optional(),
   reference_images: z.array(referenceImageLayerSchema).max(64).optional(),
   image_path: pathArg.optional(),
@@ -199,9 +203,15 @@ export const imageGenerationRequestSchema = z.looseObject({
   __huggingFaceLoraAdapter: z.string().max(MAX_ID_CHARS).optional(),
 });
 
+/** Image to video reads a file, or the Start Frame inline (see startFrame.ts). */
+const videoInputImage = z.union([
+  pathArg.refine((value) => !value.startsWith('data:'), 'A data URL is not a path.'),
+  z.string().refine(isStartFrameDataUrl, 'Not a Start Frame image, or too large.'),
+]);
+
 export const videoGenerationRequestSchema = z.looseObject({
   prompt: promptText,
-  image_path: pathArg.optional(),
+  image_path: videoInputImage.optional(),
   width: nonNegative,
   height: nonNegative,
   duration: nonNegative,

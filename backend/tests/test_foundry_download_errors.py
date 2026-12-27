@@ -52,6 +52,10 @@ class MapHfExceptionTests(unittest.TestCase):
         mapped = map_hf_exception(_http_error(403), repo_id="org/g")
         self.assertIsInstance(mapped, GatedModelError)
 
+    def test_a_network_error_is_reported_as_what_it_is(self):
+        mapped = map_hf_exception(ConnectionError("no route to host"), repo_id="org/m")
+        self.assertEqual(mapped.reason, "no route to host")
+
     def test_size_consistency_oserror_maps_to_integrity_failure(self):
         mapped = map_hf_exception(OSError("Consistency check failed: ..."), repo_id="org/m")
         self.assertIsInstance(mapped, DownloadFailedError)

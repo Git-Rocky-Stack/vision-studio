@@ -1,11 +1,18 @@
 import type { StoreApi, UseBoundStore } from 'zustand';
 
 import type { AppState } from '@/store/appStore.types';
+import { viewerItemIdForAsset } from '@/features/assets/assetRecords';
 import { useAppStore } from '@/store/appStore';
 import type { JobStatus, GenerationParams, UserAccountsSnapshot } from '@/types/electron';
 import type { WorkflowExecutionSummary } from '@/types/workflow';
 import type { ComfyCheckpointsResult, RunGraphResult } from '../../../shared/ipcTypes';
-import { getActiveUserAccount, resolveStillImageRoute } from '@/features/accounts/providerRouting';
+import {
+  getActiveUserAccount,
+  isHostedStillImageRoute,
+  resolveStillImageRoute,
+} from '@/features/accounts/providerRouting';
+import { toAccelerationRequestPayload } from '@/features/generation/accelerationRequest';
+import { collectRunNotices } from '@/features/generation/runNotices';
 import { buildWorkflowExecutionContext, checkWorkflowExecution } from './checkWorkflowExecution';
 import type { ComfyPrompt } from './comfyExport';
 import { COMFY_NOT_CONNECTED_MESSAGE, prepareComfyRunPrompt } from './comfyRun';
@@ -106,7 +113,9 @@ export async function runWorkflowExecution({
   }
   // The scheduler (local routes) is the graph's sampler pair, mapped in the
   // shared check; hosted routes are prompt-only and carry none.
-  const request = check.request;
+  const request = isHostedStillImageRoute(stillImageRoute)
+    ? check.request
+    : { ...check.request, acceleration_settings: toAccelerationRequestPayload(state.accelerationSettings) };
   const summary = check.summary;
 
   await followWorkflowRun({
@@ -323,7 +332,7 @@ async function followWorkflowRun({
 
       const outputAssetId = getOutputAssetId(finalStatus);
       if (outputAssetId) {
-        state.setActiveViewerItemId(outputAssetId);
+        state.setActiveViewerItemId(viewerItemIdForAsset(outputAssetId));
         state.setCenterView('viewer');
       }
 
@@ -339,7 +348,7 @@ async function followWorkflowRun({
       state.recordWorkflowRun(workflowId, {
         id: runId,
         status: 'complete',
-        summary: buildCompletionSummary(finalStatus),
+        summary: buildCompletionSummary(finalStatus, store.getState().availableModels),
         ...(outputAssetId ? { outputAssetId } : {}),
       });
       state.setWorkflowStatus(workflowId, 'complete');
@@ -403,7 +412,17 @@ export function getOutputAssetId(status: JobStatus) {
   return outputPath ? `${status.job_id}::${outputPath}` : null;
 }
 
-export function buildCompletionSummary(status: JobStatus) {
+/** What a finished run made, then anything it had to leave out. */
+export function buildCompletionSummary(
+  status: JobStatus,
+  models: ReadonlyArray<{ id: string; name: string }> = [],
+) {
+  const notices = collectRunNotices(status.result, models);
+  const outcome = describeOutput(status);
+  return notices.length > 0 ? [`${outcome}.`, ...notices].join(' ') : outcome;
+}
+
+function describeOutput(status: JobStatus) {
   const imageCount = status.result?.images?.length ?? 0;
   if (imageCount > 0) {
     return `Generated ${imageCount} image${imageCount === 1 ? '' : 's'}`;

@@ -174,8 +174,8 @@ export function GenerateGuideSection() {
               between sessions. Prompt Studio offers built-in styles only.
             </span>,
             <span>
-              <strong>Remove</strong>, next to a custom style, deletes it without asking. Wording it
-              already added stays in the prompt, so take the style off first.
+              <strong>Remove</strong>, next to a custom style, asks first. If the style is applied,
+              its wording leaves the prompt with it.
             </span>,
           ]}
         />
@@ -204,8 +204,9 @@ export function GenerateGuideSection() {
               2M, DPM++ 2M Karras, DPM++ SDE, DPM++ SDE Karras, DDIM, or UniPC.
             </span>,
             <span>
-              <strong>CLIP Skip</strong> is not connected to generation yet: choosing 1 or 2
-              does not change the result.
+              <strong>CLIP Skip</strong> is for SD 1.5 models: 2 reads the prompt from the layer
+              before the last, which many SD 1.5 checkpoints ask for. SDXL always works that way,
+              and other models have no such setting.
             </span>,
             <span>
               <strong>Seed</strong> at <code>-1</code> is random; Random fills in a new one. Lock
@@ -213,7 +214,7 @@ export function GenerateGuideSection() {
               to the previous result.
             </span>,
             <span>
-              <strong>Denoising strength</strong> (0 to 1, default 0.75) sets how far an image
+              <strong>Denoising strength</strong> (0.05 to 1, default 0.75) sets how far an image
               run may move away from its source; lower values stay closer. It applies when the
               scene has a visible Reference or Inpaint Mask control layer.
             </span>,
@@ -227,7 +228,7 @@ export function GenerateGuideSection() {
               <strong>Clip length</strong> is capped by the model on the Local route: 25 frames for
               Stable Video Diffusion, 32 for AnimateDiff, and 257 for LTX-Video. At 24 FPS the
               first two stop at about 1 and 1.3 seconds, whatever duration you ask for; a lower
-              frame rate gives a longer clip.
+              frame rate gives a longer clip. The Motion card warns you when a clip will be cut.
             </span>,
           ]}
         />
@@ -239,6 +240,13 @@ export function GenerateGuideSection() {
             <span>
               <strong>AI Enhance</strong> and <strong>Expand</strong> edit the Prompt Studio draft,
               which feeds the Generate panel, rather than a disconnected editor.
+            </span>,
+            <span>
+              <strong>Weights</strong>: <code>(word:1.3)</code> makes a word count for more,{' '}
+              <code>(word)</code> is 1.1 and <code>[word]</code> is 0.9, within 0.1 to 2. They work
+              in every prompt box on the built-in engine and ComfyUI; OpenRouter and HuggingFace
+              read the marks as plain text. Type <code>{'\\('}</code> and <code>{'\\)'}</code> for
+              brackets that are part of the text.
             </span>,
             <span>
               <strong>Negatives</strong> suggests negative prompt terms with the active

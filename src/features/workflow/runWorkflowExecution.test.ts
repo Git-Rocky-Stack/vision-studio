@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { makeRateLimitedStatus } from '@/features/jobs/rateLimitedStatus.testutil';
 import { useAppStore } from '@/store/appStore';
-import { runWorkflowExecution, runWorkflowOnComfy } from './runWorkflowExecution';
+import { buildCompletionSummary, runWorkflowExecution, runWorkflowOnComfy } from './runWorkflowExecution';
 
 /** Seed the installed library with the baseline checkpoint + one flux LoRA. */
 function seedInstalledLoraModels({ loraRepoId = null as string | null } = {}) {
@@ -170,7 +170,7 @@ describe('runWorkflowExecution', () => {
 
     const state = useAppStore.getState();
     expect(state.workflowRecords[0].runHistory[0]).toMatchObject({ status: 'complete' });
-    expect(state.activeViewerItemId).toBe('job-1::/outputs/job-1/image-1.png');
+    expect(state.activeViewerItemId).toBe('asset-job-1::/outputs/job-1/image-1.png');
     expect(state.centerView).toBe('viewer');
   });
 
@@ -191,6 +191,38 @@ describe('runWorkflowExecution', () => {
     // The built-in Sampler is euler_ancestral with the normal scheduler.
     expect(electron.generation.generateImage).toHaveBeenCalledWith(
       expect.objectContaining({ scheduler: 'Euler a', model: 'flux-dev' }),
+    );
+  });
+
+  it('sends the acceleration settings with a local run', async () => {
+    useAppStore.setState((state) => ({
+      accelerationSettings: { ...state.accelerationSettings, masterEnable: false },
+    }));
+    const electron = makeElectronGenerationMock({ submit: { success: false, error: 'stop here' } });
+
+    await runWorkflowExecution({
+      workflowId: 'image-generation-baseline',
+      electron,
+      store: useAppStore,
+      pollIntervalMs: 0,
+    });
+
+    expect(electron.generation.generateImage).toHaveBeenCalledWith(
+      expect.objectContaining({ acceleration_settings: expect.objectContaining({ master_enable: false }) }),
+    );
+  });
+
+  it('says in the run history which LoRA the backend left out', () => {
+    const status = {
+      job_id: 'job-1', status: 'completed' as const, type: 'image' as const, progress: 100,
+      created_at: '2026-04-23T00:00:00.000Z',
+      result: {
+        images: ['/outputs/job-1/image-1.png'],
+        loras: { applied: [], skipped: [{ id: 'lora-a', reason: 'not installed' }] },
+      },
+    };
+    expect(buildCompletionSummary(status, [{ id: 'lora-a', name: 'Film Grain' }])).toBe(
+      'Generated 1 image. The LoRA Film Grain was left out of this run: it is not installed.',
     );
   });
 

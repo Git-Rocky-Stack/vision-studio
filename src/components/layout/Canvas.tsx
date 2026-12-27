@@ -1,4 +1,5 @@
 import { cn } from '@/utils/cn';
+import { viewerItemIdForAsset } from '@/features/assets/assetRecords';
 import { isEditableTarget } from '@/utils/isEditableTarget';
 import { isWorkspaceShortcutBlocked } from '@/utils/modalGuard';
 import { useAppStore } from '@/store/appStore';
@@ -30,6 +31,7 @@ export const Canvas = memo(function Canvas() {
     currentImageAssetPath,
     regionMode,
     iterationView,
+    hasIterations,
     activeRegionId,
     activeMaskTool,
     maskBrushSize,
@@ -53,6 +55,7 @@ export const Canvas = memo(function Canvas() {
     currentImageAssetPath: s.currentImageAssetPath,
     regionMode: s.regionMode,
     iterationView: s.iterationView,
+    hasIterations: s.iterationNodes.size > 0,
     activeRegionId: s.activeRegionId,
     activeMaskTool: s.activeMaskTool,
     maskBrushSize: s.maskBrushSize,
@@ -164,7 +167,10 @@ export const Canvas = memo(function Canvas() {
   const isGenerating = activeJobs.some(
     (j) => j.status === 'pending' || j.status === 'processing'
   );
-  const showIterationOverlay = iterationView === 'overlay';
+  // The overlay is a layer over the whole canvas, so with nothing to draw it is
+  // left out: it would take the clicks meant for the start card.
+  const overlaySelected = iterationView === 'overlay';
+  const showIterationOverlay = overlaySelected && hasIterations;
   const isVideoSource = isLikelyVideoPath(currentImageAssetPath ?? currentImage);
   const activeTimelineClip = useMemo(
     () => timelineClips.find((clip) => clip.id === activeTimelineClipId) ?? null,
@@ -215,7 +221,7 @@ export const Canvas = memo(function Canvas() {
     : null;
   const handleShowGenerationInfo = () => {
     if (!generationInfoAssetId) return;
-    useAppStore.getState().setActiveViewerItemId(`asset-${generationInfoAssetId}`);
+    useAppStore.getState().setActiveViewerItemId(viewerItemIdForAsset(generationInfoAssetId));
     setCenterView('viewer');
   };
   const openGenerate = () => {
@@ -640,7 +646,7 @@ export const Canvas = memo(function Canvas() {
                   <p className="mt-1 type-caption">The file may be corrupted or missing.</p>
                 </div>
               </div>
-            ) : (
+            ) : showIterationOverlay ? null : (
               <div className="absolute inset-0 flex items-center justify-center p-6 text-text-body">
                 <motion.div
                   initial={{ opacity: 0, y: 20 }}
@@ -712,7 +718,7 @@ export const Canvas = memo(function Canvas() {
 
       {/* Canvas Info */}
       <div className="absolute bottom-4 left-4 z-10">
-        <div className="recessed-well px-3 py-1.5">
+        <div className="recessed-well flex items-center gap-3 px-3 py-1.5">
           {isVideoSource ? (
             <span className="type-caption">Video source selected. Extract a frame to edit it.</span>
           ) : (
@@ -720,6 +726,9 @@ export const Canvas = memo(function Canvas() {
               {`Artboard 1, ${formatDimensions(imageSize.width, imageSize.height)} px`}
             </span>
           )}
+          {overlaySelected && !hasIterations ? (
+            <span className="type-caption">No iterations to overlay yet.</span>
+          ) : null}
         </div>
       </div>
 

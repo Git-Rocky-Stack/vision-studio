@@ -12,7 +12,7 @@ import os
 import shutil
 from dataclasses import dataclass, asdict, replace
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
@@ -125,6 +125,10 @@ class ModelManager:
     def __init__(self, models_dir: str):
         self.models_dir = models_dir
         self.available_models: Dict[str, ModelInfo] = {}
+        # model_id -> (folder, file names inside it), from the provisioning
+        # manifest (main.py binds it). A model without an entry falls back to
+        # its catalog file name or folder.
+        self.layouts: Dict[str, Tuple[str, List[str]]] = {}
         
         # Create subdirectories
         self.subdirs = {
@@ -155,8 +159,8 @@ class ModelManager:
         for model_id, model_info in PREDEFINED_MODELS.items():
             model_info = replace(model_info)
             # Check if already downloaded (multi-file artifacts need EVERY file)
-            paths = self._get_local_paths(model_info)
-            if paths and all(_path_present(path) for path in paths):
+            paths = self._installed_paths(model_info)
+            if paths:
                 model_info.local_path = paths[0]
                 model_info.status = "ready"
 
@@ -203,6 +207,35 @@ class ModelManager:
             return []
         subdir = self.subdirs.get(model_info.type, self.models_dir)
         return [os.path.join(subdir, model_info.filename)]
+
+    @staticmethod
+    def install_paths(model_id: str, layout: Tuple[str, List[str]]) -> List[str]:
+        """The files and folders one install consists of, main file first.
+
+        A model with a folder of its own is that folder. One that shares a
+        folder (checkpoints/, annotators/) is its own files and subfolders in it.
+        """
+        folder, names = layout
+        if os.path.basename(folder) == model_id:
+            return [folder]
+        return [os.path.join(folder, top)
+                for top in dict.fromkeys(name.split("/")[0] for name in names)]
+
+    def _installed_paths(self, model_info: ModelInfo) -> List[str]:
+        """The install's paths when every file of it is on disk, else []."""
+        layout = self.layouts.get(model_info.id)
+        if layout is not None:
+            folder, names = layout
+            if all(os.path.isfile(os.path.join(folder, *name.split("/"))) for name in names):
+                return self.install_paths(model_info.id, layout)
+            return []
+        paths = self._get_local_paths(model_info)
+        return paths if paths and all(_path_present(path) for path in paths) else []
+
+    def installed_paths(self, model_id: str) -> List[str]:
+        """Local paths of an installed catalog model; empty while it is not."""
+        model_info = PREDEFINED_MODELS.get(model_id)
+        return self._installed_paths(model_info) if model_info is not None else []
 
     def _get_local_path(self, model_info: ModelInfo) -> Optional[str]:
         """First required path (legacy single-path callers)."""
@@ -257,8 +290,8 @@ class ModelManager:
         if model is None:
             return None
         if model.status == "not_downloaded":
-            paths = self._get_local_paths(model)
-            if paths and all(_path_present(path) for path in paths):
+            paths = self._installed_paths(model)
+            if paths:
                 model.local_path = paths[0]
                 model.status = "ready"
         # The mapping is total over the ModelInfo.status enum; keep it in
@@ -275,7 +308,8 @@ class ModelManager:
         
         try:
             # A multi-GB tree takes seconds to remove; keep it off the event loop.
-            await asyncio.to_thread(self.remove_local_files, model_info.local_path)
+            for path in self._installed_paths(model_info) or [model_info.local_path]:
+                await asyncio.to_thread(self.remove_local_files, path)
 
             model_info.local_path = None
             model_info.status = "not_downloaded"

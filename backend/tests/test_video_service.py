@@ -1,6 +1,7 @@
 import base64
 import io
 import pathlib
+import shutil
 import sys
 import tempfile
 import unittest
@@ -134,14 +135,14 @@ class VideoPlanConsumptionTests(unittest.TestCase):
 
     def test_single_file_plan_uses_from_single_file_with_pinned_config(self):
         # A Compatible ltx single-file checkpoint must actually load via
-        # from_single_file with the catalog-pinned config - the classifier
+        # from_single_file with a local config folder - the classifier
         # tier upgrade and the loader path must agree (final-review blocker).
         generator = self._generator()
         plan = _video_plan(
             pipeline_class="LTXPipeline", precision="bf16",
             single_file=True, config_catalog_id="ltx-video",
             checkpoint_path="C:/models/ltx.safetensors",
-            config_repo_id="Lightricks/LTX-Video",
+            config_dir="C:/models/diffusers/ltx-video",
         )
         with mock.patch("utils.direct_video_generator.resolve_plan", return_value=plan), \
                 mock.patch.object(diffusers.LTXPipeline, "from_single_file") as loader, \
@@ -149,7 +150,7 @@ class VideoPlanConsumptionTests(unittest.TestCase):
             generator.load_model("local-ltx-checkpoint")
         pretrained.assert_not_called()
         self.assertEqual(loader.call_args.args[0], "C:/models/ltx.safetensors")
-        self.assertEqual(loader.call_args.kwargs["config"], "Lightricks/LTX-Video")
+        self.assertEqual(loader.call_args.kwargs["config"], "C:/models/diffusers/ltx-video")
         self.assertEqual(loader.call_args.kwargs["torch_dtype"], torch.bfloat16)
 
     def test_single_file_plan_without_local_checkpoint_refuses(self):
@@ -166,6 +167,9 @@ class VideoPlanConsumptionTests(unittest.TestCase):
 
     def test_animatediff_keeps_motion_adapter_load(self):
         generator = self._generator()
+        self.addCleanup(shutil.rmtree, generator.models_dir, ignore_errors=True)
+        for part in ("base", "adapter"):
+            pathlib.Path(generator.models_dir, "diffusers", "animatediff", part).mkdir(parents=True, exist_ok=True)
         plan = _video_plan(pipeline_class="AnimateDiffPipeline", precision="fp16")
         with mock.patch("utils.direct_video_generator.resolve_plan", return_value=plan), \
                 mock.patch.object(diffusers.MotionAdapter, "from_pretrained") as adapter_loader, \

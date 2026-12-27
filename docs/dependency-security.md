@@ -1,6 +1,6 @@
 # Dependency Security Policy & Audit Exceptions
 
-_Last reviewed: 2026-12-21_
+_Last reviewed: 2026-12-25_
 
 Vision Studio ships as a packaged Electron desktop app. The dependency-security
 bar is therefore split into two tiers, because a vulnerability in a build-time
@@ -74,12 +74,12 @@ and re-runs `node build-backend.cjs --lock`.
 | `"minimatch@>=7.0.0 <11.0.1": "^11.0.8"` | Dev tree only: lifts every minimatch 7.x to 11.0.0 copy past GHSA-g3hv-75wg-m249 (globparts amplification DoS, `>=7.0.0 <11.0.1`). The tree resolves one minimatch 11 (11.0.21); the 3.x and 5.x copies are outside the selector |
 | `"vite": "$vite"` | Not a security fix: pins every vite to the project's own range so npm 10 can re-resolve the tree (`tests/npm-lockfile-resolution.test.ts`) |
 
-## Current State (2026-12-21)
+## Current State (2026-12-25)
 
 | Audit | Result |
 | --- | --- |
 | `npm run audit:prod` — `npm audit --omit=dev --audit-level=high` (shipped) | **0 vulnerabilities** |
-| `npm run audit:full` — `npm audit --audit-level=moderate` (all, incl. dev) | **8 high**, all build-time: `tar`, `plist`, and the six packaging packages that report through `plist` (`app-builder-lib`, `dmg-builder`, `electron-builder`, `electron-builder-squirrel-windows`, `@electron/osx-sign`, `@electron/universal`) |
+| `npm run audit:full` — `npm audit --audit-level=moderate` (all, incl. dev) | **1 high**, build-time: `tar` (one package entry, 22 advisories) |
 | `pip-audit` on the runtime and dev locks of every platform, plus `torch-macos-pypi.txt` (PR gate) | **clean**, with one ignored advisory (Pillow, below) |
 
 ### Accepted exceptions
@@ -87,13 +87,16 @@ and re-runs `node build-backend.cjs --lock`.
 | Package (resolved) | Advisories | Reaches the tree through | Why it stays |
 | --- | --- | --- | --- |
 | `tar` 7.5.24 (dev) | 22 advisories: symlink / linkpath containment bypasses, PAX header parsing, memory and CPU exhaustion (for example GHSA-mhqm-9wj8-w7r4, GHSA-mpg7-vg3p-wc3m, GHSA-7c32-79xj-j3jp). Every one is fixed only in tar 8 (8.0.2 clears them all) | `app-builder-lib` (`tar ^7.5.7`) and `node-gyp` (`tar ^7.5.4`, via `@electron/rebuild`) | The fix is a major neither parent accepts, and an override cannot force it: tar 8 is a new API that drops Node streams and callbacks, and node-gyp (`lib/install.js`) pipes the downloaded Node headers into `tar.extract()` as a stream, which tar 8 no longer returns. Forcing tar 8 would break the native-module rebuild. Both run only on the build machine: electron-builder packaging, and the native-module rebuild that `postinstall` (`electron-builder install-app-deps`) runs |
-| `plist` 3.1.0 (dev) | GHSA-rwwr-mcmf-whxp: uncontrolled recursion in the binary property-list parser, fixed in 5.0.1 | `app-builder-lib` (pins `3.1.0`), `@electron/osx-sign` (`^3.0.5`), `@electron/universal` (`^3.1.0`) | The fix is a major none of the three accepts. Only macOS packaging and signing parse plists, on the build runner |
 | Pillow 13.0.0 (Python runtime lock) | GHSA-rr9w-vmjp-9cg9: ImageMath `INT32_MIN / -1` overflow | `runtime.in` (`Pillow>=11.3.0`) | No fixed release exists; 13.0.0 is the newest. The backend never calls `ImageMath`, and `backend/tests/test_pillow_advisory_surface.py` fails the backend suite if any backend module names it. `pr-gate.yml` passes `--ignore-vuln GHSA-rr9w-vmjp-9cg9`; drop the flag once Pillow ships a fix and the locks take it |
 
-`npm audit fix --force` is not the way out of the npm rows: npm's proposed fix
-is `electron-builder@26.0.9`, a downgrade from 26.18.0 that npm itself flags as
-breaking. Re-check each release whether `app-builder-lib`, `node-gyp`,
-`@electron/osx-sign` and `@electron/universal` accept tar 8 and plist 5.
+`npm audit fix --force` is not the way out of the `tar` row. The newest
+`app-builder-lib` (26.18.0) still asks for `tar ^7.5.7`. `node-gyp` 13.2.0
+accepts tar 8, but the newest `@electron/rebuild` (4.2.1) asks for
+`node-gyp ^12.2.0`. Re-check both each release.
+
+`plist` 3.1.0 is no longer listed. GHSA-rwwr-mcmf-whxp was narrowed on
+2026-12-23 to `>=5.0.0 <5.0.1`, which 3.1.0 is outside of, and the six packaging
+packages that were reported through it cleared with it.
 
 The Python security floors raised most recently are `filelock>=4.3.0`
 (GHSA-fmp2-7mgr-gp5h and about 30 related lock-race advisories) and

@@ -1,6 +1,21 @@
 import { memo, useId, useRef, useState, useCallback } from 'react';
 import { readFileAsDataUrl } from '@/utils/readFileAsDataUrl';
 import { cn } from '@/utils/cn';
+import {
+  START_FRAME_MAX_BYTES,
+  START_FRAME_MAX_MEGABYTES,
+  START_FRAME_MIME_TYPES,
+} from '../../../shared/startFrame';
+
+/** Why the video backend would refuse this file, or null when it can use it. */
+function refusalFor(file: File): string | null {
+  if (!START_FRAME_MIME_TYPES.some((type) => type === file.type)) {
+    return 'Use a PNG, JPEG or WebP image.';
+  }
+  return file.size > START_FRAME_MAX_BYTES
+    ? `This image is over ${START_FRAME_MAX_MEGABYTES} MB. Use a smaller one.`
+    : null;
+}
 
 interface CompactImageDropZoneProps {
   label: string;
@@ -14,15 +29,20 @@ export const CompactImageDropZone = memo(function CompactImageDropZone({
   onImageChange,
 }: CompactImageDropZoneProps) {
   const [isDragOver, setIsDragOver] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const fileInputId = useId();
 
   const handleFile = useCallback(
     (file: File) => {
+      const refusal = refusalFor(file);
+      setError(refusal);
+      if (refusal) return;
       readFileAsDataUrl(file).then((dataUrl) => {
         onImageChange(dataUrl);
       }).catch((err) => {
         console.error('Failed to read file:', err);
+        setError('This image could not be read.');
       });
     },
     [onImageChange]
@@ -34,7 +54,7 @@ export const CompactImageDropZone = memo(function CompactImageDropZone({
       e.stopPropagation();
       setIsDragOver(false);
       const file = e.dataTransfer.files?.[0];
-      if (file?.type.startsWith('image/')) handleFile(file);
+      if (file) handleFile(file);
     },
     [handleFile]
   );
@@ -43,13 +63,14 @@ export const CompactImageDropZone = memo(function CompactImageDropZone({
     (e: React.ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0];
       if (file) handleFile(file);
+      // Choosing the same file again must fire another change event.
+      e.target.value = '';
     },
     [handleFile]
   );
 
   const handleRemove = useCallback(() => {
     onImageChange(null);
-    if (fileInputRef.current) fileInputRef.current.value = '';
   }, [onImageChange]);
 
   return (
@@ -102,6 +123,9 @@ export const CompactImageDropZone = memo(function CompactImageDropZone({
         onChange={handleFileInput}
         className="hidden"
       />
+      {error && (
+        <p role="alert" className="mt-1.5 type-caption text-status-error">{error}</p>
+      )}
     </div>
   );
 });

@@ -1,3 +1,5 @@
+import { START_FRAME_MAX_MEGABYTES } from '../../shared/startFrame';
+
 /**
  * What the app says when the backend refuses a request for a reason the user
  * can act on.
@@ -52,6 +54,8 @@ export const REFUSAL_COPY: ReadonlyMap<string, string> = new Map([
   ],
   ['media-path-invalid', 'This file could not be found or opened.'],
   ['source-not-found', 'The source file is no longer on disk.'],
+  ['start-frame-invalid', 'The Start Frame could not be read. Use a PNG, JPEG or WebP image.'],
+  ['start-frame-too-large', `The Start Frame is over ${START_FRAME_MAX_MEGABYTES} MB. Use a smaller image.`],
 
   // Timeline export destination.
   ['export-path-on-network-share', 'Exports cannot be saved to a network share. Choose a local folder.'],

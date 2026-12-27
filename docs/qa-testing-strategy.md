@@ -292,8 +292,9 @@ export default defineConfig({
 > run `npm run build` first) through `tests/e2e/fixtures/electron.fixture.ts`,
 > or, in `generate-completion.spec.ts`, a direct `electron.launch`. Only
 > `tests/e2e/performance/performance.spec.ts` drives a plain browser, against
-> `vite preview` on `127.0.0.1:4273`. Each run starts two web servers: the
-> Vite dev server on :5173 and `npm run build && npm run preview:web`.
+> `vite preview` on `127.0.0.1:4273`. Each run starts that server with
+> `npm run build && npm run preview:web`; no dev server, app profile or real
+> backend is involved.
 > Page objects live in `tests/e2e/pages/`.
 
 **E2E tests (3-5 maximum):**
@@ -405,8 +406,10 @@ As implemented, the **Full Test Suite** job of
 [`.github/workflows/release.yml`](../.github/workflows/release.yml) runs on
 `windows-latest` before **Build Windows** may start: `npm run typecheck`,
 `npx vitest run`, `python -m pytest`, `npm run build`, then the whole
-Playwright suite (`npx playwright test`, which includes the accessibility,
-visual and performance specs) with `VISION_STUDIO_SKIP_BACKEND=1`. A manual
+Playwright suite (`npx playwright test --fail-on-flaky-tests`, which includes
+the accessibility, visual and performance specs) with
+`VISION_STUDIO_SKIP_BACKEND=1`. A test that passes only on its retry fails the
+job. A manual
 run can skip E2E with the `skip_e2e` input. `release-mac-linux.yml` runs no
 test suite; its gate is a live `/api/health` smoke test of each built backend
 bundle (`generation_available` must be `true`).

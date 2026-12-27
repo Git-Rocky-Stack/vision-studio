@@ -1,10 +1,9 @@
 import type { PromptTemplate } from '../types/promptStudio';
 
 /**
- * Built-in prompt templates. Prompts are plain language: the built-in engine
- * hands the prompt to diffusers as written, with no A1111-style weighting
- * parser, so `(term:1.3)` or `[term]` would reach the model as literal
- * characters. Emphasis comes from word choice and order instead.
+ * Built-in prompt templates. Prompts are plain language: a template can run on
+ * a hosted route, where `(term:1.3)` or `[term]` would reach the model as
+ * literal characters. Emphasis comes from word choice and order instead.
  *
  * `suggestedSettings.model` must be a model id from
  * backend/foundry/verified-catalog.json (builtInTemplates.test.ts checks it).

@@ -32,13 +32,13 @@ export const RegionLockToolbar = memo(function RegionLockToolbar({
 }: RegionLockToolbarProps) {
   return (
     <div
-      className="absolute top-4 left-4 z-20 flex flex-col gap-1"
+      className="pointer-events-auto flex w-28 shrink-0 flex-col gap-1"
       data-testid="region-lock-toolbar"
       role="toolbar"
       aria-label="Region mask tools"
     >
       {/* Tool buttons */}
-      <div className="flex w-20 flex-col gap-1 p-1.5 raised-panel">
+      <div className="flex flex-col gap-1 p-1.5 raised-panel">
         {TOOLS.map((tool) => {
           const isActive = activeTool === tool.id;
           return (

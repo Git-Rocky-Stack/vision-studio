@@ -122,6 +122,8 @@ describe('runStudioGeneration', () => {
       ],
     });
 
+    useAppStore.getState().updateAdvancedGeneration({ clipSkip: 2 });
+
     const armed: Array<{ jobId: string | null; active: boolean }> = [];
     const unsubscribe = useAppStore.subscribe((state) => {
       armed.push({ jobId: state.previewJobId, active: state.isPreviewActive });
@@ -142,6 +144,7 @@ describe('runStudioGeneration', () => {
         seed: 42,
         model: 'sd-1-5',
         scheduler: 'Euler a',
+        clip_skip: 2,
         acceleration_settings: expect.any(Object),
       }),
     );

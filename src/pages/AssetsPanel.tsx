@@ -13,6 +13,7 @@ import {
   createImportedAssetRecords,
   createMediaAssetFromImportedFile,
   resolveAssetThumbnail,
+  viewerItemIdForAsset,
 } from '@/features/assets/assetRecords';
 import { extractFrameToEdit } from '@/features/media/frameExtraction';
 import { MediaPreview } from '@/components/ui/MediaPreview';
@@ -151,7 +152,7 @@ export function AssetsPanel() {
       return;
     }
 
-    setActiveViewerItemId(`asset-${asset.id}`);
+    setActiveViewerItemId(viewerItemIdForAsset(asset.id));
     setCenterView('viewer');
   };
 

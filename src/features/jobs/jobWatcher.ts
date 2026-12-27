@@ -4,6 +4,7 @@ import type { AppState, GenerationJob } from '@/store/appStore.types';
 import type { JobStatus } from '@/types/electron';
 import type { BatchResult } from '@/types/generation';
 import { fromAccelerationResult } from '@/features/generation/accelerationRequest';
+import { collectRunNotices } from '@/features/generation/runNotices';
 import { resolveStoredAssetPath, toPreviewUrl } from '@/features/assets/assetRecords';
 import { previewUrlForAssetPath, replacementAssetPath } from './jobOutput';
 import { watchJob, type JobWatchOutcome, type WatchJobOptions } from './watchJob';
@@ -216,10 +217,8 @@ export function createJobWatcher({ store, electron, progressEvents, watchOptions
     }
     if (spec.origin === 'generate') {
       await isolate('guided notices', () => {
-        const notices = (status.result?.guided as { notices?: unknown } | undefined)?.notices;
-        store
-          .getState()
-          .setLastGuidedNotices(Array.isArray(notices) ? notices.filter((n): n is string => typeof n === 'string') : []);
+        const state = store.getState();
+        state.setLastGuidedNotices(collectRunNotices(status.result, state.availableModels));
       });
     }
 

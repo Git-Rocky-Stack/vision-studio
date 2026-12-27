@@ -20,6 +20,8 @@ vi.mock('electron-store', () => ({
   default: class FakeStore {
     private data: Record<string, unknown>;
     constructor(options: { defaults?: Record<string, unknown> }) {
+      // As electron-store does with a file it cannot parse.
+      if (fs.existsSync(path.join(userData, 'config.json'))) throw new SyntaxError('not valid JSON');
       this.data = structuredClone(options.defaults ?? {});
     }
     get store() {
@@ -59,8 +61,10 @@ const {
   QUIT_BACKEND_STOP_TIMEOUT_MS,
   createMainProcessServices,
   createQuitCoordinator,
+  createServicesOrAsk,
   installProcessErrorHandlers,
 } = await import('./mainProcess');
+const { SettingsLockedError } = await import('./secureStore');
 
 class FakeWindow extends EventEmitter {
   static instances: FakeWindow[] = [];
@@ -160,6 +164,29 @@ describe('createMainProcessServices', () => {
     await services.start();
     expect(session.defaultSession.setPermissionRequestHandler).toHaveBeenCalledOnce();
     expect(session.defaultSession.setPermissionCheckHandler).toHaveBeenCalledOnce();
+  });
+
+  it('starts with unreadable settings, and says they were reset and where the old file is', async () => {
+    fs.writeFileSync(path.join(userData, 'config.json'), Buffer.alloc(64));
+    const { services, dialog } = await createServices();
+
+    await services.start();
+
+    const kept = fs.readdirSync(userData).find((name) => name.startsWith('config.json.unreadable-'))!;
+    expect(dialog.showMessageBox).toHaveBeenCalledTimes(1);
+    expect(dialog.showMessageBox).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        title: 'Settings Reset',
+        detail: expect.stringContaining(path.join(userData, kept)),
+      }),
+    );
+  });
+
+  it('says nothing about settings on an ordinary start', async () => {
+    const { services, dialog } = await createServices();
+    await services.start();
+    expect(dialog.showMessageBox).not.toHaveBeenCalled();
   });
 
   it('explains a port conflict instead of the generic timeout text (L3)', async () => {
@@ -334,6 +361,61 @@ describe('createMainProcessServices', () => {
     expect(window.restore).toHaveBeenCalled();
     expect(window.focus).toHaveBeenCalled();
     expect(FakeWindow.instances).toHaveLength(1);
+  });
+});
+
+describe('createServicesOrAsk', () => {
+  const services = { marker: 'services' };
+
+  function setup(response: number) {
+    return {
+      showMessageBox: vi.fn(async () => ({ response, checkboxChecked: false })),
+      relaunch: vi.fn(),
+    };
+  }
+
+  it('asks nothing when the settings open', async () => {
+    const deps = setup(0);
+    const create = vi.fn(async () => services);
+    await expect(createServicesOrAsk(create, deps)).resolves.toBe(services);
+    expect(create).toHaveBeenCalledExactlyOnceWith({ resetLockedSettings: false });
+    expect(deps.showMessageBox).not.toHaveBeenCalled();
+  });
+
+  it('starts the app again when the user unlocked the keychain', async () => {
+    const deps = setup(0);
+    const create = vi.fn(async () => { throw new SettingsLockedError(); });
+    await expect(createServicesOrAsk(create, deps)).resolves.toBeNull();
+    expect(deps.relaunch).toHaveBeenCalledOnce();
+    expect(create).toHaveBeenCalledOnce();
+  });
+
+  it('starts over only on that explicit choice', async () => {
+    const deps = setup(1);
+    const create = vi.fn(async ({ resetLockedSettings }: { resetLockedSettings: boolean }) => {
+      if (!resetLockedSettings) throw new SettingsLockedError();
+      return services;
+    });
+    await expect(createServicesOrAsk(create, deps)).resolves.toBe(services);
+    expect(deps.relaunch).not.toHaveBeenCalled();
+  });
+
+  it('quits, and offers that as the way to dismiss the dialog', async () => {
+    const deps = setup(2);
+    const create = vi.fn(async () => { throw new SettingsLockedError(); });
+    await expect(createServicesOrAsk(create, deps)).resolves.toBeNull();
+    expect(create).toHaveBeenCalledOnce();
+    expect(deps.relaunch).not.toHaveBeenCalled();
+    expect(deps.showMessageBox).toHaveBeenCalledWith(
+      expect.objectContaining({ buttons: ['Try Again', 'Start With Defaults', 'Quit'], defaultId: 0, cancelId: 2 }),
+    );
+  });
+
+  it('leaves every other failure to the caller', async () => {
+    const deps = setup(1);
+    const create = vi.fn(async () => { throw new Error('disk full'); });
+    await expect(createServicesOrAsk(create, deps)).rejects.toThrow('disk full');
+    expect(deps.showMessageBox).not.toHaveBeenCalled();
   });
 });
 

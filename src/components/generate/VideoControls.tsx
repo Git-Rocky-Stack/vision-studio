@@ -1,6 +1,7 @@
 import { memo, useId, useState } from 'react';
 import { cn } from '@/utils/cn';
 import { Slider } from '@/components/ui/Slider';
+import { VIDEO_DURATION_MAX_SECONDS, VIDEO_DURATION_MIN_SECONDS } from '@/features/generation/requestLimits';
 import { DisclosureState } from '@/components/ui/DisclosureState';
 import { SEGMENT_GROUP_CLASS, segmentClass } from '@/components/ui/segment';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -15,8 +16,6 @@ import { motion, AnimatePresence } from 'framer-motion';
  * were removed rather than left inert.
  */
 
-export const VIDEO_DURATION_MIN_SECONDS = 1;
-export const VIDEO_DURATION_MAX_SECONDS = 10;
 /** Presets inside the backend's accepted 12-60 fps range. */
 export const VIDEO_FPS_OPTIONS = [12, 16, 24, 30] as const;
 
@@ -25,6 +24,8 @@ interface VideoControlsProps {
   fps: number;
   onDurationChange: (value: number) => void;
   onFpsChange: (value: number) => void;
+  /** The most frames the selected model makes in one clip; null when unknown. */
+  frameLimit?: number | null;
 }
 
 export const VideoControls = memo(function VideoControls({
@@ -32,10 +33,14 @@ export const VideoControls = memo(function VideoControls({
   fps,
   onDurationChange,
   onFpsChange,
+  frameLimit = null,
 }: VideoControlsProps) {
   const [isExpanded, setIsExpanded] = useState(true);
   const bodyId = useId();
   const fpsLabelId = useId();
+  // The backend cuts a longer request to the model's limit, so the clip comes
+  // out shorter than the slider says.
+  const isCut = frameLimit !== null && duration * fps > frameLimit;
   const fpsIsPreset = (VIDEO_FPS_OPTIONS as readonly number[]).includes(fps);
 
   return (
@@ -100,6 +105,14 @@ export const VideoControls = memo(function VideoControls({
                   ))}
                 </div>
               </div>
+
+              {isCut ? (
+                <p role="status" className="type-caption text-status-warning">
+                  {`This model makes at most ${frameLimit} frames, so the clip will be about ${Number(
+                    (frameLimit / fps).toFixed(1),
+                  )}s at ${fps} fps, not ${duration}s.`}
+                </p>
+              ) : null}
             </div>
           </motion.div>
         )}

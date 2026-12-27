@@ -31,8 +31,9 @@ class _FakePipeline:
                  controlnet_conditioning_scale=None,
                  control_guidance_start=None, control_guidance_end=None,
                  control_mode=None, ip_adapter_image=None,
-                 cross_attention_kwargs=None):
+                 cross_attention_kwargs=None, clip_skip=None):
         self._calls.append({
+            "clip_skip": clip_skip,
             "prompt": prompt, "image": image, "mask_image": mask_image,
             "strength": strength, "width": width, "height": height,
             "control_image": control_image,
@@ -139,12 +140,12 @@ def _base_image(tmp_path):
     return str(path)
 
 
-def _run(gen, tmp_path, guided):
+def _run(gen, tmp_path, guided, **overrides):
     return gen._generate_sync(
         prompt="a castle", negative_prompt="", width=8, height=8, steps=1,
         cfg_scale=7.5, seed=1, model_name="sd-1.5", scheduler="euler",
         progress_callback_fn=lambda *a: None, output_dir=str(tmp_path),
-        loras=None, guided=guided,
+        loras=None, guided=guided, **overrides,
     )
 
 
@@ -155,6 +156,30 @@ def test_txt2img_unchanged_when_no_guided(monkeypatch, tmp_path):
     assert calls[0]["image"] is None
     assert calls[0]["width"] == 8
     assert result["guided"] is None
+
+
+def test_clip_skip_2_reads_sd15_prompts_from_the_layer_before_the_last(monkeypatch, tmp_path):
+    # diffusers counts skipped layers, so the app's 2 is its 1.
+    calls = []
+    gen, _, _, _, _ = _generator(tmp_path, calls, monkeypatch)
+    _run(gen, tmp_path, guided=None, clip_skip=2)
+    assert calls[0]["clip_skip"] == 1
+
+
+def test_clip_skip_1_is_the_pipeline_default(monkeypatch, tmp_path):
+    calls = []
+    gen, _, _, _, _ = _generator(tmp_path, calls, monkeypatch)
+    _run(gen, tmp_path, guided=None, clip_skip=1)
+    assert calls[0]["clip_skip"] is None
+
+
+def test_clip_skip_leaves_other_families_alone(monkeypatch, tmp_path):
+    # SDXL always reads the layer before the last: skipping one more there
+    # would not be what CLIP Skip 2 means for those checkpoints.
+    calls = []
+    gen, _, _, _, _ = _generator(tmp_path, calls, monkeypatch, family="sdxl")
+    _run(gen, tmp_path, guided=None, clip_skip=2)
+    assert calls[0]["clip_skip"] is None
 
 
 def test_img2img_passes_init_image_and_strength(monkeypatch, tmp_path):

@@ -39,6 +39,9 @@ from utils.gpu_gate import gpu_work
 from utils.job_manager import GenerationCancelled
 from utils.direct_generator import (
     ModelLoadRefusedError,
+    enable_vae_tiling,
+    not_installed_message,
+    require_config_dir,
     _resolve_lora_record,
     _resolve_record,
     apply_fallback_rung,
@@ -48,6 +51,8 @@ from utils.direct_generator import (
 )
 from foundry.lora import loras_applied
 from utils.pipeline_cache import register_pipeline_owner, release_other_pipeline_caches
+from utils.prompt_weights import apply_prompt_weights
+from utils.svd_low_memory import fit_svd_to_small_card
 from foundry.accelerator import (
     DEFAULT_ACCELERATION_SETTINGS,
     accelerate_pipeline,
@@ -135,23 +140,19 @@ def build_video_result(
     return result
 
 
-def resolve_video_model_source(models_dir: str, model_name: str, default: Optional[str] = None) -> str:
-    """Prefer a pre-seeded local diffusers bundle; otherwise the plan-resolved
-    source (record repo_id or local snapshot). The legacy hardcoded repo map
-    died with M5 Task 11 - repo ids come from the registry record."""
+def resolve_video_model_source(
+    models_dir: str, model_name: str, default: Optional[str] = None
+) -> Optional[str]:
+    """The model's local folder: the app's own copy, else the plan's (a linked
+    library). None when there is neither - a load never downloads."""
     local_bundle = Path(models_dir) / "diffusers" / model_name
     if local_bundle.exists():
         return str(local_bundle).replace("\\", "/")
-    return default or model_name
+    return default
 
 
-def resolve_animatediff_sources(
-    models_dir: str,
-    base_repo: Optional[str] = None,
-    adapter_repo: Optional[str] = None,
-) -> tuple[str, str]:
-    """(base, motion adapter) sources: pre-seeded local bundles win, then the
-    record's repo_id / aux_repo_id, then the historical defaults."""
+def resolve_animatediff_sources(models_dir: str) -> Optional[tuple[str, str]]:
+    """(base, motion adapter) folders of the installed AnimateDiff, or None."""
     animatediff_root = Path(models_dir) / "diffusers" / "animatediff"
     base_bundle = animatediff_root / "base"
     adapter_bundle = animatediff_root / "adapter"
@@ -160,12 +161,7 @@ def resolve_animatediff_sources(
             str(base_bundle).replace("\\", "/"),
             str(adapter_bundle).replace("\\", "/"),
         )
-    return (
-        # runwayml/stable-diffusion-v1-5 was deleted from HuggingFace; the
-        # community mirror is the permanent SD1.5 source (matches the catalog).
-        base_repo or "stable-diffusion-v1-5/stable-diffusion-v1-5",
-        adapter_repo or "guoyww/animatediff-motion-adapter-v1-5-2",
-    )
+    return None
 
 
 def _video_record(model_name: str) -> Optional[Dict[str, Any]]:
@@ -196,6 +192,17 @@ def decode_data_url_to_image(image_source: str) -> Iterator[Image.Image]:
 
     with Image.open(image_source) as image:
         yield image.copy()
+
+
+# imageio scales every frame up to a multiple of 16 unless told otherwise, so
+# 1080 lines came out as 1088. H.264 in yuv420p only needs even sides.
+VIDEO_MACRO_BLOCK_SIZE = 2
+
+
+def frames_per_decode(pipeline) -> int:
+    """How many SVD frames to decode at once: 8 is the diffusers-documented
+    memory/speed balance, 2 is for a card too small for that."""
+    return 2 if getattr(pipeline, "vs_small_card", False) is True else 8
 
 
 class DirectVideoGenerator:
@@ -320,8 +327,7 @@ class DirectVideoGenerator:
 
         if plan.single_file:
             # Mirror of DirectGenerator: ltx/animatediff single-file
-            # checkpoints load via from_single_file with the catalog-pinned
-            # config (Spike D adj. 3) - keys are NEVER sniffed for a config.
+            # checkpoints load via from_single_file with a local config folder.
             # (svd never reaches here: the resolver refuses svd single-file.)
             checkpoint = getattr(plan, "checkpoint_path", None)
             if not checkpoint:
@@ -330,8 +336,9 @@ class DirectVideoGenerator:
                 )
             pipeline = pipeline_cls.from_single_file(
                 checkpoint,
-                config=getattr(plan, "config_repo_id", None),
+                config=require_config_dir(model_name, plan),
                 torch_dtype=dtype,
+                local_files_only=True,
             )
             return self._apply_plan_runtime_flags(pipeline, plan, slicing_max)
 
@@ -339,24 +346,23 @@ class DirectVideoGenerator:
             self.models_dir, model_name, default=getattr(plan, "load_source", None)
         )
         if not source:
-            raise ModelLoadRefusedError(
-                f"Model '{model_name}' has no repo or local snapshot to load from"
-            )
+            raise ModelLoadRefusedError(not_installed_message(model_name))
 
         # use_safetensors=True is NON-NEGOTIABLE on every weight load: never
         # fall back from safetensors to pickle weights (M4 gate residual).
         if plan.pipeline_class == "AnimateDiffPipeline":
-            base_source, adapter_source = resolve_animatediff_sources(
-                self.models_dir,
-                base_repo=getattr(plan, "load_source", None),
-                adapter_repo=getattr(plan, "adapter_repo_id", None),
-            )
-            adapter = MotionAdapter.from_pretrained(adapter_source, use_safetensors=True)
+            sources = resolve_animatediff_sources(self.models_dir)
+            if sources is None:
+                raise ModelLoadRefusedError(not_installed_message(model_name))
+            base_source, adapter_source = sources
+            adapter = MotionAdapter.from_pretrained(
+                adapter_source, use_safetensors=True, local_files_only=True)
             pipeline = pipeline_cls.from_pretrained(
                 base_source,
                 motion_adapter=adapter,
                 torch_dtype=dtype,
                 use_safetensors=True,
+                local_files_only=True,
             )
         elif plan.pipeline_class == "StableVideoDiffusionPipeline":
             pipeline = pipeline_cls.from_pretrained(
@@ -366,18 +372,25 @@ class DirectVideoGenerator:
                 # (fp16/bf16) select them as the legacy loader did on CUDA.
                 variant="fp16" if plan.precision in ("fp16", "bf16") else None,
                 use_safetensors=True,
+                local_files_only=True,
             )
         else:
             pipeline = pipeline_cls.from_pretrained(
                 source,
                 torch_dtype=dtype,
                 use_safetensors=True,
+                local_files_only=True,
             )
 
         return self._apply_plan_runtime_flags(pipeline, plan, slicing_max)
 
     def _apply_plan_runtime_flags(self, pipeline, plan, slicing_max: bool):
         """Post-load flags from the plan - shared by both load branches."""
+        # Only SVD's decoder has no tiling, so a tight plan saves memory in other ways.
+        pipeline.vs_small_card = bool(plan.vae_tiling) and not enable_vae_tiling(pipeline)
+        if pipeline.vs_small_card:
+            fit_svd_to_small_card(pipeline, self.device)
+
         if plan.offload and self.device != "cpu":
             # Offload manages device placement itself - no manual .to(device).
             # Device passed explicitly: diffusers defaults to CUDA, which
@@ -386,16 +399,14 @@ class DirectVideoGenerator:
         else:
             pipeline = pipeline.to(self.device)
 
-        if plan.vae_tiling and hasattr(pipeline, "vae"):
-            pipeline.vae.enable_tiling()
-
         # Attention slicing + fused attention + compile are owned by the M9
         # accel layer (applied once in load_model). slicing_max stays a
         # parameter for signature stability and is threaded there.
         return pipeline
 
     def _export_frames_to_video(self, frames, output_path: str, fps: int) -> None:
-        writer = imageio.get_writer(output_path, fps=fps)
+        writer = imageio.get_writer(
+            output_path, fps=fps, macro_block_size=VIDEO_MACRO_BLOCK_SIZE)
         try:
             for frame in frames:
                 if isinstance(frame, Image.Image):
@@ -458,11 +469,11 @@ class DirectVideoGenerator:
         with loras_applied(pipeline, effective_loras, _resolve_lora_record) as lora_result:
             with _inference_mode():
                 if strategy == "text-to-video":
-                    output = pipeline(
-                        prompt=prompt,
-                        negative_prompt="worst quality, blurry, distorted",
+                    output = pipeline(**apply_prompt_weights(pipeline, {
+                        "prompt": prompt,
+                        "negative_prompt": "worst quality, blurry, distorted",
                         **call_kwargs,
-                    )
+                    }))
                 else:
                     with decode_data_url_to_image(image_path) as source_image:
                         source = source_image.convert("RGB").resize(
@@ -471,9 +482,8 @@ class DirectVideoGenerator:
                         )
                     if family == "svd":
                         # The VAE decodes every frame at once by default - the
-                        # VRAM peak of an SVD run. 8 at a time is the
-                        # diffusers-documented memory/speed balance.
-                        call_kwargs["decode_chunk_size"] = 8
+                        # VRAM peak of an SVD run.
+                        call_kwargs["decode_chunk_size"] = frames_per_decode(pipeline)
                     output = pipeline(source, **call_kwargs)
 
         frames = output.frames[0]

@@ -1,4 +1,10 @@
-Engineering audit — Vision Studio — December 25, 2026
+# Engineering audit - Vision Studio - 2026-12-25
+
+> **Historical design record - 2026-12-25.** Describes findings at that date, not
+> current behaviour. See `docs/INDEX.md` for what is authoritative. It audits the
+> 4.0.2 change set before release; findings A1 to A3 were fixed in 4.0.2. The
+> `_artifacts/` files it cites were never committed, so they are named here
+> without links. Formerly `ENGINEERING_AUDIT_2026-12-25.md`.
 
 **Recommendation: resolve the two P1 defects before merging or releasing this change set, and fix or explicitly constrain the P2 timeline regeneration defect.** Three product defects were reproduced. The existing automated suites provide substantial confidence in the surrounding changes, but their mocks and small fixtures miss these integration boundaries.
 
@@ -50,7 +56,7 @@ The probe completed an initial mocked OpenRouter job using `google/gemini-2.5-fl
 
 Recommended correction: retain coherent provider/account/model provenance in the binding, or require an explicit route/model choice when replaying a one-run fallback. If product policy is to use the current account route, translate or reselect the model before submission. Do not silently convert a Local action into a paid cloud request. Cover fallback → completed clip → Regenerate and Variant, including account changes, missing credentials and intentional route changes. Existing first-submission fallback tests do not cover this lifecycle.
 
-The three reproductions are retained in [_artifacts/audit-2026-12-25.repro.test.ts](_artifacts/audit-2026-12-25.repro.test.ts), with an isolated [Vitest configuration](_artifacts/audit-2026-12-25.config.ts) and [result log](_artifacts/audit-2026-12-25-reproductions.log). These probes assert the observed defects, so their green result means the defects were reproduced; they are not tests of the desired corrected behavior. They do not enter the normal committed test suite.
+The three reproductions are retained in `_artifacts/audit-2026-12-25.repro.test.ts`, with an isolated Vitest configuration (`_artifacts/audit-2026-12-25.config.ts`) and result log (`_artifacts/audit-2026-12-25-reproductions.log`). These probes assert the observed defects, so their green result means the defects were reproduced; they are not tests of the desired corrected behavior. They do not enter the normal committed test suite.
 
 Run the probes from the repository root:
 
@@ -147,18 +153,18 @@ Suggested remediation order is A2 first to protect active settings, A1 second to
 
 | Artifact | Contents |
 | --- | --- |
-| [_artifacts/audit-2026-12-24-vitest.json](_artifacts/audit-2026-12-24-vitest.json) | Detailed full-suite frontend results |
-| [_artifacts/audit-2026-12-24-vitest.log](_artifacts/audit-2026-12-24-vitest.log) | Frontend command output and warning |
-| [_artifacts/audit-2026-12-24-pytest.xml](_artifacts/audit-2026-12-24-pytest.xml) | Backend JUnit results |
-| [_artifacts/audit-2026-12-24-pytest.log](_artifacts/audit-2026-12-24-pytest.log) | Backend failure and warnings |
-| [_artifacts/audit-2026-12-25-playwright.log](_artifacts/audit-2026-12-25-playwright.log) | Original complete E2E run, including setup failures |
-| [_artifacts/audit-2026-12-25-playwright/](_artifacts/audit-2026-12-25-playwright/) | Failure screenshots/traces from the original run |
-| [_artifacts/audit-2026-12-25-playwright-focused.log](_artifacts/audit-2026-12-25-playwright-focused.log) | Nine corrected targeted passes and performance measurements |
-| [_artifacts/audit-2026-12-25.repro.test.ts](_artifacts/audit-2026-12-25.repro.test.ts) | Reproducible A1/A2/A3 probes |
-| [_artifacts/audit-2026-12-25.config.ts](_artifacts/audit-2026-12-25.config.ts) | Isolated probe runner configuration |
-| [_artifacts/audit-2026-12-25-reproductions.log](_artifacts/audit-2026-12-25-reproductions.log) | All three observed-defect assertions passed |
-| [_artifacts/audit-2026-12-25-npm-production.json](_artifacts/audit-2026-12-25-npm-production.json) | Live production npm audit |
-| [_artifacts/audit-2026-12-25-npm-full.json](_artifacts/audit-2026-12-25-npm-full.json) | Live full npm audit and advisory details |
-| [_artifacts/audit-2026-12-25-ci.json](_artifacts/audit-2026-12-25-ci.json) | Exact-HEAD PR Gate job/step conclusions |
+| `_artifacts/audit-2026-12-24-vitest.json` | Detailed full-suite frontend results |
+| `_artifacts/audit-2026-12-24-vitest.log` | Frontend command output and warning |
+| `_artifacts/audit-2026-12-24-pytest.xml` | Backend JUnit results |
+| `_artifacts/audit-2026-12-24-pytest.log` | Backend failure and warnings |
+| `_artifacts/audit-2026-12-25-playwright.log` | Original complete E2E run, including setup failures |
+| `_artifacts/audit-2026-12-25-playwright/` | Failure screenshots/traces from the original run |
+| `_artifacts/audit-2026-12-25-playwright-focused.log` | Nine corrected targeted passes and performance measurements |
+| `_artifacts/audit-2026-12-25.repro.test.ts` | Reproducible A1/A2/A3 probes |
+| `_artifacts/audit-2026-12-25.config.ts` | Isolated probe runner configuration |
+| `_artifacts/audit-2026-12-25-reproductions.log` | All three observed-defect assertions passed |
+| `_artifacts/audit-2026-12-25-npm-production.json` | Live production npm audit |
+| `_artifacts/audit-2026-12-25-npm-full.json` | Live full npm audit and advisory details |
+| `_artifacts/audit-2026-12-25-ci.json` | Exact-HEAD PR Gate job/step conclusions |
 
 Other checks, including typecheck, lint, build, installed versions, artifact signature inspection and CodeQL status, were observed in command output during the session; separate raw log files were not retained for every command. The CI links above provide independent matching-revision evidence for the core gates. Application source remained unchanged, and the report's conclusions are bounded by the skipped inference, packaging and platform checks stated above.

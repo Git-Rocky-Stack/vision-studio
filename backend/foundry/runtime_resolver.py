@@ -138,7 +138,10 @@ def _missing_components(record: dict) -> List[str]:
     # Duplicate locations would double-count weights / duplicate "Needs"
     # entries; dict.fromkeys dedupes while preserving order.
     missing: List[str] = []
-    for location in dict.fromkeys(record.get("locations") or []):
+    locations = list(dict.fromkeys(record.get("locations") or []))
+    # A checkpoint next to its parts folder (FLUX) is the denoiser itself.
+    has_checkpoint = any(os.path.isfile(location) for location in locations)
+    for location in locations:
         index_path = os.path.join(location, "model_index.json")
         if not os.path.isfile(index_path):
             continue
@@ -156,6 +159,8 @@ def _missing_components(record: dict) -> List[str]:
                 continue
             if value[1] is None or name in ("scheduler", "tokenizer", "tokenizer_2",
                                             "tokenizer_3", "feature_extractor"):
+                continue
+            if has_checkpoint and name in ("transformer", "unet"):
                 continue
             component_dir = os.path.join(location, name)
             weighted = any(

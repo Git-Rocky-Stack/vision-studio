@@ -3,12 +3,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Led } from '@/components/hardware';
 import { Button } from '@/components/ui/Button';
 import { useDialogFocus } from '@/hooks/useDialogFocus';
+import { PROVIDER_NAMES } from '@/features/accounts/providerRouting';
 import type { ProviderId } from '../../../shared/providerRouting';
-
-const PROVIDER_LABEL: Record<Exclude<ProviderId, 'local'>, string> = {
-  openrouter: 'OpenRouter',
-  huggingface: 'HuggingFace',
-};
 
 interface OverBudgetFallbackDialogProps {
   open: boolean;
@@ -81,7 +77,7 @@ export function OverBudgetFallbackDialog({
                     data-testid={`fallback-route-${provider}`}
                     onClick={() => onRouteTo(provider)}
                   >
-                    Route to {PROVIDER_LABEL[provider]}
+                    Route to {PROVIDER_NAMES[provider]}
                   </Button>
                 ))
               ) : (

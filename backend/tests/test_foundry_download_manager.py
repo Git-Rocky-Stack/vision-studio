@@ -4,6 +4,7 @@ import pathlib
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from unittest import mock
 
@@ -215,6 +216,58 @@ class DownloadManagerHappyPathTests(unittest.IsolatedAsyncioTestCase):
         # The secret is on no job and on no manager attribute.
         self.assertFalse(any("hf_SECRET" in repr(v) for v in manager._jobs.values()))
         self.assertFalse(any("hf_SECRET" in repr(v) for v in vars(manager).values()))
+
+
+class DownloadManagerLiveProgressTests(unittest.IsolatedAsyncioTestCase):
+    async def _mid_file(self, check, *, pause=False):
+        """Run ``check(manager)`` while a 1000-byte file is 250 bytes in."""
+        manager = make_manager(models_dir=tempfile.mkdtemp())
+        paths = [_path_info("flux1-dev.safetensors", 1000)]
+        midway, go_on = threading.Event(), threading.Event()
+        self.addCleanup(go_on.set)
+
+        def fake_download(*, local_dir, filename, tqdm_class, **_):
+            bar = tqdm_class(total=1000)
+            bar.update(125)
+            time.sleep(0.02)  # a rate needs two samples with time between them
+            bar.update(125)
+            midway.set()
+            go_on.wait(10)
+            bar.update(750)
+            bar.close()
+            dest = os.path.join(local_dir, filename)
+            open(dest, "w").close()
+            return dest
+
+        with mock.patch.object(dm_module.huggingface_hub, "get_paths_info", return_value=paths), \
+             mock.patch("shutil.disk_usage", return_value=_disk(free=10 ** 12)), \
+             mock.patch.object(dm_module.huggingface_hub, "hf_hub_download", side_effect=fake_download):
+            manager.enqueue("flux-dev")
+            self.assertTrue(await asyncio.to_thread(midway.wait, 10))
+            check(manager)
+            if pause:
+                manager.pause("flux-dev")
+            go_on.set()
+            await _drain(manager)
+        return manager.list_jobs()[0]
+
+    async def test_list_jobs_reports_progress_inside_a_file(self):
+        def check(manager):
+            job = manager.list_jobs()[0]
+            self.assertEqual(job.status, "downloading")
+            self.assertAlmostEqual(job.progress, 0.25)
+            self.assertGreater(job.speed, 0.0)
+            self.assertIsNotNone(job.eta)
+
+        job = await self._mid_file(check)
+        self.assertEqual((job.status, job.progress, job.speed), ("ready", 1.0, 0.0))
+
+    async def test_a_paused_job_keeps_its_progress_and_shows_no_speed(self):
+        job = await self._mid_file(lambda manager: None, pause=True)
+        self.assertEqual(job.status, "paused")
+        self.assertAlmostEqual(job.progress, 0.25)
+        self.assertEqual(job.speed, 0.0)
+        self.assertIsNone(job.eta)
 
 
 class DownloadManagerDiskPreflightTests(unittest.IsolatedAsyncioTestCase):

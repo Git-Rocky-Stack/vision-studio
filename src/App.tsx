@@ -24,10 +24,11 @@ function readThemePreference(value: unknown): ThemePreference {
 }
 
 function App() {
-  const { setSystemInfo, loadModels, activeTab, activeSubMode } = useAppStore(
+  const { setSystemInfo, loadModels, backendConnected, activeTab, activeSubMode } = useAppStore(
     useShallow((s) => ({
       setSystemInfo: s.setSystemInfo,
       loadModels: s.loadModels,
+      backendConnected: s.systemInfo.backendConnected,
       activeTab: s.activeTab,
       activeSubMode: s.activeSubMode,
     }))
@@ -122,13 +123,7 @@ function App() {
       }
     };
 
-    const fetchModels = async () => {
-      if (!electron?.models?.list) return;
-      await loadModels();
-    };
-
     void fetchSystemInfo();
-    void fetchModels();
 
     // Poll system info every 30 seconds
     const interval = setInterval(() => void fetchSystemInfo(), 30000);
@@ -140,7 +135,13 @@ function App() {
       clearInterval(interval);
       unsubscribeBackendStatus?.();
     };
-  }, [setSystemInfo, loadModels]);
+  }, [setSystemInfo]);
+
+  // The model list needs a verified backend, which can come up well after the
+  // window does (or restart later), so it loads on every connect.
+  useEffect(() => {
+    if (backendConnected) void loadModels();
+  }, [backendConnected, loadModels]);
 
   // Theme. Every sync takes a ticket; only the newest ticket may apply, so a
   // slow settings.get() started before a theme change can no longer land

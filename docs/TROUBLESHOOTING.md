@@ -61,6 +61,27 @@ PyTorch publishes no macOS x64 wheels for the version the app ships.
   install `libfuse2t64`.
 - The build is made on Ubuntu 22.04 and needs its glibc version or newer.
 
+### "Settings Reset", or "config.json is not valid JSON"
+
+The settings file is encrypted with a key that your system unlocks. When that
+key is lost (the profile was copied to another PC or account) or the file was
+damaged by a power cut, the settings cannot be read. Vision Studio then starts
+with the defaults and tells you where it kept the old file. No project or image
+is deleted; set your output folder and add your provider accounts again.
+
+Version 4.0.1 and earlier could not start at all in that case. Update, or rename
+`config.json` in the app's data folder.
+
+### "Settings Locked"
+
+Your system keychain did not unlock the settings this time. Nothing was changed.
+Unlock the keychain, then choose **Try Again**: the app restarts and reads your
+settings. **Start With Defaults** is there for a keychain that will not open
+again. It keeps the old settings and their key next to the new ones, as
+`config.json.unreadable-<number>` and `store-encryption-key.unreadable-<number>`
+with the same number. To go back, close the app, move the new `config.json` and
+`store-encryption-key` away, and take that ending off the old pair.
+
 ## Backend offline
 
 The header pill reads **Backend offline** or **Backend failed to start** (or
@@ -179,8 +200,9 @@ If a run still fails with "CUDA out of memory":
 ### Gated models: 401 / 403, "is gated"
 
 A download fails with "Model '...' is gated. Accept the license at ..." and the
-row shows **Accept license**. Stable Diffusion 3.5 and FLUX.1 [dev] are gated on
-Hugging Face.
+row shows **Accept license**. This happens for models you find in Discover, such as
+FLUX.1 [dev]. The models in the first-run set come from the Vision Studio server
+and never ask for an account.
 
 1. Make sure your Hugging Face token is saved: **Foundry**, **Hugging Face
    token**, **Save**. "Saved until you quit" means your system has no secure
@@ -188,20 +210,34 @@ Hugging Face.
 2. Click **Accept license**, sign in to Hugging Face in your browser and accept the
    licence on the model page. The token must belong to the same Hugging Face
    account.
-3. Retry: **Retry failed** on the setup screen, or remove the failed job under
-   **Foundry > Library > Downloads** and acquire the model again.
+3. Remove the failed job under **Foundry > Library > Downloads** and acquire the
+   model again.
 
 A CivitAI download that answers 401 or 403 needs a CivitAI API key in **CivitAI
 token**.
+
+### "the model server responded ..." or "stopped responding"
+
+The Vision Studio server could not deliver a file, and the model's original
+publisher could not either. Check your internet connection, and that a firewall or
+proxy allows `models.vision-studio-x.com`. Then choose **Retry failed**: the
+download continues where it stopped.
+
+### "Install FLUX.1 [schnell] from the Foundry first"
+
+FLUX models share text encoders and a VAE that install with FLUX.1 [schnell]. An
+install made before 4.0.2 does not have them: the Foundry shows FLUX.1 [schnell]
+as not installed, and **Install remaining** adds the missing 10 GB. It keeps the
+file you already have.
 
 ### Not enough disk space
 
 The setup screen shows "Not enough disk space: ... needed, only ... free" and
 **Install everything** is disabled, or a download stops with a disk-space error.
-The full first-run set needs about 248 GB on the drive that holds your models
+The full first-run set needs about 162 GB on the drive that holds your models
 (the app's data folder); **Install core** and **Custom** need less. Free up
 space, then click **Re-check** on the setup screen, or **Retry failed** / acquire
-again. A paused or failed Hugging Face download keeps its partial files and
+again. A paused or failed download keeps its partial files and
 resumes where it stopped; a CivitAI download starts over. **Cancel setup** and
 **Cancel download** delete the partial files.
 
@@ -243,13 +279,23 @@ could not. Nothing was changed.
   25 for Stable Video Diffusion, 32 for AnimateDiff, 257 for LTX Video. Lower the
   frame rate for a longer clip, or join clips on the timeline. See
   [Video](./USER_GUIDE.md#video).
+- **Stable Video Diffusion is very slow.** The clip does not fit in the free GPU
+  memory. Choose **16:9** (1024 x 576) or a smaller size, and close other
+  programs that use the GPU.
+- **My Start Frame was refused.** Use a PNG, JPEG or WebP image of up to 24 MB.
 - **My Start Frame was ignored.** Only Stable Video Diffusion uses it. AnimateDiff
   and LTX Video work from the prompt alone, and so does hosted video.
 - **My reference image did not change a still.** Images under **Reference Inputs**
   are used for Stable Video Diffusion. For a still, add a **Reference** layer on
   the **Canvas** tab's **Control** tab.
-- **CLIP Skip makes no difference.** The control is not connected to generation
-  yet.
+- **CLIP Skip makes no difference.** It applies to SD 1.5 models only. SDXL
+  always reads prompts the way 2 does, and other models have no such setting.
+- **My prompt weights did nothing.** They work on the built-in engine and through
+  ComfyUI. OpenRouter and Hugging Face read marks such as `(word:1.3)` as plain
+  text. FLUX does not use a negative prompt, so weights there have no effect.
+- **Brackets in my prompt changed the picture.** `(word)` and `[word]` are
+  weights. Type `\(` and `\)`, or `\[` and `\]`, for the characters themselves.
+  See [Prompt weights](./USER_GUIDE.md#prompt-weights).
 
 ## Hosted routes (OpenRouter, Hugging Face)
 

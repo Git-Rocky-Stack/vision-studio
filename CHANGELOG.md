@@ -2,6 +2,95 @@
 
 All notable changes to Vision Studio will be documented in this file.
 
+## [4.0.2] - 2026-12-26
+
+Prompt weights on the built-in engine, and fixes across the timeline, settings,
+video and control layers. Curated release notes:
+[`docs/release-notes/v4.0.2.md`](docs/release-notes/v4.0.2.md).
+
+### Added
+
+- **Prompt weights work on the built-in engine.** `(word:1.3)`, `(word)` for 1.1
+  and `[word]` for 0.9 change how much a word counts, in the prompt and the
+  negative prompt, for still images, AnimateDiff and LTX Video. ComfyUI gets the
+  same weights, `[word]` included. Weights stay within 0.1 to 2, and marks inside
+  marks multiply.
+- **CLIP Skip works for SD 1.5 models.** It was offered but never sent. An SD 1.5
+  run with CLIP Skip 2 uses the built-in engine instead of ComfyUI.
+- **The Motion card says when a clip will be cut short**, with the length the
+  model can make.
+- **A LoRA that could not be used is named**, with the reason, after Generate,
+  timeline and workflow runs.
+
+### Changed
+
+- **Setup models download from the Vision Studio server and need no account.** SD
+  3.5 and FLUX.1 [schnell] needed a Hugging Face account, a token and an accepted
+  licence. The original publisher is the fallback. The OpenPose annotator still
+  comes from its publisher, because its licence does not let anyone else host it.
+- **The full set is 162 GB instead of 248 GB.** SD 3.5 and Stable Video Diffusion
+  no longer download duplicate weights the app never opened.
+- **Brackets in a prompt are weights.** They used to reach the model as plain
+  characters, so a prompt with brackets gives a different picture with the same
+  seed. `\(`, `\)`, `\[` and `\]` keep them as text.
+- **Start Frame and Reference Inputs say when they are ignored** by the selected
+  model, a hosted route or a still image, and what to use instead.
+- **Removing a custom style asks first**, and takes its wording out of the prompt.
+- **About says why updates are off on macOS.**
+- **The Installed list and counts mean on disk.** They used the whole catalog.
+
+### Removed
+
+- **The storage bar in Settings**, which filled 8 percent for each asset and
+  measured nothing.
+
+### Fixed
+
+- **The app starts when its settings cannot be read.** A lost key or a damaged
+  file stopped every later start. The app now starts with the defaults and keeps
+  the old file next to the new one.
+- **A locked keychain changes nothing.** The app says the settings are locked and
+  offers to try again, start with defaults, or quit.
+- **The Start Frame takes an ordinary image**: PNG, JPEG or WebP, up to 24 MB.
+  Before, almost every image was refused as too long a path.
+- **A hosted timeline clip asks where to run** when the account is on Local. Before,
+  Regenerate, Create Variant, Extend Shot and Retake sent the hosted model's name
+  to the local engine and failed.
+- **Timeline runs use the LoRAs, acceleration settings, denoising strength and
+  Start Frame** set in Generate. They were left out without a message.
+- **An installed model renders from disk.** The first render downloaded the whole
+  model again from Hugging Face, or failed with a sign-in error. It now needs no
+  internet connection.
+- **FLUX.1 [schnell] runs on the built-in engine.** Its text encoders and VAE were
+  never downloaded. An existing install needs about 10 GB more. FLUX.1 [dev] and
+  Fill use the same parts.
+- **Stable Video Diffusion runs when GPU memory is tight.** Every run on an 8 GB
+  card failed with a message about tiling, which its decoder does not have. It
+  now also works through each step in halves, so a 1024 x 576 clip fits on the card.
+- **A model is Ready only when all of it is on disk.** One file was enough before,
+  so an interrupted download was never finished. Removing a model deletes every
+  file.
+- **Interrupted downloads continue where they stopped**, also after a restart, and
+  a network error is no longer reported as a damaged file.
+- **The memory warning no longer appears on every render after the first.** It
+  counted the model already loaded as memory in use.
+- **Model downloads show their progress.** A model that is one large file stayed at
+  0% with no speed until it finished, and the Foundry list showed 1% at most.
+- **Retakes work for any range up to 10 seconds.**
+- **Control layer Start Step and End Step work.** The panel takes 0 to 100, but
+  the numbers went to the backend unchanged and it takes 0 to 1, so almost every
+  value was refused, 0 to 100 included. Layers saved with fractions keep the same
+  range. Start Step must be lower than End Step.
+- **Exports and generated clips keep their exact size.** Each side was rounded to
+  a multiple of 16: 1920 x 1080 was written as 1920 x 1088.
+- **Launchpad, timeline and workflow runs open the image they made**, not the
+  newest one.
+- **The model list loads when the backend connects late.** It stayed empty.
+- **The highlight in Studio follows the text.** It drifted to the side, and read
+  nested and escaped marks wrongly.
+- **The Canvas mask tools no longer cover the Control Layers panel**, and the
+  iteration Overlay shows on the Generate stage, where its control is.
+
 ## [4.0.1] - 2026-12-23
 
 Follows 3.5.0; no 4.0.0 was published. Workflow graphs and pipelines become

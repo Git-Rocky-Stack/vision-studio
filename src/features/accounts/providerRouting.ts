@@ -1,6 +1,13 @@
 import type { UserAccountSummary, UserAccountsSnapshot } from '@/types/electron';
 
 export type HostedProvider = 'local' | 'openrouter' | 'huggingface';
+/** A provider that runs off this device, on the user's own key. */
+export type OffDeviceProvider = Exclude<HostedProvider, 'local'>;
+
+export const PROVIDER_NAMES: Record<OffDeviceProvider, string> = {
+  openrouter: 'OpenRouter',
+  huggingface: 'HuggingFace',
+};
 
 export interface ProviderRouteState {
   activeAccount: UserAccountSummary | null;
@@ -44,8 +51,12 @@ export function isHostedVideoRoute(route: ProviderRouteState): boolean {
   return route.provider !== 'local';
 }
 
-export function resolveStillImageRoute(activeAccount: UserAccountSummary | null): ProviderRouteState {
-  const provider = activeAccount?.preferences.imageGenerationProvider ?? 'local';
+export function resolveStillImageRoute(
+  activeAccount: UserAccountSummary | null,
+  /** A one-run choice (over-budget fallback) that wins over the account's saved route. */
+  providerOverride: HostedProvider | null = null,
+): ProviderRouteState {
+  const provider = providerOverride ?? activeAccount?.preferences.imageGenerationProvider ?? 'local';
 
   if (provider === 'huggingface') {
     const huggingFaceModel = activeAccount?.preferences.huggingFaceImageModel.trim() ?? '';
@@ -139,8 +150,12 @@ export function resolveStillImageRoute(activeAccount: UserAccountSummary | null)
  * backend. Error strings match the main-process generate-video guard exactly so
  * the renderer preflight and the authoritative main guard agree.
  */
-export function resolveVideoRoute(activeAccount: UserAccountSummary | null): ProviderRouteState {
-  const provider = activeAccount?.preferences.videoGenerationProvider ?? 'local';
+export function resolveVideoRoute(
+  activeAccount: UserAccountSummary | null,
+  /** A one-run choice that wins over the account's saved route. */
+  providerOverride: HostedProvider | null = null,
+): ProviderRouteState {
+  const provider = providerOverride ?? activeAccount?.preferences.videoGenerationProvider ?? 'local';
 
   if (provider === 'huggingface') {
     const huggingFaceVideoModel = activeAccount?.preferences.huggingFaceVideoModel?.trim() ?? '';

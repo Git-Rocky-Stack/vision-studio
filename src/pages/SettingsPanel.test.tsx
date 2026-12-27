@@ -348,24 +348,16 @@ describe('SettingsPanel', () => {
     expect(field).toHaveClass('data-mono');
   });
 
-  // The storage bar is the only graphic on the General tab. A filled segment
-  // beside "0 tracked assets" says something is stored when nothing is.
-  it('draws no fill on the storage bar when nothing is tracked', async () => {
-    useAppStore.setState({ assetLibrary: [] });
-    render(<SettingsPanel />);
-
-    expect(await screen.findByText('0 tracked assets')).toBeInTheDocument();
-    expect(screen.getByTestId('storage-usage-fill')).toHaveStyle({ width: '0%' });
-  });
-
-  it('fills the storage bar once assets are tracked', async () => {
+  // A bar needs a capacity to fill against, and there is none here: the old one
+  // read as full from 13 assets on.
+  it('states how many assets are tracked, with no bar beside it', async () => {
     useAppStore.setState({
       assetLibrary: [{ id: 'asset-1' }, { id: 'asset-2' }],
     } as never);
     render(<SettingsPanel />);
 
     expect(await screen.findByText('2 tracked assets')).toBeInTheDocument();
-    expect(screen.getByTestId('storage-usage-fill')).toHaveStyle({ width: '16%' });
+    expect(screen.queryByTestId('storage-usage-fill')).not.toBeInTheDocument();
   });
 
   // A confirmed state beside "GPU not detected" would say the opposite of the
@@ -582,6 +574,20 @@ describe('SettingsPanel', () => {
     expect(screen.getByRole('button', { name: /light/i })).toHaveAttribute('aria-pressed', 'false');
     expect(group.innerHTML).not.toMatch(/#[0-9a-f]{3,6}/i);
     expect(group.querySelector('.bg-swatch-light')).not.toBeNull();
+  });
+
+  it('counts only the models that are on disk as installed', async () => {
+    useAppStore.setState({
+      availableModels: [
+        { id: 'a', status: 'ready' },
+        { id: 'b', status: 'not_found' },
+        { id: 'c', status: 'not_found' },
+      ],
+    } as never);
+    render(<SettingsPanel />);
+    fireEvent.click(screen.getByRole('button', { name: /AI & Models/i }));
+
+    expect(await screen.findByText('1 model installed')).toBeInTheDocument();
   });
 
   describe('film grain preference', () => {

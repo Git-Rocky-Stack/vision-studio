@@ -340,11 +340,13 @@ export const DockviewLayout = memo(function DockviewLayout() {
     return () => window.removeEventListener('keydown', closeOnEscape);
   }, [reviewDockOpen]);
 
+  // Choosing Overlay brings the stage forward. Only the choice does: tied to
+  // the centre view as well, it sent the user back from every other view.
   useEffect(() => {
-    if (showIterationView && iterationView === 'overlay' && centerView !== 'canvas') {
+    if (showIterationView && iterationView === 'overlay') {
       setCenterView('canvas');
     }
-  }, [centerView, iterationView, setCenterView, showIterationView]);
+  }, [iterationView, setCenterView, showIterationView]);
 
   const handleCenterTabClick = useCallback(
     (view: CenterView) => {
@@ -596,7 +598,12 @@ export const DockviewLayout = memo(function DockviewLayout() {
               ) : showTimelineWorkspace ? (
                 <div className="flex h-full min-h-0 flex-col">
                   <div className="min-h-0 flex-1 overflow-hidden">
-                    <TimelinePlaybackPreview className="h-full" />
+                    {/* The generation Canvas is what carries the overlay. */}
+                    {iterationView === 'overlay' ? (
+                      <Canvas />
+                    ) : (
+                      <TimelinePlaybackPreview className="h-full" />
+                    )}
                   </div>
                   <Timeline />
                 </div>

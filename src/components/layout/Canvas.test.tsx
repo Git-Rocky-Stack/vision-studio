@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useAppStore } from '@/store/appStore';
+import type { GenerationJob } from '@/store/appStore.types';
 import { Canvas } from './Canvas';
 
 vi.mock('@/components/canvas/CanvasContextMenu', () => ({
@@ -167,12 +168,37 @@ describe('Canvas', () => {
     expect(screen.getByText('Artboard 1, 1024 x 1024 px')).toHaveClass('data-mono');
   });
 
-  it('mounts the iteration canvas overlay in overlay mode', () => {
-    useAppStore.setState({ iterationView: 'overlay' });
+  it('draws the iteration overlay in place of the start card', () => {
+    useAppStore.setState({ iterationView: 'overlay', iterationNodes: new Map(), iterationBranches: [] });
+    useAppStore.getState().addIteration({
+      job: {
+        id: 'overlay-job',
+        type: 'image',
+        status: 'completed',
+        progress: 100,
+        params: { prompt: 'a lighthouse' },
+        createdAt: new Date(),
+      } as unknown as GenerationJob,
+      parentId: null,
+      thumbnail: 't.png',
+    });
 
     render(<Canvas />);
 
     expect(screen.getByTestId('iteration-canvas-overlay')).toBeInTheDocument();
+    expect(screen.queryByText('Start with an image, scene, or prompt')).not.toBeInTheDocument();
+  });
+
+  // The empty overlay used to cover the start card: its message printed over
+  // the buttons, and the layer took their clicks.
+  it('leaves the start card usable when there is no iteration to draw', () => {
+    useAppStore.setState({ iterationView: 'overlay', iterationNodes: new Map(), iterationBranches: [] });
+
+    render(<Canvas />);
+
+    expect(screen.queryByTestId('iteration-canvas-overlay')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Generate from prompt' })).toBeInTheDocument();
+    expect(screen.getByText('No iterations to overlay yet.')).toBeInTheDocument();
   });
 
   it('shows the canvas control layer rail when a scene is active', () => {

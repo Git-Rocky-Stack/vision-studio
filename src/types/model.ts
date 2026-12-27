@@ -25,6 +25,11 @@ export interface ModelInfo {
   format?: string | null;
 }
 
+/** On disk and usable. The registry also lists catalog models that are not. */
+export function isModelInstalled(model: Pick<ModelInfo, 'status'>): boolean {
+  return model.status === 'ready';
+}
+
 /**
  * The Foundry's atomic unit. A superset of ModelInfo - a ModelRecord is
  * always assignable where a ModelInfo is expected (M1 reuses ModelStatus).
@@ -93,6 +98,7 @@ export type DownloadStatus =
 export interface DownloadJob {
   model_id: string;
   status: DownloadStatus;
+  /** 0 to 1. */
   progress: number;
   speed: number;
   eta: number | null;
@@ -249,7 +255,7 @@ export interface ProvisionModel {
   approx_bytes: number;
   /** Registry weight format (e.g. 'pickle' | 'safetensors' | 'onnx'); null when unknown. */
   format: string | null;
-  /** Upstream repo is license-gated (needs an HF account/token). */
+  /** Needs a Hugging Face account: gated there and not on the Vision Studio server. */
   gated: boolean;
   status: ProvisionModelStatus;
   progress: number;

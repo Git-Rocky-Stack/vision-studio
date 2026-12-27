@@ -30,6 +30,7 @@ export const TokenWeightedEditor = memo(function TokenWeightedEditor({
   const parsed = useMemo(() => parsePrompt(value), [value]);
 
   const isOverLimit = parsed.tokenCount > maxTokens;
+  const hasWeights = parsed.tokens.some((token) => token.syntaxType !== 'normal');
 
   return (
     <div className="flex flex-col gap-1.5">
@@ -53,7 +54,7 @@ export const TokenWeightedEditor = memo(function TokenWeightedEditor({
       {/* Editor container */}
       <div className="relative">
         {/* Token highlight overlay */}
-        <TokenHighlighter tokens={parsed.tokens} />
+        <TokenHighlighter rawText={parsed.rawText} tokens={parsed.tokens} />
 
         {/* Textarea - transparent text so overlay highlights show through,
             but visible when no tokens are parsed. Prompt text is body copy, so
@@ -79,7 +80,13 @@ export const TokenWeightedEditor = memo(function TokenWeightedEditor({
       {/* Over-limit warning */}
       {isOverLimit && (
         <p className="type-caption text-status-warning">
-          Over the token limit. Shorten the prompt or weight the key terms.
+          Over the token limit. SD 1.5 and SDXL ignore the words past it, so shorten the prompt.
+        </p>
+      )}
+
+      {hasWeights && (
+        <p className="type-caption">
+          Weights work on the built-in engine and ComfyUI. OpenRouter and HuggingFace read the marks as plain text.
         </p>
       )}
     </div>

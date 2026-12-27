@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -97,13 +97,36 @@ describe('StylePresetsBar', () => {
     expect(container.querySelector('svg')).toBeNull();
   });
 
-  it('removes a custom style', () => {
-    useAppStore.setState({
-      customStylePresets: [{ id: 'c1', name: 'Mine', modifier: 'm', color: CUSTOM_STYLE_COLOR, category: 'creative', isCustom: true }],
+  describe('removing a custom style', () => {
+    function openRemove(activePresets: string[]) {
+      const onTogglePreset = vi.fn();
+      useAppStore.setState({
+        customStylePresets: [{ id: 'c1', name: 'Mine', modifier: 'm', color: CUSTOM_STYLE_COLOR, category: 'creative', isCustom: true }],
+      });
+      render(<StylePresetsBar activePresets={activePresets} onTogglePreset={onTogglePreset} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Custom styles' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Remove style Mine' }));
+      return onTogglePreset;
+    }
+
+    it('asks first, and keeps the style on cancel', () => {
+      openRemove([]);
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(useAppStore.getState().customStylePresets).toHaveLength(1);
     });
-    render(<StylePresetsBar activePresets={[]} onTogglePreset={vi.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Custom styles' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Remove style Mine' }));
-    expect(useAppStore.getState().customStylePresets).toHaveLength(0);
+
+    it('removes it once confirmed', () => {
+      const onTogglePreset = openRemove([]);
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove' }));
+      expect(useAppStore.getState().customStylePresets).toHaveLength(0);
+      expect(onTogglePreset).not.toHaveBeenCalled();
+    });
+
+    it('takes the wording of an applied style out of the prompt too', () => {
+      const onTogglePreset = openRemove(['c1']);
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove' }));
+      expect(onTogglePreset).toHaveBeenCalledWith('c1', 'm');
+      expect(useAppStore.getState().customStylePresets).toHaveLength(0);
+    });
   });
 });

@@ -10,12 +10,6 @@ import { defineConfig } from '@playwright/test';
  * not it is this app. That is not hypothetical: :4173 was found serving an
  * unrelated project's `vite preview` (title "WealthWise OS"), which the
  * performance specs would have measured as if it were Vision Studio.
- *
- * The dev server below stays on :5173 by contrast. Its port is load-bearing
- * elsewhere - the backend's CORS allow-list (backend/main.py:436) and the
- * documented dev workflow (CONTRIBUTING.md:92) both name it - and the specs it
- * serves assert on behaviour, so a foreign app on that port fails them loudly
- * on a missing selector rather than yielding a plausible wrong number.
  */
 export const PREVIEW_URL = 'http://127.0.0.1:4273';
 
@@ -49,33 +43,20 @@ export default defineConfig({
     video: 'on-first-retry',
   },
   outputDir: 'test-results',
-  // Two servers, because two kinds of spec want two different things.
+  // `vite preview` on PREVIEW_URL serves a fresh production build to the
+  // performance specs. Measuring the dev server measured Vite: 250 resource
+  // entries against a `< 250` budget where the shipped bundle requests 17. The
+  // other specs launch that same build in Electron, so there is no dev server:
+  // `npm run dev` would open the app on the developer's own profile, with a real
+  // backend on the port the specs mock.
   //
-  // [0] Vite dev server on :5173 - functional, a11y and visual specs. They
-  //     assert on behaviour and pixels, both identical between dev and build,
-  //     and the dev server keeps their feedback loop fast.
-  // [1] `vite preview` on PREVIEW_URL serving a fresh production build - the
-  //     performance specs only. Measuring the dev server measured Vite: 250
-  //     resource entries against a `< 250` budget where the shipped bundle
-  //     requests 17. The build is re-run here rather than assumed so the
-  //     numbers always describe the current source, whether or not a build
-  //     step ran earlier in the pipeline.
-  //
-  //     `reuseExistingServer: false` is what makes that last sentence true.
-  //     While it was `!process.env.CI` the sentence was aspirational locally:
-  //     any server already answering on the port was adopted as-is, so the
-  //     measured bundle could be a stale build, or another project entirely.
-  //     The cost is a full `npm run build` per local performance run; the
-  //     alternative is a number that does not describe the current source.
-  //     With --strictPort a leftover server now fails the run loudly instead
-  //     of being silently measured.
+  // The build is re-run here rather than assumed so the numbers always describe
+  // the current source, whether or not a build step ran earlier in the pipeline.
+  // `reuseExistingServer: false` is what makes that true. While it was
+  // `!process.env.CI`, any server already answering on the port was adopted
+  // as-is, so the measured bundle could be a stale build, or another project
+  // entirely. With --strictPort a leftover server fails the run loudly instead.
   webServer: [
-    {
-      command: 'npm run dev -- --host 127.0.0.1',
-      url: 'http://127.0.0.1:5173',
-      reuseExistingServer: !process.env.CI,
-      timeout: 120_000,
-    },
     {
       command: 'npm run build && npm run preview:web',
       url: PREVIEW_URL,

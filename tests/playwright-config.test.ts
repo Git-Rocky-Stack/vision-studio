@@ -40,6 +40,24 @@ function portOf(url: string): number {
 }
 
 describe('Playwright web servers', () => {
+  it('never starts the app itself, only the preview server', () => {
+    // `npm run dev` opens Electron on the developer's own profile and starts
+    // the Python backend on the port the specs mock. No spec uses the dev
+    // server: they launch the built app, or load PREVIEW_URL.
+    const servers = [config.webServer].flat();
+
+    expect(servers.map((server) => server?.url)).toEqual([PREVIEW_URL]);
+    expect(servers[0]?.command).not.toMatch(/npm run dev|electron/);
+  });
+
+  it('does not let a test that needed a retry through the release gate', () => {
+    const workflow = readFileSync(join(repoRoot, '.github', 'workflows', 'release.yml'), 'utf8');
+    const e2e = workflow.split('\n').filter((line) => line.includes('npx playwright test'));
+
+    expect(e2e).toHaveLength(1);
+    expect(e2e[0]).toContain('--fail-on-flaky-tests');
+  });
+
   it('serves the performance build on a port no other Vite project claims by default', () => {
     expect(VITE_DEFAULT_PORTS.has(portOf(PREVIEW_URL))).toBe(false);
   });

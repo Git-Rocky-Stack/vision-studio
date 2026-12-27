@@ -8,8 +8,11 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { cn } from '@/utils/cn';
 import type { MediaAsset } from '@/types/media';
 import type { TimelineClipRetakeRange, TimelineTransitionType } from '@/types/timeline';
-import { runTimelineClipGeneration } from '@/features/timeline/runTimelineClipGeneration';
+import { ClipRouteChoiceError, runTimelineClipGeneration } from '@/features/timeline/runTimelineClipGeneration';
+import { PROVIDER_NAMES, type OffDeviceProvider } from '@/features/accounts/providerRouting';
 import { fieldClass } from '@/components/ui/field';
+
+type AiOperation = 'regenerate' | 'variant' | 'extend' | 'retake';
 
 /** Each inspector group is a flat section under a hairline, never a card in a card. */
 const SECTION_CLASS = 'mt-4 border-t border-border pt-4';
@@ -232,6 +235,10 @@ export function TimelineClipInspector({
     [activeTimelineRetakeTakeId, selectedRetakeTakes],
   );
   const [aiActionError, setAiActionError] = useState<string | null>(null);
+  const [aiActionNotices, setAiActionNotices] = useState<string[]>([]);
+  const [routeChoice, setRouteChoice] = useState<
+    { clipId: string; operation: AiOperation; providers: OffDeviceProvider[]; localModel: string } | null
+  >(null);
   const [takeDeleteTargetId, setTakeDeleteTargetId] = useState<string | null>(null);
   const [clipDeleteTargetId, setClipDeleteTargetId] = useState<string | null>(null);
 
@@ -278,6 +285,8 @@ export function TimelineClipInspector({
           : generationBinding?.lastRunSummary?.status === 'queued'
             ? 'Queued for generation'
             : 'No AI binding yet';
+  const boundLoras = generationBinding?.settings.loras;
+  const boundLoraCount = Array.isArray(boundLoras) ? boundLoras.length : 0;
   const canExtendShot = generationBinding?.generationType === 'video';
   const retakeStatusMessage = !isVideoClip
     ? 'Retakes are only available for video clips.'
@@ -302,8 +311,14 @@ export function TimelineClipInspector({
     });
   };
 
-  const handleAiAction = async (operation: 'regenerate' | 'variant' | 'extend' | 'retake') => {
+  const handleAiAction = async (
+    operation: AiOperation,
+    /** Where to run a clip made on a provider the account no longer uses. */
+    destination?: { providerOverride: OffDeviceProvider } | { model: string },
+  ) => {
     setAiActionError(null);
+    setAiActionNotices([]);
+    setRouteChoice(null);
 
     if (operation === 'retake' && !selectedRetakeRange) {
       setAiActionError('Select a retake range before generating a candidate.');
@@ -311,12 +326,18 @@ export function TimelineClipInspector({
     }
 
     try {
-      await runTimelineClipGeneration({
+      const result = await runTimelineClipGeneration({
         operation,
         clipId: clip.id,
         retakeRangeId: operation === 'retake' ? selectedRetakeRange?.id : undefined,
+        ...(destination ? { input: destination } : {}),
       });
+      setAiActionNotices(result.notices);
     } catch (error) {
+      if (error instanceof ClipRouteChoiceError) {
+        setRouteChoice({ clipId: clip.id, operation, providers: error.providers, localModel: error.localModel });
+        return;
+      }
       const message = error instanceof Error ? error.message : 'Timeline AI action failed.';
       setAiActionError(message);
     }
@@ -1033,6 +1054,7 @@ export function TimelineClipInspector({
                   {generationBinding.referenceSetIds.length} reference set
                   {generationBinding.referenceSetIds.length === 1 ? '' : 's'}, {generationBinding.variantIds.length}{' '}
                   variant{generationBinding.variantIds.length === 1 ? '' : 's'}
+                  {boundLoraCount > 0 ? `, ${boundLoraCount} LoRA${boundLoraCount === 1 ? '' : 's'}` : null}
                 </dd>
               </dl>
 
@@ -1069,12 +1091,49 @@ export function TimelineClipInspector({
                 </Button>
               </div>
 
+              {routeChoice?.clipId === clip.id ? (
+                <div className="mt-3" data-testid="timeline-ai-route-choice">
+                  <p role="alert" className="type-caption">
+                    This clip was made on{' '}
+                    {routeChoice.providers.length === 1 ? PROVIDER_NAMES[routeChoice.providers[0]] : 'a hosted provider'}, and
+                    your account now runs locally. Run it{' '}
+                    {routeChoice.providers.length > 0 ? 'there again, or locally' : 'locally'} with {routeChoice.localModel}.
+                  </p>
+                  <div className="mt-2 grid grid-cols-1 gap-2">
+                    {routeChoice.providers.map((provider) => (
+                      <Button
+                        key={provider}
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => void handleAiAction(routeChoice.operation, { providerOverride: provider })}
+                      >
+                        Run on {PROVIDER_NAMES[provider]}
+                      </Button>
+                    ))}
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => void handleAiAction(routeChoice.operation, { model: routeChoice.localModel })}
+                    >
+                      Run Locally
+                    </Button>
+                    <Button type="button" variant="ghost" size="sm" onClick={() => setRouteChoice(null)}>
+                      Cancel
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
               {aiActionError ? (
                 <p className="mt-3 flex items-start gap-2 type-caption">
                   <Led color="rec" className="mt-1.5" />
                   <span className="text-status-error">{aiActionError}</span>
                 </p>
               ) : null}
+              {aiActionNotices.map((notice) => (
+                <p key={notice} className="mt-3 type-caption">{notice}</p>
+              ))}
             </>
           ) : (
             <p className="mt-3 type-caption">

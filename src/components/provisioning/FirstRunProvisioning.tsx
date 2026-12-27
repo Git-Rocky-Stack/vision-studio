@@ -351,9 +351,9 @@ export function FirstRunProvisioning() {
             <h3 className="type-section">What installs, and under which terms</h3>
             <ul className="mt-3 flex flex-col gap-2 type-caption">
               <li>
-                Every file installs from a pinned source and is checked against its recorded
-                hash before use. If its upstream download fails, Stable Diffusion 1.5 can come
-                from the Vision Studio mirror instead.
+                Models download from the Vision Studio server and need no account. Every file is
+                checked against its recorded hash before use. If the server cannot deliver one,
+                the app tries its original publisher.
               </li>
               {derived.pickle.length > 0 && (
                 <li>

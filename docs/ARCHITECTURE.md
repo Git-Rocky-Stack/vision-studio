@@ -1,6 +1,6 @@
 # Vision Studio - System Architecture
 
-> Version: tracks `package.json` (currently **4.0.1**)
+> Version: tracks `package.json` (currently **4.0.2**)
 > Audience: contributors, integrators, security reviewers
 > Companion docs: [`API_ENDPOINTS.md`](./API_ENDPOINTS.md), [`DATABASE_SCHEMA.md`](./DATABASE_SCHEMA.md), [`api/openapi.json`](./api/openapi.json)
 
@@ -377,7 +377,7 @@ There is no generic store IPC any more (the `store:*` channels and `isAllowedSto
 
 Renderer-supplied paths to read, open or export pass through `resolveManagedAssetPath` or `resolveSafeExportDestination` before any `fs.*` call, and opening an executable is refused. Two inputs are instead trusted only when the Main process produced them in a native picker (`pathGrants.ts`: a one-time grant, valid for 10 minutes, never for a UNC or device path): the source paths of `assets:import-files` (from `dialog:select-media-files`; each must also have a supported image, video or audio extension before it is copied into `<outputRoot>/imports/`), and a new output folder in `settings:update` (from `dialog:select-folder`), since the output folder bounds where delete and export may act.
 
-`secureStore.ts` encrypts the whole `electron-store` file with a random key and keeps that key encrypted by `safeStorage`. If OS encryption is unavailable, or the key cannot be decrypted, the store stays plaintext for that launch and logs a warning. BYOK secrets (OpenRouter keys and Hugging Face account tokens) are encrypted again with `safeStorage` in `userAccounts.ts`, which refuses to store them when OS encryption is unavailable.
+`secureStore.ts` encrypts the whole `electron-store` file with a random key and keeps that key encrypted by `safeStorage`. On a system without OS encryption the store stays plaintext and logs a warning. Settings that can never be read again (a damaged file, or a key the working keychain no longer opens) are kept aside and replaced by the defaults. Any other failure to unlock the key throws `SettingsLockedError` and changes nothing on disk; `createServicesOrAsk` (`mainProcess.ts`) then asks whether to try again, start with the defaults, or quit. BYOK secrets (OpenRouter keys and Hugging Face account tokens) are encrypted again with `safeStorage` in `userAccounts.ts`, which refuses to store them when OS encryption is unavailable.
 
 ### 4.5 OpenRouter integration
 
