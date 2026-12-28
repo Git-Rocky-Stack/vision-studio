@@ -264,6 +264,10 @@ launch.
   default locations and lists what it finds under **Detected installs**, each
   with an **Add** button. A network share cannot be a library root: map it to a
   drive letter first.
+  Vision Studio reads each file's own tensors to tell what it was made for. SD 1.5,
+  SDXL and FLUX.1 checkpoints, and LoRAs for those and for SD 3.5, can run; a FLUX file also needs
+  FLUX.1 [schnell] installed, for its text encoders. Files for other models are listed
+  but cannot run.
 
 ### Hardware
 

@@ -7,10 +7,16 @@ re-read on subsequent scans.
 
 import hashlib
 import os
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Dict, Iterable, List, Optional, Tuple
 
-from foundry.classifier import indexed_tier, lora_family_from_keys
+from foundry.architecture import (
+    checkpoint_family,
+    family_capability,
+    lora_family,
+    pipeline_folder_family,
+)
+from foundry.classifier import indexed_tier
 from foundry.identity import quick_identity
 from foundry.library_roots import layout_type_for
 from foundry.model_record import ModelRecord
@@ -22,10 +28,11 @@ from foundry.safetensors_header import (
 )
 
 # signature dict: normalized path ->
-#   [mtime_ns, size, artifact_type, identity, tier, tier_reason]
-# Legacy pre-M4 entries carry only the first 4 fields; they are read-tolerated
-# (type/identity reused, tier recomputed via one header re-read) and persisted
-# back in the 6-entry form.
+#   [mtime_ns, size, artifact_type, identity, tier, tier_reason, family]
+# Shorter entries come from versions that stored no family (4.0.4 and earlier):
+# their identity is reused, the header is read once more, and they are persisted
+# in the 7-entry form.
+_SIGNATURE_LENGTH = 7
 Signatures = Dict[str, List]
 
 
@@ -38,9 +45,6 @@ class IndexedArtifact:
     mtime_ns: int
     root_id: str
     base_architecture: str = "unknown"
-    # Tensor names from the already-read header (never persisted in
-    # signatures; empty on signature hits, where tier is reused instead).
-    header_keys: List[str] = field(default_factory=list)
     # Post-index tier verdict (spec 5.2); None means "not yet classified"
     # (hand-built artifacts), resolved lazily by artifact_to_record.
     tier: Optional[str] = None
@@ -62,29 +66,17 @@ def _dir_identity(dirpath: str) -> str:
     return f"dir:{os.path.basename(dirpath)}:{digest}"
 
 
-def _read_header_keys(path: str) -> List[str]:
-    """Tensor names from the safetensors header; [] when unreadable."""
+def _classify_file(path: str, layout_hint: str, relative: str) -> Tuple[str, Optional[str]]:
+    """(artifact_type, family) from ONE header read."""
     try:
         header = read_safetensors_header(path)
     except HeaderError:
-        return []
-    return [key for key in header if key != "__metadata__"]
-
-
-def _classify_file(path: str, layout_hint: str, relative: str) -> Tuple[str, List[str]]:
-    """(artifact_type, header_keys) from ONE header read."""
-    try:
-        header = read_safetensors_header(path)
-    except HeaderError:
-        header = None
-    if header is not None:
-        header_type = classify_safetensors(header)
-        header_keys = [key for key in header if key != "__metadata__"]
-    else:
-        header_type, header_keys = "unknown", []
-    if header_type != "unknown":
-        return header_type, header_keys  # the header is the authority (seed test 11)
-    return layout_type_for(layout_hint, relative) or "unknown", header_keys
+        header = {}
+    artifact_type = classify_safetensors(header)
+    if artifact_type == "unknown":  # the header is the authority (seed test 11)
+        artifact_type = layout_type_for(layout_hint, relative) or "unknown"
+    detect = {"checkpoint": checkpoint_family, "lora": lora_family}.get(artifact_type)
+    return artifact_type, detect(header) if detect else None
 
 
 def scan_tree(
@@ -100,10 +92,8 @@ def scan_tree(
     that are never walked (the app tree's own state/caches and non-diffusion
     artifacts such as the retrieval embedder, which are not library models).
 
-    Signature format (M4): [mtime_ns, size, artifact_type, identity, tier,
-    tier_reason]. Legacy pre-M4 4-entry state is tolerated read-only: type and
-    identity are reused, tier is recomputed via one header re-read, and the
-    entry is persisted 6-wide. 6-entry hits never re-read headers.
+    Full-length signature hits never re-read a header; shorter ones (older
+    versions) are typed again once.
     """
     artifacts: List[IndexedArtifact] = []
     next_signatures: Signatures = {}
@@ -121,10 +111,13 @@ def scan_tree(
                 dirnames[:] = []  # pruning a vanished dir is still safe
                 continue
             identity = _dir_identity(dirpath)
-            # diffusers-pipeline tier is deliberately NOT persisted in the
-            # signature cache: directories have no stable file-level cache key,
-            # so the (constant until M5) verdict is re-derived per scan.
-            dir_tier, dir_tier_reason, _dir_family = indexed_tier("diffusers-pipeline", None)
+            # Not persisted: a directory has no stable file-level cache key, so
+            # its two small JSON files are read on every scan.
+            family, safe = pipeline_folder_family(dirpath)
+            if family is not None and not safe:
+                dir_tier, dir_tier_reason = "experimental", f"diffusers {family} folder without safetensors weights"
+            else:
+                dir_tier, dir_tier_reason, _ = indexed_tier("diffusers-pipeline", family)
             artifacts.append(
                 IndexedArtifact(
                     path=dirpath,
@@ -133,6 +126,7 @@ def scan_tree(
                     size_bytes=0,
                     mtime_ns=stat.st_mtime_ns,
                     root_id=root_id,
+                    base_architecture=family or "unknown",
                     tier=dir_tier,
                     tier_reason=dir_tier_reason,
                 )
@@ -149,21 +143,13 @@ def scan_tree(
             except OSError:
                 continue
             cached = signatures.get(key)
-            header_keys: List[str] = []
-            if cached and cached[0] == stat.st_mtime_ns and cached[1] == stat.st_size:
-                artifact_type, identity = cached[2], cached[3]
-                if len(cached) >= 6:
-                    tier, tier_reason = cached[4], cached[5]
-                else:
-                    # Legacy pre-M4 4-entry state: type/identity stay trusted,
-                    # tier needs ONE header re-read; persisted 6-wide below.
-                    header_keys = _read_header_keys(path)
-                    tier, tier_reason, _ = indexed_tier(artifact_type, lora_family_from_keys(header_keys))
+            unchanged = cached and cached[0] == stat.st_mtime_ns and cached[1] == stat.st_size
+            if unchanged and len(cached) >= _SIGNATURE_LENGTH:
+                artifact_type, identity, tier, tier_reason, family = cached[2:_SIGNATURE_LENGTH]
             else:
-                relative = os.path.relpath(path, root_path)
-                artifact_type, header_keys = _classify_file(path, layout_hint, relative)
-                identity = quick_identity(path)
-                tier, tier_reason, _ = indexed_tier(artifact_type, lora_family_from_keys(header_keys))
+                identity = cached[3] if unchanged else quick_identity(path)
+                artifact_type, family = _classify_file(path, layout_hint, os.path.relpath(path, root_path))
+                tier, tier_reason, _ = indexed_tier(artifact_type, family)
             next_signatures[key] = [
                 stat.st_mtime_ns,
                 stat.st_size,
@@ -171,6 +157,7 @@ def scan_tree(
                 identity,
                 tier,
                 tier_reason,
+                family,
             ]
             artifacts.append(
                 IndexedArtifact(
@@ -180,7 +167,7 @@ def scan_tree(
                     size_bytes=stat.st_size,
                     mtime_ns=stat.st_mtime_ns,
                     root_id=root_id,
-                    header_keys=header_keys,
+                    base_architecture=family or "unknown",
                     tier=tier,
                     tier_reason=tier_reason,
                 )
@@ -222,15 +209,12 @@ def artifact_to_record(
     if artifact.tier is not None and artifact.tier_reason is not None:
         tier, tier_reason = artifact.tier, artifact.tier_reason
     else:
-        tier, tier_reason, _ = indexed_tier(
-            artifact.artifact_type,
-            lora_family_from_keys(artifact.header_keys or []),
-        )
+        tier, tier_reason, _ = indexed_tier(artifact.artifact_type, artifact.base_architecture)
     return ModelRecord(
         id=record_id,
         name=os.path.splitext(filename)[0],
         artifact_type=artifact.artifact_type,
-        capability="image",
+        capability=family_capability(artifact.base_architecture),
         base_architecture=artifact.base_architecture,
         source="linked",
         size=_human_size(artifact.size_bytes),

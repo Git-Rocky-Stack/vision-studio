@@ -1,5 +1,8 @@
+import json
+import os
 import pathlib
 import sys
+import tempfile
 import unittest
 from types import SimpleNamespace
 from unittest import mock
@@ -53,6 +56,20 @@ class ScanHfCacheTests(unittest.TestCase):
             result = scan_hf_cache({})
         self.assertEqual(result.records[0].id, "hf-org--m")
         self.assertEqual(result.records[0].tier, "experimental")
+
+    def test_a_cached_pipeline_names_its_base_model(self):
+        info = _fake_cache_info()
+        with tempfile.TemporaryDirectory() as folder:
+            info.repos[0].revisions[0].snapshot_path = folder
+            with mock.patch("foundry.hf_cache._scan", return_value=info):
+                bare = scan_hf_cache({}).records[0]
+                with open(os.path.join(folder, "model_index.json"), "w", encoding="utf-8") as handle:
+                    json.dump({"_class_name": "LTXPipeline"}, handle)
+                pipeline = scan_hf_cache({}).records[0]
+        self.assertEqual((pipeline.artifact_type, pipeline.base_architecture, pipeline.capability),
+                         ("diffusers-pipeline", "ltx", "video"))
+        # Any other cached repository (a text encoder, a LoRA) is no image model.
+        self.assertEqual((bare.artifact_type, bare.base_architecture), ("unknown", "unknown"))
 
     def test_warnings_surface_as_strings_not_exceptions(self):
         with mock.patch("foundry.hf_cache._scan", return_value=_fake_cache_info()):

@@ -1,3 +1,4 @@
+import json
 import os
 import pathlib
 import shutil
@@ -16,6 +17,17 @@ from foundry.indexer import (  # type: ignore[import-not-found]
     scan_tree,
 )
 from tests.foundry_fixtures import CHECKPOINT_TENSORS, LORA_TENSORS, make_safetensors
+
+SDXL_CHECKPOINT_TENSORS = {
+    "model.diffusion_model.input_blocks.0.0.weight": [1, 4, 1, 1],
+    "model.diffusion_model.input_blocks.4.1.transformer_blocks.0.attn2.to_k.weight": [1, 2048],
+    "conditioner.embedders.1.model.ln_final.weight": [4],
+    "first_stage_model.decoder.conv_in.weight": [1, 4, 1, 1],
+}
+PEFT_SDXL_LORA_TENSORS = {
+    "unet.down_blocks.1.attentions.0.transformer_blocks.0.attn2.to_k.lora_A.weight": [1, 2048],
+    "unet.down_blocks.1.attentions.0.transformer_blocks.0.attn2.to_k.lora_B.weight": [4, 1],
+}
 
 
 class ScanTreeTests(unittest.TestCase):
@@ -174,10 +186,70 @@ class ScanTreeTests(unittest.TestCase):
         ) as header_spy:
             artifacts, next_signatures = scan_tree(self.root, "comfyui", "root1", legacy)
         self.assertEqual(header_spy.call_count, 2)  # exactly one re-read per legacy entry
-        self.assertTrue(all(len(entry) == 6 for entry in next_signatures.values()))
+        self.assertTrue(all(len(entry) == 7 for entry in next_signatures.values()))
         lora = next(a for a in artifacts if os.path.basename(a.path) == "style.safetensors")
         self.assertEqual(lora.tier, "compatible")
         self.assertIn("load_lora_weights", lora.tier_reason)
+
+    def test_a_file_scanned_before_families_were_read_is_typed_again(self):
+        # 4.0.4 and earlier stored no family, and typed PEFT LoRAs "unknown".
+        make_safetensors(os.path.join(self.root, "peft.safetensors"), PEFT_SDXL_LORA_TENSORS)
+        _, signatures = scan_tree(self.root, "comfyui", "root1", {})
+        old = {key: [*entry[:2], "unknown", entry[3], "experimental", "old"] for key, entry in signatures.items()}
+        artifacts, _ = scan_tree(self.root, "comfyui", "root1", old)
+        peft = next(a for a in artifacts if os.path.basename(a.path) == "peft.safetensors")
+        self.assertEqual((peft.artifact_type, peft.base_architecture, peft.tier), ("lora", "sdxl", "compatible"))
+
+    def test_a_linked_checkpoint_and_lora_name_their_base_model(self):
+        make_safetensors(os.path.join(self.root, "checkpoints", "xl.safetensors"), SDXL_CHECKPOINT_TENSORS)
+        make_safetensors(os.path.join(self.root, "loras", "peft.safetensors"), PEFT_SDXL_LORA_TENSORS)
+        _, signatures = scan_tree(self.root, "comfyui", "root1", {})
+        for cache in ({}, signatures):  # a fresh scan, and one that reads nothing again
+            with self.subTest(cached=bool(cache)):
+                artifacts, _ = scan_tree(self.root, "comfyui", "root1", cache)
+                records = {r.name: r for r in (artifact_to_record(a, {}) for a in artifacts)}
+                self.assertEqual(records["xl"].base_architecture, "sdxl")
+                self.assertEqual(records["xl"].tier, "compatible")
+                self.assertEqual(records["peft"].artifact_type, "lora")
+                self.assertEqual(records["peft"].base_architecture, "sdxl")
+                self.assertEqual(records["dream"].base_architecture, "unknown")
+
+    def test_a_linked_checkpoint_gets_a_pipeline(self):
+        from foundry.hardware import HardwareProfile
+        from foundry.runtime_resolver import resolve_model_runtime
+
+        make_safetensors(os.path.join(self.root, "checkpoints", "xl.safetensors"), SDXL_CHECKPOINT_TENSORS)
+        artifacts, _ = scan_tree(self.root, "comfyui", "root1", {})
+        record = next(r for r in (artifact_to_record(a, {}) for a in artifacts) if r.name == "xl")
+        plan = resolve_model_runtime(record.to_dict(), HardwareProfile(), {})
+        self.assertIsNone(plan.refusal)
+        self.assertEqual(plan.pipeline_class, "StableDiffusionXLPipeline")
+
+    def _diffusers_folder(self, name, class_name, weights="unet/model.safetensors", unet=None):
+        folder = os.path.join(self.root, "diffusers", name)
+        os.makedirs(os.path.join(folder, "unet"))
+        with open(os.path.join(folder, "model_index.json"), "w", encoding="utf-8") as handle:
+            json.dump({"_class_name": class_name}, handle)
+        if unet is not None:
+            with open(os.path.join(folder, "unet", "config.json"), "w", encoding="utf-8") as handle:
+                json.dump(unet, handle)
+        open(os.path.join(folder, *weights.split("/")), "wb").close()
+
+    def test_a_diffusers_folder_names_its_base_model_and_kind(self):
+        self._diffusers_folder("xl", "StableDiffusionXLPipeline")
+        self._diffusers_folder("clip", "StableVideoDiffusionPipeline")
+        self._diffusers_folder("sd2", "StableDiffusionPipeline", unet={"cross_attention_dim": 1024})
+        self._diffusers_folder("pickled", "StableDiffusionXLPipeline", weights="unet/model.bin")
+        artifacts, _ = scan_tree(self.root, "comfyui", "root1", {})
+        records = {r.name: r for r in (artifact_to_record(a, {}) for a in artifacts)}
+        found = {name: (records[name].base_architecture, records[name].capability, records[name].tier)
+                 for name in ("xl", "clip", "sd2", "pickled")}
+        self.assertEqual(found, {
+            "xl": ("sdxl", "image", "compatible"),
+            "clip": ("svd", "video", "compatible"),
+            "sd2": ("unknown", "image", "experimental"),
+            "pickled": ("sdxl", "image", "experimental"),  # only safetensors are ever loaded
+        })
 
     def test_vanished_file_mid_scan_is_skipped_not_fatal(self):
         real_stat = os.stat

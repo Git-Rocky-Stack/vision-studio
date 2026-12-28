@@ -979,6 +979,8 @@ Re-index all feeds (built-in app tree, HF cache, and every registered library ro
 
 `records_indexed` is the total count across all feeds. `warnings` lists any paths that were skipped due to permissions or parse errors.
 
+A scan reads each `.safetensors` header once and sets `base_architecture` from its tensor names and shapes (`backend/foundry/architecture.py`; a diffusers folder's from its `model_index.json`), or `unknown` for a layout no shipped pipeline loads. A file downloaded from a search keeps the `name`, `license` and, when the download holds one model, the `repo_id` it was found under.
+
 Concurrent scans (this route, `POST /api/models/import`, a model delete's re-index) are serialized on one lock, and the index state (`<MODELS_DIR>/.foundry/index_state.json`) is written atomically. A library root whose drive is unmounted keeps listing its last-known models as `availability: "unavailable"` - across a backend restart too. The app tree's own `.foundry/`, `.cache/` and `text-embedder/` folders are never indexed as library models.
 
 #### `GET /api/models/libraries` - `tags=[Models]`, limit `60/min`
