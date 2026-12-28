@@ -3,7 +3,7 @@
   "info": {
     "title": "Vision Studio API",
     "description": "Local-first AI image and video generation backend for the Vision Studio Electron desktop app. The runtime backend exposes a richer, fully introspectable spec at http://127.0.0.1:8000/api/openapi.json - this file is a hand-curated, human-friendly snapshot suitable for diffing in PRs.",
-    "version": "4.0.2",
+    "version": "4.0.3",
     "contact": {
       "name": "Vision Studio Team",
       "email": "hello@vision-studio-x.com"
@@ -222,7 +222,7 @@
     "/api/models/search": {
       "get": {
         "tags": ["Models"],
-        "summary": "Search Hugging Face or CivitAI; offline-degrading (upstream failures return 200 with offline=true, never a 5xx)",
+        "summary": "Search Hugging Face or CivitAI; upstream failures return 200 with no results and a warning, never a 5xx",
         "operationId": "searchModels",
         "parameters": [
           { "in": "query", "name": "q", "schema": { "type": "string", "default": "", "maxLength": 256 } },
@@ -236,7 +236,7 @@
           { "in": "header", "name": "X-Civitai-Token", "schema": { "type": "string" }, "description": "Optional CivitAI token (civitai source). Read per-request; never persisted, never logged." }
         ],
         "responses": {
-          "200": { "description": "Search results; on upstream failure offline=true with a warning naming only the exception type. HF results that would classify compatible from listing tags alone are re-verified against full repo signals first; verification failure fails closed to experimental.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SearchResponse" } } } },
+          "200": { "description": "Search results. On an upstream failure: no results and a warning; offline=true only when the hub could not be reached. HF results that would classify compatible from listing tags alone are re-verified against full repo signals first; verification failure fails closed to experimental.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SearchResponse" } } } },
           "400": { "$ref": "#/components/responses/BadRequest" },
           "422": { "description": "Out-of-bounds query parameters (page outside 1-50, over-length q/author/task)" },
           "429": { "$ref": "#/components/responses/RateLimited" }
@@ -894,7 +894,7 @@
         "properties": {
           "model_id": { "type": "string" },
           "status": { "type": "string", "enum": ["queued", "downloading", "paused", "verifying", "ready", "error", "cancelled"] },
-          "progress": { "type": "number", "minimum": 0, "maximum": 100, "default": 0 },
+          "progress": { "type": "number", "minimum": 0, "maximum": 1, "default": 0, "description": "Share done, 0 to 1" },
           "speed": { "type": "number", "default": 0, "description": "Bytes per second" },
           "eta": { "type": "number", "nullable": true, "description": "Estimated seconds remaining" },
           "total_bytes": { "type": "integer", "default": 0 },
@@ -929,7 +929,7 @@
         }
       },
       "SearchResponse": {
-        "description": "Hub search envelope (M4+). Offline-degrade contract: upstream failures return 200 with offline=true and a warning naming only the exception type - never a 5xx.",
+        "description": "Hub search envelope (M4+). Upstream failures return 200 with no results and a warning, never a 5xx. offline is true only when the hub could not be reached.",
         "type": "object",
         "required": ["source", "query", "page"],
         "properties": {
@@ -1013,7 +1013,7 @@
           "vae_tiling": { "type": "boolean", "default": false },
           "attention_slicing": { "type": "boolean", "default": true },
           "single_file": { "type": "boolean", "default": false, "description": "Load via from_single_file (local single-file checkpoint)" },
-          "config_catalog_id": { "type": "string", "nullable": true, "description": "Catalog id whose repo supplies from_single_file's pinned config (single-file plans only)" },
+          "config_catalog_id": { "type": "string", "nullable": true, "description": "Catalog id whose local config folder from_single_file uses (single-file plans only)" },
           "vram_plan": { "allOf": [{ "$ref": "#/components/schemas/VramEstimate" }], "nullable": true },
           "fit": { "type": "string", "nullable": true, "enum": ["fits", "fits-with-offload", "over-budget", "cpu-only", null], "description": "Hardware fit verdict" },
           "missing_components": { "type": "array", "items": { "type": "string" }, "default": [], "description": "Weighted model_index.json submodels with no weights on disk; config-only components never appear" },
@@ -1063,6 +1063,7 @@
           "seed": { "type": "integer", "minimum": -1, "maximum": 4294967295, "default": -1, "description": "-1 for random" },
           "model": { "type": "string", "default": "flux-dev", "description": "A registry id from GET /api/models, e.g. flux-dev, flux-schnell, sd3.5-large, sd3.5-medium, sdxl-base (alias sdxl), sd-1-5, or an installed model. FLUX inpainting switches to flux-fill itself." },
           "scheduler": { "type": "string", "default": "euler", "maxLength": 64, "description": "Case-insensitive one of: Euler, Euler a (aliases euler_a, euler ancestral), DPM++ 2M, DPM++ 2M Karras, DPM++ SDE, DPM++ SDE Karras, DDIM, UniPC; anything else is 422. Applied to SD 1.5 / SDXL on the built-in engine; FLUX, FLUX Fill and SD 3.5 keep their flow-matching scheduler" },
+          "clip_skip": { "type": "integer", "minimum": 1, "maximum": 2, "default": 1, "description": "The CLIP layer the prompt is read from, counted from the last (SD 1.5 only)" },
           "acceleration_settings": { "allOf": [{ "$ref": "#/components/schemas/AccelerationSettings" }], "nullable": true, "description": "M9 acceleration toggles (local generation only). Null = all defaults." },
           "loras": { "type": "array", "items": { "$ref": "#/components/schemas/LoraSelection" }, "default": [], "description": "Installed LoRA adapters, stacked for this job and removed afterwards" },
           "controlnet": { "type": "array", "items": { "$ref": "#/components/schemas/ControlNetLayerPayload" }, "default": [], "description": "Canvas ControlNet layers (SD 1.5, SDXL, FLUX.1 [dev], SD 3.5 Large)" },
@@ -1106,9 +1107,9 @@
           "sdpa": { "type": "string", "enum": ["auto", "on", "off"], "default": "auto", "description": "Fused scaled-dot-product attention" },
           "channels_last": { "type": "string", "enum": ["auto", "on", "off"], "default": "auto", "description": "Channels-last memory format (conv-UNet families)" },
           "compile": { "type": "string", "enum": ["auto", "on", "off"], "default": "auto", "description": "torch.compile (reduce-overhead). Engaged only with Triton importable, outside the frozen release bundle, and without CPU offload; compiled by a warm-up call at load, falling back to eager on any error" },
-          "quantization": { "type": "string", "enum": ["auto", "on", "off"], "default": "auto", "description": "int8 / fp8 where the family and hardware allow (optimum-quanto, bundled in release builds)" },
+          "quantization": { "type": "string", "enum": ["auto", "on", "off"], "default": "auto", "description": "int8 / fp8 where the family and hardware allow (optimum-quanto, bundled in release builds). on picks the method as auto does, but never lets FLUX run one layer at a time" },
           "attention_slicing": { "type": "string", "enum": ["auto", "on", "off"], "default": "auto", "description": "Only engaged under VRAM pressure" },
-          "tensorrt": { "type": "string", "enum": ["auto", "on", "off"], "default": "auto", "description": "TensorRT engine build (one-time). Needs torch_tensorrt (bundled with the Windows/Linux CUDA builds). auto builds only for families in TRT_PROVEN_FAMILIES (none yet) and otherwise records 'tensorrt off: No model family has been verified for TensorRT yet' in acceleration.skipped; on forces a build with a hard fallback to eager. GET /api/system/info availability.tensorrt reports whether the toggle is usable." }
+          "tensorrt": { "type": "string", "enum": ["auto", "on", "off"], "default": "auto", "description": "TensorRT engine build (one-time). Needs torch_tensorrt (bundled with the Windows/Linux CUDA builds). auto builds only for families in TRT_PROVEN_FAMILIES (none yet); on forces a build with a hard fallback to eager. GET /api/system/info availability.tensorrt reports whether the toggle is usable." }
         }
       },
       "AppliedAcceleration": {
@@ -1222,7 +1223,7 @@
         "type": "object",
         "required": ["overall_progress", "total_bytes", "present_bytes", "remaining_bytes", "total_count", "ready_count", "active_count", "error_count", "complete"],
         "properties": {
-          "overall_progress": { "type": "number" },
+          "overall_progress": { "type": "number", "description": "Share done, 0 to 1" },
           "total_bytes": { "type": "integer" },
           "present_bytes": { "type": "integer" },
           "remaining_bytes": { "type": "integer" },
@@ -1258,7 +1259,7 @@
         "required": ["schema_version", "overall_progress", "total_bytes", "present_bytes", "remaining_bytes", "total_count", "ready_count", "active_count", "error_count", "complete"],
         "properties": {
           "schema_version": { "type": "integer" },
-          "overall_progress": { "type": "number" },
+          "overall_progress": { "type": "number", "description": "Share done, 0 to 1" },
           "total_bytes": { "type": "integer" },
           "present_bytes": { "type": "integer" },
           "remaining_bytes": { "type": "integer" },

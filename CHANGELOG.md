@@ -2,6 +2,31 @@
 
 All notable changes to Vision Studio will be documented in this file.
 
+## [4.0.3] - 2026-12-27
+
+FLUX in under a minute on small NVIDIA cards, and two fixes. Curated release
+notes: [`docs/release-notes/v4.0.3.md`](docs/release-notes/v4.0.3.md).
+
+### Changed
+
+- **FLUX runs one layer at a time when it does not fit the card.** A FLUX.1
+  [schnell] picture took 26 minutes on an 8 GB card. The first now takes 33 seconds, loading included,
+  and the next 14. It applies to RTX 30-series cards and newer with less than 12 GB
+  of video memory free, or less than 24 GB with Quantization off, and needs about
+  44 GB of system memory free. Otherwise FLUX runs as before.
+- **The README screenshots and the guides describe this version.**
+
+### Fixed
+
+- **Quantization On compresses the model.** It turned compression off, because the
+  backend knew only Auto and the names of the methods. The same seed can now give
+  a slightly different picture with this setting.
+- **A busy backend is not shown as not running.** The status check gave up after
+  three seconds, and a missed answer blocked new generations until the next check,
+  up to 30 seconds later. It now waits up to ten seconds.
+- **The memory a loaded model holds counts as available** when the app checks
+  whether the next render fits, because loading another model frees it first.
+
 ## [4.0.2] - 2026-12-26
 
 Prompt weights on the built-in engine, and fixes across the timeline, settings,

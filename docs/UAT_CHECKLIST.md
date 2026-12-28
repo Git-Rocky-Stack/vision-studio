@@ -40,7 +40,7 @@ On CPU-only machines generation is slow; use SD 1.5 at 512 x 512 and a low step
 count, and record a pass when the result is correct, however long it takes.
 
 Rows marked *(fixed in this release)*, *(new in this release)* or *(changed in
-this release)* cover behaviour changed since 3.4.1, in 3.5.0 to 4.0.2; give them
+this release)* cover behaviour changed since 3.4.1, in 3.5.0 to 4.0.3; give them
 extra attention.
 
 ## 1. Install and launch
@@ -51,7 +51,7 @@ extra attention.
 | INS-02 | Windows: run `Setup.exe`; on SmartScreen click **More info > Run anyway**; choose an install folder | Wizard runs; app package downloads; desktop and Start Menu shortcuts created | | | N/A | N/A | N/A |
 | INS-03 | macOS: open the dmg, drag to Applications, open; on macOS 15+ allow under **System Settings > Privacy & Security > Open Anyway** (macOS 14: right-click > **Open**) | App opens after the one-time allow | N/A | N/A | | N/A | N/A |
 | INS-04 | Linux: `chmod +x` the AppImage and run it | App window opens | N/A | N/A | N/A | | |
-| INS-05 | First launch: time from window open to the header pill leaving **Backend warming** | Pill reaches a ready state (**GPU backend ready** / **CPU mode: backend ready**) within 5 minutes; record the time | | | | | |
+| INS-05 | First launch: time from window open to the header pill leaving **Backend warming** | Pill reaches a ready state (**GPU ready: n models online**, **CPU mode: n models online** or **Backend ready: no models**) within 5 minutes; record the time | | | | | |
 | INS-06 | Quit and relaunch | Second launch reaches ready again; the last workspace tab is restored | | | | | |
 | INS-07 | **Settings > About** | Version matches the build under test; licence text for models and dependencies is listed | | | | | |
 | INS-08 | Windows: uninstall from Settings > Apps | Uninstaller removes the app and shortcuts | | | N/A | N/A | N/A |
@@ -70,7 +70,7 @@ Run on a machine (or user account) that has never had Vision Studio installed.
 | FR-04 | Click **Skip for now** | Screen closes; app usable; **Foundry** shows the **Model Library** card with **Install remaining** and **Open setup screen** | | | | | |
 | FR-05 | **Foundry > Open setup screen**, then press Esc | Screen reopens; Esc closes it | | | | | |
 | FR-06 | Click **Install everything** | All 35 entries queue (34 counted models plus the hidden AI Director embedder), the OpenPose annotator among them with a **Non-commercial** tag; overall progress bar, per-model rows with status and percent, speed and ETA | | | | | |
-| FR-07 | Click **Continue in background** | Screen closes; header pill reads **Model provisioning in progress**; downloads continue | | | | | |
+| FR-07 | Click **Continue in background** | Screen closes; header pill reads **Provisioning models: n% (x/y)**; downloads continue | | | | | |
 | FR-08 | **Pause all**, wait, **Resume all** (or **Pause** / **Resume** on the Foundry card) | Downloads stop and resume from where they stopped, not from zero | | | | | |
 | FR-09 | Quit during a download and relaunch | Partially downloaded models resume; completed ones stay installed | | | | | |
 | FR-10 | Without a Hugging Face token, let SD 3.5 Large and FLUX.1 [schnell] download *(changed in this release)* | Both download and verify; nothing asks for an account or a licence click | | | | | |
@@ -135,7 +135,7 @@ Run on a machine (or user account) that has never had Vision Studio installed.
 | GEN-30 | SD 1.5 with a fixed seed: "a red apple and a green pear", then "a (red apple:1.6) and a green pear"; repeat on SDXL. On FLUX, use "a red apple and a (green pear:0.3)" as the second prompt *(new in this release)* | Both finish on each model; the weighted image differs and favours the apple | | | | | |
 | GEN-31 | SD 1.5 with a fixed seed: **CLIP Skip** 1, then 2 *(new in this release)* | Both finish; the images differ | | | | | |
 | GEN-32 | **Video**, **Stable Video Diffusion**: drop a photo of several MB on **Start Frame** and generate; then drop a text file *(fixed in this release)* | The clip starts from the photo; the text file is refused with a reason | | | | | |
-| GEN-33 | FLUX.1 [schnell], 4 steps, on an NVIDIA card with 12 GB or less and at least 44 GB of system memory free: generate twice *(new in this release)* | Each picture takes about a minute or less, and the second shows no over-budget dialog | | | | | |
+| GEN-33 | FLUX.1 [schnell], 4 steps, on an NVIDIA RTX 30-series card or newer with 12 GB or less and at least 44 GB of system memory free: generate twice *(new in this release)* | Each picture takes about a minute or less, and the second shows no over-budget dialog | | | | | |
 | GEN-23 | **Story > Templates**: apply a template | Size, prompt scaffold, steps and CFG set for a new project | | | | | |
 | GEN-24 | Notifications on: generate with the app in the background | Desktop notification on completion; with **Generation Complete** off, none | | | | | |
 

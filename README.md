@@ -8,9 +8,15 @@
 
 A professional AI-powered desktop application for image and video generation, free and open source under the [MIT license](LICENSE). No cloud required - generation runs locally on your own GPU by default, and the hosted OpenRouter and Hugging Face routes are opt-in, with your own key. No subscription.
 
-> **Current release: v4.0.2** - see [What's New](#whats-new) and the [release notes](docs/release-notes/v4.0.2.md); features below marked *(4.0.1)* arrived with that version. Download at **[vision-studio-x.com/download](https://vision-studio-x.com/download)**.
+> **Current release: v4.0.3** - see [What's New](#whats-new) and the [release notes](docs/release-notes/v4.0.3.md); features below marked *(4.0.1)* arrived with that version. Download at **[vision-studio-x.com/download](https://vision-studio-x.com/download)**.
 
 ## What's New
+
+### New in 4.0.3
+
+- **FLUX in under a minute on 8 GB cards** - a FLUX.1 [schnell] picture took 26 minutes before. It needs an RTX 30-series card or newer and about 44 GB of free system memory (see [GPU Support](#gpu-support))
+- **Quantization On compresses models** - the setting turned compression off before
+- **A busy backend is not called stopped** - loading a large model could block new generations for up to 30 seconds
 
 ### New in 4.0.2
 
@@ -43,7 +49,7 @@ A professional AI-powered desktop application for image and video generation, fr
 - **RTX 50-series support** - PyTorch 2.14 on CUDA 13.2, for RTX 20 / GTX 16 cards and newer
 - **Jobs that survive a restart** - generation jobs outlive a backend restart, and a crashed backend restarts itself
 
-Full details: [4.0.2 notes](docs/release-notes/v4.0.2.md), [4.0.1 notes](docs/release-notes/v4.0.1.md), [3.5.0 notes](docs/release-notes/v3.5.0.md) and the [changelog](CHANGELOG.md).
+Full details: [4.0.3 notes](docs/release-notes/v4.0.3.md), [4.0.2 notes](docs/release-notes/v4.0.2.md), [4.0.1 notes](docs/release-notes/v4.0.1.md), [3.5.0 notes](docs/release-notes/v3.5.0.md) and the [changelog](CHANGELOG.md).
 
 ## Screenshots
 
@@ -53,7 +59,7 @@ Full details: [4.0.2 notes](docs/release-notes/v4.0.2.md), [4.0.1 notes](docs/re
 <tr>
 <td width="50%">
 
-![The Model Foundry, showing the local model library with installed count and remaining disk, and a Hugging Face / CivitAI search tab](docs/images/foundry.png)
+![The Model Foundry, showing the detected GPU, the model library with its installed count and remaining download size, and a Hugging Face / CivitAI search tab](docs/images/foundry.png)
 
 **Model Foundry** - search Hugging Face and CivitAI, then acquire straight into your local library. Per-result tier, security badges and license, with pickle hits gated behind explicit consent and `trust_remote_code` hits refused outright.
 
@@ -91,14 +97,15 @@ Full details: [4.0.2 notes](docs/release-notes/v4.0.2.md), [4.0.1 notes](docs/re
 
 ![The Performance settings pane, with tri-state Auto / On / Off controls for compile, quantization, SDPA, channels-last, attention slicing and TensorRT](docs/images/performance.png)
 
-**Per-optimization acceleration** - Auto lets the engine pick the fastest safe path for your hardware; On and Off override a single optimization. The panel reports what was applied, skipped, or fell back. This capture is from a CPU-only development setup without two optional packages, so quantization and TensorRT read as unavailable; released builds bundle quantization, and TensorRT on Windows and Linux.
+**Per-optimization acceleration** - Auto lets the engine pick the fastest safe path for your hardware; On and Off override a single optimization. The panel reports what was applied, skipped, or fell back. This capture is from a development setup without the TensorRT package, so TensorRT reads as unavailable. Released builds bundle it on Windows and Linux, where it stays off until a model family passes its correctness sweep.
 
 </details>
 
-> Captured from 4.0.1 running on a fresh profile, by
+> Captured from 4.0.3 running on a fresh profile, by
 > [`scripts/capture-screenshots.mjs`](scripts/capture-screenshots.mjs) - no
 > mock-ups and no seeded fixture data, which is why several panels show genuine
-> empty states and this machine's honest "CPU mode, no CUDA" hardware readout.
+> empty states, no models are installed yet, and the hardware readout is a real
+> 8 GB laptop GPU.
 > Re-run it after a UI change to keep them true.
 
 ## Features
@@ -365,6 +372,13 @@ that reason until one does.
 | Apple M-series | unified | Metal/MPS |
 | CPU Only | - | Slow |
 
+FLUX is larger than most cards. On an RTX 30-series card or newer with 12 GB or
+less it runs one layer at a time, which takes under a minute a FLUX.1 [schnell]
+picture on an 8 GB card ([dev] uses more steps, so it takes longer). It needs about
+44 GB of system memory free, so in practice a 64 GB PC. With
+less memory, or on an RTX 20 or GTX 16 card, a picture can take many minutes, and
+below about 34 GB free the app first warns that the model is over budget. SD 1.5 and SDXL do not need this.
+
 ## API
 
 The Python backend serves a REST API on `http://127.0.0.1:8000`. Every request
@@ -415,6 +429,7 @@ covers the rest, including where the logs are.
 - Check GPU is detected in **Settings > AI & Models**
 - Check the Performance panel's master switch is on (it is by default)
 - Lower step count (from 25 to 20)
+- FLUX on an RTX 30-series card or newer with 12 GB or less: free about 44 GB of system memory, and leave **Quantization** on **Auto** in **Settings > Performance**
 
 ### Models not downloading
 - Check internet connection
@@ -438,7 +453,7 @@ npm run test:integration   # API contracts, store persistence, workflows
 # TypeScript type-check
 npm run typecheck
 
-# E2E tests (requires `npm run build` first)
+# E2E tests (the run builds the app first)
 npm run test:e2e           # Playwright + Electron
 npm run test:e2e:headed    # With visible browser window
 npm run test:a11y          # Accessibility smoke tests only

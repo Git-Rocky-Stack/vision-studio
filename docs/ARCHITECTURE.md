@@ -1,6 +1,6 @@
 # Vision Studio - System Architecture
 
-> Version: tracks `package.json` (currently **4.0.2**)
+> Version: tracks `package.json` (currently **4.0.3**)
 > Audience: contributors, integrators, security reviewers
 > Companion docs: [`API_ENDPOINTS.md`](./API_ENDPOINTS.md), [`DATABASE_SCHEMA.md`](./DATABASE_SCHEMA.md), [`api/openapi.json`](./api/openapi.json)
 
@@ -43,6 +43,7 @@ graph TB
             Comfy["ComfyUI :8188"]
             OR["OpenRouter REST API<br/>(BYO API key per account)"]
             HFI["HuggingFace Inference Providers<br/>(BYO token per account)"]
+            VSM["Vision Studio model server<br/>(models.vision-studio-x.com)"]
             HF["HuggingFace model hub"]
         end
     end
@@ -66,7 +67,8 @@ graph TB
     CC -- "HTTP + WS" --> Comfy
     IPC -- "axios direct (BYO key)" --> OR
     IPC -- "@huggingface/inference (BYO token)" --> HFI
-    DLM -- "downloads" --> HF
+    DLM -- "setup models" --> VSM
+    DLM -- "fallback, OpenPose, other models" --> HF
     Notif -- "OS toast" --> User
 
     classDef boundary stroke-dasharray: 4 3, stroke-width:2px;
@@ -276,7 +278,7 @@ flowchart LR
     dock --> panels["Dock panels: layers, gallery, boards, iteration, composition preview, timeline"]
 ```
 
-`App.tsx` wires six lifecycle effects:
+`App.tsx` wires seven lifecycle effects:
 
 1. **Global keybinds** - `?` toggles `KeyboardShortcuts` overlay; Ctrl/Cmd+Z routes to `appStore.undo()`, and Ctrl/Cmd+Y or Ctrl/Cmd+Shift+Z to `redo()` (text fields and an open modal keep their own keys).
 2. **Background tagging** - `startBackgroundTagging` tags queued assets in one pass once the app is idle.
@@ -284,6 +286,7 @@ flowchart LR
 4. **System info polling** - calls `electron.system.getInfo()` and `electron.backend.getStatus()` on mount, then every 30 s, plus an `onStatusChange` subscription so a backend restart triggers an immediate refresh.
 5. **Theme sync** - applies the saved theme (and follows the OS theme for `system`).
 6. **Generation progress** - `startJobProgressBridge` (`src/features/jobs/progressBridge.ts`) validates each `generation:progress` push and applies only live updates through `updateJob`; a terminal status is left to the job's watcher, which fetches the full status with its result and settles the job once.
+7. **Model list** - `loadModels()` runs each time the backend connects.
 
 ---
 
@@ -363,7 +366,7 @@ The app is single-instance: a second launch focuses the existing window instead 
 | `isSafePythonCommand(command)` | Vets the dev interpreter command (`VISION_STUDIO_PYTHON`): no UNC / device path, no shell metacharacters, and the file name must be a Python interpreter's |
 | `isOpenablePath(path, isDirectory)` | `app:open-path` opens a folder, or a file whose extension is on `OPENABLE_FILE_EXTENSIONS` (media types plus `.pdf`, `.txt`, `.json`, `.md`) - never an executable |
 | `resolveSafeExportDestination(dest, allowedRoots)` | Confines export targets to desktop/documents/downloads/pictures/videos (deliberately not the whole home folder) |
-| `toSafeRendererError(error, fallback)` | Never forwards backend text: shows the app's copy for an allow-listed refusal code (`refusalCopy.ts`, mirrored by the 30 `REFUSAL_CODES` in `backend/utils/refusals.py`) and the caller's generic message otherwise |
+| `toSafeRendererError(error, fallback)` | Never forwards backend text: shows the app's copy for an allow-listed refusal code (`refusalCopy.ts`, mirrored by the `REFUSAL_CODES` in `backend/utils/refusals.py`) and the caller's generic message otherwise |
 
 There is no generic store IPC any more (the `store:*` channels and `isAllowedStoreKey` were removed): the renderer reaches `electron-store` only through typed channels.
 
@@ -462,7 +465,7 @@ sequenceDiagram
     Note over U: optimistic UI: store.activeJobs[jobId] = pending
 
     T->>J: update_job(processing, progress=0)
-    alt ComfyUI connected, no guided fields or LoRAs, model and scheduler mapped
+    alt ComfyUI connected, no guided fields, LoRAs or SD 1.5 CLIP Skip, model and scheduler mapped
         T->>CC: queue_prompt(workflow)
         loop streaming
             CC-->>T: progress callback
@@ -551,7 +554,7 @@ Each `/api/v1/*` router lives in `backend/api/<area>.py` and delegates to the im
 
 The edit and comfy routers apply `slowapi` limits (`@limiter.limit(LIMITS["..."])`); the retrieval router has none. The `/api/v1/batch` router (ZIP export) was removed in 3.5.0; batch image generation is `POST /api/generate/image/batch` in `main.py`. Edit and comfy refusals are `{error_code, message}` details built by `backend/utils/refusals.py` (codes such as `source-not-found`, `upscale-too-large`, `comfy-not-connected`, `comfy-graph-unsupported`); the retrieval router raises structured `{error, error_code}` details.
 
-**Refusal contract.** Every refusal a user can act on, in `main.py` and the routers alike, is `HTTPException(detail={"error_code", "message"})` from `refusal(...)` / `refusal_from(...)`, with a code from `REFUSAL_CODES` (30 codes). The Main process never shows backend text: `toSafeRendererError` (`electron/services/security.ts`) maps a registered code to the app's own copy in `electron/services/refusalCopy.ts` and anything else to a generic message. A test on each side keeps the two code lists equal.
+**Refusal contract.** Every refusal a user can act on, in `main.py` and the routers alike, is `HTTPException(detail={"error_code", "message"})` from `refusal(...)` / `refusal_from(...)`, with a code from `REFUSAL_CODES`. The Main process never shows backend text: `toSafeRendererError` (`electron/services/security.ts`) maps a registered code to the app's own copy in `electron/services/refusalCopy.ts` and anything else to a generic message. A test on each side keeps the two code lists equal.
 
 ### 5.7 Sanitization
 
@@ -730,7 +733,7 @@ State is split across **four** stores. Knowing where each lives is essential.
 ### Production layout (Windows example)
 
 ```
-%LOCALAPPDATA%\Programs\Vision Studio\
+C:\Program Files\Vision Studio\      (the default; the installer is per-machine)
 ├── Vision Studio.exe               ← Electron shell
 ├── resources\
 │   ├── app.asar                    ← compiled main + renderer
@@ -802,10 +805,11 @@ parallel jobs, all required:
 > added to `references` without being added to the `typecheck` script.
 
 **Release gate** - [`.github/workflows/release.yml`](../.github/workflows/release.yml)
-runs the PR gate's type check (`:50`), Vitest (`:53`) and pytest (`:59`) - not
-ESLint, the lockfile check or either dependency audit - plus `npm run build`
-(`:64`), the Playwright E2E suite (`:82`), `npm run release:signing:check`
-(`:136`), and `npm run package:win:signed` (`:155`).
+first checks that every setup model is on our server (`node scripts/host-models.cjs
+--verify`). It then runs the PR gate's type check, Vitest and pytest - not ESLint,
+the lockfile check or either dependency audit - plus `npm run build`, the Playwright
+E2E suite, `npm run release:signing:check` and `npm run package:win:signed`.
+[`host-models.yml`](../.github/workflows/host-models.yml) uploads those models.
 
 `npm run lint` (`eslint src electron --max-warnings=0`) gates every PR through
 the PR gate's ESLint job; the release workflow does not re-run it.
@@ -830,7 +834,7 @@ sequenceDiagram
     Dev->>Dev: Bump version + CHANGELOG (no workflow does this), merge to main
     Dev->>Rel: Push tag vX.Y.Z (or workflow_dispatch)
     Dev->>RML: same tag (or workflow_dispatch)
-    Rel->>Rel: typecheck + vitest + pytest + build + Playwright E2E
+    Rel->>Rel: setup models hosted? + typecheck + vitest + pytest + build + Playwright E2E
     Rel->>Rel: release:signing:check, then package:win:signed
     Rel->>R2: release:publish:r2 (installers, then the update feed)
     Rel->>GH: notes + small metadata only (GitHub caps assets at 2 GB)
@@ -860,7 +864,7 @@ Local rehearsal: `npm run test:build` (= `build:windows` + a sanity message).
 | Package signed Windows installer | `npm run package:signed` |
 | Run all Vitest | `npm test` |
 | Backend tests | `cd backend && python -m pytest` |
-| E2E (requires built app) | `npm run build && npm run test:e2e` |
+| E2E (builds the app first) | `npm run test:e2e` |
 | Type check | `npm run typecheck` |
 | Lint | `npm run lint` |
 | Clean (preserve venv) | `npm run clean` |
@@ -871,7 +875,7 @@ Local rehearsal: `npm run test:build` (= `build:windows` + a sanity message).
 ## 13. Where to start as a new contributor
 
 1. **Read this doc end-to-end.** Then [`API_ENDPOINTS.md`](./API_ENDPOINTS.md) and [`DATABASE_SCHEMA.md`](./DATABASE_SCHEMA.md).
-2. **Wire the dev loop:** `npm install`, then set up the backend as in the README's [Option B](../README.md#option-b-system-python-development) (on Windows, `setup-python.bat` runs `scripts/setup-dev-backend.cjs`, which installs the pinned torch, `requirements.txt` and the generation stack with the release build's own steps), then `npm run dev`.
+2. **Wire the dev loop:** `npm install`, then set up the backend as in the README's [Option B](../README.md#option-b-system-python-development) (on Windows, `setup-python.bat` runs `scripts/setup-dev-backend.cjs`, which installs the pinned torch, the hash-locked runtime and, with an NVIDIA GPU, TensorRT, using the release build's own steps), then `npm run dev`.
 3. **Open a panel and trace one feature end-to-end.** A great first read is the image-generation flow:
    - `src/pages/GeneratePanel.tsx` (entry point UI)
    - `src/store/slices/generationSlice.ts` (action + state)
