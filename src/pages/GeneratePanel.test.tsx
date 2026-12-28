@@ -1372,6 +1372,22 @@ describe('GeneratePanel', () => {
     });
   });
 
+  it('keeps a prompt that was changed while it was being enhanced', async () => {
+    let answer: (reply: unknown) => void = () => undefined;
+    window.electron.generation.enhancePrompt = vi.fn(() => new Promise((resolve) => { answer = resolve; })) as never;
+    render(<GeneratePanel />);
+    const input = screen.getByTestId('mock-prompt-input');
+
+    fireEvent.change(input, { target: { value: 'hero close-up' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Enhance Prompt' }));
+    await waitFor(() => expect(window.electron.generation.enhancePrompt).toHaveBeenCalled());
+    fireEvent.change(input, { target: { value: 'hero close-up at dawn' } });
+    await act(async () => answer({ success: true, prompt: 'enhanced' }));
+
+    expect(input).toHaveValue('hero close-up at dawn');
+    expect(useNoticeStore.getState().notices.at(-1)?.message).toMatch(/Your text was kept/);
+  });
+
   it('allows still-image generation through OpenRouter when the local backend is offline', async () => {
     useAppStore.setState((state) => ({
       systemInfo: {

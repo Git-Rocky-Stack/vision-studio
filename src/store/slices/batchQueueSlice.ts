@@ -4,6 +4,7 @@ import type {
   BatchNotice,
   BatchQueuePrompt,
   BatchSeedStrategy,
+  BatchSettings,
 } from '../appStore.types';
 
 /**
@@ -24,6 +25,7 @@ export const BATCH_SEED_MAX = 4294967295;
 export const batchQueueInitialState = {
   batchQueue: [createBatchQueuePrompt()] as BatchQueuePrompt[],
   batchSeedStrategy: { mode: 'random', baseSeed: 42 } as BatchSeedStrategy,
+  batchSettings: { width: 1024, height: 1024, steps: 25, cfgScale: 7.5, model: 'flux-dev' } as BatchSettings,
   activeBatchId: null as string | null,
   batchNotice: null as BatchNotice | null,
 };
@@ -39,6 +41,8 @@ function clampSeed(value: number) {
 
 export function createBatchQueueActions(set: AppSet, get: AppGet) {
   return {
+    updateBatchSettings: (patch: Partial<BatchSettings>) =>
+      set((state) => ({ batchSettings: { ...state.batchSettings, ...patch } })),
     addBatchQueuePrompt: (prompt = '') =>
       set((state) => ({ batchQueue: [...state.batchQueue, createBatchQueuePrompt(prompt)] })),
 

@@ -362,6 +362,56 @@ describe('BatchPromptQueue', () => {
     expect(window.electron.generation.batch).not.toHaveBeenCalled();
   });
 
+  it('sends the performance settings with a local batch', async () => {
+    useAppStore.getState().updateAccelerationSettings({ quantization: 'off' });
+    useAppStore.getState().appendBatchQueuePrompts(['a lighthouse']);
+    window.electron.generation.batch = vi.fn().mockResolvedValue({ success: false, error: 'stop here' });
+    render(<BatchPromptQueue />);
+    fireEvent.click(await screen.findByRole('button', { name: /Start Batch/i }));
+
+    await waitFor(() => expect(window.electron.generation.batch).toHaveBeenCalled());
+    expect(vi.mocked(window.electron.generation.batch).mock.calls[0][0]).toMatchObject({
+      acceleration_settings: { quantization: 'off' },
+    });
+  });
+
+  it('keeps its settings when the panel is left', () => {
+    const first = render(<BatchPromptQueue />);
+    fireEvent.click(screen.getByRole('button', { name: /^Settings/ }));
+    fireEvent.change(screen.getByLabelText('Model'), { target: { value: 'sd-1-5' } });
+    first.unmount();
+
+    render(<BatchPromptQueue />);
+    fireEvent.click(screen.getByRole('button', { name: /^Settings/ }));
+    expect(screen.getByLabelText('Model')).toHaveValue('sd-1-5');
+  });
+
+  it('says a Hugging Face account runs the batch there, with its model', async () => {
+    const snapshot = await window.electron.accounts.list();
+    const [account] = snapshot.accounts;
+    window.electron.accounts.list = vi.fn().mockResolvedValue({
+      ...snapshot,
+      accounts: [
+        {
+          ...account,
+          preferences: {
+            ...account.preferences,
+            imageGenerationProvider: 'huggingface',
+            huggingFaceImageModel: 'black-forest-labs/FLUX.1-dev',
+          },
+          huggingFace: { tokenStored: true, keyLabel: null, lastValidatedAt: null },
+        },
+      ],
+    });
+    render(<BatchPromptQueue />);
+
+    expect(await screen.findByText('Hugging Face Batch Route')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Settings/ }));
+    expect(screen.getByText(/Hosted Hugging Face model: black-forest-labs\/FLUX.1-dev/)).toBeInTheDocument();
+    expect(screen.queryByText('Runs on the local still-image stack.')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Model')).not.toBeInTheDocument();
+  });
+
   describe('queue tools (#J14)', () => {
     beforeEach(() => {
       useAppStore.getState().clearBatchQueue();

@@ -38,6 +38,7 @@ import {
   BatchPromptImportError,
   parseBatchPromptFile,
 } from '@/features/generation/batchPromptImport';
+import { toAccelerationRequestPayload } from '@/features/generation/accelerationRequest';
 import { BATCH_MAX_PROMPTS } from '../../shared/localEngineLimits';
 import { formatCount, formatDimensions } from '@/utils/formatUtils';
 import { reportActionError, runExport } from '@/features/notices/notices';
@@ -270,11 +271,10 @@ export function BatchPromptQueue() {
   const [activeAccount, setActiveAccount] = useState<UserAccountSummary | null>(null);
 
   // Generation settings
-  const [width, setWidth] = useState(1024);
-  const [height, setHeight] = useState(1024);
-  const [steps, setSteps] = useState(25);
-  const [cfgScale, setCfgScale] = useState(7.5);
-  const [model, setModel] = useState('flux-dev');
+  const { batchSettings, updateBatchSettings } = useAppStore(
+    useShallow((s) => ({ batchSettings: s.batchSettings, updateBatchSettings: s.updateBatchSettings })),
+  );
+  const { width, height, steps, cfgScale, model } = batchSettings;
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -300,6 +300,15 @@ export function BatchPromptQueue() {
   const openRouterRouteReady = Boolean(openRouterImageModel) && Boolean(activeAccount?.openRouter.apiKeyStored);
   const huggingFaceImageEnabled = activeAccount?.preferences.imageGenerationProvider === 'huggingface';
   const huggingFaceImageModel = activeAccount?.preferences.huggingFaceImageModel?.trim() ?? '';
+  const hostedRoute = openRouterImageEnabled
+    ? { name: 'OpenRouter', model: openRouterImageModel, ready: openRouterRouteReady }
+    : huggingFaceImageEnabled
+      ? {
+          name: 'Hugging Face',
+          model: huggingFaceImageModel,
+          ready: Boolean(huggingFaceImageModel) && Boolean(activeAccount?.huggingFace?.tokenStored),
+        }
+      : null;
 
   const handleDragEnd = useCallback(
     (event: DragEndEvent) => {
@@ -346,12 +355,16 @@ export function BatchPromptQueue() {
       const added = appendBatchQueuePrompts(parsed.prompts);
       const settings = parsed.settings;
       if (settings) {
-        if (settings.width !== undefined) setWidth(nearestOption(settings.width));
-        if (settings.height !== undefined) setHeight(nearestOption(settings.height));
-        if (settings.steps !== undefined) setSteps(Math.min(50, Math.max(10, Math.round(settings.steps))));
-        if (settings.cfgScale !== undefined) setCfgScale(Math.min(20, Math.max(1, settings.cfgScale)));
+        if (settings.width !== undefined) updateBatchSettings({ width: nearestOption(settings.width) });
+        if (settings.height !== undefined) updateBatchSettings({ height: nearestOption(settings.height) });
+        if (settings.steps !== undefined) {
+          updateBatchSettings({ steps: Math.min(50, Math.max(10, Math.round(settings.steps))) });
+        }
+        if (settings.cfgScale !== undefined) {
+          updateBatchSettings({ cfgScale: Math.min(20, Math.max(1, settings.cfgScale)) });
+        }
         if (settings.model !== undefined && !openRouterImageEnabled && !huggingFaceImageEnabled) {
-          setModel(settings.model);
+          updateBatchSettings({ model: settings.model });
         }
       }
       setBatchNotice({
@@ -512,6 +525,9 @@ export function BatchPromptQueue() {
         steps,
         cfg_scale: cfgScale,
         model: submittedModel,
+        ...(useHostedImage
+          ? {}
+          : { acceleration_settings: toAccelerationRequestPayload(useAppStore.getState().accelerationSettings) }),
       });
 
       if ('error' in submission) {
@@ -747,13 +763,13 @@ export function BatchPromptQueue() {
         )}
       </div>
 
-      {(openRouterImageEnabled || batchNotice) && (
+      {(hostedRoute || batchNotice) && (
         <div className="space-y-3 border-b border-border px-4 py-3">
-          {openRouterImageEnabled && (
-            <RouteStatusCard title="OpenRouter Batch Route" ready={openRouterRouteReady}>
+          {hostedRoute && (
+            <RouteStatusCard title={`${hostedRoute.name} Batch Route`} ready={hostedRoute.ready}>
               <p className="mt-1 type-caption">
                 Account: {activeAccount?.name ?? 'No active account'}.
-                {' '}Model: {openRouterImageModel || 'Not set in Settings'}.
+                {' '}Model: {hostedRoute.model || 'Not set in Settings'}.
               </p>
               <p className="mt-1 type-caption">
                 Runs while the local backend is offline. Steps and CFG are local only.
@@ -938,7 +954,7 @@ export function BatchPromptQueue() {
                     <select
                       id="batch-width"
                       value={width}
-                      onChange={(e) => setWidth(Number(e.target.value))}
+                      onChange={(e) => updateBatchSettings({ width: Number(e.target.value) })}
                       className={fieldClass('md', 'w-full')}
                     >
                       {BATCH_WIDTH_HEIGHT_OPTIONS.map((option) => (
@@ -953,7 +969,7 @@ export function BatchPromptQueue() {
                     <select
                       id="batch-height"
                       value={height}
-                      onChange={(e) => setHeight(Number(e.target.value))}
+                      onChange={(e) => updateBatchSettings({ height: Number(e.target.value) })}
                       className={fieldClass('md', 'w-full')}
                     >
                       {BATCH_WIDTH_HEIGHT_OPTIONS.map((option) => (
@@ -1014,20 +1030,20 @@ export function BatchPromptQueue() {
                       Model Router
                     </span>
                     <p className="type-caption">
-                      {openRouterImageEnabled
-                        ? `Hosted OpenRouter model: ${openRouterImageModel || 'none selected in Settings'}. Set the still-image provider to Local in Settings to use the controls below.`
+                      {hostedRoute
+                        ? `Hosted ${hostedRoute.name} model: ${hostedRoute.model || 'none selected in Settings'}. Set the still-image provider to Local in Settings to use the controls below.`
                         : 'Runs on the local still-image stack.'}
                     </p>
                   </div>
 
-                  {openRouterImageEnabled ? null : (
+                  {hostedRoute ? null : (
                     <>
                       <Slider
                         label="Steps"
                         value={steps}
                         min={10}
                         max={50}
-                        onChange={setSteps}
+                        onChange={(value) => updateBatchSettings({ steps: value })}
                       />
 
                       <Slider
@@ -1036,7 +1052,7 @@ export function BatchPromptQueue() {
                         min={1}
                         max={20}
                         step={0.5}
-                        onChange={setCfgScale}
+                        onChange={(value) => updateBatchSettings({ cfgScale: value })}
                       />
 
                       <div>
@@ -1046,7 +1062,7 @@ export function BatchPromptQueue() {
                         <select
                           id="batch-model"
                           value={model}
-                          onChange={(e) => setModel(e.target.value)}
+                          onChange={(e) => updateBatchSettings({ model: e.target.value })}
                           className={fieldClass('md', 'w-full')}
                         >
                           <option value="flux-dev">FLUX.1 [dev]</option>

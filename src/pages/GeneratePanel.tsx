@@ -1,5 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
+import { pushNotice } from '@/features/notices';
 import { useAppStore } from '@/store/appStore';
 import type { AppState } from '@/store/appStore.types';
 import { PromptArea } from '@/components/generate/PromptArea';
@@ -1181,11 +1182,14 @@ export function GeneratePanel() {
       return;
     }
 
-    if (result.prompt) {
-      updateImageConfig({ prompt: result.prompt });
-    } else if (result.variations?.length) {
-      updateImageConfig({ prompt: result.variations[0] });
+    const enhanced = result.prompt || result.variations?.[0];
+    if (!enhanced) return;
+    // Text typed while the answer was on its way is newer than the answer.
+    if (useAppStore.getState().generateForm.prompt !== imageConfig.prompt) {
+      pushNotice('info', 'You changed the prompt while it was being enhanced. Your text was kept.');
+      return;
     }
+    updateImageConfig({ prompt: enhanced });
   };
 
   const handleToggleStylePreset = (presetId: string, modifier: string) => {

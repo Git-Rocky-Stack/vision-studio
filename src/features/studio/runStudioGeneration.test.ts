@@ -100,6 +100,52 @@ describe('runStudioGeneration', () => {
     expect(electron.generation.generateImage).not.toHaveBeenCalled();
   });
 
+  describe('on a hosted account', () => {
+    const hosted = (preferences: Record<string, string>, keyStored = true) => ({
+      list: vi.fn().mockResolvedValue({
+        activeAccountId: 'a',
+        accounts: [
+          {
+            id: 'a',
+            name: 'A',
+            preferences: { imageGenerationProvider: 'openrouter', openRouterImageModel: 'google/image', huggingFaceImageModel: '', ...preferences },
+            openRouter: { apiKeyStored: keyStored },
+            huggingFace: { tokenStored: false },
+          },
+        ],
+      }),
+    });
+
+    it('asks for the hosted model, and needs no local backend', async () => {
+      useAppStore.setState((state) => ({ systemInfo: { ...state.systemInfo, backendConnected: false } }));
+      const electron = {
+        ...makeElectronMock({ statuses: [{ job_id: 'job-1', status: 'cancelled', progress: 0, type: 'image' }] }),
+        accounts: hosted({}),
+      };
+      await runStudioGeneration({ electron: electron as never, store: useAppStore, pollIntervalMs: 0 });
+
+      const [request] = electron.generation.generateImage.mock.calls[0];
+      expect(request.model).toBe('google/image');
+      expect(request).not.toHaveProperty('acceleration_settings');
+    });
+
+    it('says what is missing instead of sending a request that cannot run', async () => {
+      const electron = { ...makeElectronMock(), accounts: hosted({}, false) };
+      const result = await runStudioGeneration({ electron: electron as never, store: useAppStore, pollIntervalMs: 0 });
+      expect(result.error).toMatch(/no API key is stored/);
+      expect(useAppStore.getState().previewError).toBe(result.error);
+      expect(electron.generation.generateImage).not.toHaveBeenCalled();
+    });
+  });
+
+  it('runs the prompt written in Generate when Studio has no draft of its own', async () => {
+    useAppStore.setState({ generationDraft: null });
+    useAppStore.getState().updateGenerateForm({ prompt: 'a lighthouse', negativePrompt: 'fog' });
+    const electron = makeElectronMock({ statuses: [{ job_id: 'job-1', status: 'cancelled', progress: 0, type: 'image' }] });
+    await runStudioGeneration({ electron, store: useAppStore, pollIntervalMs: 0 });
+    expect(electron.generation.generateImage.mock.calls[0][0]).toMatchObject({ prompt: 'a lighthouse', negative_prompt: 'fog' });
+  });
+
   it('is a silent no-op while a preview run is already active', async () => {
     useAppStore.getState().beginPreview('running-job', 8);
     const electron = makeElectronMock();

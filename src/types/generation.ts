@@ -91,6 +91,15 @@ export interface GenerateFormState {
   loraConfigs: LoRAConfig[];
 }
 
+/** Quick Generate's form, kept in the store for the same reason. */
+export interface QuickFormState {
+  prompt: string;
+  negativePrompt: string;
+  model: string;
+  /** Name of the chosen aspect ratio. */
+  ratio: string;
+}
+
 export interface LoRAConfig {
   id: string;
   name: string;

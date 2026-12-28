@@ -114,6 +114,7 @@ import type {
   BatchResult,
   GenerationDraft,
   GenerateFormState,
+  QuickFormState,
 } from '@/types/generation';
 
 import type {
@@ -290,6 +291,15 @@ export interface BatchSeedStrategy {
   baseSeed: number;
 }
 
+/** The settings every prompt of a local batch runs with. */
+export interface BatchSettings {
+  width: number;
+  height: number;
+  steps: number;
+  cfgScale: number;
+  model: string;
+}
+
 export interface BatchNotice {
   tone: 'error' | 'info';
   message: string;
@@ -371,6 +381,7 @@ export interface AppState {
   batchJobs: BatchJob[];
   batchQueue: BatchQueuePrompt[];
   batchSeedStrategy: BatchSeedStrategy;
+  batchSettings: BatchSettings;
   /** The batch whose jobs the job watcher is still tracking, if any. */
   activeBatchId: string | null;
   batchNotice: BatchNotice | null;
@@ -503,6 +514,7 @@ export interface AppState {
   generationDraft: GenerationDraft | null;
   /** The Generate panel's form; session-only, survives a panel remount. */
   generateForm: GenerateFormState;
+  quickForm: QuickFormState;
   /** The template project the Generate form last took its settings from. */
   generateFormTemplateSource: RecentProject | null;
 
@@ -707,6 +719,7 @@ export interface AppState {
   clearBatchQueue: () => void;
   setBatchQueue: (prompts: BatchQueuePrompt[]) => void;
   setBatchSeedStrategy: (patch: Partial<BatchSeedStrategy>) => void;
+  updateBatchSettings: (patch: Partial<BatchSettings>) => void;
   setActiveBatchId: (batchId: string | null) => void;
   setBatchNotice: (notice: BatchNotice | null) => void;
 
@@ -892,6 +905,7 @@ export interface AppState {
   // Generation draft & advanced generation
   setGenerationDraft: (draft: GenerationDraft | null) => void;
   updateGenerateForm: (patch: Partial<GenerateFormState>) => void;
+  updateQuickForm: (patch: Partial<QuickFormState>) => void;
   setGenerateFormTemplateSource: (project: RecentProject | null) => void;
   updateAdvancedGeneration: (patch: Partial<AppState['advancedGeneration']>) => void;
   setLastGuidedNotices: (notices: string[]) => void;
