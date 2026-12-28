@@ -683,12 +683,14 @@ export function createHuggingFaceInferenceService({
     model,
     prompt,
     durationSeconds,
+    seed,
     signal,
   }: {
     token: string;
     model: string;
     prompt: string;
     durationSeconds?: number;
+    seed?: number;
     signal?: AbortSignal;
   }): Promise<HuggingFaceVideoGenerationResult> {
     const normalizedPrompt = prompt.trim();
@@ -707,7 +709,11 @@ export function createHuggingFaceInferenceService({
               model: normalizedModel,
               provider: 'auto',
               inputs: normalizedPrompt,
-              parameters: { ...(durationSeconds ? { num_frames: Math.round(durationSeconds * 24) } : {}) },
+              // The task has no size or frame rate: the provider's model picks both.
+              parameters: {
+                ...(durationSeconds ? { num_frames: Math.round(durationSeconds * 24) } : {}),
+                ...(typeof seed === 'number' ? { seed } : {}),
+              },
             },
             { signal: withDeadline(signal, videoGenerationTimeoutMs), retry_on_error: false },
           ),

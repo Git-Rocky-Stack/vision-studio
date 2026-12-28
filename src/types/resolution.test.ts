@@ -1,5 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { computeDimensions, ASPECT_RATIOS, TIER_LONG_EDGE } from './resolution';
+import { computeDimensions, ASPECT_RATIOS, TIER_LONG_EDGE, selectionForSize } from './resolution';
+
+describe('selectionForSize', () => {
+  const sizeOf = (width: number, height: number) => {
+    const picked = selectionForSize(width, height);
+    return computeDimensions(picked.aspectRatio, picked.resolutionTier ?? 'ultra', picked.customWidth, picked.customHeight);
+  };
+
+  it('finds the preset that makes the size', () => {
+    expect(selectionForSize(1024, 576)).toEqual({ aspectRatio: '16:9', resolutionTier: 'ultra' });
+    expect(selectionForSize(512, 512)).toEqual({ aspectRatio: '1:1', resolutionTier: 'standard' });
+  });
+
+  it('keeps any other size as a custom one, inside the limits', () => {
+    expect(selectionForSize(1920, 1080)).toEqual({ aspectRatio: 'custom', customWidth: 1920, customHeight: 1080 });
+    expect(sizeOf(1024, 680)).toEqual({ width: 1024, height: 680 });
+    expect(sizeOf(4096, 100)).toEqual({ width: 2048, height: 256 });
+  });
+});
 
 describe('computeDimensions', () => {
   it('computes 1:1 square at ultra tier', () => {

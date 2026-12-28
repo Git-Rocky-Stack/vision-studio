@@ -3,6 +3,7 @@ import path from 'path';
 import { describe, expect, it } from 'vitest';
 
 import { IPC_CONTRACT } from '../shared/ipcContract';
+import { LOCAL_MAX_PROMPT_CHARS, VIDEO_MAX_EDGE, VIDEO_MAX_PIXELS } from '../shared/localEngineLimits';
 import {
   DENOISING_STRENGTH_MAX,
   DENOISING_STRENGTH_MIN,
@@ -41,6 +42,29 @@ describe('IPC limits match the backend', () => {
     };
     expect([DENOISING_STRENGTH_MIN, DENOISING_STRENGTH_MAX]).toEqual(range('denoising_strength'));
     expect([VIDEO_DURATION_MIN_SECONDS, VIDEO_DURATION_MAX_SECONDS]).toEqual(range('duration'));
+  });
+
+  it('the local engine is asked for no more than its request models take', () => {
+    expect(LOCAL_MAX_PROMPT_CHARS).toBe(backendNumber(mainPy, /^MAX_PROMPT_LENGTH = (\d+)$/m, 'MAX_PROMPT_LENGTH'));
+    expect(VIDEO_MAX_EDGE).toBe(backendNumber(mainPy, /^MAX_VIDEO_EDGE = (\d+)$/m, 'MAX_VIDEO_EDGE'));
+    const pixels = /^MAX_VIDEO_PIXELS = (\d+) \* (\d+)$/m.exec(mainPy)!;
+    expect(VIDEO_MAX_PIXELS).toBe(Number(pixels[1]) * Number(pixels[2]));
+    const maxPoints = Number(
+      /^MAX_MASK_POINTS = ([\d_]+)$/m.exec(mainPy)![1].replaceAll('_', ''),
+    );
+    const masked = (points: number) => [{
+      prompt: 'x', width: 512, height: 512, steps: 1, cfg_scale: 1,
+      inpaint: {
+        layer_id: 'a', layer_name: 'a', image_path: 'C:/a.png',
+        mask: {
+          type: 'brush',
+          points: Array.from({ length: points }, () => ({ x: 0, y: 0 })),
+          bounds: { x: 0, y: 0, width: 1, height: 1 },
+        },
+      },
+    }];
+    expect(accepts('generation:generate-image', masked(maxPoints))).toBe(true);
+    expect(accepts('generation:generate-image', masked(maxPoints + 1))).toBe(false);
   });
 
   it('CLIP Skip is accepted over the same range on both sides', () => {

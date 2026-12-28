@@ -97,6 +97,7 @@ interface TimelineGenerationElectronApi {
     generateImage: (params: ImageGenerationRequestPayload) => Promise<{ success: boolean; jobId?: string; error?: string }>;
     generateVideo: (params: {
       prompt: string;
+      negative_prompt?: string;
       image_path?: string;
       width: number;
       height: number;
@@ -482,6 +483,7 @@ export async function runTimelineClipGeneration({
     providerResolved.generationType === 'video'
       ? {
           prompt: providerResolved.prompt,
+          negative_prompt: providerResolved.negativePrompt,
           image_path: sourceImagePath ?? undefined,
           width: providerResolved.width,
           height: providerResolved.height,

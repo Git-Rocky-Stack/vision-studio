@@ -595,6 +595,8 @@ export interface AppState {
   setResolutionTier: (tier: ResolutionTier) => void;
   setCustomWidth: (width: number) => void;
   setCustomHeight: (height: number) => void;
+  /** Sets the size controls to make a picture or clip of this size. */
+  setGenerationSize: (width: number, height: number) => void;
 
   // Workflow
   setActiveWorkflow: (workflowId: string) => void;

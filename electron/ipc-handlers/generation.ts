@@ -13,6 +13,7 @@ import {
   civitaiTokenHeaders,
 } from '../services/backendAuth';
 import { toSafeRendererError } from '../services/security';
+import { localRequestProblem } from '../../shared/localEngineLimits';
 import type { createOpenRouterService } from '../services/openRouter';
 import type { createHuggingFaceInferenceService } from '../services/huggingfaceInference';
 import type { createOutputRootService } from '../services/outputRoots';
@@ -498,6 +499,9 @@ on('generation:generate-image', async (_event, params) => {
     };
   }
 
+  const problem = localRequestProblem(params, 'image');
+  if (problem) return { success: false, error: problem };
+
   try {
     const response = await requestBackend(() =>
       backendHttp.post(`${BACKEND_URL}/api/generate/image`, params, { headers: verifiedAuthHeaders() }),
@@ -563,6 +567,9 @@ on('generation:generate-video', async (_event, params) => {
       jobId,
     };
   }
+
+  const problem = localRequestProblem(params, 'video');
+  if (problem) return { success: false, error: problem };
 
   try {
     const response = await requestBackend(() =>
@@ -985,6 +992,9 @@ on('generation:batch', async (_event, params) => {
       jobIds,
     };
   }
+
+  const problem = localRequestProblem({ ...params, prompts: items.map(({ prompt }) => prompt) }, 'image');
+  if (problem) return { success: false, error: problem };
 
   // One request for the whole batch: the backend pre-flights every prompt
   // and queues all or none, and its rate limit counts the batch once. Sent

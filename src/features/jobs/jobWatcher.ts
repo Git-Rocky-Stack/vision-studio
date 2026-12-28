@@ -250,6 +250,8 @@ export function createJobWatcher({ store, electron, progressEvents, watchOptions
       const batch = spec.batch;
       const imagePath = replacement ?? status.result?.images?.[0] ?? '';
       const seed = typeof status.result?.seed === 'number' ? status.result.seed : batch.settings.seed;
+      const width = status.result?.width ?? batch.settings.width;
+      const height = status.result?.height ?? batch.settings.height;
       await isolate('batch result', () => {
         const result: BatchResult = {
           id: spec.jobId,
@@ -265,13 +267,13 @@ export function createJobWatcher({ store, electron, progressEvents, watchOptions
             ? Math.max(0, new Date(status.completed_at).getTime() - new Date(status.created_at).getTime())
             : 0,
           params: {
-            width: batch.settings.width,
-            height: batch.settings.height,
+            width,
+            height,
             steps: batch.settings.steps,
             cfgScale: batch.settings.cfgScale,
             model: batch.settings.model,
             negativePrompt: '',
-            resolution: formatDimensions(batch.settings.width, batch.settings.height),
+            resolution: formatDimensions(width, height),
           },
           createdAt: status.created_at ? new Date(status.created_at) : new Date(),
           isFavorite: false,

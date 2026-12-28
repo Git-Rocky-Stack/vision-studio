@@ -931,8 +931,9 @@ class DirectGenerator:
         return {
             "images": [f"/outputs/{os.path.basename(output_dir)}/generated.png"],
             "seed": seed,
-            "width": width,
-            "height": height,
+            # An outpaint is larger than the request, so read the picture itself.
+            "width": image.width,
+            "height": image.height,
             "prompt": prompt,
             "model": model_name,
             "acceleration": _acceleration_payload(self.applied_acceleration.get(model_for_pass)),

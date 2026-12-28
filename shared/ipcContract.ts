@@ -118,7 +118,7 @@ const pointSchema = z.object({ x: finite, y: finite });
 const boundsSchema = z.object({ x: finite, y: finite, width: finite, height: finite });
 const maskSchema = z.looseObject({
   type: z.enum(['rectangle', 'polygon', 'brush', 'erase']),
-  points: z.array(pointSchema).max(100_000),
+  points: z.array(pointSchema).max(20_000, 'This mask has too many points. Clear it and draw a simpler one.'),
   bounds: boundsSchema,
   brush_size: finite.optional(),
 });
@@ -211,6 +211,7 @@ const videoInputImage = z.union([
 
 export const videoGenerationRequestSchema = z.looseObject({
   prompt: promptText,
+  negative_prompt: promptText.optional(),
   image_path: videoInputImage.optional(),
   width: nonNegative,
   height: nonNegative,
@@ -251,7 +252,7 @@ const timelineAudioLayerSchema = z.looseObject({
 });
 
 export const timelineExportRequestSchema = z.looseObject({
-  sequence_name: z.string().max(1024),
+  sequence_name: z.string().max(256),
   width: nonNegative,
   height: nonNegative,
   fps: nonNegative,

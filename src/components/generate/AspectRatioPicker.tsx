@@ -4,6 +4,7 @@ import { useAppStore } from '@/store/appStore';
 import { cn } from '@/utils/cn';
 import { ASPECT_RATIOS, computeDimensions, type ResolutionTier } from '@/types/resolution';
 import { formatDimensions } from '@/utils/formatUtils';
+import { VIDEO_SIZE_MESSAGE, isVideoSizeTooLarge } from '../../../shared/localEngineLimits';
 
 const TIERS: { id: ResolutionTier; label: string; px: number }[] = [
   { id: 'standard', label: 'Standard', px: 512 },
@@ -11,7 +12,12 @@ const TIERS: { id: ResolutionTier; label: string; px: number }[] = [
   { id: 'ultra', label: 'Ultra', px: 1024 },
 ];
 
-export const AspectRatioPicker = memo(function AspectRatioPicker() {
+interface AspectRatioPickerProps {
+  /** The size is for a clip made on the local engine, which has a smaller limit. */
+  isLocalVideo?: boolean;
+}
+
+export const AspectRatioPicker = memo(function AspectRatioPicker({ isLocalVideo = false }: AspectRatioPickerProps) {
   const aspectRatio = useAppStore((s) => s.aspectRatio);
   const resolutionTier = useAppStore((s) => s.resolutionTier);
   const customWidth = useAppStore((s) => s.customWidth);
@@ -112,6 +118,9 @@ export const AspectRatioPicker = memo(function AspectRatioPicker() {
         <span className="mono-label text-text-body">Size</span>
         <span className="data-mono text-text-primary">{formatDimensions(dimensions.width, dimensions.height)}</span>
       </div>
+      {isLocalVideo && isVideoSizeTooLarge(dimensions.width, dimensions.height) ? (
+        <p role="status" className="type-caption text-status-warning">{VIDEO_SIZE_MESSAGE}</p>
+      ) : null}
 
       {/* Custom inputs (visible only in custom mode) */}
       {aspectRatio === 'custom' && (

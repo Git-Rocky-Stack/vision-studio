@@ -53,6 +53,18 @@ describe('upsertAssetsFromJobStatus', () => {
     });
   });
 
+  it('records the size that was made, not the one asked for', () => {
+    const [asset] = upsertAssetsFromJobStatus([], {
+      job_id: 'job-flux',
+      status: 'completed',
+      type: 'image',
+      created_at: '2026-03-11T12:00:00.000Z',
+      result: { images: ['/outputs/job-flux/generated.png'], width: 1024, height: 672 },
+      params: { prompt: 'x', width: 1024, height: 683 },
+    });
+    expect([asset.width, asset.height]).toEqual([1024, 672]);
+  });
+
   it('updates an existing asset record instead of duplicating it', () => {
     const initial = upsertAssetsFromJobStatus([], {
       job_id: 'job-image-1',

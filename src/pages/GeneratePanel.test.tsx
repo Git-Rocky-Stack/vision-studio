@@ -657,8 +657,8 @@ describe('GeneratePanel', () => {
           category: 'marketing',
           thumbnail: '',
           settings: {
-            width: 1024,
-            height: 1024,
+            width: 1080,
+            height: 1920,
             model: 'sd-1-5',
             steps: 30,
             cfgScale: 6,
@@ -671,12 +671,47 @@ describe('GeneratePanel', () => {
 
     const { unmount } = render(<GeneratePanel />);
     expect(screen.getByTestId('mock-prompt-input')).toHaveValue('template prompt');
+    expect(screen.getByTestId('generate-preflight-summary')).toHaveTextContent('1080 x 1920');
 
     fireEvent.change(screen.getByTestId('mock-prompt-input'), { target: { value: 'my own prompt' } });
     unmount();
     render(<GeneratePanel />);
 
     expect(screen.getByTestId('mock-prompt-input')).toHaveValue('my own prompt');
+  });
+
+  it('takes the size of a picture that is sent back to be changed', async () => {
+    useAppStore.setState({
+      generationDraft: {
+        generationType: 'image', prompt: 'a fox', negativePrompt: '', width: 512, height: 768, steps: 20,
+        cfgScale: 7, model: 'sd-1-5', scheduler: 'Euler a', seed: 7,
+      },
+    });
+    render(<GeneratePanel />);
+
+    fireEvent.click(await screen.findByRole('button', { name: /^Generate/ }));
+    await waitFor(() => {
+      expect(window.electron.generation.generateImage).toHaveBeenCalledWith(
+        expect.objectContaining({ prompt: 'a fox', width: 512, height: 768, seed: 7 }),
+      );
+    });
+  });
+
+  it('sends the negative prompt of a clip, and its length and frame rate when it is sent back', async () => {
+    useAppStore.setState({
+      generationDraft: {
+        generationType: 'video', prompt: 'waves', negativePrompt: 'grain', width: 576, height: 1024, steps: 20,
+        cfgScale: 7, model: 'ltx-video', scheduler: 'Euler a', seed: 7, duration: 3, fps: 12,
+      },
+    });
+    render(<GeneratePanel />);
+
+    fireEvent.click(await screen.findByRole('button', { name: /^Generate/ }));
+    await waitFor(() => {
+      expect(window.electron.generation.generateVideo).toHaveBeenCalledWith(
+        expect.objectContaining({ negative_prompt: 'grain', width: 576, height: 1024, duration: 3, fps: 12 }),
+      );
+    });
   });
 
   it('shows a preflight warning when Stable Video Diffusion needs a reference image', () => {

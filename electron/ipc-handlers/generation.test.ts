@@ -431,6 +431,34 @@ describe('hosted video routing', () => {
   });
 });
 
+describe('what the local engine cannot take', () => {
+  const picture = { prompt: 'a fox', width: 512, height: 512, steps: 4, cfg_scale: 1 };
+  const clip = { prompt: 'waves', width: 1024, height: 576, duration: 4, fps: 24 };
+  const long = 'a'.repeat(4001);
+
+  beforeEach(() => harness.post.mockReset());
+
+  it.each([
+    ['generation:generate-image', { ...picture, prompt: long }, /at most 4,000 characters; this one has 4,001/],
+    ['generation:generate-image', { ...picture, negative_prompt: long }, /negative prompt/i],
+    ['generation:generate-video', { ...clip, prompt: long }, /at most 4,000 characters/],
+    ['generation:generate-video', { ...clip, width: 1920, height: 1920 }, /1920 x 1080/],
+    ['generation:generate-video', { ...clip, width: 2048, height: 512 }, /1920 x 1080/],
+    ['generation:batch', { ...picture, prompts: ['a fox', long] }, /Prompt 2 .*4,000 characters/],
+  ])('%s says so instead of a bare failure', async (channel, request, reason) => {
+    await expect(invoke(channel, request)).resolves.toEqual({ success: false, error: expect.stringMatching(reason) });
+    expect(harness.post).not.toHaveBeenCalled();
+  });
+
+  it('a portrait clip is sent', async () => {
+    harness.post.mockResolvedValue({ data: { job_id: 'clip-1' } });
+    await expect(invoke('generation:generate-video', { ...clip, width: 1080, height: 1920 })).resolves.toEqual({
+      success: true,
+      jobId: 'clip-1',
+    });
+  });
+});
+
 describe('backend request timeouts', () => {
   it('builds the shared backend client with a 30s default timeout', () => {
     expect(harness.createConfig).toEqual({ timeout: 30_000 });

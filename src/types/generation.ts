@@ -71,6 +71,9 @@ export interface GenerationDraft {
   seed: number;
   /** Set when the draft comes from a finished render; absent keeps the current choice. */
   clipSkip?: number;
+  /** A clip's length in seconds and frame rate, when the draft comes from one. */
+  duration?: number;
+  fps?: number;
 }
 
 /**

@@ -287,6 +287,7 @@ export function GeneratePanel() {
     generationDraft,
     collapsedGenerateSections,
     setGenerationDraft,
+    setGenerationSize,
     setGenerateSectionCollapsed,
     advancedGeneration,
     updateAdvancedGeneration,
@@ -306,6 +307,7 @@ export function GeneratePanel() {
     generationDraft: s.generationDraft,
     collapsedGenerateSections: s.layoutPreferences.collapsedGenerateSections,
     setGenerationDraft: s.setGenerationDraft,
+    setGenerationSize: s.setGenerationSize,
     setGenerateSectionCollapsed: s.setGenerateSectionCollapsed,
     advancedGeneration: s.advancedGeneration,
     updateAdvancedGeneration: s.updateAdvancedGeneration,
@@ -601,11 +603,13 @@ export function GeneratePanel() {
         steps: settings.steps,
         cfgScale: settings.cfgScale,
       });
+      setGenerationSize(settings.width, settings.height);
     }
   }, [
     currentProject,
     generateFormTemplateSource,
     setGenerateFormTemplateSource,
+    setGenerationSize,
     updateAdvancedGeneration,
     updateImageConfig,
   ]);
@@ -648,10 +652,13 @@ export function GeneratePanel() {
       scheduler: generationDraft.scheduler,
       seed: generationDraft.seed,
       ...(generationDraft.clipSkip !== undefined ? { clipSkip: generationDraft.clipSkip } : {}),
+      ...(generationDraft.duration !== undefined ? { duration: generationDraft.duration } : {}),
+      ...(generationDraft.fps !== undefined ? { fps: generationDraft.fps } : {}),
     });
+    setGenerationSize(generationDraft.width, generationDraft.height);
 
     setGenerationDraft(null);
-  }, [generationDraft, setGenerationDraft, updateAdvancedGeneration, updateImageConfig]);
+  }, [generationDraft, setGenerationDraft, setGenerationSize, updateAdvancedGeneration, updateImageConfig]);
 
   useEffect(() => {
     if (genStatus.status !== 'error' || !genStatus.errorMessage) {
@@ -1065,6 +1072,7 @@ export function GeneratePanel() {
 
         const result = await window.electron.generation.generateVideo({
           prompt: imageConfig.prompt.trim(),
+          negative_prompt: imageConfig.negativePrompt.trim(),
           // Hosted video routes are prompt-only: no image input reaches them.
           image_path: useHuggingFaceVideo ? undefined : (videoSourceImage ?? undefined),
           width: dimensions.width,
@@ -1090,6 +1098,7 @@ export function GeneratePanel() {
             progress: 0,
             params: {
               prompt: imageConfig.prompt.trim(),
+              negative_prompt: imageConfig.negativePrompt.trim(),
               width: dimensions.width,
               height: dimensions.height,
               duration: advancedGeneration.duration,
@@ -1623,6 +1632,12 @@ export function GeneratePanel() {
                     : (VIDEO_FRAME_LIMITS[selectedVideoBaseArch ?? ''] ?? null)
                 }
               />
+              {huggingFaceVideoEnabled ? (
+                <p className="type-caption">
+                  Hugging Face takes the prompt, length and seed. The model picks the size and frame rate, and
+                  the negative prompt is not sent.
+                </p>
+              ) : null}
               <LoRAMixer
                 configs={refConfig.loraConfigs}
                 onChange={(value) => updateRefConfig({ loraConfigs: value })}
@@ -1669,7 +1684,7 @@ export function GeneratePanel() {
         >
           {/* The picker carries the output size; runtime and estimate live in
               the run summary below, so this section no longer repeats them. */}
-          <AspectRatioPicker />
+          <AspectRatioPicker isLocalVideo={imageConfig.generationType === 'video' && !huggingFaceVideoEnabled} />
         </GenerateSectionCard>
 
         {imageConfig.generationType === 'image' && (

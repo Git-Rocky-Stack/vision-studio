@@ -430,8 +430,11 @@ export function upsertAssetsFromJobStatus(
   outputPaths.forEach((outputPath, index) => {
     const assetId = `${jobStatus.job_id}::${outputPath}`;
     const previous = existingById.get(assetId);
-    const width = typeof params.width === 'number' ? params.width : undefined;
-    const height = typeof params.height === 'number' ? params.height : undefined;
+    // The engine fits the size to its model and reports the one it made.
+    const sizeOf = (side: 'width' | 'height') =>
+      [jobStatus.result?.[side], params[side]].find((value): value is number => typeof value === 'number');
+    const width = sizeOf('width');
+    const height = sizeOf('height');
     const fps = typeof params.fps === 'number' ? params.fps : undefined;
     const duration =
       typeof jobStatus.result?.duration === 'number'
