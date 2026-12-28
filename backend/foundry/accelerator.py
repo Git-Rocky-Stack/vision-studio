@@ -715,6 +715,30 @@ def _quantize_module(module, method: str) -> None:
     freeze(module)
 
 
+def restore_lora_convolutions(pipeline) -> None:
+    """Make the LoRA layers of a compressed model plain convolutions again.
+
+    PEFT builds a convolution's LoRA layers from the class of the layer they
+    sit on. On a compressed model that is optimum-quanto's, which reads its own
+    compressed weight: the new layers have none, and the run stops in conv2d.
+    """
+    target = _quant_target(pipeline)
+    if torch is None or target is None:
+        return
+    for module in target.modules():
+        for layers in (getattr(module, "lora_A", None), getattr(module, "lora_B", None)):
+            if not isinstance(layers, torch.nn.ModuleDict):
+                continue
+            for name, layer in layers.items():
+                if not isinstance(layer, torch.nn.Conv2d) or getattr(layer, "weight_qtype", layer) is not None:
+                    continue
+                plain = torch.nn.Conv2d(
+                    layer.in_channels, layer.out_channels, layer.kernel_size, layer.stride,
+                    layer.padding, layer.dilation, layer.groups, bias=layer.bias is not None, device="meta")
+                plain.weight, plain.bias = layer.weight, layer.bias
+                layers[name] = plain
+
+
 def _apply_quant(pipeline, method: str, result: AppliedAcceleration) -> None:
     target = _quant_target(pipeline)
     if target is None:

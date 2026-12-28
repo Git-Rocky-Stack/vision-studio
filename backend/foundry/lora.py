@@ -35,6 +35,8 @@ from collections import OrderedDict
 from contextlib import contextmanager
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from foundry.accelerator import restore_lora_convolutions
+
 RecordResolver = Callable[[str], Optional[Dict[str, Any]]]
 
 _log = logging.getLogger(__name__)
@@ -158,6 +160,7 @@ def apply_loras(
         _evict_to_capacity(pipeline, resident, keep=requested)
         try:
             pipeline.load_lora_weights(path, adapter_name=lora_id)
+            restore_lora_convolutions(pipeline)
             resident[lora_id] = fingerprint
             applied.append({"id": lora_id, "weight": weight})
         except Exception as exc:  # incompatible base / corrupt weights: fail-soft
