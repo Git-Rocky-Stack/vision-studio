@@ -242,6 +242,67 @@ class ComfyRequestFitTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(direct_calls, ["my-custom-checkpoint"])
         self.assertEqual(self.manager.get_job("job-custom").status, JobStatus.COMPLETED)
 
+    async def _run_image_job(self, comfy_error=None, checkpoints=("v1-5-pruned-emaonly.safetensors",)):
+        """One SD 1.5 job against a ComfyUI that raises ``comfy_error`` mid-run."""
+        self.manager.add_job(_job("job-fallback"))
+        ran_here = []
+
+        async def fake_direct(job_id, request):
+            ran_here.append(job_id)
+            return {"images": ["/outputs/job-fallback/generated.png"], "seed": 1}
+
+        async def wait(prompt_id, **kwargs):
+            raise comfy_error
+
+        async def names():
+            return list(checkpoints)
+
+        with mock.patch.object(main, "generate_direct", fake_direct), \
+                mock.patch.object(main, "direct_generator", object()), \
+                mock.patch.object(main.comfy_client, "wait_for_prompt_completion", wait), \
+                mock.patch.object(main.comfy_client, "get_checkpoint_names", names, create=True), \
+                mock.patch.object(main, "OUTPUT_DIR", tempfile.mkdtemp()):
+            await main.process_image_generation(
+                "job-fallback", main.ImageGenerationRequest(prompt="x", model="sd-1-5"))
+        return ran_here, self.manager.get_job("job-fallback")
+
+    async def test_a_run_comfyui_cannot_finish_runs_on_the_built_in_engine(self):
+        for error in (main.ComfyPromptFailed("ComfyUI failed in CLIPTextEncode: clip input is invalid: None"),
+                      ConnectionResetError("ComfyUI was closed")):
+            with self.subTest(error=error):
+                self.queued.clear()
+                ran_here, job = await self._run_image_job(error)
+                self.assertEqual(len(self.queued), 1)
+                self.assertEqual(ran_here, ["job-fallback"])
+                self.assertEqual(job.status, JobStatus.COMPLETED)
+
+    async def test_a_timed_out_comfyui_run_fails_instead_of_starting_over(self):
+        ran_here, job = await self._run_image_job(TimeoutError("Timed out waiting for ComfyUI"))
+        self.assertEqual(ran_here, [])
+        self.assertEqual(job.status, JobStatus.FAILED)
+
+    async def test_a_checkpoint_comfyui_does_not_have_is_never_queued(self):
+        ran_here, job = await self._run_image_job(AssertionError("queued"), checkpoints=("other.safetensors",))
+        self.assertEqual(self.queued, [])
+        self.assertEqual(ran_here, ["job-fallback"])
+        self.assertEqual(job.status, JobStatus.COMPLETED)
+
+    async def test_each_video_job_uploads_its_frame_under_its_own_name(self):
+        # Every upload lands in ComfyUI's one input folder and replaces a file
+        # with the same name: two queued clips must not share a frame.
+        uploads = []
+
+        async def upload(path, name=None):
+            uploads.append(name)
+            return name
+
+        request = main.VideoGenerationRequest(prompt="x", model="svd", image_path="C:/frames/frame.png")
+        with mock.patch.object(main.comfy_client, "upload_image", upload, create=True), \
+                mock.patch.object(main, "OUTPUT_DIR", tempfile.mkdtemp()):
+            await main.generate_video_with_comfyui("vid-a", request)
+            await main.generate_video_with_comfyui("vid-b", request)
+        self.assertEqual(uploads, ["vision_studio_vid-a.png", "vision_studio_vid-b.png"])
+
     async def test_a_non_svd_image_to_video_job_is_not_uploaded_to_comfyui(self):
         request = main.VideoGenerationRequest(prompt="x", model="ltx-video", image_path="frame.png")
         with mock.patch.object(main.comfy_client, "upload_image", create=True) as upload:

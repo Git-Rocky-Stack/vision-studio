@@ -25,6 +25,7 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
 
 from middleware.rate_limit import LIMITS, limiter
+from utils.comfy_client import ComfyPromptFailed, ComfyPromptRefused
 from utils.comfy_graph_guard import GraphValidationError, validate_comfy_graph
 from utils.job_manager import GenerationCancelled, GenerationJob, JobStatus
 from utils.refusals import refusal, refusal_from
@@ -153,6 +154,11 @@ async def execute_comfy_graph(job_id: str, graph: Dict, generation_type: str = "
         return None
     except GraphValidationError as exc:
         # User-facing, leak-free refusal string from the gate.
+        _update(job_id, status=JobStatus.FAILED, error=str(exc), completed_at=utc_now())
+        raise
+    except (ComfyPromptRefused, ComfyPromptFailed) as exc:
+        # ComfyUI's own words about the user's own graph: the node and the input.
+        logger.warning("[Job %s] %s", job_id, exc)
         _update(job_id, status=JobStatus.FAILED, error=str(exc), completed_at=utc_now())
         raise
     except Exception as exc:

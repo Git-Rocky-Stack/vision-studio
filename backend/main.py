@@ -85,8 +85,10 @@ from version import APP_VERSION
 from utils.job_manager import JobManager, JobStatus, GenerationJob, GenerationCancelled
 from utils.logging_config import setup_logging, get_logger
 from utils.comfy_workflows import (
+    SVD_CHECKPOINT,
     build_image_workflow,
     build_video_workflow,
+    comfy_checkpoint_for,
     comfy_image_unsupported_reason,
     comfy_video_unsupported_reason,
 )
@@ -166,19 +168,20 @@ from guided.passes import GuidedValidationError, resolve_guided_pass
 from preview.step_preview import step_preview_service
 
 try:
-    from utils.comfy_client import ComfyUIClient, VIDEO_PROMPT_TIMEOUT_SECONDS
+    from utils.comfy_client import ComfyPromptFailed, ComfyUIClient, VIDEO_PROMPT_TIMEOUT_SECONDS
     COMFY_CLIENT_IMPORT_ERROR: Optional[Exception] = None
 except Exception as import_error:
-    ComfyUIClient = None  # type: ignore[assignment]
+    ComfyPromptFailed = ComfyUIClient = None  # type: ignore[assignment,misc]
     VIDEO_PROMPT_TIMEOUT_SECONDS = 1800
     COMFY_CLIENT_IMPORT_ERROR = import_error
 
 
 class ComfyQueueError(RuntimeError):
-    """ComfyUI did not accept a job (unreachable or refused before queueing).
+    """ComfyUI did not deliver a job, so it runs on the built-in engine instead.
 
-    Nothing ran on ComfyUI, so the job falls back to the direct GPU path.
-    Failures AFTER a prompt was queued are real job failures, never this.
+    It was unreachable, cannot run the request as asked, refused the workflow,
+    failed in one of its nodes (a checkpoint without text encoders, say) or
+    went away mid-run. A cancel and a timeout end the job.
     """
 
 
@@ -2263,11 +2266,9 @@ async def process_image_generation(job_id: str, request: ImageGenerationRequest)
             try:
                 result = await generate_with_comfyui(job_id, request)
             except ComfyQueueError as exc:
-                # ComfyUI went away between the connected check and the
-                # queue call: nothing ran there, so the job runs here instead.
                 if not direct_generator:
                     raise
-                logger.warning(f"[Job {job_id}] ComfyUI did not take the job ({exc}); using direct generator")
+                logger.warning(f"[Job {job_id}] ComfyUI did not deliver the job ({exc}); using direct generator")
                 result = await generate_direct(job_id, request)
         else:
             logger.info(f"[Job {job_id}] ComfyUI not connected, using direct generator. comfy_client={comfy_client is not None}")
@@ -2333,6 +2334,32 @@ def _remove_empty_job_dir(job_id: str) -> None:
         pass
 
 
+async def _require_comfy_checkpoint(name: str) -> None:
+    """Stop before queueing when ComfyUI has no such checkpoint. A list that
+    cannot be read decides nothing: ComfyUI answers for itself when it queues."""
+    list_names = getattr(comfy_client, "get_checkpoint_names", None)
+    if list_names is None:  # minimal test doubles
+        return
+    try:
+        names = await list_names()
+    except Exception as exc:  # noqa: BLE001
+        logger.info("Could not read ComfyUI's checkpoint list: %s", exc)
+        return
+    if names and name not in names:
+        raise ComfyQueueError(f"ComfyUI has no checkpoint named {name}.")
+
+
+async def _comfy_outputs(prompt_id: str, **kwargs) -> List[Dict[str, str]]:
+    """The outputs of a queued prompt, or ComfyQueueError when ComfyUI could
+    not finish it."""
+    try:
+        return await comfy_client.wait_for_prompt_completion(prompt_id, **kwargs)
+    except (GenerationCancelled, TimeoutError):
+        raise
+    except Exception as exc:  # noqa: BLE001 - a failed node or a lost connection
+        raise ComfyQueueError(str(exc) or type(exc).__name__) from exc
+
+
 async def generate_with_comfyui(job_id: str, request: ImageGenerationRequest) -> Dict:
     """Generate image using ComfyUI"""
     if not comfy_client:
@@ -2344,6 +2371,7 @@ async def generate_with_comfyui(job_id: str, request: ImageGenerationRequest) ->
         request.model, request.scheduler, bool(request.loras), clip_skip=request.clip_skip)
     if unsupported is not None:
         raise ComfyQueueError(unsupported)
+    await _require_comfy_checkpoint(comfy_checkpoint_for(request.model))
 
     workflow, resolved_seed = build_image_workflow(
         model=request.model,
@@ -2365,7 +2393,7 @@ async def generate_with_comfyui(job_id: str, request: ImageGenerationRequest) ->
         raise ComfyQueueError(str(exc) or type(exc).__name__) from exc
     logger.info(f"[Job {job_id}] Prompt queued, prompt_id={prompt_id}")
     job_manager.update_job(job_id, progress=10.0)
-    outputs = await comfy_client.wait_for_prompt_completion(
+    outputs = await _comfy_outputs(
         prompt_id,
         progress_callback=lambda progress: job_manager.update_job(job_id, progress=progress),
         should_cancel=lambda: job_manager.is_cancelled(job_id),
@@ -2418,6 +2446,7 @@ async def generate_video_with_comfyui(job_id: str, request: VideoGenerationReque
     unsupported = comfy_video_unsupported_reason(request.model, bool(request.loras))
     if unsupported is not None:
         raise ComfyQueueError(unsupported)
+    await _require_comfy_checkpoint(SVD_CHECKPOINT)
 
     try:
         image_filename = ""
@@ -2428,7 +2457,10 @@ async def generate_video_with_comfyui(job_id: str, request: VideoGenerationReque
                 # the job's own output folder (off the loop) first.
                 upload_path = await asyncio.to_thread(
                     _write_data_url_image, upload_path, Path(OUTPUT_DIR) / job_id)
-            image_filename = await comfy_client.upload_image(upload_path)
+            # ComfyUI keeps uploads in one folder and replaces a file of the
+            # same name: each job uses its own, or two queued clips share a frame.
+            image_filename = await comfy_client.upload_image(
+                upload_path, name=f"vision_studio_{job_id}{Path(upload_path).suffix or '.png'}")
     except Exception as exc:  # noqa: BLE001 - classified for the direct fallback
         raise ComfyQueueError(str(exc) or type(exc).__name__) from exc
 
@@ -2449,7 +2481,7 @@ async def generate_video_with_comfyui(job_id: str, request: VideoGenerationReque
     except Exception as exc:  # noqa: BLE001 - classified for the direct fallback
         raise ComfyQueueError(str(exc) or type(exc).__name__) from exc
     job_manager.update_job(job_id, progress=10.0)
-    outputs = await comfy_client.wait_for_prompt_completion(
+    outputs = await _comfy_outputs(
         prompt_id,
         # Video prompts run for minutes: the image budget would time out a
         # healthy clip.
@@ -2632,10 +2664,9 @@ async def process_video_generation(job_id: str, request: VideoGenerationRequest)
             try:
                 result = await generate_video_with_comfyui(job_id, request)
             except ComfyQueueError as exc:
-                # Nothing was queued there, so the job runs here instead.
                 if not direct_video_generator:
                     raise
-                logger.warning(f"[Job {job_id}] ComfyUI did not take the job ({exc}); using direct video generator")
+                logger.warning(f"[Job {job_id}] ComfyUI did not deliver the job ({exc}); using direct video generator")
                 result = await generate_video_direct(job_id, request)
         else:
             if not direct_video_generator:

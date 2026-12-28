@@ -178,7 +178,7 @@ class _QueueFailingClient:
     def __init__(self):
         self.wait_kwargs = None
 
-    async def upload_image(self, path):
+    async def upload_image(self, path, name=None):
         return "frame.png"
 
     async def queue_prompt(self, workflow, extra_data=None):

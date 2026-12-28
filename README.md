@@ -252,8 +252,9 @@ release build runs.
 Vision Studio can hand work to a ComfyUI server you already run:
 
 1. Install [ComfyUI](https://github.com/comfyanonymous/ComfyUI) separately and start it
-2. Start Vision Studio. At startup the backend connects to `http://127.0.0.1:8188`,
-   or to the address in the `COMFYUI_URL` environment variable (no `.env` file is read)
+2. Start Vision Studio. The backend connects to `http://127.0.0.1:8188`, or to the
+   address in the `COMFYUI_URL` environment variable (no `.env` file is read), at
+   startup or before a later job
 3. While connected, plain image jobs and Stable Video Diffusion image-to-video
    jobs run on ComfyUI; text-to-video jobs, other video models, jobs with LoRAs,
    and image jobs with ControlNet, reference, inpaint or other canvas layers stay
@@ -261,13 +262,12 @@ Vision Studio can hand work to a ComfyUI server you already run:
 
 The hand-off maps each model to a fixed checkpoint file name (for example
 `flux1-dev.safetensors`) and each scheduler to the matching ComfyUI sampler; a
-model or scheduler with no mapping, such as an imported checkpoint, runs on the
-built-in engine instead. An image-to-video job there runs ComfyUI's SVD-XT
-workflow (14 frames), which does not receive the prompt or duration. (In 3.5.0
-and earlier the hand-off ran an unmapped model as FLUX.1 [dev], dropped LoRAs,
-and ran SVD-XT whatever video model was chosen; versions before 3.5.0 also sent
-text-to-video jobs there, where they failed for want of an input image.) Start
-Vision Studio without ComfyUI running to keep every job on the built-in engine.
+model or scheduler with no mapping, such as an imported checkpoint, and a job
+ComfyUI cannot finish run on the built-in engine instead. An image-to-video job there runs ComfyUI's SVD-XT
+workflow (14 frames), which does not receive the prompt or duration. (Up to 4.0.4
+ComfyUI refused every job the app sent, so they all ran on the built-in engine.)
+Keep ComfyUI closed while Vision Studio runs to keep every job
+on the built-in engine.
 
 ## Bundling the Python Backend
 

@@ -58,6 +58,31 @@ RECONNECT_BACKOFF_MAX_SECONDS = 60.0
 # of waiting on a connect that just failed.
 ON_DEMAND_RETRY_SECONDS = 10.0
 
+
+class ComfyPromptRefused(RuntimeError):
+    """ComfyUI did not queue the prompt. The message says what it objects to."""
+
+
+def refusal_message(status: int, reply: object) -> str:
+    """ComfyUI's reason for refusing a prompt, from its POST /prompt reply:
+    ``{"error": {...}, "node_errors": {id: {"class_type", "errors": [...]}}}``."""
+    def described(error: object) -> str:
+        if not isinstance(error, dict):
+            return ""
+        message, details = str(error.get("message") or "").strip(), str(error.get("details") or "").strip()
+        return f"{message} ({details})" if message and details else message or details
+
+    if isinstance(reply, dict):
+        nodes = reply.get("node_errors")
+        for node in nodes.values() if isinstance(nodes, dict) else ():
+            for error in (node.get("errors") or []) if isinstance(node, dict) else ():
+                if described(error):
+                    return f"ComfyUI refused the workflow. {node.get('class_type') or 'A node'}: {described(error)}"
+        if described(reply.get("error")):
+            return f"ComfyUI refused the workflow. {described(reply['error'])}"
+    return f"ComfyUI refused the workflow (HTTP {status})."
+
+
 class ComfyPromptFailed(RuntimeError):
     """ComfyUI finished the prompt without the outputs the job needs: a node
     raised (history ``status_str == "error"``), or the run completed with no
@@ -444,7 +469,11 @@ class ComfyUIClient:
                     # Registered before any WS progress for it can arrive.
                     self._prompt_progress.setdefault(prompt_id, 0.0)
                 return prompt_id
-            raise RuntimeError(f"Failed to queue prompt: {resp.status}")
+            try:
+                reply = await resp.json(content_type=None)
+            except Exception:  # noqa: BLE001 - an unreadable reply still has a status
+                reply = None
+            raise ComfyPromptRefused(refusal_message(resp.status, reply))
 
     async def get_checkpoint_names(self) -> List[str]:
         """The checkpoint names the server's CheckpointLoaderSimple accepts."""
