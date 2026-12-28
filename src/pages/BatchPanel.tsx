@@ -570,33 +570,33 @@ export function BatchPromptQueue() {
 
   const handleCancel = async () => {
     // Every submitted prompt (running or still queued on the backend) is
-    // 'generating'. They go back to pending and drop their job id, so a late
-    // outcome for a cancelled job no longer touches the card.
+    // 'generating'. A cancelled one goes back to pending and drops its job id.
+    // One that had already finished keeps its picture, and one the backend
+    // would not cancel keeps its card and stays part of the batch.
     const inFlight = useAppStore
       .getState()
       .batchQueue.filter((p) => p.status === 'generating' && p.jobId);
-    setActiveBatchId(null);
+    setBatchNotice({ tone: 'info', message: 'Cancelling the batch' });
+    const answers = await Promise.all(inFlight.map((p) => appJobWatcher.cancel(p.jobId as string)));
+    const cancelledIds = new Set(inFlight.filter((_, i) => answers[i].success && !answers[i].finished).map((p) => p.id));
+    const finished = answers.filter((answer) => answer.finished).length;
+    const refused = answers.filter((answer) => !answer.success).length;
     setBatchQueue(
       useAppStore
         .getState()
         .batchQueue.map((p) =>
-          p.status === 'generating' ? { id: p.id, prompt: p.prompt, status: 'pending' as const } : p,
+          cancelledIds.has(p.id) ? { id: p.id, prompt: p.prompt, status: 'pending' as const } : p,
         ),
     );
-    setBatchNotice({ tone: 'info', message: 'Cancelling the batch' });
-    const outcomes = await Promise.allSettled(
-      inFlight.map((p) => appJobWatcher.cancel(p.jobId as string)),
-    );
-    const failed = outcomes.filter(
-      (outcome) => outcome.status === 'rejected' || outcome.value?.success === false,
-    ).length;
+    if (refused === 0) setActiveBatchId(null);
+    const finishedNote = finished > 0 ? ` ${finished} had already finished.` : '';
     setBatchNotice(
-      failed > 0
+      refused > 0
         ? {
             tone: 'error',
-            message: `Cancelled ${inFlight.length - failed} of ${formatCount(inFlight.length, 'prompt')}; ${failed} could not be cancelled and may still finish.`,
+            message: `Cancelled ${cancelledIds.size} of ${formatCount(inFlight.length, 'prompt')}; ${refused} could not be cancelled and may still finish.${finishedNote}`,
           }
-        : { tone: 'info', message: `Batch cancelled (${inFlight.length} prompt${inFlight.length === 1 ? '' : 's'}).` },
+        : { tone: 'info', message: `Batch cancelled (${formatCount(cancelledIds.size, 'prompt')}).${finishedNote}` },
     );
   };
 

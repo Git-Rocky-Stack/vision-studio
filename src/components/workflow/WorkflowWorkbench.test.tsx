@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -354,6 +354,21 @@ describe('WorkflowWorkbench', () => {
 
     expect(await screen.findByText('OpenRouter Still Image Route')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Run workflow' })).not.toBeDisabled();
+  });
+
+  it('cancels the running job', async () => {
+    const cancel = vi.fn().mockResolvedValue({ success: true });
+    window.electron = {
+      ...window.electron,
+      generation: { cancel, getStatus: vi.fn() },
+    } as unknown as ElectronAPI;
+    render(<WorkflowWorkbench />);
+    expect(screen.queryByRole('button', { name: 'Cancel run' })).not.toBeInTheDocument();
+
+    act(() => useAppStore.getState().setWorkflowRuntimeState('image-generation-baseline', { activeJobId: 'job-flow' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel run' }));
+
+    await waitFor(() => expect(cancel).toHaveBeenCalledWith('job-flow'));
   });
 
   it('invokes the runner when Run Workflow is clicked', async () => {

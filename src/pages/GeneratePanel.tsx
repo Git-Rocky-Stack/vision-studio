@@ -52,6 +52,7 @@ import type { UserAccountSummary } from '@/types/electron';
 import type { MediaAsset, ReferenceSet } from '@/types/media';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Led } from '@/components/hardware';
+import { CancelJobButton } from '@/components/jobs/CancelJobButton';
 import { Button } from '@/components/ui/Button';
 import { BusyIndicator } from '@/components/ui/BusyIndicator';
 import { DisclosureState } from '@/components/ui/DisclosureState';
@@ -560,10 +561,12 @@ export function GeneratePanel() {
   const videoSourceImage = startFrameImage ?? motionReferenceImage;
 
   // Mirror the watcher-maintained job record into the panel's run status.
-  // Only runs this panel submitted are followed here: timeline runs report
-  // through runTimelineClipGeneration's onStatusChange instead.
+  // A timeline run reports through runTimelineClipGeneration's onStatusChange
+  // instead, except one picked up again after a remount: its callback belongs
+  // to the panel that is gone.
+  const resumedJobId = resumedJob?.id;
   useEffect(() => {
-    if (!trackedJob || trackedJob.params.origin !== 'generate') return;
+    if (!trackedJob || (trackedJob.params.origin !== 'generate' && trackedJob.id !== resumedJobId)) return;
     if (trackedJob.status === 'pending' || trackedJob.status === 'processing') {
       setGenStatus((prev) =>
         prev.progress === trackedJob.progress && prev.step === (trackedJob.step ?? prev.step)
@@ -586,7 +589,7 @@ export function GeneratePanel() {
     } else {
       setGenStatus((prev) => ({ ...prev, status: 'idle', isGenerating: false, activeJobId: null }));
     }
-  }, [trackedJob]);
+  }, [resumedJobId, trackedJob]);
 
   // A template project's settings apply once, when that project is opened:
   // a remount of this panel must not overwrite the user's edits with them.
@@ -1153,28 +1156,6 @@ export function GeneratePanel() {
 
   const handleOverBudgetCancel = () => {
     setOverBudgetCandidates(null);
-  };
-
-  const handleCancel = () => {
-    const jobId = genStatus.activeJobId;
-    if (jobId) {
-      // A run the watcher owns is cancelled through it, so the job record,
-      // the generation queue and the notifications settle exactly once. A
-      // timeline run polls inside runTimelineClipGeneration, which observes
-      // the backend's 'cancelled' status itself.
-      const cancelled = appJobWatcher.isTracking(jobId)
-        ? appJobWatcher.cancel(jobId)
-        : window.electron.generation.cancel(jobId);
-      void Promise.resolve(cancelled).catch((error: unknown) => {
-        console.error('Failed to cancel generation:', error);
-      });
-    }
-    updateGenStatus({
-      isGenerating: false,
-      status: 'idle',
-      activeJobId: null,
-    });
-    isGeneratingRef.current = false;
   };
 
   const handleRandomPrompt = () => {
@@ -1835,14 +1816,7 @@ export function GeneratePanel() {
 
                 <div className="flex flex-shrink-0 items-center gap-3">
                   <span className="data-mono text-text-primary">{Math.round(genStatus.progress)}%</span>
-                  <button
-                    type="button"
-                    onClick={handleCancel}
-                    disabled={!genStatus.isGenerating}
-                    className="mono-label h-7 rounded-md bg-void/40 px-2 text-text-body transition hover:bg-void/60 hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    Cancel
-                  </button>
+                  <CancelJobButton jobId={genStatus.activeJobId} />
                 </div>
               </div>
             </motion.div>

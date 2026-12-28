@@ -18,6 +18,7 @@ const hookState = {
   isRunning: false,
   runningOperation: null as EditOperation | GuidedEditOperation | null,
   progress: 0,
+  jobId: null as string | null,
   error: null as string | null,
   notice: null as string | null,
   clearFeedback: vi.fn(),
@@ -54,6 +55,7 @@ describe('AIToolsPanel (#34 real tools)', () => {
     runGuidedMock.mockClear();
     hookState.isRunning = false;
     hookState.runningOperation = null;
+    hookState.jobId = null;
     hookState.error = null;
     hookState.notice = null;
     seedImage('C:/outputs/x/img.png');
@@ -69,6 +71,18 @@ describe('AIToolsPanel (#34 real tools)', () => {
     const source = readFileSync(resolve(__dirname, './AIToolsPanel.tsx'), 'utf-8');
     expect(source).not.toMatch(/setTimeout/);
     expect(source).not.toMatch(/Simulate processing/i);
+  });
+
+  it('cancels the running tool', async () => {
+    const cancel = vi.fn().mockResolvedValue({ success: true });
+    window.electron = { generation: { cancel, getStatus: vi.fn() } } as unknown as typeof window.electron;
+    Object.assign(hookState, { isRunning: true, runningOperation: 'upscale', jobId: 'job-up' });
+    render(<AIToolsPanel />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    await vi.waitFor(() => expect(cancel).toHaveBeenCalledWith('job-up'));
+    Reflect.deleteProperty(window, 'electron');
   });
 
   it('background removal dispatches the real operation with mapped params', () => {

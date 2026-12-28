@@ -359,10 +359,17 @@ async function followWorkflowRun({
       return;
     }
 
-    const failureMessage =
-      finalStatus.error ||
-      (finalStatus.status === 'cancelled' ? 'Workflow generation was cancelled.' : 'Workflow generation failed.');
-    throw new Error(failureMessage);
+    if (finalStatus.status === 'cancelled') {
+      state.updateJob(jobId, {
+        status: 'cancelled',
+        completedAt: finalStatus.completed_at ? new Date(finalStatus.completed_at) : new Date(),
+      });
+      state.recordWorkflowRun(workflowId, { id: runId, status: 'failed', summary: 'Cancelled.' });
+      state.setWorkflowStatus(workflowId, 'ready');
+      state.setWorkflowRuntimeState(workflowId, { activeJobId: null, lastFailureMessage: null });
+      return;
+    }
+    throw new Error(finalStatus.error || 'Workflow generation failed.');
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Workflow execution failed.';
     const activeJobId = store.getState().workflowRuntimeById[workflowId]?.activeJobId;

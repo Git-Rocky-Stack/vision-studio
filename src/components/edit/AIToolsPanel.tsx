@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { cn } from '@/utils/cn';
 import { Led } from '@/components/hardware';
+import { CancelJobButton } from '@/components/jobs/CancelJobButton';
 import { Button } from '@/components/ui/Button';
 import { NumberField } from '@/components/ui/NumberField';
 import { DisclosureState } from '@/components/ui/DisclosureState';
@@ -95,7 +96,7 @@ export function AIToolsPanel() {
       setEditAiMaskDrawing: s.setEditAiMaskDrawing,
     })),
   );
-  const { run, runGuided, isRunning, runningOperation, progress, error, notice, clearFeedback } =
+  const { run, runGuided, isRunning, runningOperation, progress, jobId, error, notice, clearFeedback } =
     useEditTool();
 
   const isVideoSource = isLikelyVideoPath(currentImageAssetPath ?? currentImage);
@@ -607,6 +608,11 @@ export function AIToolsPanel() {
                 </motion.div>
               )}
             </AnimatePresence>
+            {isProcessing ? (
+              <div className="px-3 pb-3">
+                <CancelJobButton jobId={jobId} size="sm" fullWidth />
+              </div>
+            ) : null}
           </div>
         );
       })}

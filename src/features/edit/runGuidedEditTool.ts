@@ -261,6 +261,8 @@ export interface RunGuidedEditToolOptions {
   pollIntervalMs?: number;
   pollRetryMs?: number;
   signal?: AbortSignal;
+  /** Called with the job once it is submitted, so it can be cancelled. */
+  onJobStarted?: (jobId: string) => void;
   onProgress?: (progress: number) => void;
   measureImage?: (src: string) => Promise<{ width: number; height: number }>;
   /** Blend Edges paste-back (injectable for tests). */
@@ -302,6 +304,7 @@ export async function runGuidedEditTool(
     pollIntervalMs = DEFAULT_POLL_INTERVAL_MS,
     pollRetryMs = POLL_RETRY_MS,
     signal,
+    onJobStarted,
     onProgress,
     measureImage = defaultMeasureImage,
     blendResult = blendRegionResult,
@@ -368,6 +371,7 @@ export async function runGuidedEditTool(
     params: { ...request, operation, output_root: outputRoot, source: 'edit-tool' },
     createdAt: new Date(),
   });
+  onJobStarted?.(jobId);
 
   // Blend Edges composites the frame before it becomes the result, so the raw
   // frame is held back from the library and the canvas until the blend's

@@ -408,6 +408,27 @@ describe('TimelineClipInspector', () => {
       return { clip, choice: await screen.findByTestId('timeline-ai-route-choice') };
     }
 
+    it('cancels the run of this clip only', async () => {
+      const { clip } = await openChoice();
+      const cancel = vi.fn().mockResolvedValue({ success: true });
+      window.electron = { generation: { cancel, getStatus: vi.fn() } } as unknown as typeof window.electron;
+      const addRun = (id: string, timelineClipId: string) =>
+        act(() =>
+          useAppStore.getState().addJob({
+            id, type: 'video', status: 'processing', progress: 10,
+            params: { source: 'timeline', timelineClipId }, createdAt: new Date(),
+          }),
+        );
+      addRun('job-other', 'another-clip');
+      expect(screen.queryByTestId('timeline-ai-cancel')).not.toBeInTheDocument();
+      addRun('job-this', clip.id);
+
+      fireEvent.click(screen.getByTestId('timeline-ai-cancel'));
+
+      await vi.waitFor(() => expect(cancel).toHaveBeenCalledWith('job-this'));
+      Reflect.deleteProperty(window, 'electron');
+    });
+
     it('asks, and repeats the same action on the hosted provider when told to', async () => {
       const { clip, choice } = await openChoice();
       expect(choice).toHaveTextContent(

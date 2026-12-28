@@ -912,6 +912,7 @@ export function EditPropertiesPanel() {
                       deleteRegionLock(activeRegionLock.sceneId, activeRegionLock.id);
                     }}
                     isGenerating={regionTool.isRunning}
+                    runningJobId={regionTool.jobId}
                     onGenerate={() => {
                       if (regionTool.isRunning) return;
                       if (!currentImageAssetPath || isVideoSource) {

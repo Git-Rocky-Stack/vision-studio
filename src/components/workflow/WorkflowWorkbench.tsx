@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { Led } from '@/components/hardware';
+import { CancelJobButton } from '@/components/jobs/CancelJobButton';
 import { Button } from '@/components/ui/Button';
 import type { UserAccountSummary } from '@/types/electron';
 import type { WorkflowRecord } from '@/types/workflow';
@@ -421,6 +422,7 @@ export function WorkflowWorkbench({ library = 'inline' }: WorkflowWorkbenchProps
             <Button type="button" variant="secondary" size="xs" onClick={handleValidate} disabled={isRunning}>
               Validate
             </Button>
+            {runtime.activeJobId ? <CancelJobButton jobId={runtime.activeJobId} label="Cancel run" /> : null}
             <Button
               type="button"
               variant="primary"

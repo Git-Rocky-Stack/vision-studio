@@ -24,6 +24,7 @@ export function useEditTool() {
   const [isRunning, setIsRunning] = useState(false);
   const [runningOperation, setRunningOperation] = useState<AnyEditOperation | null>(null);
   const [progress, setProgress] = useState(0);
+  const [jobId, setJobId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -41,6 +42,7 @@ export function useEditTool() {
       setIsRunning(true);
       setRunningOperation(operation);
       setProgress(0);
+      setJobId(null);
       setError(null);
       setNotice(null);
       try {
@@ -56,6 +58,7 @@ export function useEditTool() {
         abortRef.current = null;
         setIsRunning(false);
         setRunningOperation(null);
+        setJobId(null);
       }
     },
     [],
@@ -64,7 +67,7 @@ export function useEditTool() {
   const run = useCallback(
     (operation: EditOperation, params: EditToolParams) =>
       track(operation, (signal) =>
-        runEditTool(operation, params, { signal, onProgress: setProgress }),
+        runEditTool(operation, params, { signal, onProgress: setProgress, onJobStarted: setJobId }),
       ),
     [track],
   );
@@ -72,7 +75,7 @@ export function useEditTool() {
   const runGuided = useCallback(
     (operation: GuidedEditOperation, input: GuidedEditInput) =>
       track(operation, (signal) =>
-        runGuidedEditTool(operation, input, { signal, onProgress: setProgress }),
+        runGuidedEditTool(operation, input, { signal, onProgress: setProgress, onJobStarted: setJobId }),
       ),
     [track],
   );
@@ -93,6 +96,8 @@ export function useEditTool() {
     isRunning,
     runningOperation,
     progress,
+    /** The running job, for its Cancel button; null until it is submitted. */
+    jobId,
     error,
     notice,
     clearFeedback,

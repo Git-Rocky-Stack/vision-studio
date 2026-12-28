@@ -209,6 +209,39 @@ describe('createJobWatcher (#J1/#J2)', () => {
     expect(electron.notifications.notify).not.toHaveBeenCalled();
   });
 
+  it('keeps following a job the backend would not cancel', async () => {
+    const statuses = [40, 60, 80].map((progress) => ({ ...completed('job-1'), status: 'processing', progress }));
+    const electron = makeElectron(async () => statuses.shift() ?? completed('job-1'));
+    electron.generation.cancel.mockResolvedValue({ success: false, error: 'The backend did not answer.' });
+    addActiveJob('job-1');
+    const watcher = watcherFor(electron);
+    void watcher.track(spec());
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(await watcher.cancel('job-1')).toEqual({ success: false, error: 'The backend did not answer.' });
+    expect(useAppStore.getState().activeJobs).toHaveLength(1);
+
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(useAppStore.getState().completedJobs[0]).toMatchObject({ status: 'completed' });
+    expect(useAppStore.getState().assetLibrary).toHaveLength(1);
+  });
+
+  it('keeps the picture of a job that had finished when Cancel was pressed', async () => {
+    let status: unknown = { ...completed('job-1'), status: 'processing', progress: 98 };
+    const electron = makeElectron(async () => status);
+    addActiveJob('job-1');
+    const watcher = watcherFor(electron);
+    void watcher.track(spec());
+    await vi.advanceTimersByTimeAsync(0);
+
+    status = completed('job-1');
+    expect(await watcher.cancel('job-1')).toEqual({ success: true, finished: true });
+
+    expect(useAppStore.getState().completedJobs).toHaveLength(1);
+    expect(useAppStore.getState().completedJobs[0]).toMatchObject({ status: 'completed' });
+    expect(useAppStore.getState().assetLibrary).toHaveLength(1);
+  });
+
   it('records batch results, updates the queue card and notifies once per batch', async () => {
     const electron = makeElectron(async (jobId) =>
       jobId === 'job-b' ? { ...completed(jobId), status: 'failed', error: 'bad prompt' } : completed(jobId),

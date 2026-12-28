@@ -44,6 +44,8 @@ export interface RunEditToolOptions {
   pollIntervalMs?: number;
   pollRetryMs?: number;
   signal?: AbortSignal;
+  /** Called with the job once it is submitted, so it can be cancelled. */
+  onJobStarted?: (jobId: string) => void;
   onProgress?: (progress: number) => void;
 }
 
@@ -70,6 +72,7 @@ export async function runEditTool(
     pollIntervalMs = DEFAULT_POLL_INTERVAL_MS,
     pollRetryMs = POLL_RETRY_MS,
     signal,
+    onJobStarted,
     onProgress,
   }: RunEditToolOptions = {},
 ): Promise<EditToolResult> {
@@ -103,6 +106,7 @@ export async function runEditTool(
     params: { operation, ...params, output_root: outputRoot, source: 'edit-tool' },
     createdAt: new Date(),
   });
+  onJobStarted?.(jobId);
 
   const polled = await pollEditJob({
     electron: electron.generation,

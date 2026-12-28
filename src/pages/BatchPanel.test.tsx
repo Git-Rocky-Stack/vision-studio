@@ -296,7 +296,8 @@ describe('BatchPromptQueue', () => {
 
       fireEvent.click(screen.getByRole('button', { name: /Cancel Batch/i }));
       await advance(30000);
-      expect(getStatus).toHaveBeenCalledTimes(callsBeforeCancel);
+      // One more read asks whether the job had finished before the cancel.
+      expect(getStatus).toHaveBeenCalledTimes(callsBeforeCancel + 1);
     });
 
     it('cancels every submitted job, queued ones included, and clears their Generating status', async () => {
@@ -326,6 +327,28 @@ describe('BatchPromptQueue', () => {
       for (let i = 0; i < 3; i++) await flush();
 
       expect(screen.getByText(/Cancelled 1 of 2 prompts; 1 could not be cancelled/)).toBeInTheDocument();
+      // The one still running keeps its card and can be cancelled again.
+      expect(useAppStore.getState().batchQueue.map((prompt) => prompt.status)).toEqual(['pending', 'generating']);
+      expect(screen.getByRole('button', { name: /Cancel Batch/i })).toBeEnabled();
+    });
+
+    it('keeps the picture of a prompt that had finished when the batch was cancelled', async () => {
+      let finished = false;
+      window.electron.generation.getStatus = vi.fn(async (jobId: string) =>
+        finished && jobId === 'job-a'
+          ? { job_id: jobId, status: 'completed', progress: 100, result: { images: ['/outputs/a.png'], seed: 1 } }
+          : { job_id: jobId, status: 'pending', progress: 0 },
+      ) as unknown as typeof window.electron.generation.getStatus;
+      window.electron.generation.cancel = vi.fn().mockResolvedValue({ success: true });
+      await startBatch(['job-a', 'job-b']);
+      finished = true;
+
+      fireEvent.click(screen.getByRole('button', { name: /Cancel Batch/i }));
+      for (let i = 0; i < 6; i++) await flush();
+
+      expect(useAppStore.getState().batchQueue.map((prompt) => prompt.status)).toEqual(['completed', 'pending']);
+      expect(useAppStore.getState().batchResults.map((result) => result.id)).toEqual(['job-a']);
+      expect(screen.getByText('Batch cancelled (1 prompt). 1 had already finished.')).toBeInTheDocument();
     });
   });
 

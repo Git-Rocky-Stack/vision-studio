@@ -8,6 +8,7 @@ import {
   selectLatestRunningJob,
   useTrackedJob,
 } from '@/features/jobs/appJobWatcher';
+import { CancelJobButton } from '@/components/jobs/CancelJobButton';
 import { Button } from '@/components/ui/Button';
 import { ModelSelector } from '@/components/generate/ModelSelector';
 import { cn } from '@/utils/cn';
@@ -104,13 +105,6 @@ export function QuickGeneratePanel() {
       setGenStatus({ isGenerating: false, progress: 0, status: 'idle', errorMessage: '' });
     }
   }, [trackedJob]);
-
-  const handleCancel = () => {
-    if (!activeJobId) return;
-    void appJobWatcher.cancel(activeJobId).catch((error: unknown) => {
-      console.error('Failed to cancel quick generation:', error);
-    });
-  };
 
   const handleGenerate = async () => {
     if (!prompt.trim()) return;
@@ -463,14 +457,7 @@ export function QuickGeneratePanel() {
                 <span className="flex-1" />
                 <span className="data-mono text-text-body">{Math.round(genStatus.progress)}%</span>
                 {activeJobId ? (
-                  <button
-                    type="button"
-                    onClick={handleCancel}
-                    data-testid="quick-cancel"
-                    className="mono-label h-7 rounded-md px-2 text-text-body transition hover:bg-elevated hover:text-text-primary"
-                  >
-                    Cancel
-                  </button>
+                  <CancelJobButton jobId={activeJobId} variant="ghost" data-testid="quick-cancel" />
                 ) : null}
               </div>
               <div className="h-1 bg-void rounded-full overflow-hidden">

@@ -1,5 +1,6 @@
 import { memo, useState, useCallback, useMemo, useRef } from 'react';
 import { BusyIndicator } from '@/components/ui/BusyIndicator';
+import { cancelRunningJob } from '@/features/jobs/appJobWatcher';
 import { useAppStore } from '@/store/appStore';
 import { ProgressiveStepOverlay } from './ProgressiveStepOverlay';
 
@@ -60,14 +61,16 @@ export const ProgressivePreview = memo(function ProgressivePreview() {
 
   // --- Cancel handler ---
   const handleCancel = useCallback(() => {
-    // #33: actually stop the backend job the preview is tracking, then tear
-    // the preview down. Cancel errors are non-fatal - the poll loop settles
-    // the job record either way.
     const jobId = useAppStore.getState().previewJobId;
-    if (jobId) {
-      void window.electron?.generation?.cancel(jobId)?.catch?.(() => undefined);
+    if (!jobId) {
+      clearPreview();
+      return;
     }
-    clearPreview();
+    // #33: stop the backend job, then tear the preview down. A job that had
+    // finished shows its picture, and one that could not be cancelled goes on.
+    void cancelRunningJob(jobId).then(({ success, finished }) => {
+      if (success && !finished && useAppStore.getState().previewJobId === jobId) clearPreview();
+    });
   }, [clearPreview]);
 
   // --- Zoom percentage label ---

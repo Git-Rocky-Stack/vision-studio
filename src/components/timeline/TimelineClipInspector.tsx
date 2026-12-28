@@ -3,13 +3,15 @@ import { useShallow } from 'zustand/react/shallow';
 
 import { Led } from '@/components/hardware';
 import { useAppStore } from '@/store/appStore';
+import { CancelJobButton } from '@/components/jobs/CancelJobButton';
 import { Button } from '@/components/ui/Button';
 import { NumberField } from '@/components/ui/NumberField';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { cn } from '@/utils/cn';
 import type { MediaAsset } from '@/types/media';
 import type { TimelineClipRetakeRange, TimelineTransitionType } from '@/types/timeline';
-import { ClipRouteChoiceError, runTimelineClipGeneration } from '@/features/timeline/runTimelineClipGeneration';
+import { selectRunningClipJobId } from '@/features/jobs/appJobWatcher';
+import { ClipRouteChoiceError, runTimelineClipGeneration, TIMELINE_CANCELLED_MESSAGE } from '@/features/timeline/runTimelineClipGeneration';
 import { PROVIDER_NAMES, type OffDeviceProvider } from '@/features/accounts/providerRouting';
 import { fieldClass } from '@/components/ui/field';
 
@@ -246,6 +248,7 @@ export function TimelineClipInspector({
       null,
     [activeTimelineRetakeTakeId, selectedRetakeTakes],
   );
+  const runningJobId = useAppStore((state) => selectRunningClipJobId(state, clip?.id));
   const [aiActionError, setAiActionError] = useState<string | null>(null);
   const [aiActionNotices, setAiActionNotices] = useState<string[]>([]);
   const [routeChoice, setRouteChoice] = useState<
@@ -291,7 +294,9 @@ export function TimelineClipInspector({
     generationBinding?.lastRunSummary?.status === 'complete'
       ? 'Last run complete'
       : generationBinding?.lastRunSummary?.status === 'failed'
-        ? 'Last run failed'
+        ? generationBinding.lastRunSummary.errorMessage === TIMELINE_CANCELLED_MESSAGE
+          ? 'Last run cancelled'
+          : 'Last run failed'
         : generationBinding?.lastRunSummary?.status === 'running'
           ? 'Generation running'
           : generationBinding?.lastRunSummary?.status === 'queued'
@@ -987,6 +992,7 @@ export function TimelineClipInspector({
               <h3 className="type-section">AI Clip Actions</h3>
               <p className="mt-1 type-caption">{lastRunLabel}</p>
             </div>
+            {runningJobId ? <CancelJobButton jobId={runningJobId} data-testid="timeline-ai-cancel" /> : null}
             {generationBinding ? (
               <span className="flex-shrink-0 rounded-full border border-border bg-surface px-2 py-1 mono-label text-text-muted">
                 {generationBinding.generationType}

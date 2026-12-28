@@ -633,6 +633,29 @@ describe('runWorkflowExecution', () => {
     expect(runtime?.lastFailureMessage).toMatch(/cancel|abort/i);
   });
 
+  it('records a cancelled job as cancelled, with no failure notification', async () => {
+    const electron = makeElectronGenerationMock({
+      submit: { success: true, jobId: 'job-stopped' },
+      statuses: [
+        { job_id: 'job-stopped', status: 'cancelled', type: 'image', created_at: '2026-04-24T20:00:00.000Z', progress: 40 },
+      ],
+    });
+    await runWorkflowExecution({
+      workflowId: 'image-generation-baseline',
+      electron,
+      store: useAppStore,
+      pollIntervalMs: 0,
+    });
+
+    const state = useAppStore.getState();
+    expect(state.completedJobs.find((job) => job.id === 'job-stopped')).toMatchObject({ status: 'cancelled' });
+    expect(state.workflowRuntimeById['image-generation-baseline']).toMatchObject({
+      activeJobId: null,
+      lastFailureMessage: null,
+    });
+    expect(electron.notifications.notify).not.toHaveBeenCalled();
+  });
+
   it('calls electron.generation.cancel(jobId) when signal aborts mid-poll', async () => {
     const processingStatuses: Array<Record<string, unknown>> = Array.from({ length: 200 }, () => ({
       job_id: 'job-cancel-mid',
