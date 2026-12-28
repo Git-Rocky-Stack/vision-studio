@@ -72,6 +72,20 @@ describe('DownloadRow', () => {
     expect(resumeDownload).toHaveBeenCalledWith('m1');
   });
 
+  // The full download route, not resume: it checks the repository and the
+  // model's companions again.
+  it('starts a failed download again', () => {
+    const enqueueDownload = vi.fn();
+    useAppStore.setState({ enqueueDownload } as never);
+    const { rerender } = render(<DownloadRow job={makeJob({ status: 'error' })} modelName="X" />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry download' }));
+    expect(enqueueDownload).toHaveBeenCalledWith('m1');
+
+    rerender(<DownloadRow job={makeJob({ status: 'downloading' })} modelName="X" />);
+    expect(screen.queryByRole('button', { name: 'Retry download' })).toBeNull();
+  });
+
   it('opens the gate URL for a license-gated job', () => {
     const openExternal = vi.fn();
     window.electron = { app: { openExternal } } as unknown as typeof window.electron;
