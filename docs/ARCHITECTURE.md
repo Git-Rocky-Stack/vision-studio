@@ -782,7 +782,7 @@ thing it checks failed silently at least once.
 
 ### CI gates
 
-**PR gate** - [`.github/workflows/pr-gate.yml`](../.github/workflows/pr-gate.yml), seven
+**PR gate** - [`.github/workflows/pr-gate.yml`](../.github/workflows/pr-gate.yml), eight
 parallel jobs, all required:
 
 | Job | Command | Line |
@@ -794,6 +794,7 @@ parallel jobs, all required:
 | Dependency Audit (shipped) | `npm run audit:prod` | `:123` |
 | Frontend Tests | `npx vitest run` | `:140` |
 | Backend Tests | `pip-audit` of every platform's runtime and dev locks plus the PyPI torch lock (`backend/requirements/`), then `python -m pytest` | `:182`, `:199` |
+| Windows Tests | `npx vitest run`, then four desktop specs with Playwright and Electron, on a Windows runner | `:226`, `:231` |
 
 > The TypeScript job ran `npx tsc --noEmit` until v3.4.0. `tsconfig.json` is a
 > solution file (`"files": []` plus `references`), and TypeScript only follows
@@ -829,7 +830,7 @@ sequenceDiagram
     participant GH as GitHub Release
 
     Dev->>CI: Push to feature branch / PR
-    CI->>CI: typecheck + lint + build + lockfile + audit:prod + vitest + pip-audit + pytest
+    CI->>CI: typecheck + lint + build + lockfile + audit:prod + vitest + pip-audit + pytest + Windows tests
     CI-->>Dev: pass / fail
     Dev->>Dev: Bump version + CHANGELOG (no workflow does this), merge to main
     Dev->>Rel: Push tag vX.Y.Z (or workflow_dispatch)

@@ -381,14 +381,15 @@ Not recommended as an immediate priority given the active design iteration phase
 | **Total PR gate** | | **< 2 min** | |
 
 As implemented, [`.github/workflows/pr-gate.yml`](../.github/workflows/pr-gate.yml)
-runs on every pull request to `main` and every push to `main`, as seven
+runs on every pull request to `main` and every push to `main`, as eight
 parallel jobs: **TypeScript** (`npm run typecheck`), **ESLint**
 (`npm run lint`), **Production Build** (`npm run build`), **Lockfile** (the
 lockfile must re-resolve unchanged under npm 10, and a fresh resolution must
 succeed), **Dependency Audit (shipped)** (`npm run audit:prod`), **Frontend
-Tests** (`npx vitest run` with a JUnit report) and **Backend Tests** (pip-audit
+Tests** (`npx vitest run` with a JUnit report), **Backend Tests** (pip-audit
 of every platform's runtime and dev locks and the PyPI torch lock, then
-`python -m pytest` with a JUnit report). The audit policy is in
+`python -m pytest` with a JUnit report) and **Windows Tests** (`npx vitest run`,
+then the generate, batch and accessibility desktop specs). The audit policy is in
 [`dependency-security.md`](dependency-security.md).
 
 ### 5.2 Pre-Release (Deploy Gate)
@@ -449,11 +450,11 @@ since; count a file today with `npx vitest list <file>`,
 | Task | Status | Result |
 |------|--------|--------|
 | Install msw | Done | msw@2.12 installed |
-| API contract tests | Done | `tests/integration/api-contracts.test.ts` |
+| API contract tests | Done | `electron/ipc-handlers/generation.test.ts` (the real handlers, with the network mocked), `tests/ipc-contract-drift.test.ts` |
 | Store persistence tests | Done | `tests/integration/store-persistence.test.ts` |
 | Store action workflow tests | Done | `tests/integration/store-actions.test.ts` |
 | Backend JobManager tests | Done | `backend/tests/test_job_manager.py` |
-| WebSocket contract test | Done | Included in api-contracts.test.ts |
+| WebSocket contract test | Done | `electron/ipc-handlers/backendWsRouting.test.ts` |
 
 ### Phase 3: E2E & Automation (Week 5-6) -- COMPLETED
 
@@ -471,7 +472,7 @@ since; count a file today with `npx vitest list <file>`,
 
 | Task | Status | Result |
 |------|--------|--------|
-| GitHub Actions PR gate | Done | `.github/workflows/pr-gate.yml` — started as typecheck + frontend tests + backend tests; now seven parallel jobs (see 5.1) |
+| GitHub Actions PR gate | Done | `.github/workflows/pr-gate.yml` — started as typecheck + frontend tests + backend tests; now eight parallel jobs (see 5.1) |
 | Release workflow | Done | `.github/workflows/release.yml` — full suite + E2E + signed Windows build + R2 publish + GitHub Release. macOS and Linux moved to `.github/workflows/release-mac-linux.yml` |
 | Test result dashboard | Done | JUnit reporter in CI, workflow status badges in README (the README deliberately quotes no test counts) |
 
@@ -505,7 +506,6 @@ vision-studio/
 │   ├── *.test.ts                          # Repo gates (packaging, docs links, version sync, ...)
 │   ├── setup.ts                           # Vitest setup file for both projects
 │   ├── integration/                       # Integration tests
-│   │   ├── api-contracts.test.ts
 │   │   ├── release-signing.test.ts
 │   │   ├── store-actions.test.ts
 │   │   └── store-persistence.test.ts
@@ -652,7 +652,7 @@ the Playwright accessibility suite does instead.
 | Type checking | TypeScript 6.0 (`tsc`) | In use - `npm run typecheck`; the PR gate's **TypeScript** job |
 | Linting | ESLint 10 | In use - `npm run lint`; the PR gate's **ESLint** job |
 | Pre-commit hooks | Husky 9 + lint-staged 17 | In use - `.husky/pre-commit` runs `npx lint-staged`; `.lintstagedrc.cjs` runs `npm run typecheck`, `npm run lint` and `npm run test` for staged TypeScript, and the packaging config tests for staged packaging inputs |
-| CI/CD | GitHub Actions | In use - `.github/workflows/pr-gate.yml` (type-check, lint, production build, lockfile, shipped npm audit, frontend tests, and backend tests with pip-audit, on every pull request and push to `main`); release workflows in `release.yml` and `release-mac-linux.yml`; `host-models.yml` uploads the setup models to our server |
+| CI/CD | GitHub Actions | In use - `.github/workflows/pr-gate.yml` (type-check, lint, production build, lockfile, shipped npm audit, frontend tests, backend tests with pip-audit, and Windows tests, on every pull request and push to `main`); release workflows in `release.yml` and `release-mac-linux.yml`; `host-models.yml` uploads the setup models to our server |
 
 ---
 

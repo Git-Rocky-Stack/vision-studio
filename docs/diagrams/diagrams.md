@@ -267,7 +267,7 @@ sequenceDiagram
     participant R2 as Cloudflare R2 (updates.vision-studio-x.com)
     participant GH as GitHub Release
     Dev->>CI: Push branch / open PR
-    CI->>CI: typecheck + lint + build + lockfile + audit:prod + vitest + pip-audit + pytest
+    CI->>CI: typecheck + lint + build + lockfile + audit:prod + vitest + pip-audit + pytest + Windows tests
     CI-->>Dev: PASS / FAIL
     Dev->>Dev: Bump version + CHANGELOG (no workflow does this), merge to main
     Dev->>Rel: Push tag vX.Y.Z (or workflow_dispatch)

@@ -1,11 +1,5 @@
 /**
- * E2E: Batch generation flow.
- *
- * Validates the batch generation user journey:
- *   Navigate to Batch → Add prompts → Configure → Start batch → View results
- *
- * NOTE: Like the generate test, the backend is not started during E2E tests.
- * This test validates the UI flow for managing batch prompts.
+ * E2E: the Batch prompt queue. No backend is started, so no batch is run here.
  */
 import { test, expect } from '../e2e/fixtures/electron.fixture';
 import { BatchPage } from './pages/batch.page';
@@ -26,8 +20,10 @@ test.describe('Batch Generation Flow', () => {
     await sidebar.navigateTo('batch');
     expect(await sidebar.getActivePanel()).toBe('batch');
 
-    // Batch panel should have prompt management UI
-    await expect(page.locator('text=/batch|prompt/i').first()).toBeVisible();
+    await expect(page.getByTestId('batch-panel')).toBeVisible();
+    // Nothing to export or delete yet, and the panel says so.
+    await expect(page.getByText('Export and delete appear once the batch has results.')).toBeVisible();
+    await expect(page.getByTestId('batch-results-toolbar')).toHaveCount(0);
   });
 
   test('can add multiple prompts to the batch queue', async ({ page }) => {
@@ -36,24 +32,16 @@ test.describe('Batch Generation Flow', () => {
 
     await sidebar.navigateTo('batch');
 
-    // The batch panel should have at least one prompt input or an "add" button
-    const hasAddButton = await batch.addPromptButton.isVisible().catch(() => false);
-    const hasTextarea = await batch.promptInputs.first().isVisible().catch(() => false);
+    const before = await batch.promptCards.count();
+    await batch.addPrompt('a red fox');
+    await batch.addPrompt('a grey owl');
+    await expect(batch.promptCards).toHaveCount(before + 2);
 
-    // Verify the batch queue UI is present
-    expect(hasAddButton || hasTextarea).toBe(true);
-  });
-
-  test('batch panel shows results grid area', async ({ page }) => {
-    const sidebar = new SidebarPage(page);
-
+    // The queue is kept while another page is open.
+    await sidebar.navigateTo('settings');
     await sidebar.navigateTo('batch');
-
-    // The batch results area should be present (even if empty)
-    // Look for view mode controls or results container
-    const hasViewControls = await page.getByRole('button', { name: /grid|list|large/i }).first().isVisible().catch(() => false);
-    const hasResultsArea = await page.locator('[class*="results"], [class*="batch"]').first().isVisible().catch(() => false);
-
-    expect(hasViewControls || hasResultsArea).toBe(true);
+    await expect(batch.promptCards).toHaveCount(before + 2);
+    await expect(batch.promptInput(before + 1)).toHaveValue('a red fox');
+    await expect(batch.promptInput(before + 2)).toHaveValue('a grey owl');
   });
 });

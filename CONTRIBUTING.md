@@ -473,8 +473,11 @@ All PRs must pass the [PR Gate](.github/workflows/pr-gate.yml) jobs:
 - **Dependency Audit** - `npm run audit:prod`
 - **Frontend Tests** - `npm test` (all Vitest layers)
 - **Backend Tests** - `python -m pytest`, plus `pip-audit` on the locked runtime
+- **Windows Tests** - `npm test` again on Windows, then the desktop specs that
+  open the app and use it (generate, batch and accessibility)
 
-E2E is not part of the gate; run `npm run test:e2e` yourself for UI changes.
+The other E2E specs, the screenshot comparisons among them, are not part of the
+gate; run `npm run test:e2e` yourself for UI changes.
 The pre-commit hook (lint-staged) runs typecheck, lint and the full Vitest
 suite whenever you commit a `.ts` or `.tsx` file.
 

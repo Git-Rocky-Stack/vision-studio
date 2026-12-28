@@ -133,12 +133,18 @@ test.describe('Accessibility Smoke Tests', () => {
     await firstNav.focus();
     await expect(firstNav).toBeFocused();
 
-    // Tab to the next nav item
-    await page.keyboard.press('Tab');
+    // The arrow keys move between pages, and focus follows.
+    const tabs = page.getByRole('tablist', { name: 'Primary workspace tabs' }).getByRole('tab');
+    await page.keyboard.press('ArrowRight');
+    await expect(tabs.nth(1)).toBeFocused();
+    await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
+    await page.keyboard.press('Home');
+    await expect(firstNav).toBeFocused();
 
-    // The next focusable element should have focus
-    const focused = page.locator(':focus');
-    await expect(focused).toBeVisible();
+    // The row is one Tab stop: Tab leaves it for the next control.
+    await page.keyboard.press('Tab');
+    await expect(page.locator(':focus')).toBeVisible();
+    await expect(page.locator('[role="tab"][data-testid^="nav-"]:focus')).toHaveCount(0);
   });
 
   test('prompt input is properly labeled and focusable', async ({ page }) => {

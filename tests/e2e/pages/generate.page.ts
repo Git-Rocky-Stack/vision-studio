@@ -61,8 +61,7 @@ export class GeneratePage {
   /** Click the generate button (waits for it to be enabled first) */
   async clickGenerate() {
     await this.generateButton.waitFor({ state: 'visible' });
-    // Force click to bypass Timeline overlay that can intercept pointer events
-    await this.generateButton.click({ force: true });
+    await this.generateButton.click();
   }
 
   /** Check that the generate button is disabled (empty prompt) */
@@ -71,19 +70,5 @@ export class GeneratePage {
     // The button is "disabled" via CSS (opacity + cursor), check the disabled attribute
     const isDisabled = await this.generateButton.isDisabled();
     return isDisabled;
-  }
-
-  /** Wait for the progress bar to appear (generation started) */
-  async waitForProgress() {
-    await this.progressBar.waitFor({ state: 'visible', timeout: 15_000 });
-  }
-
-  /** Wait for a success or error status message */
-  async waitForResult(timeout = 60_000) {
-    // Wait for either the success message or error message to appear
-    await this.page.waitForSelector(
-      '[class*="status-success"], [class*="red-primary"][class*="error"], [data-testid="generation-result"]',
-      { timeout }
-    );
   }
 }
