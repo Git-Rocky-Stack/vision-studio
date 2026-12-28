@@ -104,14 +104,18 @@ class IndexService:
         # so a scan reports them under their catalog id, never a second time.
         self.app_paths: Dict[str, str] = {}
         # signatures: root_id ->
-        #   {normalized path: [mtime_ns, size, type, identity, tier, tier_reason]}
-        # (legacy pre-M4 4-entry values tolerated; see foundry.indexer.Signatures)
+        #   {normalized path: [mtime_ns, size, type, identity, tier, tier_reason, family]}
+        # (shorter entries of older versions tolerated; see foundry.indexer.Signatures)
         self._signatures: Dict[str, Dict] = {}
         # Last good records per library root. Persisted alongside the
         # signatures so an unmounted root degrades to 'unavailable' records
         # instead of vanishing - also across a restart while it is still
         # unmounted (spec 4.6).
         self._last_records: Dict[str, List[ModelRecord]] = {}
+        # Downloads that are in no catalog: install path relative to the models
+        # folder -> {name, repo_id, license}, so the library shows more than a
+        # file name such as pytorch_lora_weights.
+        self._acquired: Dict[str, Dict[str, Optional[str]]] = {}
         # Re-entrant: remove_root() holds it while it runs the follow-up scan.
         self._lock = threading.RLock()
         self._load_state()
@@ -133,6 +137,11 @@ class IndexService:
             signatures = loaded.get("signatures")
             self._signatures = signatures if isinstance(signatures, dict) else {}
             self._last_records = self._decode_last_records(loaded.get("last_records"))
+            acquired = loaded.get("acquired")
+            self._acquired = {
+                path: entry for path, entry in (acquired if isinstance(acquired, dict) else {}).items()
+                if isinstance(entry, dict) and isinstance(entry.get("name"), str)
+            }
         else:
             # v1: the whole file was the signatures dict.
             self._signatures = loaded
@@ -168,6 +177,7 @@ class IndexService:
         payload = {
             "version": _STATE_VERSION,
             "signatures": self._signatures,
+            "acquired": self._acquired,
             "last_records": {
                 root_id: [record.to_dict() for record in records]
                 for root_id, records in self._last_records.items()
@@ -190,6 +200,12 @@ class IndexService:
             raise
 
     # -- public API ----------------------------------------------------------
+    def note_acquired(self, record: Dict[str, Any], path: str) -> None:
+        """Remember what a download outside the catalog is, for the next scan."""
+        with self._lock:
+            self._acquired[self._relative(path)] = {
+                key: record.get(key) for key in ("name", "repo_id", "license")}
+
     def scan(self) -> IndexSnapshot:
         """Merge all index feeds and push the result into the registry.
 
@@ -274,9 +290,35 @@ class IndexService:
             os.path.normcase(os.path.normpath(p)): model_id for p, model_id in self.app_paths.items()
         } if root_id == APP_ROOT_ID else {}
         records = [artifact_to_record(a, reconciliation, app_paths) for a in artifacts]
-        if root_id != APP_ROOT_ID:
+        if root_id == APP_ROOT_ID:
+            self._name_acquired(records)
+        else:
             self._last_records[root_id] = records
         return records
+
+    def _relative(self, path: str) -> str:
+        return os.path.normcase(os.path.relpath(path, self._models_dir)).replace(os.sep, "/")
+
+    def _name_acquired(self, records: List[ModelRecord]) -> None:
+        """Give each downloaded file the name and repository it was found under."""
+        self._acquired = {
+            path: entry for path, entry in self._acquired.items()
+            if os.path.exists(os.path.join(self._models_dir, path))
+        }
+        found: Dict[str, List[ModelRecord]] = {path: [] for path in self._acquired}
+        for record in records:
+            path = self._relative(record.locations[0])
+            owner = next((p for p in found if path == p or path.startswith(p + "/")), None)
+            if owner is not None:
+                found[owner].append(record)
+        for path, owned in found.items():
+            entry = self._acquired[path]
+            for record in owned:
+                record.license = entry.get("license")
+                if len(owned) == 1:
+                    record.name, record.repo_id = entry["name"], entry.get("repo_id")
+                else:
+                    record.name = f"{entry['name']}: {record.name}"
 
     def _filename_reconciliation(self) -> Dict[str, str]:
         from utils.model_manager import _SINGLE_FILE_FILENAMES, single_file_names

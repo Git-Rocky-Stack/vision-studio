@@ -11,7 +11,7 @@ reconciliation rules.
 
 import copy
 import os
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Container, Dict, List, Optional
 
 from foundry.model_record import LEGACY_ID_ALIASES, ModelRecord, load_catalog
 
@@ -92,16 +92,22 @@ class ModelRegistry:
                     existing.availability = "available"
         self._indexed = merged
 
-    def register_transient(self, records: List[ModelRecord]) -> None:
+    def register_transient(self, records: List[ModelRecord], keep: Container[str] = ()) -> None:
         """Replace the transient search layer (spec 2.3: results merge transiently).
+
+        ``keep`` names the ids with a download job. A queued, paused or failed
+        download still needs its record, and the one it has carries the commit
+        the download route verified, so a fresh search never replaces it.
 
         Transient records are get-able and download-able but never listed -
         the search response is their listing surface. They never shadow
         catalog or indexed records and always report not_found until acquired.
         """
-        merged: Dict[str, ModelRecord] = {}
+        merged = {
+            record_id: record for record_id, record in self._transient.items() if record_id in keep
+        }
         for record in records:
-            if record.id in self.records or record.id in self._indexed:
+            if record.id in self.records or record.id in self._indexed or record.id in merged:
                 continue
             owned = copy.copy(record)
             owned.locations = list(record.locations)

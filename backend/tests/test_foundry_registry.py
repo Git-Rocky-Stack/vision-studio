@@ -173,6 +173,21 @@ class TransientLayerTests(unittest.TestCase):
         self.assertIsNone(registry.get_record("search-hf--a"))
         self.assertIsNotNone(registry.get_record("search-hf--b"))
 
+    def test_a_search_keeps_the_records_that_are_downloading(self):
+        # A queued download reads its record when its turn comes, and a paused or
+        # failed one when it is resumed. The kept record is the one the download
+        # route verified: a repeated search must not drop its pinned revision.
+        registry = make_registry()
+        def record(name):
+            return ModelRecord(id=f"search-hf--{name}", name=name, artifact_type="checkpoint",
+                               capability="image", base_architecture="sdxl", source="huggingface")
+        registry.register_transient([record("a"), record("b")])
+        registry.update_transient("search-hf--a", revision="abc123")
+        registry.register_transient([record("a"), record("c")], keep={"search-hf--a"})
+        self.assertEqual(registry.get_record("search-hf--a")["revision"], "abc123")
+        self.assertIsNone(registry.get_record("search-hf--b"))
+        self.assertIsNotNone(registry.get_record("search-hf--c"))
+
     def test_transient_status_is_not_found(self):
         registry = make_registry()
         a = ModelRecord(id="search-hf--a", name="a", artifact_type="checkpoint",

@@ -296,7 +296,16 @@ def _index_library() -> None:
         logger.warning("Library index failed: %s", exc)
 
 
-download_manager.on_installed = _index_library
+def _model_installed(model_id: str) -> None:
+    """Index a finished download. A model found in Discover first leaves its
+    name and repository with the index: its files alone do not carry them."""
+    record = model_registry.get_record(model_id)
+    if record is not None and model_registry.is_transient(model_id):
+        index_service.note_acquired(record, download_manager.install_path(record))
+    _index_library()
+
+
+download_manager.on_installed = _model_installed
 
 
 def _allowed_media_roots() -> List[str]:
@@ -3145,7 +3154,8 @@ async def search_models(
         return SearchResponseSchema(
             source=source, query=q, page=page, results=[], offline=False, warning=warning,
         )
-    model_registry.register_transient([_search_result_to_record(r) for r in results])
+    model_registry.register_transient(
+        [_search_result_to_record(r) for r in results], keep=download_manager.job_ids())
     return SearchResponseSchema(
         source=source, query=q, page=page,
         results=[SearchResultSchema(**asdict(r)) for r in results],
