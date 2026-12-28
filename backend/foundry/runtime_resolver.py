@@ -84,6 +84,8 @@ class RuntimePlan:
     pipeline_class: Optional[str] = None
     precision: Optional[str] = None
     offload: bool = False
+    #: Set at load time, when the acceleration settings are known (offload_by_layer).
+    layer_offload: bool = False
     vae_tiling: bool = False
     attention_slicing: bool = True
     single_file: bool = False

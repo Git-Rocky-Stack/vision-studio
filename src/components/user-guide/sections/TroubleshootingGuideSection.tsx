@@ -35,6 +35,22 @@ export function TroubleshootingGuideSection() {
         />
       </GuideCallout>
 
+      <GuideCallout title="Settings Locked Or Settings Reset" tone="info">
+        <GuideList
+          items={[
+            <span>
+              <strong>Settings Locked</strong> means your system keychain did not unlock the saved
+              settings. Unlock it, then choose Try Again. Nothing has been changed.
+            </span>,
+            <span>
+              <strong>Settings Reset</strong> means the settings file could not be read, so the app
+              started with the defaults and kept the old file. Set your output folder and add your
+              provider accounts again. No project or image was deleted.
+            </span>,
+          ]}
+        />
+      </GuideCallout>
+
       <GuideCallout title="Generation Is Slow Or Runs Out Of Memory" tone="info">
         <GuideList
           items={[
@@ -47,6 +63,12 @@ export function TroubleshootingGuideSection() {
               For an out-of-memory error, use a smaller model, a smaller size, or fewer control
               layers, and close other programs that use the GPU. Model Fit in the Foundry shows how
               each installed model fits your card.
+            </span>,
+            <span>
+              <strong>FLUX takes many minutes a picture.</strong> On an NVIDIA RTX 30-series card or
+              newer with 12 GB or less, it is many times faster when about 44 GB of system memory
+              is free. Close other programs, and leave Quantization on Auto in the Performance tab.
+              RTX 20-series and GTX 16-series cards cannot use the fast way.
             </span>,
           ]}
         />
@@ -61,7 +83,14 @@ export function TroubleshootingGuideSection() {
             </span>,
             <span>
               <strong>A gated model</strong>, such as FLUX.1 [dev], needs its license accepted on
-              huggingface.co by the account that owns your token. Choose Accept license, then try the download again.
+              huggingface.co by the account that owns your token. Choose
+              Accept license and accept it in your browser. Then restart Vision Studio and choose
+              Acquire again in Discover.
+            </span>,
+            <span>
+              <strong>FLUX.1 [dev] and FLUX.1 Fill</strong> also need FLUX.1 [schnell], because they
+              use its text encoders and VAE. If you installed it before version 4.0.2, choose
+              Install remaining in the Foundry to add the missing 10 GB.
             </span>,
             <span>
               <strong>A missing guide model</strong> means a ControlNet or IP-Adapter model the
@@ -79,8 +108,8 @@ export function TroubleshootingGuideSection() {
         <p>
           When a ComfyUI server is running at <code>127.0.0.1:8188</code>, plain image runs and
           Stable Video Diffusion runs go to it. You can start it before or after Vision Studio; the
-          app connects by itself. Runs it cannot match, such as LoRAs, control layers, or a model
-          without a ComfyUI equivalent, stay on the built-in engine.
+          app connects by itself. Runs it cannot match, such as LoRAs, control layers, SD 1.5 with
+          CLIP Skip 2, or a model without a ComfyUI equivalent, stay on the built-in engine.
         </p>
       </GuideCallout>
 
@@ -102,8 +131,9 @@ export function TroubleshootingGuideSection() {
             </span>,
             <span>
               It goes online for the model searches and downloads you start, the update check, and
-              the OpenRouter or HuggingFace routes you set up. Those routes receive the prompts of
-              the runs you send there.
+              the OpenRouter or HuggingFace routes you set up. Those routes receive the prompts
+              you send there and, when AI Director is on, the excerpts it adds from your prompts
+              and assets.
             </span>,
           ]}
         />

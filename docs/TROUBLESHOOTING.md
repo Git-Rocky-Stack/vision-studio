@@ -210,8 +210,8 @@ and never ask for an account.
 2. Click **Accept license**, sign in to Hugging Face in your browser and accept the
    licence on the model page. The token must belong to the same Hugging Face
    account.
-3. Remove the failed job under **Foundry > Library > Downloads** and acquire the
-   model again.
+3. Restart Vision Studio, then acquire the model again in **Discover**. The failed
+   download has no retry button.
 
 A CivitAI download that answers 401 or 403 needs a CivitAI API key in **CivitAI
 token**.
@@ -279,6 +279,12 @@ could not. Nothing was changed.
   25 for Stable Video Diffusion, 32 for AnimateDiff, 257 for LTX Video. Lower the
   frame rate for a longer clip, or join clips on the timeline. See
   [Video](./USER_GUIDE.md#video).
+- **FLUX takes many minutes a picture.** On an RTX 30-series card or newer with
+  12 GB or less it runs one layer at a time, which is fast but needs about 44 GB of
+  free system memory. With less it is much slower, and below about 34 GB the app
+  first warns that the model is over budget. RTX 20 and GTX 16 cards cannot use the
+  fast way. Close other programs, and leave **Quantization** on **Auto** under
+  **Settings > Performance**.
 - **Stable Video Diffusion is very slow.** The clip does not fit in the free GPU
   memory. Choose **16:9** (1024 x 576) or a smaller size, and close other
   programs that use the GPU.
@@ -349,7 +355,8 @@ from source.
 - You can start ComfyUI before or after Vision Studio. The backend tries again
   when a job is queued, and reconnects by itself if the connection drops.
 - While connected, plain image jobs and Stable Video Diffusion jobs run on
-  ComfyUI. These stay on the built-in engine: jobs with LoRAs; image jobs with
+  ComfyUI. These stay on the built-in engine: jobs with LoRAs; SD 1.5 jobs with
+  CLIP Skip 2; image jobs with
   ControlNet, reference, inpaint or other canvas layers; every other video model;
   and any model or scheduler with no ComfyUI equivalent.
 - The hand-off uses fixed checkpoint file names (for example

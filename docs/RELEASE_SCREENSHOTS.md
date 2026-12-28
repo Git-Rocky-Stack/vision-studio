@@ -64,12 +64,9 @@ Adding a shot means adding an entry to `SHOTS` in the script and a line here.
 
 ### Deliberately absent
 
-`workflows` and `assets` were captured, reviewed, and cut. On a fresh profile
-the Workflows tab renders the same storyboard rail as Story - near
-pixel-identical to `story.png`, with nothing resembling the graph canvas a
-caption would have to promise - and Assets is an empty library with no grid to
-show. Publishing either would have meant a caption the image did not support.
-Add them back when there is something in them worth a reader's attention.
+`assets` was captured, reviewed, and cut: on a fresh profile it is an empty
+library with no grid to show, so its caption would promise more than the image.
+Add it back when there is something in it worth a reader's attention.
 
 ## Not the visual-regression baselines
 

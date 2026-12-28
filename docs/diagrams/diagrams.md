@@ -89,7 +89,7 @@ sequenceDiagram
     B-->>E: { job_id, "pending" }
     E-->>U: { success, jobId }
     T->>J: update_job(processing, 0)
-    alt ComfyUI connected, no guided fields or LoRAs, model and scheduler mapped
+    alt ComfyUI connected, no guided fields, LoRAs or SD 1.5 CLIP Skip, model and scheduler mapped
         T->>CC: queue_prompt(workflow)
         CC-->>T: outputs
         T->>FS: write OUTPUT_DIR/<job>/image_NNN.<ext>
@@ -272,7 +272,7 @@ sequenceDiagram
     Dev->>Dev: Bump version + CHANGELOG (no workflow does this), merge to main
     Dev->>Rel: Push tag vX.Y.Z (or workflow_dispatch)
     Dev->>RML: same tag (or workflow_dispatch)
-    Rel->>Rel: typecheck + vitest + pytest + build + Playwright E2E
+    Rel->>Rel: setup models hosted? + typecheck + vitest + pytest + build + Playwright E2E
     Rel->>Rel: release:signing:check, then package:win:signed
     Rel->>R2: release:publish:r2 (installers, then the update feed)
     Rel->>GH: notes + small metadata only (GitHub caps assets at 2 GB)

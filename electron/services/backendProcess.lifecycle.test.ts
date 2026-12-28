@@ -83,7 +83,7 @@ const {
   PORT_IN_USE_MESSAGE,
   createBackendProcessService,
 } = await import('./backendProcess');
-const { isBackendIdentityVerified } = await import('./backend');
+const { isBackendIdentityVerified, probeBackendIdentity } = await import('./backend');
 const { BACKEND_AUTH_HEADER } = await import('./backendAuth');
 
 let root: string | null = null;
@@ -453,6 +453,25 @@ describe('backend lifecycle: identity handshake (L3)', () => {
 
     await service.getStatus();
     expect(isBackendIdentityVerified()).toBe(true);
+  });
+
+  it.each([
+    ['our own backend', async () => { const { service } = harness(); await service.start(); return service; }],
+    ['an external backend', async () => { h.identity = 'verified'; return externalService(); }],
+  ])('gives %s time to answer while it loads a large model', async (_name, create) => {
+    // Loading FLUX held the backend up for over a second; the app then said it
+    // was not running until the next poll, 30 seconds later.
+    const deadlines: number[] = [];
+    const timeout = AbortSignal.timeout.bind(AbortSignal);
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => { deadlines.push(ms); return timeout(ms); });
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('{}', { status: 200 }));
+    const service = await create();
+    vi.mocked(probeBackendIdentity).mockClear();
+
+    await expect(service.getSystemInfo()).resolves.toMatchObject({ backendConnected: true });
+
+    deadlines.push(...vi.mocked(probeBackendIdentity).mock.calls.map(([options]) => options.requestTimeoutMs ?? 0));
+    expect(Math.min(...deadlines)).toBeGreaterThanOrEqual(10_000);
   });
 
   it('closes the external gate on the next poll once the listener stops proving the token', async () => {

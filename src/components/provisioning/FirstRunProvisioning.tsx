@@ -351,7 +351,8 @@ export function FirstRunProvisioning() {
             <h3 className="type-section">What installs, and under which terms</h3>
             <ul className="mt-3 flex flex-col gap-2 type-caption">
               <li>
-                Models download from the Vision Studio server and need no account. Every file is
+                Models download from the Vision Studio server and need no account. The OpenPose
+                annotator comes from its publisher, also without an account. Every file is
                 checked against its recorded hash before use. If the server cannot deliver one,
                 the app tries its original publisher.
               </li>

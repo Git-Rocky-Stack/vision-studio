@@ -8,9 +8,7 @@ TensorRT 11.1 - see `build-backend.cjs`); macOS has no TensorRT.
 The `TRT_PROVEN_FAMILIES` allowlist (`backend/foundry/tensorrt_engine.py`) is
 still empty, so:
 
-- `auto` acceleration never builds a TRT engine, and records
-  `tensorrt off: No model family has been verified for TensorRT yet` in the
-  result's `acceleration.skipped`;
+- `auto` acceleration never builds a TRT engine;
 - `GET /api/system/info` reports `availability.tensorrt` as unavailable with the
   reason **"No model family has been verified for TensorRT yet"**, so the
   Performance panel disables the toggle and shows that sentence;

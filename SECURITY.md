@@ -1,15 +1,15 @@
 # Security Policy
 
 Vision Studio runs generative models on your own hardware, packages a native
-Python runtime, and downloads model weights from third-party hosts. That makes
-its security surface unusual for a desktop app, so this policy is specific about
+Python runtime, and downloads model weights from the Vision Studio model server
+and from third-party hosts. That makes its security surface unusual for a desktop app, so this policy is specific about
 what we consider a vulnerability and how we handle one.
 
 ## Supported Versions
 
 Only the latest release receives security fixes. Vision Studio ships as a
 single stable line with an auto-update feed; there are no maintained LTS
-branches. The latest release is **v4.0.2**.
+branches. The latest release is **v4.0.3**.
 
 | Version | Supported |
 | ------- | --------- |
@@ -77,9 +77,11 @@ If you would rather use GitHub, open a
   new signing identity builds reputation are expected and documented in the
   [README](README.md). A Windows 3.5.0+ installer that shows **Unknown
   publisher** is in scope: report it.
-- **Model weights themselves.** Vision Studio does not redistribute weights.
-  What a third-party checkpoint generates, and any licence attached to it, is
-  between you and its publisher. Malicious weights loaded *after* you granted
+- **What model weights generate.** Vision Studio hosts unmodified copies of the
+  models whose licences allow it, and checks every file against a pinned SHA-256.
+  What a checkpoint generates, and any licence attached to it, is between you and
+  its publisher. A wrong or tampered file that passes that check is in scope:
+  report it. Malicious weights loaded *after* you granted
   consent at the security gate are working as designed - a bypass of that gate
   is not.
 - Vulnerabilities that require an attacker who already has code execution as

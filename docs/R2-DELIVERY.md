@@ -3,8 +3,8 @@
 **Track:** self-contained installer PR4 (spec `docs/superpowers/specs/2026-07-06-self-contained-installer-design.md` §7/§10)
 **Status:** code + tooling shipped; the bucket/DNS/signing steps below are release-time operations.
 
-Vision Studio's heavy installer (~6 GB) cannot ship as a GitHub release asset
-(2 GB/asset cap). Delivery runs on Cloudflare R2 instead: the installer + the
+Vision Studio's heavy packages (~4.1 GB on Windows, ~7.3 GB on Linux) cannot ship
+as GitHub release assets (2 GB/asset cap). Delivery runs on Cloudflare R2 instead: the installer + the
 `electron-updater` feed live behind `updates.vision-studio-x.com`, and every
 model we may pass on downloads from `models.vision-studio-x.com`, so users need no
 other account (section 5). GitHub Releases still carry the notes and a download
@@ -222,9 +222,11 @@ sha256 must match the official one, so a different file cannot get through.
 1. Edit the catalog and the pins, then rebuild from `backend/`:
    `venv/Scripts/python.exe -m foundry.provisioning` (`foundry` is a package under
    `backend/`, so it does not resolve from the repository root).
-2. Push to a release branch and wait for **Host models** to pass. The
-   release workflow checks the public addresses first and stops if a file is
-   missing: its users would fall back to the original publisher.
+2. Push to a release branch and wait for **Host models** to pass. The Windows
+   release workflow (`release.yml`) checks the public addresses first and stops if a
+   file is missing: its users would fall back to the original publisher.
+   `release-mac-linux.yml` does not check, so do not push the tag before **Host
+   models** has passed.
 3. A changed file under the same name is refused, because released versions still
    ask for the old one. Give it a new name or a new model id.
 
@@ -233,7 +235,7 @@ sha256 must match the official one, so a different file cannot get through.
 ## 6. Web-installer stub - IMPLEMENTED (2026-07-11, by necessity)
 
 Originally deferred, then made mandatory by reality: the app payload
-(~2.5 GB PyInstaller backend + app) exceeds the 32-bit `makensis` mmap
+(over 4 GB compressed) exceeds the 32-bit `makensis` mmap
 ceiling, so a single-file NSIS installer **physically cannot build**
 (`File: failed creating mmap of ...nsis.7z`). The Windows target is now
 `nsis-web`:

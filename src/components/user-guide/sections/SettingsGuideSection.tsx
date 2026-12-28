@@ -36,7 +36,7 @@ export function SettingsGuideSection() {
           {
             title: 'General: output path and backend autostart',
             description:
-              'Pick the Default Output Location with Browse and keep Backend Autostart on for normal use. Projects and settings are saved automatically as you work. Changing the output folder restarts the backend; existing assets stay reachable in their original root. Storage Usage shows the library size and offers Clear Cache.',
+              'Pick the Default Output Location with Browse and keep Backend Autostart on for normal use. Projects and settings are saved automatically as you work. Changing the output folder restarts the backend; existing assets stay reachable in their original root. Storage Usage shows how many assets the library tracks and offers Clear Cache.',
           },
           {
             title: 'AI & Models: GPU and backend',
@@ -56,7 +56,7 @@ export function SettingsGuideSection() {
           {
             title: 'Performance: tune acceleration for your GPU',
             description:
-              'The Performance tab has a Master Enable switch plus a tri-state control (Auto, On, Off) for Compile, Quantization, SDPA, Channels Last, Attention Slicing, and TensorRT. After a Local generation, the panel shows what was applied, skipped, or fell back on that run.',
+              'The Performance tab has a Master Enable switch plus a tri-state control (Auto, On, Off) for Compile, Quantization, SDPA, Channels Last, Attention Slicing, and TensorRT. One that cannot run on your computer is disabled and says why. After a Local generation, the panel shows what was applied, skipped, or fell back on that run.',
           },
           {
             title: 'Appearance: theme and film grain',
@@ -150,8 +150,8 @@ export function SettingsGuideSection() {
               Discover, download, convert, and delete models in the <strong>Foundry</strong>.
             </span>,
             <span>
-              The Local generation routes only offer models that are installed. When none are,
-              the model picker points you to the Foundry.
+              The model picker lists every model for the current type. Install one marked Not
+              installed from the Foundry before you use it on the Local route.
             </span>,
           ]}
         />
@@ -171,7 +171,7 @@ export function SettingsGuideSection() {
             <span>
               If the bundled backend does not start in time on launch, Vision Studio shows a
               Backend Not Started dialog. The first launch can take several minutes while the
-              bundled backend extracts.
+              backend loads.
             </span>,
           ]}
         />
@@ -188,14 +188,22 @@ export function SettingsGuideSection() {
             <span>
               Covered optimizations: torch.compile, quantization, SDPA attention, channels-last
               memory format, attention slicing, and the TensorRT engine path. Auto lets Vision
-              Studio pick what fits your hardware; On and Off override one optimization.
+              Studio pick what fits your hardware; On and Off override one optimization. Compile
+              does not run in the installed app, whatever you choose.
+            </span>,
+            <span>
+              <strong>Quantization</strong> compresses a model so it needs less GPU memory. Auto
+              and On both compress SD 1.5, SDXL, SD 3.5, and FLUX. For FLUX on an NVIDIA RTX
+              30-series card or newer with 12 GB or less, leave it on Auto: On turns off the much
+              faster way of running it one layer at a time.
             </span>,
             <span>
               After a Local run the panel reports what was <strong>Applied</strong>,{' '}
               <strong>Skipped</strong>, or <strong>Fell Back</strong> on that run.
             </span>,
             <span>
-              Under Auto, TensorRT stays off; set it to On to build an engine explicitly.
+              TensorRT is not available yet, because no model has been verified for it. Its buttons
+              are disabled, and runs go on without it.
             </span>,
           ]}
         />

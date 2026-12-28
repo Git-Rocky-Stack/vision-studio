@@ -2,7 +2,7 @@
 
 This document covers the complete process for code signing the Vision Studio Electron desktop application on Windows: choosing a signing identity (Azure Artifact Signing, an OV certificate, or an EV certificate), where the private key lives, and how the release pipeline enforces signing.
 
-> **Status:** Windows signing is configured through **Azure Artifact Signing**, and 3.5.0 is the first signed release. Published releases up to v3.4.1 are unsigned. Because `win.verifyUpdateCodeSignature` is on, a 3.4.x install refuses every update, signed or not (its `app-update.yml` names the old `Vision Studio Team` publisher), so 3.4.x users move to 3.5.0 by downloading the installer once. macOS builds are not yet notarized.
+> **Status:** Windows signing is configured through **Azure Artifact Signing**, and 3.5.0 is the first signed release. Published releases up to v3.4.1 are unsigned. Because `win.verifyUpdateCodeSignature` is on, a 3.4.x install refuses every update, signed or not (its `app-update.yml` names the old `Vision Studio Team` publisher), so 3.4.x users move to the latest version by downloading the installer once. macOS builds are not yet notarized.
 >
 > | Setting | Value |
 > |---------|-------|

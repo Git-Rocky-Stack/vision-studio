@@ -36,10 +36,11 @@ export const DEFAULT_ACCELERATION_SETTINGS: AccelerationSettings = {
  * Whether each optional, separately packaged runtime feature is present in
  * this build, as the backend reports it (GET /api/system/info `availability`,
  * passed through by the IPC SystemInfo contract and kept in the store's
- * systemInfo). Release builds ship without the quantization (optimum-quanto /
- * torchao), TensorRT and semantic-embedding packages, so those features always
- * fall back; the UI disables them up front instead of offering a choice that
- * can never take effect. Absent data means "unknown" and leaves every control
+ * systemInfo). Release builds include quantization and semantic embeddings on
+ * every platform, and TensorRT on Windows and Linux, but a feature can still be
+ * unavailable: no supported GPU, no model family verified for TensorRT yet, or a
+ * development setup without the package. The UI then disables the control and
+ * shows the reason. Absent data means "unknown" and leaves every control
  * enabled.
  */
 export type OptionalFeatureAvailability = NonNullable<SystemInfo['availability']>;

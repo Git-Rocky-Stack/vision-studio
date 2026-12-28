@@ -163,6 +163,11 @@ export function TimelineGuideSection() {
               All three actions need a generation binding (the clip was generated from the main
               panel). Clips without one show a prompt to generate from the main panel first.
             </span>,
+            <span>
+              On the Local route, a clip made from a Start Frame cannot be run again from the
+              inspector, because the frame is not saved with it. Set the Start Frame again in
+              Generate to make a new variant.
+            </span>,
           ]}
         />
       </GuideCallout>
@@ -200,8 +205,13 @@ export function TimelineGuideSection() {
               offline.
             </span>,
             <span>
-              A clip keeps the LoRAs it was made with, and its AI actions use them again. If one
-              cannot be used, the run finishes without it and the inspector names it.
+              A clip keeps the LoRAs it was made with, and its AI actions use them again. On the
+              Local route, if one cannot be used, the run finishes without it and the inspector
+              names it. A hosted route that cannot use them refuses the run and says why.
+            </span>,
+            <span>
+              If a clip was made on OpenRouter or HuggingFace and your account now runs locally, its
+              AI actions first ask whether to run there again or on this computer.
             </span>,
             <span>
               Sequence export always runs on the local backend, so an offline backend blocks

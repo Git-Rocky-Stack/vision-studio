@@ -423,7 +423,7 @@ export async function createMainProcessServices({
         const detail = specific
           ? failure.message
           : bundledPath
-            ? `The backend was found at:\n${bundledPath}\n\nbut failed to start within the timeout. On first launch, the backend may need several minutes to extract. Try restarting the app.\n\nYou can also try starting it manually from Settings.`
+            ? `The backend was found at:\n${bundledPath}\n\nbut failed to start within the timeout. On first launch, the backend may need several minutes to load. Try restarting the app.\n\nYou can also try starting it manually from Settings.`
             : 'No backend executable was found. Please reinstall the application.\n\nRunning from source? Install the backend with `node scripts/setup-dev-backend.cjs`, then start it from Settings > AI & Models > Start Backend.';
 
         void showMessageBox({

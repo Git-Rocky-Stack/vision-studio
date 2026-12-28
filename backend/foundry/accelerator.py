@@ -202,6 +202,29 @@ def _resolve_slicing(plan, settings: AccelerationSettings, gpu: bool, notes: Lis
     return "auto"
 
 
+#: Every FLUX.1 transformer has 12 billion parameters.
+_FLUX_BYTES, _FLUX_COMPRESSED_BYTES = 24 * 10**9, 12 * 10**9
+#: All of FLUX uncompressed is 34 GB; a render took up to 43 GB of free memory.
+_FLUX_BY_LAYER_RAM_BYTES = 44 * 10**9
+
+
+def offload_by_layer(plan, profile, settings: AccelerationSettings,
+                     backends: Optional[QuantBackends] = None) -> bool:
+    """Whether to move FLUX through the GPU one layer at a time, uncompressed.
+
+    When its transformer does not fit the card, the rest spills into shared
+    memory: 26 minutes a picture on 8 GB, against under one by layer.
+    """
+    if (family_for_plan(plan) != "flux" or plan.precision != "bf16" or plan.fit != "fits-with-offload"
+            or profile.system_ram_available_bytes < _FLUX_BY_LAYER_RAM_BYTES):
+        return False
+    can_compress = (backends or quant_backends_available()).int8
+    compressed = can_compress and settings.master_enable and settings.quantization != "off"
+    if compressed and settings.quantization != "auto":
+        return False  # the user asked for compression, which cannot move by layer
+    return profile.vram_free_bytes < (_FLUX_COMPRESSED_BYTES if compressed else _FLUX_BYTES)
+
+
 def _auto_quant(family, profile, backends: QuantBackends) -> Optional[str]:
     """Most aggressive PROVEN-SAFE method for (family, hardware, deps)."""
     if family is None:
@@ -223,10 +246,10 @@ def _resolve_quant(family, profile, settings, backends: QuantBackends, notes: Li
         if s in ("int8", "fp8"):
             notes.append(f"quantization {s} skipped: no GPU")
         return None
-    if s == "auto":
+    if s in ("auto", "on"):  # the setting is Auto, On or Off; the method is ours to pick
         method = _auto_quant(family, profile, backends)
         if method:
-            notes.append(f"quantization auto: {method} ({family})")
+            notes.append(f"quantization {s}: {method} ({family})")
         return method
     # Forced method - honor only if every gate passes (spec S5 Gate-4 override).
     method = s
@@ -388,7 +411,11 @@ def resolve_acceleration(plan, profile, settings: AccelerationSettings, *,
 
     if backends is None:
         backends = quant_backends_available()
-    quantization = _resolve_quant(family, profile, settings, backends, notes)
+    if getattr(plan, "layer_offload", False) is True:
+        quantization = None
+        notes.append("quantization off: the model moves through the GPU one layer at a time")
+    else:
+        quantization = _resolve_quant(family, profile, settings, backends, notes)
 
     sdpa = _decide(settings.sdpa, auto_default=True)
 

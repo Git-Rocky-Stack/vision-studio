@@ -75,7 +75,7 @@ The Canvas edit history holds up to 100 steps; quick repeats of the same edit
 | E | Eraser tool | Canvas tab, region mode off | `src/features/edit/useEditToolShortcuts.ts` |
 | S | Clone Stamp tool | Canvas tab, region mode off | `src/features/edit/useEditToolShortcuts.ts` |
 | J | Heal tool | Canvas tab, region mode off | `src/features/edit/useEditToolShortcuts.ts` |
-| X | Text tool | Canvas tab, region mode off | `src/features/edit/useEditToolShortcuts.ts` |
+| X | Text tool (also opens the Text tab) | Canvas tab, region mode off | `src/features/edit/useEditToolShortcuts.ts` |
 | U | Shape tool | Canvas tab, region mode off | `src/features/edit/useEditToolShortcuts.ts` |
 | P | Pen tool | Canvas tab, region mode off | `src/features/edit/useEditToolShortcuts.ts` |
 | H | Hand tool (drag to pan) | Canvas tab, region mode off | `src/features/edit/useEditToolShortcuts.ts` |

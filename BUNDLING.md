@@ -133,7 +133,9 @@ some models, an unlicensed redistribution.
 Inside the bundle, `licenses/FFMPEG-NOTICE.md` and `licenses/GPL-3.0.txt`
 (from `backend/licenses/`) travel with the GPL `ffmpeg` executable that
 imageio-ffmpeg carries; `backend/selfcheck.py` lists them as required data, so
-a bundle without them fails its self-check.
+a bundle without them fails its self-check. So are `licenses/models/`, the terms of
+the models our server hosts, and `pipeline_configs/`, the model layouts and
+tokenizers that let installed models render without the internet.
 
 ## Platform notes
 
