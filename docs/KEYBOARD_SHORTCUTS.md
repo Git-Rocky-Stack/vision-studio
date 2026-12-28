@@ -112,6 +112,7 @@ and the same letters then drive the mask tools instead.
 | B | Mask brush | Region mode on | `src/features/edit/useEditToolShortcuts.ts` |
 | E | Mask eraser | Region mode on | `src/features/edit/useEditToolShortcuts.ts` |
 | I | Invert the mask | Region mode on | `src/features/edit/useEditToolShortcuts.ts` |
+| Enter / Space | Select the region | Focus on a region on the canvas | `src/components/edit/RegionLockOverlay.tsx` |
 
 ### Layers panel
 

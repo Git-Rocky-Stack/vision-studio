@@ -12,6 +12,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 import api.comfy_graph as comfy_graph  # type: ignore[import-not-found]
+from utils.comfy_client import ComfyPromptFailed, ComfyPromptRefused  # type: ignore[import-not-found]
 
 FIRST_CLASS = {
     "1": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": "flux1-dev.safetensors"}},
@@ -179,6 +180,26 @@ class ComfyGraphApiTests(unittest.TestCase):
         comfy_graph.configure(lambda: fake, FakeJobManager(), tempfile.mkdtemp())
         asyncio.run(comfy_graph.execute_comfy_graph("job-1", FIRST_CLASS, "image"))
         self.assertEqual(fake.queued, FIRST_CLASS)  # the user's graph, not a template
+
+    def _failed_run(self, error):
+        class Failing(FakeClient):
+            async def queue_prompt(self, workflow, extra_data=None):
+                raise error
+
+        manager = FakeJobManager()
+        comfy_graph.configure(lambda: Failing(), manager, tempfile.mkdtemp())
+        with self.assertRaises(type(error)):
+            asyncio.run(comfy_graph.execute_comfy_graph("job-3", FIRST_CLASS, "image"))
+        return manager.jobs["job-3"]["error"]
+
+    def test_the_job_says_what_comfyui_objected_to(self):
+        for error in (ComfyPromptRefused("ComfyUI refused the workflow. KSampler: Value not in list (sampler_name)"),
+                      ComfyPromptFailed("ComfyUI failed in VAEDecode: out of memory")):
+            self.assertEqual(self._failed_run(error), str(error))
+
+    def test_any_other_failure_stays_general(self):
+        self.assertEqual(self._failed_run(RuntimeError("http://secret-host:8188 went away")),
+                         "ComfyUI graph execution failed.")
 
 
 if __name__ == "__main__":

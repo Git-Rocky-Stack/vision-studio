@@ -1,5 +1,6 @@
 import type { AppState, AppSet, AppGet } from '../appStore.types';
 import type { GenerateCollapsibleSectionId, ReviewDensity } from '../layoutPreferences';
+import { selectionForSize } from '@/types/resolution';
 import {
   LEFT_DOCK_MAX_WIDTH,
   LEFT_DOCK_MIN_WIDTH,
@@ -123,6 +124,9 @@ export function createUIActions(set: AppSet, _get: AppGet) {
     setResolutionTier: (tier: AppState['resolutionTier']) => set({ resolutionTier: tier }),
     setCustomWidth: (width: number) => set({ customWidth: Math.max(256, Math.min(2048, width)) }),
     setCustomHeight: (height: number) => set({ customHeight: Math.max(256, Math.min(2048, height)) }),
+    setGenerationSize: (width: number, height: number) => {
+      if (width > 0 && height > 0) set(selectionForSize(width, height));
+    },
     setStartFrameImage: (image: string | null) => set({ startFrameImage: image }),
   };
 }

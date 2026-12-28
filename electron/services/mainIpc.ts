@@ -667,14 +667,29 @@ export function registerMainIpcHandlers({
       await fs.promises.mkdir(resolvedDestDir, { recursive: true });
       const takenNames = await readTakenFileNames(resolvedDestDir);
 
+      // One missing file does not keep the rest from being exported.
+      const failed: string[] = [];
       for (const sourcePath of sourcePaths) {
-        const resolvedSource = outputRoots.resolveManagedAssetPath(sourcePath);
-        const parsed = path.parse(resolvedSource);
-        const candidateName = reserveUniqueFileName(parsed.name, parsed.ext, takenNames);
-        await fs.promises.copyFile(resolvedSource, path.join(resolvedDestDir, candidateName));
+        try {
+          const resolvedSource = outputRoots.resolveManagedAssetPath(sourcePath);
+          await fs.promises.access(resolvedSource);
+          const parsed = path.parse(resolvedSource);
+          const candidateName = reserveUniqueFileName(parsed.name, parsed.ext, takenNames);
+          await fs.promises.copyFile(resolvedSource, path.join(resolvedDestDir, candidateName));
+        } catch (error) {
+          logger.warn(`[assets:export-many] ${error instanceof Error ? error.message : 'copy failed'}`);
+          failed.push(path.basename(sourcePath));
+        }
       }
 
-      return { success: true, exportedCount: sourcePaths.length };
+      const exportedCount = sourcePaths.length - failed.length;
+      if (failed.length === 0) return { success: true, exportedCount };
+      const names = failed.slice(0, 5).join(', ') + (failed.length > 5 ? ` and ${failed.length - 5} more` : '');
+      return {
+        success: false,
+        exportedCount,
+        error: `${exportedCount} of ${sourcePaths.length} files were exported. Not exported: ${names}.`,
+      };
     } catch (error) {
       return { success: false, error: error instanceof Error ? error.message : 'Export failed.' };
     }

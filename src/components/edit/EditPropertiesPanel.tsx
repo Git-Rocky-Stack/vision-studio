@@ -3,7 +3,7 @@ import { cn } from '@/utils/cn';
 import { exportEditedImage } from '@/features/edit/exportEdit';
 import { toggleLookFilter } from '@/features/edit/imageFilters';
 import { planRegionLockGeneration } from '@/features/edit/regionLockGeneration';
-import { useEditTool } from '@/features/edit/useEditTool';
+import { RESULT_IN_ASSETS_NOTICE, useEditTool } from '@/features/edit/useEditTool';
 import { useAppStore } from '@/store/appStore';
 import { selectActiveRegionLock, selectActiveScene } from '@/store/slices/projectSlice';
 import { useShallow } from 'zustand/react/shallow';
@@ -22,6 +22,7 @@ import {
 import type { ImageAdjustments } from '@/types/editor';
 import type { ReferenceSlotType } from '@/types/media';
 import type { CanvasControlLayer } from '@/types/project';
+import { landEditResult, takeEditSource, type EditSource } from '@/features/edit/editSource';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Button } from '@/components/ui/Button';
 import { DisclosureState } from '@/components/ui/DisclosureState';
@@ -97,7 +98,6 @@ export function EditPropertiesPanel() {
     activeEditTool,
     currentImage,
     currentImageAssetPath,
-    setCurrentImage,
     upsertDerivedAsset,
     activeTab: navTab,
     regionMode,
@@ -135,7 +135,6 @@ export function EditPropertiesPanel() {
       activeEditTool: s.activeEditTool,
       currentImage: s.currentImage,
       currentImageAssetPath: s.currentImageAssetPath,
-      setCurrentImage: s.setCurrentImage,
       upsertDerivedAsset: s.upsertDerivedAsset,
       activeTab: s.activeTab,
       regionMode: s.regionMode,
@@ -409,9 +408,11 @@ export function EditPropertiesPanel() {
     setIsCropping(true);
     setCropError(null);
     let result: Awaited<ReturnType<typeof window.electron.generation.cropImage>>;
+    let source: EditSource;
     try {
+      source = await takeEditSource();
       result = await window.electron.generation.cropImage({
-        source_path: currentImageAssetPath,
+        source_path: source.path,
         crop_box: computedCropBox ?? undefined,
         rotation,
         flip_horizontal: flipH,
@@ -438,10 +439,14 @@ export function EditPropertiesPanel() {
         flipV,
       },
     });
-    setCurrentImage(
-      result.image.startsWith('http') ? result.image : `http://localhost:8000${result.image}`,
-      result.output_path
-    );
+    const landed = landEditResult(useAppStore, source.canvas, {
+      path: result.output_path,
+      preview: result.image.startsWith('http') ? result.image : `http://localhost:8000${result.image}`,
+    });
+    if (!landed.canvas) {
+      setCropError(RESULT_IN_ASSETS_NOTICE);
+      return;
+    }
     // The result already carries the turn and the flips: left on, the next
     // Apply Crop would add them again.
     setRotation(0);
@@ -912,6 +917,7 @@ export function EditPropertiesPanel() {
                       deleteRegionLock(activeRegionLock.sceneId, activeRegionLock.id);
                     }}
                     isGenerating={regionTool.isRunning}
+                    runningJobId={regionTool.jobId}
                     onGenerate={() => {
                       if (regionTool.isRunning) return;
                       if (!currentImageAssetPath || isVideoSource) {

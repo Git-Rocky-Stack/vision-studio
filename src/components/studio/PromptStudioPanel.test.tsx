@@ -178,6 +178,41 @@ describe('PromptStudioPanel', () => {
     expect(screen.getByTitle('Generate smart negative prompt suggestions')).toBeInTheDocument();
   });
 
+  it('shows the prompt written in Generate, which takes the draft over when it opens', () => {
+    useAppStore.getState().updateGenerateForm({ prompt: 'a lighthouse', negativePrompt: 'fog' });
+    render(<PromptStudioPanel />);
+    expect(screen.getByPlaceholderText('Describe what you want to generate')).toHaveValue('a lighthouse');
+    expect(screen.getByPlaceholderText('What to avoid in the generation')).toHaveValue('fog');
+  });
+
+  it('keeps what was typed while a prompt was being enhanced', async () => {
+    let answer: (reply: unknown) => void = () => undefined;
+    window.electron.generation.enhancePrompt = vi.fn(() => new Promise((resolve) => { answer = resolve; })) as never;
+    const user = userEvent.setup();
+    render(<PromptStudioPanel />);
+    const prompt = screen.getByPlaceholderText('Describe what you want to generate');
+    const negative = screen.getByPlaceholderText('What to avoid in the generation');
+    const enhance = async () => {
+      await user.click(screen.getByTitle('Automatically improve prompt quality with AI'));
+      await waitFor(() => expect(window.electron.generation.enhancePrompt).toHaveBeenCalled());
+    };
+    await user.type(prompt, 'hero');
+    await user.click(screen.getByRole('button', { name: /Enhancement/ }));
+
+    await enhance();
+    await user.type(negative, 'fog');
+    answer(localEnhanceReply({ mode: 'clarify', prompt: 'enhanced', variations: [] }));
+    await waitFor(() => expect(prompt).toHaveValue('enhanced'));
+    expect(negative).toHaveValue('fog');
+
+    vi.mocked(window.electron.generation.enhancePrompt).mockClear();
+    await enhance();
+    await user.type(prompt, ' and more');
+    answer(localEnhanceReply({ mode: 'clarify', prompt: 'enhanced again', variations: [] }));
+    expect(await screen.findByText(/Your text was kept/)).toBeInTheDocument();
+    expect(prompt).toHaveValue('enhanced and more');
+  });
+
   it('runs AI Enhance through the shared generation seam', async () => {
     const user = userEvent.setup();
     render(<PromptStudioPanel />);
@@ -331,6 +366,7 @@ describe('PromptStudioPanel', () => {
       customWidth: 1024,
       customHeight: 1024,
       selectedImageModelId: 'sd-1-5',
+      generateForm: useAppStore.getInitialState().generateForm,
     });
 
     expect(draft.model).toBe('sd-1-5');

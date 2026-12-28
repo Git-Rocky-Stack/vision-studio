@@ -69,6 +69,17 @@ describe('QuickGeneratePanel', () => {
     appJobWatcher.reset();
   });
 
+  it('keeps its text and choices when the panel is left', () => {
+    const first = render(<QuickGeneratePanel />);
+    fireEvent.change(screen.getByLabelText('Prompt'), { target: { value: 'a long idea' } });
+    fireEvent.click(screen.getByRole('button', { name: /Portrait/ }));
+    first.unmount();
+
+    render(<QuickGeneratePanel />);
+    expect(screen.getByLabelText('Prompt')).toHaveValue('a long idea');
+    expect(screen.getByRole('button', { name: /Portrait/ })).toHaveAttribute('aria-pressed', 'true');
+  });
+
   it('frees Generate after the account lookup rejects, so the next click runs', async () => {
     useAppStore.setState({
       systemInfo: { ...useAppStore.getState().systemInfo, backendConnected: true },

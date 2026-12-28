@@ -112,15 +112,17 @@ Findings:
   BSD-2-Clause, but its platform wheels carry a prebuilt `ffmpeg` executable
   pinned in imageio-ffmpeg's
   [`tools/ffmpeg-sources.json`](https://github.com/imageio/imageio-ffmpeg/blob/main/tools/ffmpeg-sources.json);
-  the Windows x64 and Linux binaries are the
-  [BtbN FFmpeg-Builds `gpl` variant](https://github.com/BtbN/FFmpeg-Builds#package-list).
+  the Windows x64 binary is the
+  [gyan.dev "essentials" build](https://www.gyan.dev/ffmpeg/builds/), the Linux one the
+  [BtbN FFmpeg-Builds `gpl` variant](https://github.com/BtbN/FFmpeg-Builds#package-list),
+  and the macOS one comes from [osxexperts.net](https://www.osxexperts.net/).
   PyInstaller's standard `imageio_ffmpeg` hook collects that binary into the
-  frozen backend. The backend runs it as a separate process (timeline audio
-  muxing in `backend/main.py`) and never links it, so it is an aggregate that
+  frozen backend. The backend runs it as a separate process (video encoding,
+  frame extraction and timeline audio) and never links it, so it is an aggregate that
   does not change Vision Studio's MIT license. Redistributing the executable
   still carries the GPL's own conditions for that binary: ship the GPL text with
-  it and point recipients at its corresponding source (the BtbN release it was
-  built from).
+  it and point recipients at its corresponding source. Both ship with the app, in
+  [`backend/licenses/`](backend/licenses/FFMPEG-NOTICE.md).
 
 No GPL, AGPL, or LGPL license appears in the shipped Python or JavaScript
 *libraries*; the FFmpeg executable above is the one GPL component in the

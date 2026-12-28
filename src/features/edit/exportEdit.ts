@@ -28,6 +28,11 @@ export function registerEditFlattener(fn: EditFlattener | null): void {
   flattener = fn;
 }
 
+/** Whether an open Edit canvas can be drawn into a picture. */
+export function canFlattenCanvas(): boolean {
+  return flattener !== null;
+}
+
 export const EXPORT_BRIDGE_MISSING_MESSAGE =
   'Saving edits needs the assets.saveDataUrl bridge, which this build does not include yet.';
 export const EXPORT_NO_CANVAS_MESSAGE = 'Open an image in the editor before exporting.';

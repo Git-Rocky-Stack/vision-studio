@@ -91,7 +91,7 @@ def _image_generator(tmp_path):
 
 def test_an_installed_pipeline_loads_from_disk_only(tmp_path):
     with mock.patch.object(diffusers.StableDiffusionXLPipeline, "from_pretrained") as load:
-        _image_generator(tmp_path)._load_from_plan("m", _plan(load_source="C:/models/x"), False)
+        _image_generator(tmp_path)._load_from_plan("m", _plan(load_source="C:/models/x"))
     assert load.call_args.args == ("C:/models/x",)
     assert load.call_args.kwargs["local_files_only"] is True
 
@@ -99,7 +99,7 @@ def test_an_installed_pipeline_loads_from_disk_only(tmp_path):
 def test_a_checkpoint_loads_with_a_local_config_only(tmp_path):
     plan = _plan(single_file=True, checkpoint_path="C:/m/x.safetensors", config_dir="C:/cfg")
     with mock.patch.object(diffusers.StableDiffusionXLPipeline, "from_single_file") as load:
-        _image_generator(tmp_path)._load_from_plan("m", plan, False)
+        _image_generator(tmp_path)._load_from_plan("m", plan)
     assert load.call_args.kwargs["config"] == "C:/cfg"
     assert load.call_args.kwargs["local_files_only"] is True
 
@@ -112,7 +112,7 @@ def test_nothing_local_is_refused_and_never_fetched(tmp_path, plan):
     with mock.patch.object(diffusers.StableDiffusionXLPipeline, "from_pretrained") as a, \
             mock.patch.object(diffusers.StableDiffusionXLPipeline, "from_single_file") as b:
         with pytest.raises(dg.ModelLoadRefusedError, match="Foundry"):
-            _image_generator(tmp_path)._load_from_plan("m", plan, False)
+            _image_generator(tmp_path)._load_from_plan("m", plan)
     a.assert_not_called()
     b.assert_not_called()
 
@@ -123,7 +123,7 @@ def test_flux_joins_its_checkpoint_with_the_shared_parts(tmp_path):
     with mock.patch.object(diffusers.FluxTransformer2DModel, "from_single_file") as transformer, \
             mock.patch.object(diffusers.FlowMatchEulerDiscreteScheduler, "from_pretrained") as scheduler, \
             mock.patch.object(diffusers.FluxPipeline, "from_pretrained") as load:
-        _image_generator(tmp_path)._load_from_plan("flux-dev", plan, False)
+        _image_generator(tmp_path)._load_from_plan("flux-dev", plan)
     assert transformer.call_args.args == ("C:/m/flux.safetensors",)
     assert transformer.call_args.kwargs["config"] == "C:/cfg/flux-dev"
     assert transformer.call_args.kwargs["local_files_only"] is True
@@ -137,7 +137,7 @@ def test_flux_without_the_shared_parts_says_what_to_install(tmp_path):
     plan = _plan(pipeline_class="FluxPipeline", single_file=True, checkpoint_path="C:/m/flux.safetensors",
                  config_dir="C:/cfg/flux-dev", parts_dir=None)
     with pytest.raises(dg.ModelLoadRefusedError, match=r"FLUX\.1 \[schnell\]"):
-        _image_generator(tmp_path)._load_from_plan("flux-dev", plan, False)
+        _image_generator(tmp_path)._load_from_plan("flux-dev", plan)
 
 
 def test_a_plan_never_carries_a_repository_name(tmp_path):
@@ -158,12 +158,12 @@ def test_video_models_load_from_disk_only(tmp_path, pipeline_class):
     plan = _plan(pipeline_class=pipeline_class)
     with mock.patch.object(getattr(diffusers, pipeline_class), "from_pretrained") as load:
         with pytest.raises(dg.ModelLoadRefusedError, match="Foundry"):
-            generator._load_from_plan("m", plan, False)
+            generator._load_from_plan("m", plan)
         load.assert_not_called()
         for name in ("m", "animatediff/base", "animatediff/adapter"):
             (tmp_path / "models" / "diffusers" / name).mkdir(parents=True)
         with mock.patch.object(dvg, "MotionAdapter") as adapter:
-            generator._load_from_plan("m", plan, False)
+            generator._load_from_plan("m", plan)
     assert load.call_args.kwargs["local_files_only"] is True
     if pipeline_class == "AnimateDiffPipeline":
         assert adapter.from_pretrained.call_args.kwargs["local_files_only"] is True

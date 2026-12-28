@@ -1,5 +1,6 @@
 import { memo, useId } from 'react';
 import { cn } from '@/utils/cn';
+import { CancelJobButton } from '@/components/jobs/CancelJobButton';
 import { Button } from '@/components/ui/Button';
 import { segmentClass } from '@/components/ui/segment';
 import type { RegionLock, AITool } from '@/types/project';
@@ -12,6 +13,7 @@ interface RegionLockPropertiesProps {
   onDelete: () => void;
   onGenerate: () => void;
   isGenerating?: boolean;
+  runningJobId?: string | null;
 }
 
 const AI_TOOLS: { id: AITool; label: string; description: string }[] = [
@@ -35,6 +37,7 @@ export const RegionLockProperties = memo(function RegionLockProperties({
   onDelete,
   onGenerate,
   isGenerating = false,
+  runningJobId = null,
 }: RegionLockPropertiesProps) {
   const { name, aiTool, prompt, strength, invertMask, mask } = region;
   const fieldId = useId();
@@ -286,6 +289,7 @@ export const RegionLockProperties = memo(function RegionLockProperties({
       >
         Generate Region
       </Button>
+      {isGenerating ? <CancelJobButton jobId={runningJobId} size="sm" fullWidth /> : null}
     </div>
   );
 });

@@ -11,9 +11,10 @@ reconciliation rules.
 
 import copy
 import os
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Container, Dict, List, Optional
 
 from foundry.model_record import LEGACY_ID_ALIASES, ModelRecord, load_catalog
+from foundry.pipeline_configs import FLUX_PARTS_ID
 
 
 class ModelRegistry:
@@ -92,16 +93,22 @@ class ModelRegistry:
                     existing.availability = "available"
         self._indexed = merged
 
-    def register_transient(self, records: List[ModelRecord]) -> None:
+    def register_transient(self, records: List[ModelRecord], keep: Container[str] = ()) -> None:
         """Replace the transient search layer (spec 2.3: results merge transiently).
+
+        ``keep`` names the ids with a download job. A queued, paused or failed
+        download still needs its record, and the one it has carries the commit
+        the download route verified, so a fresh search never replaces it.
 
         Transient records are get-able and download-able but never listed -
         the search response is their listing surface. They never shadow
         catalog or indexed records and always report not_found until acquired.
         """
-        merged: Dict[str, ModelRecord] = {}
+        merged = {
+            record_id: record for record_id, record in self._transient.items() if record_id in keep
+        }
         for record in records:
-            if record.id in self.records or record.id in self._indexed:
+            if record.id in self.records or record.id in self._indexed or record.id in merged:
                 continue
             owned = copy.copy(record)
             owned.locations = list(record.locations)
@@ -156,7 +163,8 @@ class ModelRegistry:
 
         Precedence (spec 4.6):
           1. Wired status_provider - authoritative; detects flat single-file
-             artifacts and in-flight downloads.
+             artifacts and in-flight downloads. It only knows the app's own
+             folder, so its not_found yields to a linked checkpoint.
           2. Indexed layer with an available location - reports ready.
           3. On-disk directory check - fallback for catalog-known records.
           4. Indexed entry exists but no available location - not_found.
@@ -164,6 +172,8 @@ class ModelRegistry:
         """
         if self._status_provider is not None:
             provided = self._status_provider(record.id)
+            if provided == "not_found" and self._linked_checkpoint(record):
+                return "ready"
             if provided:
                 return provided
         indexed = self._indexed.get(record.id)
@@ -176,6 +186,19 @@ class ModelRegistry:
         if indexed is not None:
             return "not_found"
         return record.status
+
+    def _linked_checkpoint(self, record: ModelRecord) -> bool:
+        """True when a file in a linked folder is all this catalog model needs.
+
+        Only checkpoints load from any folder, and FLUX.1 [schnell]'s own file
+        lacks the text encoders its install brings for every FLUX model.
+        """
+        indexed = self._indexed.get(record.id)
+        return (
+            indexed is not None and indexed.availability == "available"
+            and record.artifact_type == "checkpoint" and record.id != FLUX_PARTS_ID
+            and any(os.path.isfile(path) for path in indexed.locations)
+        )
 
     def _is_present(self, record: ModelRecord) -> bool:
         """True when the model's expected files exist in models_dir.

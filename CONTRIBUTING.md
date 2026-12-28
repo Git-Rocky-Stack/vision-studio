@@ -187,7 +187,7 @@ own:
 ```bash
 # Terminal 1 - backend only (uvicorn; backend/main.py __main__)
 cd backend
-python main.py
+VISION_STUDIO_BACKEND_AUTH_TOKEN=<same-token-in-both-terminals> python main.py
 
 # Terminal 2 - shell, using the backend you started
 VISION_STUDIO_SKIP_BACKEND=1 \
@@ -211,6 +211,10 @@ findable as the files change.
 ```bash
 # Build Python backend executable (bundles PyTorch + CUDA)
 npm run build:backend
+
+# Fetch the step-preview decoders and build the frontend
+node scripts/fetch-preview-decoders.cjs
+npm run build
 
 # Package distributable application
 npm run package          # Auto-detects platform
@@ -473,8 +477,11 @@ All PRs must pass the [PR Gate](.github/workflows/pr-gate.yml) jobs:
 - **Dependency Audit** - `npm run audit:prod`
 - **Frontend Tests** - `npm test` (all Vitest layers)
 - **Backend Tests** - `python -m pytest`, plus `pip-audit` on the locked runtime
+- **Windows Tests** - `npm test` again on Windows, then the desktop specs that
+  open the app and use it (generate, batch and accessibility)
 
-E2E is not part of the gate; run `npm run test:e2e` yourself for UI changes.
+The other E2E specs, the screenshot comparisons among them, are not part of the
+gate; run `npm run test:e2e` yourself for UI changes.
 The pre-commit hook (lint-staged) runs typecheck, lint and the full Vitest
 suite whenever you commit a `.ts` or `.tsx` file.
 
@@ -526,7 +533,7 @@ If applicable, add screenshots.
 - Node: [e.g., v22.22.2]
 - Python: [e.g., 3.12.8]
 - GPU: [e.g., RTX 4070]
-- App Version: [e.g., 4.0.4]
+- App Version: [e.g., 4.0.5]
 
 **Logs**
 ```

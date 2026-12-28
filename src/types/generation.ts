@@ -71,6 +71,9 @@ export interface GenerationDraft {
   seed: number;
   /** Set when the draft comes from a finished render; absent keeps the current choice. */
   clipSkip?: number;
+  /** A clip's length in seconds and frame rate, when the draft comes from one. */
+  duration?: number;
+  fps?: number;
 }
 
 /**
@@ -86,6 +89,15 @@ export interface GenerateFormState {
   videoModel: string;
   denoisingStrength: number;
   loraConfigs: LoRAConfig[];
+}
+
+/** Quick Generate's form, kept in the store for the same reason. */
+export interface QuickFormState {
+  prompt: string;
+  negativePrompt: string;
+  model: string;
+  /** Name of the chosen aspect ratio. */
+  ratio: string;
 }
 
 export interface LoRAConfig {

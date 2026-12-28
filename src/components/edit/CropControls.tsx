@@ -1,5 +1,6 @@
 import { useId } from 'react';
 import { Button } from '@/components/ui/Button';
+import { NumberField } from '@/components/ui/NumberField';
 import { Slider } from '@/components/ui/Slider';
 import { segmentClass } from '@/components/ui/segment';
 
@@ -83,22 +84,24 @@ export function CropControls({
         <div className="grid grid-cols-2 gap-2">
           <div>
             <label htmlFor={`${fieldId}-width`} className="mono-label mb-1 block text-text-body">Width</label>
-            <input
+            <NumberField
               id={`${fieldId}-width`}
-              type="number"
               value={customWidth}
-              onChange={(e) => onCustomWidthChange(Number(e.target.value))}
-              className="w-full bg-elevated border border-border rounded-md px-3 py-2 data-mono text-text-primary focus:border-accent-primary transition"
+              onChange={onCustomWidthChange}
+              min={1}
+              integer
+              className="w-full"
             />
           </div>
           <div>
             <label htmlFor={`${fieldId}-height`} className="mono-label mb-1 block text-text-body">Height</label>
-            <input
+            <NumberField
               id={`${fieldId}-height`}
-              type="number"
               value={customHeight}
-              onChange={(e) => onCustomHeightChange(Number(e.target.value))}
-              className="w-full bg-elevated border border-border rounded-md px-3 py-2 data-mono text-text-primary focus:border-accent-primary transition"
+              onChange={onCustomHeightChange}
+              min={1}
+              integer
+              className="w-full"
             />
           </div>
         </div>

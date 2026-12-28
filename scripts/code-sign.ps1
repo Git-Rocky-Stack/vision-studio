@@ -87,20 +87,14 @@ function Test-SignTool {
         return $true
     }
     catch {
-        # Try to find in Windows SDK paths
-        $sdkPaths = @(
-            "C:\Program Files (x86)\Windows Kits\10\bin\x64\signtool.exe",
-            "C:\Program Files (x86)\Windows Kits\10\bin\x86\signtool.exe",
-            "C:\Program Files (x86)\Windows Kits\8.1\bin\x64\signtool.exe",
-            "C:\Program Files (x86)\Windows Kits\8.1\bin\x86\signtool.exe"
-        )
-
-        foreach ($path in $sdkPaths) {
-            if (Test-Path $path) {
-                $script:SignToolPath = $path
-                Write-Log "Found signtool.exe at: $path"
-                return $true
-            }
+        # The Windows SDK keeps each version in its own folder: take the newest.
+        $found = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" -ErrorAction SilentlyContinue |
+            Sort-Object { [version]$_.Directory.Parent.Name } -Descending |
+            Select-Object -First 1
+        if ($found) {
+            $script:SignToolPath = $found.FullName
+            Write-Log "Found signtool.exe at: $($found.FullName)"
+            return $true
         }
 
         Write-Log "ERROR: signtool.exe not found. Install Windows SDK." -Level "ERROR"
@@ -160,15 +154,12 @@ function Find-EVCertificate {
 .PARAMETER CertificateName
     Name of the certificate in Key Vault
 
-.REQUIRED ENVIRONMENT VARIABLES
-    AZURE_TENANT_ID     - Azure AD tenant ID
-    AZURE_CLIENT_ID     - Service principal client ID
-    AZURE_CLIENT_SECRET - Service principal client secret
-    AZURE_KEY_VAULT_URL - Key Vault resource URL
-    AZURE_CERT_NAME     - Certificate name in Key Vault
-
 .NOTES
     Requires AzureSignTool: dotnet tool install --global AzureSignTool
+
+    AzureSignTool signs in by itself (-kvm): with AZURE_TENANT_ID,
+    AZURE_CLIENT_ID and AZURE_CLIENT_SECRET when they are set, else with the
+    account of `az login`. The secret is never put on a command line.
 #>
 function Sign-WithAzureKeyVault {
     param(
@@ -179,28 +170,25 @@ function Sign-WithAzureKeyVault {
 
     Write-Log "Signing with Azure Key Vault: $KeyVaultUrl / $CertificateName"
 
-    # Azure Sign Tool requires: https://github.com/vcsmsbl/AzureSignTool
-    # Install: dotnet tool install --global AzureSignTool
-
+    # https://github.com/vcsjones/AzureSignTool
     $azureSignTool = "azuresigntool"
 
     try {
         $cmd = @(
             "sign",
-            "-kvu $KeyVaultUrl",
-            "-kvc $CertificateName",
-            "-kvt $($TimestampServer)",
-            "-fd sha256",
-            "-tr $($TimestampServer)",
-            "`"$FileToSign`""
+            "-kvu", $KeyVaultUrl,
+            "-kvc", $CertificateName,
+            "-kvm",
+            "-fd", "sha256",
+            "-tr", $TimestampServer,
+            "-td", "sha256",
+            $FileToSign
         )
 
-        if ($CertificatePin) {
-            $cmd += "-pin $CertificatePin"
-        }
-
-        & $azureSignTool $cmd
-        return $?
+        # Out-Host: what the tool prints would otherwise become part of the
+        # returned value, and any text counts as success.
+        & $azureSignTool $cmd | Out-Host
+        return ($LASTEXITCODE -eq 0)
     }
     catch {
         Write-Log "ERROR: Azure Sign Tool failed: $($_.Exception.Message)" -Level "ERROR"

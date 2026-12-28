@@ -431,6 +431,179 @@ describe('hosted video routing', () => {
   });
 });
 
+describe('where a run goes', () => {
+  const picture = { prompt: 'a fox', width: 512, height: 512, steps: 4, cfg_scale: 1 };
+  const clip = { prompt: 'waves', width: 1024, height: 576, duration: 4, fps: 24 };
+  const openRouter = { generateImage: vi.fn() };
+  const huggingFace = { generateImage: vi.fn(), generateVideo: vi.fn() };
+  // The provider call stays open until the test cancels it.
+  const untilAborted = ({ signal }: { signal: AbortSignal }) =>
+    new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(new Error('aborted'))));
+
+  function signIn(preferences: Record<string, string>, stored = true) {
+    const account = {
+      id: 'account-1',
+      preferences: {
+        imageGenerationProvider: 'local',
+        videoGenerationProvider: 'local',
+        openRouterImageModel: 'vendor/painter',
+        huggingFaceImageModel: 'org/painter',
+        huggingFaceVideoModel: 'org/mover',
+        ...preferences,
+      },
+      openRouter: { apiKeyStored: stored },
+      huggingFace: { tokenStored: stored },
+    };
+    configureGenerationHandlerServices({
+      userAccounts: {
+        getActiveAccount: () => account,
+        getAccount: () => account,
+        getOpenRouterApiKey: async () => 'key',
+        getHuggingFaceToken: async () => 'token',
+      } as never,
+      openRouter: openRouter as never,
+      huggingFace: huggingFace as never,
+      outputRoots: { getResolvedOutputDirectory: () => null, rememberOutputRoot: () => undefined } as never,
+    });
+  }
+
+  beforeEach(() => {
+    harness.post.mockReset().mockResolvedValue({ data: { job_id: 'local-1', job_ids: ['local-1', 'local-2'] } });
+    harness.get.mockReset().mockResolvedValue({ data: { job_id: 'local-1', status: 'processing' } });
+    for (const call of [openRouter.generateImage, huggingFace.generateImage, huggingFace.generateVideo]) {
+      call.mockReset().mockImplementation(untilAborted);
+    }
+  });
+  afterEach(() =>
+    configureGenerationHandlerServices({
+      userAccounts: { getActiveAccount: () => undefined } as never,
+      openRouter: null as never,
+      huggingFace: null as never,
+      outputRoots: null as never,
+    }),
+  );
+
+  it.each([
+    ['generation:generate-image', picture, '/api/generate/image'],
+    ['generation:generate-video', clip, '/api/generate/video'],
+  ])('%s on Local posts to this computer, and its status and cancel follow', async (channel, request, path) => {
+    signIn({});
+
+    await expect(invoke(channel, request)).resolves.toEqual({ success: true, jobId: 'local-1' });
+    expect(harness.post).toHaveBeenCalledWith(
+      `http://127.0.0.1:8000${path}`,
+      expect.objectContaining(request),
+      { headers: { 'x-vision-studio-token': getBackendAuthToken() } },
+    );
+
+    await expect(invoke('generation:get-status', 'local-1')).resolves.toMatchObject({ status: 'processing' });
+    expect(harness.get.mock.calls[0][0]).toBe('http://127.0.0.1:8000/api/jobs/local-1');
+    await invoke('generation:cancel', 'local-1');
+    expect(harness.post.mock.lastCall?.[0]).toBe('http://127.0.0.1:8000/api/jobs/local-1/cancel');
+    expect(openRouter.generateImage).not.toHaveBeenCalled();
+    expect(huggingFace.generateImage).not.toHaveBeenCalled();
+    expect(huggingFace.generateVideo).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['generation:generate-image', { imageGenerationProvider: 'openrouter' }, picture, openRouter.generateImage, 'openrouter-image', 'vendor/painter'],
+    ['generation:generate-image', { imageGenerationProvider: 'huggingface' }, picture, huggingFace.generateImage, 'huggingface-image', 'org/painter'],
+    ['generation:generate-video', { videoGenerationProvider: 'huggingface' }, clip, huggingFace.generateVideo, 'huggingface-video', 'org/mover'],
+  ])('%s on %o runs there, and never touches this computer', async (channel, preferences, request, provider, prefix, model) => {
+    signIn(preferences);
+
+    const { success, jobId } = await invoke(channel, request);
+    expect(success).toBe(true);
+    expect(jobId).toMatch(new RegExp(`^${prefix}-`));
+    await vi.waitFor(() =>
+      expect(provider).toHaveBeenCalledWith(expect.objectContaining({ prompt: request.prompt, model })),
+    );
+
+    await expect(invoke('generation:get-status', jobId)).resolves.toMatchObject({ job_id: jobId, status: 'processing' });
+    await expect(invoke('generation:cancel', jobId)).resolves.toEqual({ success: true });
+    expect(provider.mock.calls[0][0].signal.aborted).toBe(true);
+    await expect(invoke('generation:get-status', jobId)).resolves.toMatchObject({ status: 'cancelled' });
+    expect(harness.post).not.toHaveBeenCalled();
+    expect(harness.get).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['openrouter', openRouter.generateImage],
+    ['huggingface', huggingFace.generateImage],
+  ])('a batch on %s runs there, one job a prompt, each with its own seed', async (imageGenerationProvider, provider) => {
+    signIn({ imageGenerationProvider });
+
+    const result = await invoke('generation:batch', { ...picture, prompts: ['a', 'b'], seeds: [10, 11], prompt: undefined });
+    expect(result).toMatchObject({ success: true, jobIds: [expect.any(String), expect.any(String)] });
+    await vi.waitFor(() => expect(provider).toHaveBeenCalledTimes(2));
+    expect(provider.mock.calls.map(([call]) => [call.prompt, call.seed])).toEqual([['a', 10], ['b', 11]]);
+    expect(harness.post).not.toHaveBeenCalled();
+    for (const jobId of result.jobIds) await invoke('generation:cancel', jobId);
+  });
+
+  it.each([
+    ['generation:generate-image', { imageGenerationProvider: 'openrouter' }, picture],
+    ['generation:generate-image', { imageGenerationProvider: 'huggingface' }, picture],
+    ['generation:generate-video', { videoGenerationProvider: 'huggingface' }, clip],
+    ['generation:batch', { imageGenerationProvider: 'openrouter' }, { ...picture, prompt: undefined, prompts: ['a'] }],
+    ['generation:batch', { imageGenerationProvider: 'huggingface' }, { ...picture, prompt: undefined, prompts: ['a'] }],
+  ])('%s on %o without a stored key says so, and does not fall back to Local', async (channel, preferences, request) => {
+    signIn(preferences, false);
+
+    await expect(invoke(channel, request)).resolves.toEqual({
+      success: false,
+      error: expect.stringMatching(/no (API key|token) is stored/),
+    });
+    expect(harness.post).not.toHaveBeenCalled();
+  });
+
+  it('one run can go to a provider other than the account default', async () => {
+    signIn({});
+    const still = await invoke('generation:generate-image', { ...picture, __providerOverride: 'openrouter' });
+    expect(still.jobId).toMatch(/^openrouter-image-/);
+    const moving = await invoke('generation:generate-video', { ...clip, __providerOverride: 'huggingface' });
+    expect(moving.jobId).toMatch(/^huggingface-video-/);
+    expect(harness.post).not.toHaveBeenCalled();
+    for (const { jobId } of [still, moving]) await invoke('generation:cancel', jobId);
+  });
+
+  it('a hosted job this session does not know cannot be cancelled as if it had stopped', async () => {
+    signIn({});
+    for (const jobId of ['openrouter-image-gone', 'huggingface-image-gone', 'huggingface-video-gone']) {
+      await expect(invoke('generation:cancel', jobId)).resolves.toMatchObject({ success: false });
+    }
+    expect(harness.post).not.toHaveBeenCalled();
+  });
+});
+
+describe('what the local engine cannot take', () => {
+  const picture = { prompt: 'a fox', width: 512, height: 512, steps: 4, cfg_scale: 1 };
+  const clip = { prompt: 'waves', width: 1024, height: 576, duration: 4, fps: 24 };
+  const long = 'a'.repeat(4001);
+
+  beforeEach(() => harness.post.mockReset());
+
+  it.each([
+    ['generation:generate-image', { ...picture, prompt: long }, /at most 4,000 characters; this one has 4,001/],
+    ['generation:generate-image', { ...picture, negative_prompt: long }, /negative prompt/i],
+    ['generation:generate-video', { ...clip, prompt: long }, /at most 4,000 characters/],
+    ['generation:generate-video', { ...clip, width: 1920, height: 1920 }, /1920 x 1080/],
+    ['generation:generate-video', { ...clip, width: 2048, height: 512 }, /1920 x 1080/],
+    ['generation:batch', { ...picture, prompts: ['a fox', long] }, /Prompt 2 .*4,000 characters/],
+  ])('%s says so instead of a bare failure', async (channel, request, reason) => {
+    await expect(invoke(channel, request)).resolves.toEqual({ success: false, error: expect.stringMatching(reason) });
+    expect(harness.post).not.toHaveBeenCalled();
+  });
+
+  it('a portrait clip is sent', async () => {
+    harness.post.mockResolvedValue({ data: { job_id: 'clip-1' } });
+    await expect(invoke('generation:generate-video', { ...clip, width: 1080, height: 1920 })).resolves.toEqual({
+      success: true,
+      jobId: 'clip-1',
+    });
+  });
+});
+
 describe('backend request timeouts', () => {
   it('builds the shared backend client with a 30s default timeout', () => {
     expect(harness.createConfig).toEqual({ timeout: 30_000 });

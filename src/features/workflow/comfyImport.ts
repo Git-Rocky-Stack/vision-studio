@@ -19,6 +19,28 @@ export interface ImportFidelityReport {
   executable: boolean;
 }
 
+/** The pasted JSON is not a graph this can read; the message says what to paste. */
+export class ComfyImportError extends Error {}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** Checks pasted JSON is a graph in ComfyUI's API format. */
+export function readComfyPrompt(value: unknown): ComfyPrompt {
+  if (isRecord(value) && Array.isArray(value.nodes)) {
+    throw new ComfyImportError(
+      'This is a workflow saved from the ComfyUI editor. In ComfyUI, open Workflow, choose Export (API), and paste that file.',
+    );
+  }
+  const nodes = isRecord(value) ? Object.values(value) : [];
+  const isPrompt =
+    nodes.length > 0 && nodes.every((node) => isRecord(node) && typeof node.class_type === 'string' && isRecord(node.inputs));
+  if (!isPrompt) {
+    throw new ComfyImportError('This JSON has no ComfyUI nodes. In ComfyUI, open Workflow, choose Export (API), and paste that file.');
+  }
+  return value as ComfyPrompt;
+}
+
 export interface ImportResult {
   graph: WorkflowGraph;
   report: ImportFidelityReport;

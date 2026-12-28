@@ -10,7 +10,7 @@ export class SidebarPage {
 
   // ── Navigation helpers ────────────────────────────────────────
 
-  async navigateTo(panel: 'generate' | 'batch' | 'templates' | 'canvas' | 'assets' | 'settings') {
+  async navigateTo(panel: 'generate' | 'batch' | 'templates' | 'canvas' | 'assets' | 'foundry' | 'settings') {
     if (panel === 'batch') {
       await this.page.getByTestId('nav-generate').click();
       await this.page.getByRole('tab', { name: 'Batch' }).click();

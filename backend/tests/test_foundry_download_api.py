@@ -45,10 +45,40 @@ class DownloadApiTests(unittest.TestCase):
             ("cancel", "cancel", "cancelled"),
         ):
             job.status = status_value
-            with mock.patch.object(main.download_manager, method_name, return_value=job):
+            with mock.patch.object(main.download_manager, method_name, return_value=job), \
+                    mock.patch.object(main.download_manager, "job_ids", return_value={"flux-dev"}):
                 response = client.post(f"/api/models/flux-dev/download/{action}")
             self.assertEqual(response.status_code, 200, action)
             self.assertEqual(response.json()["status"], status_value, action)
+
+    def _resume(self, record, jobs=("m",), **headers):
+        job = DownloadJob(model_id="m", status="queued")
+        with mock.patch.object(main.model_registry, "get_record", return_value=record), \
+                mock.patch.object(main.download_manager, "job_ids", return_value=set(jobs)), \
+                mock.patch.object(main.download_manager, "resume", return_value=job) as resume:
+            return client.post("/api/models/m/download/resume", headers=headers), resume
+
+    def test_resume_needs_a_download_to_resume(self):
+        for record, jobs in (({"id": "m"}, ()), (None, ("m",))):
+            response, resume = self._resume(record, jobs)
+            self.assertEqual(response.status_code, 404)
+            resume.assert_not_called()
+
+    def test_resume_makes_the_same_safety_checks_as_a_new_download(self):
+        for record, status, code in (
+            ({"id": "m", "format": "pickle"}, 409, "pickle-consent-required"),
+            ({"id": "m", "trust_remote_code": True}, 422, "remote-code-unsupported"),
+        ):
+            response, resume = self._resume(record)
+            self.assertEqual((response.status_code, response.json()["detail"]["error_code"]), (status, code))
+            resume.assert_not_called()
+
+    def test_resume_sends_the_token_of_the_model_host(self):
+        headers = {"X-HF-Token": "hf_T", "X-Civitai-Token": "cv_T"}
+        for source, token in (("huggingface", "hf_T"), ("civitai", "cv_T")):
+            response, resume = self._resume({"id": "m", "source": source}, **headers)
+            self.assertEqual(response.status_code, 200)
+            resume.assert_called_once_with("m", token=token)
 
     def test_invalid_action_returns_404(self):
         response = client.post("/api/models/flux-dev/download/frobnicate")

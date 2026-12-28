@@ -296,7 +296,8 @@ describe('BatchPromptQueue', () => {
 
       fireEvent.click(screen.getByRole('button', { name: /Cancel Batch/i }));
       await advance(30000);
-      expect(getStatus).toHaveBeenCalledTimes(callsBeforeCancel);
+      // One more read asks whether the job had finished before the cancel.
+      expect(getStatus).toHaveBeenCalledTimes(callsBeforeCancel + 1);
     });
 
     it('cancels every submitted job, queued ones included, and clears their Generating status', async () => {
@@ -326,7 +327,89 @@ describe('BatchPromptQueue', () => {
       for (let i = 0; i < 3; i++) await flush();
 
       expect(screen.getByText(/Cancelled 1 of 2 prompts; 1 could not be cancelled/)).toBeInTheDocument();
+      // The one still running keeps its card and can be cancelled again.
+      expect(useAppStore.getState().batchQueue.map((prompt) => prompt.status)).toEqual(['pending', 'generating']);
+      expect(screen.getByRole('button', { name: /Cancel Batch/i })).toBeEnabled();
     });
+
+    it('keeps the picture of a prompt that had finished when the batch was cancelled', async () => {
+      let finished = false;
+      window.electron.generation.getStatus = vi.fn(async (jobId: string) =>
+        finished && jobId === 'job-a'
+          ? { job_id: jobId, status: 'completed', progress: 100, result: { images: ['/outputs/a.png'], seed: 1 } }
+          : { job_id: jobId, status: 'pending', progress: 0 },
+      ) as unknown as typeof window.electron.generation.getStatus;
+      window.electron.generation.cancel = vi.fn().mockResolvedValue({ success: true });
+      await startBatch(['job-a', 'job-b']);
+      finished = true;
+
+      fireEvent.click(screen.getByRole('button', { name: /Cancel Batch/i }));
+      for (let i = 0; i < 6; i++) await flush();
+
+      expect(useAppStore.getState().batchQueue.map((prompt) => prompt.status)).toEqual(['completed', 'pending']);
+      expect(useAppStore.getState().batchResults.map((result) => result.id)).toEqual(['job-a']);
+      expect(screen.getByText('Batch cancelled (1 prompt). 1 had already finished.')).toBeInTheDocument();
+    });
+  });
+
+  it('names the limit instead of sending more prompts than one batch takes', async () => {
+    useAppStore.getState().appendBatchQueuePrompts(Array.from({ length: 501 }, (_, i) => `prompt ${i}`));
+    render(<BatchPromptQueue />);
+
+    fireEvent.click(await screen.findByRole('button', { name: /Start Batch/i }));
+
+    expect(await screen.findByText('A batch can have at most 500 prompts; this queue has 501.')).toBeInTheDocument();
+    expect(window.electron.generation.batch).not.toHaveBeenCalled();
+  });
+
+  it('sends the performance settings with a local batch', async () => {
+    useAppStore.getState().updateAccelerationSettings({ quantization: 'off' });
+    useAppStore.getState().appendBatchQueuePrompts(['a lighthouse']);
+    window.electron.generation.batch = vi.fn().mockResolvedValue({ success: false, error: 'stop here' });
+    render(<BatchPromptQueue />);
+    fireEvent.click(await screen.findByRole('button', { name: /Start Batch/i }));
+
+    await waitFor(() => expect(window.electron.generation.batch).toHaveBeenCalled());
+    expect(vi.mocked(window.electron.generation.batch).mock.calls[0][0]).toMatchObject({
+      acceleration_settings: { quantization: 'off' },
+    });
+  });
+
+  it('keeps its settings when the panel is left', () => {
+    const first = render(<BatchPromptQueue />);
+    fireEvent.click(screen.getByRole('button', { name: /^Settings/ }));
+    fireEvent.change(screen.getByLabelText('Model'), { target: { value: 'sd-1-5' } });
+    first.unmount();
+
+    render(<BatchPromptQueue />);
+    fireEvent.click(screen.getByRole('button', { name: /^Settings/ }));
+    expect(screen.getByLabelText('Model')).toHaveValue('sd-1-5');
+  });
+
+  it('says a Hugging Face account runs the batch there, with its model', async () => {
+    const snapshot = await window.electron.accounts.list();
+    const [account] = snapshot.accounts;
+    window.electron.accounts.list = vi.fn().mockResolvedValue({
+      ...snapshot,
+      accounts: [
+        {
+          ...account,
+          preferences: {
+            ...account.preferences,
+            imageGenerationProvider: 'huggingface',
+            huggingFaceImageModel: 'black-forest-labs/FLUX.1-dev',
+          },
+          huggingFace: { tokenStored: true, keyLabel: null, lastValidatedAt: null },
+        },
+      ],
+    });
+    render(<BatchPromptQueue />);
+
+    expect(await screen.findByText('Hugging Face Batch Route')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Settings/ }));
+    expect(screen.getByText(/Hosted Hugging Face model: black-forest-labs\/FLUX.1-dev/)).toBeInTheDocument();
+    expect(screen.queryByText('Runs on the local still-image stack.')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Model')).not.toBeInTheDocument();
   });
 
   describe('queue tools (#J14)', () => {

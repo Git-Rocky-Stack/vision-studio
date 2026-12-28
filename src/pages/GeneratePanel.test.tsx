@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { appJobWatcher } from '@/features/jobs/appJobWatcher';
 
@@ -175,6 +175,7 @@ vi.mock('@/features/timeline/runTimelineClipGeneration', () => ({
   runTimelineClipGeneration: vi.fn(),
 }));
 
+import { useNoticeStore } from '@/features/notices';
 import { useAppStore } from '@/store/appStore';
 import { computeDimensions } from '@/types/resolution';
 import { runTimelineClipGeneration } from '@/features/timeline/runTimelineClipGeneration';
@@ -657,8 +658,8 @@ describe('GeneratePanel', () => {
           category: 'marketing',
           thumbnail: '',
           settings: {
-            width: 1024,
-            height: 1024,
+            width: 1080,
+            height: 1920,
             model: 'sd-1-5',
             steps: 30,
             cfgScale: 6,
@@ -671,12 +672,47 @@ describe('GeneratePanel', () => {
 
     const { unmount } = render(<GeneratePanel />);
     expect(screen.getByTestId('mock-prompt-input')).toHaveValue('template prompt');
+    expect(screen.getByTestId('generate-preflight-summary')).toHaveTextContent('1080 x 1920');
 
     fireEvent.change(screen.getByTestId('mock-prompt-input'), { target: { value: 'my own prompt' } });
     unmount();
     render(<GeneratePanel />);
 
     expect(screen.getByTestId('mock-prompt-input')).toHaveValue('my own prompt');
+  });
+
+  it('takes the size of a picture that is sent back to be changed', async () => {
+    useAppStore.setState({
+      generationDraft: {
+        generationType: 'image', prompt: 'a fox', negativePrompt: '', width: 512, height: 768, steps: 20,
+        cfgScale: 7, model: 'sd-1-5', scheduler: 'Euler a', seed: 7,
+      },
+    });
+    render(<GeneratePanel />);
+
+    fireEvent.click(await screen.findByRole('button', { name: /^Generate/ }));
+    await waitFor(() => {
+      expect(window.electron.generation.generateImage).toHaveBeenCalledWith(
+        expect.objectContaining({ prompt: 'a fox', width: 512, height: 768, seed: 7 }),
+      );
+    });
+  });
+
+  it('sends the negative prompt of a clip, and its length and frame rate when it is sent back', async () => {
+    useAppStore.setState({
+      generationDraft: {
+        generationType: 'video', prompt: 'waves', negativePrompt: 'grain', width: 576, height: 1024, steps: 20,
+        cfgScale: 7, model: 'ltx-video', scheduler: 'Euler a', seed: 7, duration: 3, fps: 12,
+      },
+    });
+    render(<GeneratePanel />);
+
+    fireEvent.click(await screen.findByRole('button', { name: /^Generate/ }));
+    await waitFor(() => {
+      expect(window.electron.generation.generateVideo).toHaveBeenCalledWith(
+        expect.objectContaining({ negative_prompt: 'grain', width: 576, height: 1024, duration: 3, fps: 12 }),
+      );
+    });
   });
 
   it('shows a preflight warning when Stable Video Diffusion needs a reference image', () => {
@@ -881,6 +917,48 @@ describe('GeneratePanel', () => {
           }),
         }),
       );
+    });
+  });
+
+  describe('a run in progress', () => {
+    const processing = { job_id: 'job-1', status: 'processing', type: 'image', progress: 40 };
+
+    it('picks up a timeline run again after the panel was left', async () => {
+      useAppStore.getState().addJob({
+        id: 'job-clip',
+        type: 'image',
+        status: 'processing',
+        progress: 30,
+        params: { source: 'timeline', timelineOperation: 'generate' },
+        createdAt: new Date(),
+      });
+      render(<GeneratePanel />);
+      expect(screen.getByTestId('generation-progress')).toHaveTextContent('30%');
+
+      act(() => useAppStore.getState().updateJob('job-clip', { progress: 70 }));
+      expect(screen.getByTestId('generation-progress')).toHaveTextContent('70%');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(window.electron.generation.cancel).toHaveBeenCalledWith('job-clip'));
+
+      act(() => useAppStore.getState().updateJob('job-clip', { status: 'cancelled' }));
+      expect(await screen.findByTestId('generate-button')).toBeInTheDocument();
+    });
+
+    it('stays on screen when the backend would not cancel it', async () => {
+      window.electron.generation.getStatus = vi.fn().mockResolvedValue(processing);
+      window.electron.generation.cancel = vi.fn().mockResolvedValue({ success: false, error: 'No answer.' });
+      render(<GeneratePanel />);
+      fireEvent.change(screen.getByTestId('mock-prompt-input'), { target: { value: 'a lighthouse' } });
+      fireEvent.click(screen.getByTestId('generate-button'));
+      const cancel = await screen.findByRole('button', { name: 'Cancel' });
+      await waitFor(() => expect(cancel).toBeEnabled());
+
+      fireEvent.click(cancel);
+
+      await waitFor(() => expect(useNoticeStore.getState().notices).toHaveLength(1));
+      expect(screen.getByTestId('generation-progress')).toBeInTheDocument();
+      expect(screen.queryByTestId('generate-button')).not.toBeInTheDocument();
     });
   });
 
@@ -1292,6 +1370,22 @@ describe('GeneratePanel', () => {
       });
       expect(screen.getByText('OpenRouter key is invalid.')).toBeInTheDocument();
     });
+  });
+
+  it('keeps a prompt that was changed while it was being enhanced', async () => {
+    let answer: (reply: unknown) => void = () => undefined;
+    window.electron.generation.enhancePrompt = vi.fn(() => new Promise((resolve) => { answer = resolve; })) as never;
+    render(<GeneratePanel />);
+    const input = screen.getByTestId('mock-prompt-input');
+
+    fireEvent.change(input, { target: { value: 'hero close-up' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Enhance Prompt' }));
+    await waitFor(() => expect(window.electron.generation.enhancePrompt).toHaveBeenCalled());
+    fireEvent.change(input, { target: { value: 'hero close-up at dawn' } });
+    await act(async () => answer({ success: true, prompt: 'enhanced' }));
+
+    expect(input).toHaveValue('hero close-up at dawn');
+    expect(useNoticeStore.getState().notices.at(-1)?.message).toMatch(/Your text was kept/);
   });
 
   it('allows still-image generation through OpenRouter when the local backend is offline', async () => {

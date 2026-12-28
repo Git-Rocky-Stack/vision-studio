@@ -29,7 +29,6 @@ import { test, expect } from '@playwright/test';
 import { PREVIEW_URL } from '../../../playwright.config';
 
 // Timing constants for performance benchmarks
-const SCROLL_WAIT_MS = 100;
 const INTERACTION_DELAY_MS = 50;
 const GC_WAIT_MS = 500;
 // Imported rather than restated. The address used to be duplicated here, and a
@@ -71,6 +70,11 @@ const PAGE_LOAD_BUDGET_MS = 1000;
 // leaves room for a few added chunks while still catching an unbundled asset
 // or a runtime CDN reference sneaking back in.
 const RESOURCE_LOAD_BUDGET = 60;
+// A library this long is only usable because the grid mounts just the rows
+// near the viewport.
+const LONG_LIBRARY = 2000;
+const MAX_MOUNTED_CARDS = 80;
+const SCROLL_BUDGET_MS = 500;
 
 /**
  * Every panel reachable from a browser, `settings` included.
@@ -439,27 +443,61 @@ test.describe('Performance', () => {
     }
   });
 
-  test('Assets surface scroll responds quickly', async ({ page }) => {
+  test('a long asset library mounts only what is on screen and scrolls quickly', async ({ page }) => {
     await page.goto(APP_URL);
     await navigateToPanel(page, 'assets');
     await page.waitForSelector('[data-testid="assets-panel"]');
+    await page.evaluate((count) => {
+      const picture = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+      const { __VISION_STUDIO_STORE__: store } = window as unknown as {
+        __VISION_STUDIO_STORE__: { setState: (state: object) => void };
+      };
+      store.setState({
+        assetLibrary: Array.from({ length: count }, (_, index) => ({
+          id: `perf-${index}`,
+          name: `Picture ${index}`,
+          type: 'image',
+          path: picture,
+          previewUrl: picture,
+          thumbnailUrl: picture,
+          createdAt: new Date(Date.UTC(2026, 0, 1) - index * 1000).toISOString(),
+          favorite: false,
+          tags: [],
+          metadata: {},
+        })),
+      });
+    }, LONG_LIBRARY);
 
-    const startTime = Date.now();
+    const cards = page.locator('[data-testid^="asset-card-perf-"]');
+    await expect(cards.first()).toBeVisible();
+    expect(await cards.count()).toBeLessThan(MAX_MOUNTED_CARDS);
 
-    // Scroll through the current asset surface, whether it is empty or populated.
-    await page.evaluate(() => {
-      const panel = document.querySelector('[data-testid="assets-panel"]');
-      if (panel) {
-        panel.scrollTo({ top: panel.scrollHeight, behavior: 'auto' });
-      }
-    });
+    // Both endpoints on the page's own clock: the scroll, and the last card on screen.
+    const scrollTime = await page.evaluate(
+      ({ last, timeoutMs }) =>
+        new Promise<number | null>((resolve) => {
+          let scroller = document.querySelector('[data-testid^="asset-card-perf-"]')?.parentElement ?? null;
+          while (scroller && getComputedStyle(scroller).overflowY !== 'auto') scroller = scroller.parentElement;
+          if (!scroller) return resolve(null);
+          const start = performance.now();
+          const step = () => {
+            const box = document.querySelector(last)?.getBoundingClientRect();
+            const elapsed = performance.now() - start;
+            if (box && box.bottom > 0 && box.top < innerHeight) return resolve(elapsed);
+            if (elapsed > timeoutMs) return resolve(null);
+            // Rows are measured as they mount, so the end can move: keep to it.
+            scroller.scrollTop = scroller.scrollHeight;
+            requestAnimationFrame(step);
+          };
+          step();
+        }),
+      { last: `[data-testid="asset-card-perf-${LONG_LIBRARY - 1}"]`, timeoutMs: 5000 },
+    );
 
-    // Wait for scroll to complete and virtual DOM to update
-    await page.waitForTimeout(SCROLL_WAIT_MS);
-
-    const scrollTime = Date.now() - startTime;
-    record('Scroll performance', `${scrollTime}ms`);
-    expect(scrollTime).toBeLessThan(500);
+    expect(scrollTime, 'the last asset never came on screen').not.toBeNull();
+    record('Scroll to the end of a long library', `${scrollTime?.toFixed(0)}ms`);
+    expect(scrollTime ?? Infinity).toBeLessThan(SCROLL_BUDGET_MS);
+    expect(await cards.count()).toBeLessThan(MAX_MOUNTED_CARDS);
   });
 
   // INFORMATIONAL - see the file header. Records heap growth across panel

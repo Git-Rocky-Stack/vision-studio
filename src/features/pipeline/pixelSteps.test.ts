@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { canvasVersion } from '@/features/edit/editSource';
 import { useAppStore } from '@/store/appStore';
 import type { PipelineStep } from '@/types/pipeline';
 import { resampleLanczos3 } from './lanczos';
@@ -202,6 +203,13 @@ describe('cropResizeFrame', () => {
   });
 });
 
+/** The picture on the canvas, as a pipeline hands it to its first step. */
+const openSource = () => ({
+  path: 'C:/assets/src.png',
+  preview: 'file:///C:/assets/src.png',
+  canvas: canvasVersion(useAppStore.getState()),
+});
+
 describe('createPixelStepRunner', () => {
   beforeEach(() => {
     useAppStore.setState(useAppStore.getInitialState(), true);
@@ -236,9 +244,9 @@ describe('createPixelStepRunner', () => {
     }));
     const run = createPixelStepRunner({ io, assetsApi: { saveDataUrl }, store: useAppStore });
 
-    const result = await run(step('color-correct', { brightness: 50 }), 'C:/assets/src.png', new AbortController().signal);
+    const result = await run(step('color-correct', { brightness: 50 }), 'C:/assets/src.png', new AbortController().signal, openSource());
 
-    expect(result).toEqual({ ok: true });
+    expect(result).toMatchObject({ ok: true });
     expect(io.readPixels).toHaveBeenCalledWith('file:///C:/assets/src.png', undefined);
     const [pixels] = (io.encodePng as ReturnType<typeof vi.fn>).mock.calls[0] as [Uint8ClampedArray];
     expect(pixels[0]).toBe(150);
@@ -262,7 +270,7 @@ describe('createPixelStepRunner', () => {
     }));
     const run = createPixelStepRunner({ io, assetsApi: { saveDataUrl }, store: useAppStore });
 
-    await run(step('crop-resize', { width: 64, height: 64 }), 'C:/assets/src.png', new AbortController().signal);
+    await run(step('crop-resize', { width: 64, height: 64 }), 'C:/assets/src.png', new AbortController().signal, openSource());
 
     expect(io.encodePng).toHaveBeenCalledWith(expect.any(Uint8ClampedArray), 64, 64);
   });
@@ -281,9 +289,9 @@ describe('createPixelStepRunner', () => {
     }));
     const run = createPixelStepRunner({ io, assetsApi: { saveDataUrl }, store: useAppStore });
 
-    const result = await run(step('upscale', { model: 'lanczos', scale: 4 }), 'C:/assets/src.png', new AbortController().signal);
+    const result = await run(step('upscale', { model: 'lanczos', scale: 4 }), 'C:/assets/src.png', new AbortController().signal, openSource());
 
-    expect(result).toEqual({ ok: true });
+    expect(result).toMatchObject({ ok: true });
     expect(io.encodePng).toHaveBeenCalledWith(expect.any(Uint8ClampedArray), 20, 12);
     expect(useAppStore.getState().currentImageAssetPath).toBe('C:/assets/up.png');
   });
@@ -293,7 +301,7 @@ describe('createPixelStepRunner', () => {
     const saveDataUrl = vi.fn();
     const run = createPixelStepRunner({ io, assetsApi: { saveDataUrl }, store: useAppStore });
 
-    const result = await run(step('upscale', { model: 'lanczos', scale: 2 }), 'C:/assets/src.png', new AbortController().signal);
+    const result = await run(step('upscale', { model: 'lanczos', scale: 2 }), 'C:/assets/src.png', new AbortController().signal, openSource());
 
     expect(result.ok).toBe(false);
     expect(result.error).toMatch(/^This image is too large for a Lanczos upscale/);
@@ -307,7 +315,7 @@ describe('createPixelStepRunner', () => {
       store: useAppStore,
     });
 
-    const result = await run(step('blur', { radius: 2 }), 'C:/assets/src.png', new AbortController().signal);
+    const result = await run(step('blur', { radius: 2 }), 'C:/assets/src.png', new AbortController().signal, openSource());
 
     expect(result).toEqual({ ok: false, error: 'blur could not save its result: disk full' });
     expect(useAppStore.getState().currentImageAssetPath).toBeNull();
@@ -320,7 +328,7 @@ describe('createPixelStepRunner', () => {
     });
     const run = createPixelStepRunner({ io, assetsApi: { saveDataUrl: vi.fn() }, store: useAppStore });
 
-    const result = await run(step('denoise', {}), 'C:/assets/src.png', new AbortController().signal);
+    const result = await run(step('denoise', {}), 'C:/assets/src.png', new AbortController().signal, openSource());
 
     expect(result).toEqual({ ok: false, error: 'denoise could not read the image: its pixels could not be read' });
   });
@@ -332,7 +340,7 @@ describe('createPixelStepRunner', () => {
     const controller = new AbortController();
     controller.abort();
 
-    expect(await run(step('sharpen', {}), 'C:/assets/src.png', controller.signal)).toEqual({ ok: false });
+    expect(await run(step('sharpen', {}), 'C:/assets/src.png', controller.signal, openSource())).toEqual({ ok: false });
     expect(io.readPixels).not.toHaveBeenCalled();
     expect(saveDataUrl).not.toHaveBeenCalled();
   });

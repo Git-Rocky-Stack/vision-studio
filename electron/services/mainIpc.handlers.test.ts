@@ -384,6 +384,73 @@ describe('assets:import-files (S7)', () => {
   });
 });
 
+describe('asset files on disk', () => {
+  function seed(files: string[]) {
+    const context = setup();
+    const paths = files.map((name) => path.join(context.internalOutputs, name));
+    for (const file of paths) fs.writeFileSync(file, `bytes of ${path.basename(file)}`);
+    return { ...context, files: paths };
+  }
+
+  it('exports a copy to a folder the user can write to, and nowhere else', async () => {
+    const { invoke, files, paths, internalOutputs } = seed(['a.png']);
+    const target = path.join(paths.desktop, 'picked', 'copy.png');
+
+    expect(await invoke('assets:export', files[0], target)).toMatchObject({ success: true });
+    expect(fs.readFileSync(target, 'utf8')).toBe('bytes of a.png');
+    expect(fs.existsSync(files[0])).toBe(true);
+
+    const outside = path.join(base, 'elsewhere', 'copy.png');
+    expect(await invoke('assets:export', files[0], outside)).toMatchObject({ success: false });
+    expect(fs.existsSync(outside)).toBe(false);
+    expect(await invoke('assets:export', path.join(base, 'secret.png'), target)).toMatchObject({ success: false });
+    expect(await invoke('assets:export', path.join(internalOutputs, 'gone.png'), target)).toMatchObject({ success: false });
+  });
+
+  it('exports several files without overwriting one of the same name', async () => {
+    const { invoke, files, paths } = seed(['a.png', 'b.png']);
+    fs.writeFileSync(path.join(paths.desktop, 'a.png'), 'already here');
+
+    expect(await invoke('assets:export-many', files, paths.desktop)).toEqual({ success: true, exportedCount: 2 });
+
+    expect(fs.readFileSync(path.join(paths.desktop, 'a.png'), 'utf8')).toBe('already here');
+    expect(fs.readdirSync(paths.desktop)).toHaveLength(3);
+  });
+
+  it('exports the rest when one file is missing, and names it', async () => {
+    const { invoke, files, paths } = seed(['a.png', 'b.png', 'c.png']);
+    fs.rmSync(files[1]);
+
+    expect(await invoke('assets:export-many', files, paths.desktop)).toEqual({
+      success: false,
+      exportedCount: 2,
+      error: '2 of 3 files were exported. Not exported: b.png.',
+    });
+    expect(fs.readdirSync(paths.desktop).sort()).toEqual(['a.png', 'c.png']);
+  });
+
+  it('deletes a managed file only', async () => {
+    const { invoke, files } = seed(['a.png']);
+    const outside = path.join(base, 'keep.png');
+    fs.writeFileSync(outside, 'keep');
+
+    expect(await invoke('assets:delete', files[0])).toEqual({ success: true });
+    expect(fs.existsSync(files[0])).toBe(false);
+    expect(await invoke('assets:delete', outside)).toMatchObject({ success: false });
+    expect(fs.existsSync(outside)).toBe(true);
+  });
+
+  it('clears the cache folder and leaves it usable', async () => {
+    const { invoke, internalOutputs, paths } = seed(['a.png']);
+    fs.writeFileSync(path.join(paths.desktop, 'mine.png'), 'mine');
+
+    expect(await invoke('assets:clear-cache')).toEqual({ success: true });
+
+    expect(fs.readdirSync(internalOutputs)).toEqual([]);
+    expect(fs.existsSync(path.join(paths.desktop, 'mine.png'))).toBe(true);
+  });
+});
+
 describe('app:open-path (S8)', () => {
   it('opens allow-listed media and folders, refuses other types', async () => {
     const { invoke, shell, internalOutputs } = setup();

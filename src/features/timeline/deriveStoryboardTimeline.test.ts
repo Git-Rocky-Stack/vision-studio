@@ -267,6 +267,25 @@ describe('planStoryboardTimelineDerivation', () => {
     ]);
   });
 
+  it.each(['C:/out/100% wool.png', 'C:/out/50%20off.png'])('takes a file name with a percent sign: %s', (path) => {
+    const scene = createScene({ thumbnail: path });
+    const plan = planStoryboardTimelineDerivation({
+      state: {
+        projects: [createProject({ scenes: [scene] })],
+        mediaAssets: [],
+        assetLibrary: [],
+        batchResults: [],
+        referenceSets: [],
+        timelineSequences: [createSequence()],
+        timelineTracks: [createTrack()],
+        timelineClips: [],
+      },
+      projectId: 'project-1',
+      sequenceId: 'sequence-1',
+    });
+    expect(plan?.mediaAssetsToUpsert.map((asset) => asset.path)).toEqual([path]);
+  });
+
   it('skips scenes whose primary derived clip already matches the desired metadata', () => {
     const scene = createScene({ timelineClipIds: ['clip-1'] });
     const mediaAsset = createMediaAsset();

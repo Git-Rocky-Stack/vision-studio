@@ -87,7 +87,7 @@ class RuntimePlan:
     #: Set at load time, when the acceleration settings are known (offload_by_layer).
     layer_offload: bool = False
     vae_tiling: bool = False
-    attention_slicing: bool = True
+    attention_slicing: bool = False
     single_file: bool = False
     config_catalog_id: Optional[str] = None
     vram_plan: Optional[VramEstimate] = None
@@ -258,13 +258,12 @@ def resolve_model_runtime(
         precision=precision,
         offload=offload,
         vae_tiling=offload,
-        attention_slicing=True,
         single_file=single_file,
         config_catalog_id=entry.config_catalog_id if single_file else None,
         vram_plan=estimate,
         fit=fit,
         missing_components=_missing_components(record),
-        fallback_ladder=_ladder(precision, fit),
+        fallback_ladder=_ladder(fit),
     )
 
     # -- readiness readout (GeneratePanel footer contract, Task 13) ----------
@@ -290,13 +289,10 @@ def resolve_model_runtime(
     return plan
 
 
-def _ladder(precision: str, fit: str) -> List[str]:
-    """Ordered OOM-recovery rungs (spec 6.6), each recorded when stepped."""
-    rungs: List[str] = []
-    if precision == "bf16":
-        rungs.append("precision:fp16")
-    if fit != "fits-with-offload":
-        rungs.append("offload:cpu")
-    rungs.append("vae:tiling")
-    rungs.append("attention:slicing-max")
-    return rungs
+def _ladder(fit: str) -> List[str]:
+    """Ordered OOM-recovery rungs (spec 6.6), each recorded when stepped.
+
+    Only what saves memory: fp16 is as big as bf16, and sliced attention needs
+    more than the fused attention every model uses (2.4 times at 1024 px).
+    """
+    return (["offload:cpu"] if fit != "fits-with-offload" else []) + ["vae:tiling"]

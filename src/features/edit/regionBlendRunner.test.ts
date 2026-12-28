@@ -17,6 +17,7 @@ const PARAMS = {
   originalSrc: 'preview://original.png',
   generatedSrc: 'preview://generated.png',
   originalPath: 'C:/library/portrait.png',
+  canvas: { image: 'preview://original.png', change: null },
   mask: MASK,
   invert: false,
   featherRadius: 0,
@@ -60,7 +61,7 @@ describe('blendRegionResult', () => {
       now: new Date(1_700_000_000_000),
     });
 
-    expect(outcome).toEqual({ ok: true, path: 'C:/outputs/edits/portrait-region-1.png' });
+    expect(outcome).toMatchObject({ ok: true, path: 'C:/outputs/edits/portrait-region-1.png' });
     expect(io.readPixels).toHaveBeenCalledWith('preview://original.png', 4, 4);
     expect(io.readPixels).toHaveBeenCalledWith('preview://generated.png', 4, 4);
     // Left half (the region) is generated, right half keeps the original.
@@ -101,7 +102,7 @@ describe('blendRegionResult', () => {
       assetsApi: { saveDataUrl: vi.fn().mockResolvedValue({ success: true, file: FILE }) },
     });
 
-    expect(outcome).toEqual({ ok: true, path: 'C:/outputs/edits/portrait-region-1.png' });
+    expect(outcome).toMatchObject({ ok: true, path: 'C:/outputs/edits/portrait-region-1.png' });
     const state = useAppStore.getState();
     expect(state.currentImage).toBe('preview://elsewhere.png');
     expect(state.currentImageAssetPath).toBe('C:/library/elsewhere.png');

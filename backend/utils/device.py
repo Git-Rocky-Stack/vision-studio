@@ -15,6 +15,7 @@ it in explicitly; the parameter defaults to a lazy import.
 import gc
 import logging
 import re
+from contextlib import contextmanager
 from typing import Any, Optional, Tuple
 
 logger = logging.getLogger(__name__)
@@ -163,6 +164,27 @@ def empty_device_cache(torch_module: Any = _UNSET) -> None:
             torch.mps.empty_cache()
     except Exception:  # noqa: BLE001
         pass
+
+
+@contextmanager
+def offloaded_afterwards(pipeline: Any, run_pipeline: Any):
+    """Move an offloaded pipeline's models back to system memory after a run.
+
+    diffusers does it at the end of a successful call only, and only on the
+    pipeline that was called: a cancelled or failed run, and a guided variant
+    (``run_pipeline``, made from ``pipeline``), leave the denoiser on the GPU.
+    """
+    finished = False
+    try:
+        yield
+        finished = True
+    finally:
+        if getattr(pipeline, "_all_hooks", None) and not (finished and run_pipeline is pipeline):
+            try:
+                pipeline.maybe_free_model_hooks()
+            except Exception as exc:  # noqa: BLE001 - never hide how the run ended
+                logger.warning("Could not move the model off the GPU: %s", exc)
+            free_accelerator_memory()
 
 
 def free_accelerator_memory(torch_module: Any = _UNSET) -> None:

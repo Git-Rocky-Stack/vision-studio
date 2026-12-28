@@ -46,7 +46,7 @@ const BUILD_DIR = path.join(ROOT_DIR, 'build');
 const RELEASE_DIR = path.join(ROOT_DIR, 'release');
 const RESOURCES_DIR = path.join(ROOT_DIR, 'resources');
 
-// Find a compatible Python (3.8-3.12) for PyTorch.
+// Find the Python the backend is locked to.
 // Checks uv-managed installs first, then py launcher, then system python.
 // All inputs to execSync here are hardcoded version strings, not user input.
 function findCompatiblePython() {
@@ -100,7 +100,7 @@ const steps = {
       const pythonVersion = execSync(`"${compatPython}" --version`, { encoding: 'utf8' }).trim();
       log(`  ✅ Python: ${pythonVersion} (${compatPython})`, 'green');
     } catch {
-      log('  ⚠️  Compatible Python (3.8-3.12) not found (needed for full bundle)', 'yellow');
+      log(`  ⚠️  Python ${require('../build-backend.cjs').LOCKED_PYTHON_VERSION} not found (needed for the backend)`, 'yellow');
     }
     
     // Check Git
@@ -346,14 +346,14 @@ keep them in the same folder as the Setup .exe - the installer needs them.
 ### Portable (Unpacked)
 Folder: \`win-unpacked\`
 
-1. Copy the folder anywhere with at least 6 GB free space
+1. Copy the folder anywhere with at least 7 GB free space
 2. Run \`Vision Studio.exe\`
 
 ## System Requirements
 
 - Windows 10/11 64-bit
 - 8 GB RAM minimum (16 GB recommended)
-- ~4 GB free disk space for installation
+- About 6.1 GB free disk space for the app, plus space for AI models
 - NVIDIA GPU with 8GB+ VRAM (optional, for faster generation)
 - Internet connection (for downloading AI models)
 
@@ -361,7 +361,7 @@ Folder: \`win-unpacked\`
 
 On first run, the app will:
 1. Check for GPU availability
-2. Download AI models as needed (2-24 GB per model)
+2. Offer to download AI models (up to 34 GB per model)
 3. Ready to use!
 
 ## Troubleshooting
@@ -370,8 +370,8 @@ On first run, the app will:
 Click "More info" then "Run anyway" (app is unsigned)
 
 **App won't start:**
-- Install Visual C++ Redistributables:
-  https://aka.ms/vs/17/release/vc_redist.x64.exe
+- Restart Windows and try again
+- Check that antivirus software has not removed files from the app folder
 
 **Slow generation:**
 - Check GPU is detected in Settings

@@ -42,6 +42,9 @@ interface ViewerItem {
   cfgScale: number | null;
   clipSkip: number | null;
   scheduler: string | null;
+  /** The length asked for in seconds and the frame rate, for a clip. */
+  duration?: number | null;
+  fps?: number | null;
   runtime: string | null;
   createdAt: number;
 }
@@ -120,6 +123,8 @@ export function WorkbenchViewer() {
       cfgScale: getNumberParam(asset.params, 'cfgScale', 'cfg_scale'),
       clipSkip: getNumberParam(asset.params, 'clipSkip', 'clip_skip'),
       scheduler: getStringParam(asset.params, 'scheduler'),
+      duration: getNumberParam(asset.params, 'duration'),
+      fps: getNumberParam(asset.params, 'fps'),
       runtime: null,
       createdAt: new Date(asset.createdAt).getTime(),
     }));
@@ -720,6 +725,8 @@ function toGenerationDraft(item: ViewerItem): GenerationDraft {
     scheduler: item.scheduler ?? 'Euler a',
     clipSkip: item.clipSkip ?? 1,
     seed: item.seed ?? -1,
+    ...(item.duration ? { duration: item.duration } : {}),
+    ...(item.fps ? { fps: item.fps } : {}),
   };
 }
 

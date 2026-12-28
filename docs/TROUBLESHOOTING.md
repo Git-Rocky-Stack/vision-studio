@@ -191,9 +191,10 @@ If a run still fails with "CUDA out of memory":
 - Lower the resolution (**Output** section) or the number of ControlNet and
   reference layers.
 - Close other programs that use the GPU.
-- The engine already retries a model load that runs out of memory, stepping down
-  through fp16, CPU offload, VAE tiling and maximum attention slicing before it
-  gives up.
+- The engine already retries a model load that runs out of memory, first with CPU
+  offload and then with VAE tiling, before it gives up.
+- Leave **Attention Slicing** on Auto (**Settings > Performance**). On is slower
+  and, above 512 px, needs more memory.
 
 ## Model downloads
 
@@ -360,11 +361,15 @@ from source.
   ControlNet, reference, inpaint or other canvas layers; every other video model;
   and any model or scheduler with no ComfyUI equivalent.
 - The hand-off uses fixed checkpoint file names (for example
-  `flux1-dev.safetensors`), so ComfyUI needs a file with that name. Stable Video
+  `flux1-dev.safetensors`), and the file must hold the whole model, text encoders
+  and VAE included. A model ComfyUI has no such file for runs on the built-in
+  engine. Stable Video
   Diffusion runs ComfyUI's SVD-XT workflow at 14 frames, whatever duration you
   asked for.
-- If a node fails, the job fails at once with a message that names the node, for
-  example "ComfyUI failed in ...". Fix it in ComfyUI, then run the job again.
+- If ComfyUI cannot finish a job, because one of its nodes fails or it is closed,
+  the job runs on the built-in engine, and the backend log says why. A graph you
+  start with **Run on ComfyUI** stops instead, with ComfyUI's own message, for
+  example "ComfyUI failed in ...".
 - "Running a workflow graph needs a connected ComfyUI server" means **Run on
   ComfyUI** found no server at that address.
 - To keep every job on the built-in engine, close ComfyUI.

@@ -1,6 +1,6 @@
 # Dependency Security Policy & Audit Exceptions
 
-_Last reviewed: 2026-12-25_
+_Last reviewed: 2026-12-28_
 
 Vision Studio ships as a packaged Electron desktop app. The dependency-security
 bar is therefore split into two tiers, because a vulnerability in a build-time
@@ -74,7 +74,7 @@ and re-runs `node build-backend.cjs --lock`.
 | `"minimatch@>=7.0.0 <11.0.1": "^11.0.8"` | Dev tree only: lifts every minimatch 7.x to 11.0.0 copy past GHSA-g3hv-75wg-m249 (globparts amplification DoS, `>=7.0.0 <11.0.1`). The tree resolves one minimatch 11 (11.0.21); the 3.x and 5.x copies are outside the selector |
 | `"vite": "$vite"` | Not a security fix: pins every vite to the project's own range so npm 10 can re-resolve the tree (`tests/npm-lockfile-resolution.test.ts`) |
 
-## Current State (2026-12-25)
+## Current State (2026-12-28)
 
 | Audit | Result |
 | --- | --- |

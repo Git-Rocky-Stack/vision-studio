@@ -5,6 +5,7 @@ Torch/diffusers-free: the pipeline is a fake that records its call kwargs.
 """
 
 import asyncio
+import os
 import pathlib
 import shutil
 import sys
@@ -144,6 +145,36 @@ class GenerateVideoTests(unittest.IsolatedAsyncioTestCase):
                       height=64, fps=24, duration=5, steps=4, model_name="ltx-video")
         kwargs.update(overrides)
         return await self.gen.generate_video(**kwargs)
+
+    async def test_a_start_frame_is_cropped_to_the_clip_never_squeezed(self):
+        # A wide picture with a red middle third: the middle is what stays.
+        picture = Image.new("RGB", (1800, 600), "blue")
+        picture.paste("red", (600, 0, 1200, 600))
+        path = os.path.join(self.tmp, "wide.png")
+        picture.save(path)
+        await self._run(model_name="svd", image_path=path, width=512, height=512)
+        frame = self.pipeline.calls[0]["args"][0]
+        self.assertEqual(frame.size, (512, 512))
+        self.assertEqual([frame.getpixel((x, 256)) for x in (5, 256, 506)], [(255, 0, 0)] * 3)
+
+    async def test_a_size_ltx_cannot_make_is_rounded_down_and_reported(self):
+        result = await self._run(width=1920, height=1080)
+        self.assertEqual([self.pipeline.calls[0][key] for key in ("width", "height")], [1920, 1056])
+        self.assertEqual((result["width"], result["height"]), (1920, 1056))
+
+    async def test_a_cancelled_clip_gives_the_gpu_back(self):
+        self.pipeline._all_hooks = ["hook"]
+        self.pipeline.maybe_free_model_hooks = mock.Mock()
+        # Cancelled once the model is already running.
+        with self.assertRaises(dvg.GenerationCancelled):
+            await self._run(should_cancel=lambda: bool(self.pipeline.calls))
+        self.pipeline.maybe_free_model_hooks.assert_called_once_with()
+
+    async def test_the_negative_prompt_replaces_the_standard_one(self):
+        await self._run(negative_prompt="grain")
+        await self._run(negative_prompt=" ")
+        self.assertEqual([call["negative_prompt"] for call in self.pipeline.calls],
+                         ["grain", "worst quality, blurry, distorted"])
 
     async def test_no_seed_draws_a_random_one_and_reports_it(self):
         with mock.patch.object(dvg.random, "randint", return_value=123456789):

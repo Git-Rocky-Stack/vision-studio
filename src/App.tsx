@@ -89,6 +89,9 @@ function App() {
           buildIngestRecords({ promptHistory, favoritePrompts, assetLibrary, batchResults }),
         );
       })
+      .then((result) => {
+        if (result?.error) console.warn('[director] startup corpus sync skipped:', result.error);
+      })
       .catch((error: unknown) => {
         console.warn('[director] startup corpus sync skipped:', error);
       });

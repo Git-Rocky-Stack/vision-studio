@@ -221,6 +221,9 @@ export interface JobStatus {
     images?: string[];
     video?: string;
     seed?: number;
+    /** The size made, which can differ from the one asked for: each model has its own steps. */
+    width?: number;
+    height?: number;
     /** M9: optimizations that actually took effect on this run (snake_case). */
     acceleration?: {
       applied: string[];

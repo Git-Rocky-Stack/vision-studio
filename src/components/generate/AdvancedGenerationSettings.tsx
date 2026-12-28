@@ -5,6 +5,8 @@ import { Slider } from '@/components/ui/Slider';
 import { SEGMENT_GROUP_CLASS, segmentClass } from '@/components/ui/segment';
 import { cn } from '@/utils/cn';
 import { fieldClass } from '@/components/ui/field';
+import { NumberField } from '@/components/ui/NumberField';
+import { BATCH_SEED_MAX } from '@/store/slices/batchQueueSlice';
 
 const SCHEDULERS = [
   'Euler',
@@ -109,13 +111,15 @@ export function AdvancedGenerationSettings() {
             Random
           </button>
         </div>
-        <input
+        <NumberField
           id={seedInputId}
-          type="number"
           aria-describedby={`${seedInputId}-hint`}
           value={advancedGeneration.seed}
-          onChange={(e) => updateAdvancedGeneration({ seed: Number(e.target.value) })}
-          className="w-full bg-elevated border border-border rounded-md px-3 py-2 data-mono text-text-primary focus:border-accent-primary transition"
+          onChange={(seed) => updateAdvancedGeneration({ seed })}
+          min={-1}
+          max={BATCH_SEED_MAX}
+          integer
+          className="w-full"
         />
         <p id={`${seedInputId}-hint`} className="type-caption">
           Use -1 for random seed

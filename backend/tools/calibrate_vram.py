@@ -280,7 +280,7 @@ def _calibrate_one(
         allocated = torch.cuda.max_memory_allocated(0)
 
         # load_model resolves its OWN plan and may consume OOM fallback rungs
-        # (precision:fp16, offload:cpu) - the tool-side plan can therefore lie
+        # (offload:cpu, vae:tiling) - the tool-side plan can therefore lie
         # about the dtype the measurement was actually taken at. Bless the
         # pipeline's REAL dtype, never the planned one.
         planned_precision = str(plan.precision)

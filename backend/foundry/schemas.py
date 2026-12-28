@@ -285,7 +285,7 @@ class RuntimePlanSchema(BaseModel):
     precision: Optional[str] = None
     offload: bool = False
     vae_tiling: bool = False
-    attention_slicing: bool = True
+    attention_slicing: bool = False
     single_file: bool = False
     config_catalog_id: Optional[str] = None
     vram_plan: Optional[VramEstimateSchema] = None

@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 
 import { createIpcListener, formatRequestIssues, handleIpc, isContractListener } from './ipcHandle';
 import { createFakeIpcMain, TRUSTED_EVENT, UNTRUSTED_EVENT } from './ipcTestHarness';
-import { IPC_CONTRACT } from '../../shared/ipcContract';
 
 const trustOnly = (event: { senderFrame?: { url: string } | null }) => event?.senderFrame?.url === TRUSTED_EVENT.senderFrame.url;
 const quiet = () => ({ warn: vi.fn(), error: vi.fn() });
@@ -83,10 +83,10 @@ describe('handleIpc', () => {
   });
 
   it('formats at most five issues', () => {
-    const parsed = IPC_CONTRACT['notifications:notify'].request.safeParse([1, 2, 3, 4, 5, 6, 7]);
-    expect(parsed.success).toBe(false);
-    if (!parsed.success) {
-      expect(formatRequestIssues(parsed.error).length).toBeGreaterThan(0);
-    }
+    const { error } = z.array(z.string()).safeParse([1, 2, 3, 4, 5, 6, 7]);
+    const lines = formatRequestIssues(error!).split('; ');
+    expect(lines).toHaveLength(5);
+    expect(lines[0]).toMatch(/^arg 0: /);
+    expect(lines[4]).toMatch(/^arg 4: .* \(\+2 more\)$/);
   });
 });

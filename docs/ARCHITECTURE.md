@@ -1,6 +1,6 @@
 # Vision Studio - System Architecture
 
-> Version: tracks `package.json` (currently **4.0.4**)
+> Version: tracks `package.json` (currently **4.0.5**)
 > Audience: contributors, integrators, security reviewers
 > Companion docs: [`API_ENDPOINTS.md`](./API_ENDPOINTS.md), [`DATABASE_SCHEMA.md`](./DATABASE_SCHEMA.md), [`api/openapi.json`](./api/openapi.json)
 
@@ -349,7 +349,6 @@ The app is single-instance: a second launch focuses the existing window instead 
 |----------|--------|
 | `VISION_STUDIO_PYTHON` | Development only: the Python interpreter that runs `backend/main.py` when no built backend exists. Must be an absolute path to an existing file; UNC paths are refused. Replaces the removed `pythonPath` setting. |
 | `VISION_STUDIO_DISABLE_UPDATES` | `1` turns the update check off entirely (`updater.ts`). |
-| `VISION_STUDIO_UPDATE_URL` | Staging override for the update feed in development builds; ignored in packaged builds. |
 | `VISION_STUDIO_ENABLE_MAC_UPDATES` | macOS builds are ad-hoc signed, so auto-update is off on macOS unless this is `1`. |
 | `VISION_STUDIO_BACKEND_HOST` | Host the FastAPI backend binds to. Defaults to loopback `127.0.0.1`; set to `0.0.0.0` only for deliberate LAN/debug exposure. Read in `backend/main.py`. |
 | `VISION_STUDIO_SKIP_BACKEND` | When set (truthy), the app does **not** spawn the bundled Python backend (`mainProcess.start()`). Used by E2E so a test can manage the backend itself. |
@@ -782,7 +781,7 @@ thing it checks failed silently at least once.
 
 ### CI gates
 
-**PR gate** - [`.github/workflows/pr-gate.yml`](../.github/workflows/pr-gate.yml), seven
+**PR gate** - [`.github/workflows/pr-gate.yml`](../.github/workflows/pr-gate.yml), eight
 parallel jobs, all required:
 
 | Job | Command | Line |
@@ -794,6 +793,7 @@ parallel jobs, all required:
 | Dependency Audit (shipped) | `npm run audit:prod` | `:123` |
 | Frontend Tests | `npx vitest run` | `:140` |
 | Backend Tests | `pip-audit` of every platform's runtime and dev locks plus the PyPI torch lock (`backend/requirements/`), then `python -m pytest` | `:182`, `:199` |
+| Windows Tests | `npx vitest run`, then four desktop specs with Playwright and Electron, on a Windows runner | `:226`, `:231` |
 
 > The TypeScript job ran `npx tsc --noEmit` until v3.4.0. `tsconfig.json` is a
 > solution file (`"files": []` plus `references`), and TypeScript only follows
@@ -829,7 +829,7 @@ sequenceDiagram
     participant GH as GitHub Release
 
     Dev->>CI: Push to feature branch / PR
-    CI->>CI: typecheck + lint + build + lockfile + audit:prod + vitest + pip-audit + pytest
+    CI->>CI: typecheck + lint + build + lockfile + audit:prod + vitest + pip-audit + pytest + Windows tests
     CI-->>Dev: pass / fail
     Dev->>Dev: Bump version + CHANGELOG (no workflow does this), merge to main
     Dev->>Rel: Push tag vX.Y.Z (or workflow_dispatch)
@@ -843,7 +843,11 @@ sequenceDiagram
     Note over R2: clients check the feed 15 s after launch, then every 4 h
 ```
 
-Local rehearsal: `npm run test:build` (= `build:windows` + a sanity message).
+Rehearsal: run both release workflows on a branch with `workflow_dispatch`
+(`release-mac-linux.yml` with `publish_r2` off); only a tag publishes. Locally,
+`npm run package:win` makes the installer users get. `npm run test:build` does not:
+it runs `scripts/build-windows.cjs`, which makes a separate Inno Setup installer and
+needs Inno Setup 6.
 
 > **Release state (checked 2026-11-12):** the Windows **Release** workflow
 > (`release.yml`) is enabled and signs through Azure Artifact Signing; a `v*`

@@ -509,7 +509,10 @@ describe('User Guide accuracy', () => {
     expect(useAppStore.getState().editFilters).toEqual(DEFAULT_EDIT_FILTERS);
     expect(useAppStore.getState().editHistoryIndex).toBe(-1);
     useAppStore.getState().setCurrentImage(null);
-    expect(text).toMatch(/the canvas and its undo history start again with the new image/);
+    expect(text).toMatch(/The canvas and its undo history then start again with the new image/);
+    // Work not exported yet is part of the result (takeEditSource).
+    expect(text).toMatch(/you have not exported become part of the cropped image/);
+    expect(sourceOf('src/components/edit/EditPropertiesPanel.tsx')).toContain('takeEditSource(');
   });
 
   it('gives the Assets grid keys the library answers to', () => {

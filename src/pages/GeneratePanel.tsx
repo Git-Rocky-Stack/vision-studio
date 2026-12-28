@@ -1,5 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
+import { pushNotice } from '@/features/notices';
 import { useAppStore } from '@/store/appStore';
 import type { AppState } from '@/store/appStore.types';
 import { PromptArea } from '@/components/generate/PromptArea';
@@ -52,6 +53,7 @@ import type { UserAccountSummary } from '@/types/electron';
 import type { MediaAsset, ReferenceSet } from '@/types/media';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Led } from '@/components/hardware';
+import { CancelJobButton } from '@/components/jobs/CancelJobButton';
 import { Button } from '@/components/ui/Button';
 import { BusyIndicator } from '@/components/ui/BusyIndicator';
 import { DisclosureState } from '@/components/ui/DisclosureState';
@@ -287,6 +289,7 @@ export function GeneratePanel() {
     generationDraft,
     collapsedGenerateSections,
     setGenerationDraft,
+    setGenerationSize,
     setGenerateSectionCollapsed,
     advancedGeneration,
     updateAdvancedGeneration,
@@ -306,6 +309,7 @@ export function GeneratePanel() {
     generationDraft: s.generationDraft,
     collapsedGenerateSections: s.layoutPreferences.collapsedGenerateSections,
     setGenerationDraft: s.setGenerationDraft,
+    setGenerationSize: s.setGenerationSize,
     setGenerateSectionCollapsed: s.setGenerateSectionCollapsed,
     advancedGeneration: s.advancedGeneration,
     updateAdvancedGeneration: s.updateAdvancedGeneration,
@@ -558,10 +562,12 @@ export function GeneratePanel() {
   const videoSourceImage = startFrameImage ?? motionReferenceImage;
 
   // Mirror the watcher-maintained job record into the panel's run status.
-  // Only runs this panel submitted are followed here: timeline runs report
-  // through runTimelineClipGeneration's onStatusChange instead.
+  // A timeline run reports through runTimelineClipGeneration's onStatusChange
+  // instead, except one picked up again after a remount: its callback belongs
+  // to the panel that is gone.
+  const resumedJobId = resumedJob?.id;
   useEffect(() => {
-    if (!trackedJob || trackedJob.params.origin !== 'generate') return;
+    if (!trackedJob || (trackedJob.params.origin !== 'generate' && trackedJob.id !== resumedJobId)) return;
     if (trackedJob.status === 'pending' || trackedJob.status === 'processing') {
       setGenStatus((prev) =>
         prev.progress === trackedJob.progress && prev.step === (trackedJob.step ?? prev.step)
@@ -584,7 +590,7 @@ export function GeneratePanel() {
     } else {
       setGenStatus((prev) => ({ ...prev, status: 'idle', isGenerating: false, activeJobId: null }));
     }
-  }, [trackedJob]);
+  }, [resumedJobId, trackedJob]);
 
   // A template project's settings apply once, when that project is opened:
   // a remount of this panel must not overwrite the user's edits with them.
@@ -601,11 +607,13 @@ export function GeneratePanel() {
         steps: settings.steps,
         cfgScale: settings.cfgScale,
       });
+      setGenerationSize(settings.width, settings.height);
     }
   }, [
     currentProject,
     generateFormTemplateSource,
     setGenerateFormTemplateSource,
+    setGenerationSize,
     updateAdvancedGeneration,
     updateImageConfig,
   ]);
@@ -648,10 +656,13 @@ export function GeneratePanel() {
       scheduler: generationDraft.scheduler,
       seed: generationDraft.seed,
       ...(generationDraft.clipSkip !== undefined ? { clipSkip: generationDraft.clipSkip } : {}),
+      ...(generationDraft.duration !== undefined ? { duration: generationDraft.duration } : {}),
+      ...(generationDraft.fps !== undefined ? { fps: generationDraft.fps } : {}),
     });
+    setGenerationSize(generationDraft.width, generationDraft.height);
 
     setGenerationDraft(null);
-  }, [generationDraft, setGenerationDraft, updateAdvancedGeneration, updateImageConfig]);
+  }, [generationDraft, setGenerationDraft, setGenerationSize, updateAdvancedGeneration, updateImageConfig]);
 
   useEffect(() => {
     if (genStatus.status !== 'error' || !genStatus.errorMessage) {
@@ -1065,6 +1076,7 @@ export function GeneratePanel() {
 
         const result = await window.electron.generation.generateVideo({
           prompt: imageConfig.prompt.trim(),
+          negative_prompt: imageConfig.negativePrompt.trim(),
           // Hosted video routes are prompt-only: no image input reaches them.
           image_path: useHuggingFaceVideo ? undefined : (videoSourceImage ?? undefined),
           width: dimensions.width,
@@ -1090,6 +1102,7 @@ export function GeneratePanel() {
             progress: 0,
             params: {
               prompt: imageConfig.prompt.trim(),
+              negative_prompt: imageConfig.negativePrompt.trim(),
               width: dimensions.width,
               height: dimensions.height,
               duration: advancedGeneration.duration,
@@ -1146,28 +1159,6 @@ export function GeneratePanel() {
     setOverBudgetCandidates(null);
   };
 
-  const handleCancel = () => {
-    const jobId = genStatus.activeJobId;
-    if (jobId) {
-      // A run the watcher owns is cancelled through it, so the job record,
-      // the generation queue and the notifications settle exactly once. A
-      // timeline run polls inside runTimelineClipGeneration, which observes
-      // the backend's 'cancelled' status itself.
-      const cancelled = appJobWatcher.isTracking(jobId)
-        ? appJobWatcher.cancel(jobId)
-        : window.electron.generation.cancel(jobId);
-      void Promise.resolve(cancelled).catch((error: unknown) => {
-        console.error('Failed to cancel generation:', error);
-      });
-    }
-    updateGenStatus({
-      isGenerating: false,
-      status: 'idle',
-      activeJobId: null,
-    });
-    isGeneratingRef.current = false;
-  };
-
   const handleRandomPrompt = () => {
     const idx = Math.floor(Math.random() * RANDOM_PROMPTS.length);
     updateImageConfig({ prompt: RANDOM_PROMPTS[idx] });
@@ -1191,11 +1182,14 @@ export function GeneratePanel() {
       return;
     }
 
-    if (result.prompt) {
-      updateImageConfig({ prompt: result.prompt });
-    } else if (result.variations?.length) {
-      updateImageConfig({ prompt: result.variations[0] });
+    const enhanced = result.prompt || result.variations?.[0];
+    if (!enhanced) return;
+    // Text typed while the answer was on its way is newer than the answer.
+    if (useAppStore.getState().generateForm.prompt !== imageConfig.prompt) {
+      pushNotice('info', 'You changed the prompt while it was being enhanced. Your text was kept.');
+      return;
     }
+    updateImageConfig({ prompt: enhanced });
   };
 
   const handleToggleStylePreset = (presetId: string, modifier: string) => {
@@ -1623,6 +1617,12 @@ export function GeneratePanel() {
                     : (VIDEO_FRAME_LIMITS[selectedVideoBaseArch ?? ''] ?? null)
                 }
               />
+              {huggingFaceVideoEnabled ? (
+                <p className="type-caption">
+                  Hugging Face takes the prompt, length and seed. The model picks the size and frame rate, and
+                  the negative prompt is not sent.
+                </p>
+              ) : null}
               <LoRAMixer
                 configs={refConfig.loraConfigs}
                 onChange={(value) => updateRefConfig({ loraConfigs: value })}
@@ -1669,7 +1669,7 @@ export function GeneratePanel() {
         >
           {/* The picker carries the output size; runtime and estimate live in
               the run summary below, so this section no longer repeats them. */}
-          <AspectRatioPicker />
+          <AspectRatioPicker isLocalVideo={imageConfig.generationType === 'video' && !huggingFaceVideoEnabled} />
         </GenerateSectionCard>
 
         {imageConfig.generationType === 'image' && (
@@ -1820,14 +1820,7 @@ export function GeneratePanel() {
 
                 <div className="flex flex-shrink-0 items-center gap-3">
                   <span className="data-mono text-text-primary">{Math.round(genStatus.progress)}%</span>
-                  <button
-                    type="button"
-                    onClick={handleCancel}
-                    disabled={!genStatus.isGenerating}
-                    className="mono-label h-7 rounded-md bg-void/40 px-2 text-text-body transition hover:bg-void/60 hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    Cancel
-                  </button>
+                  <CancelJobButton jobId={genStatus.activeJobId} />
                 </div>
               </div>
             </motion.div>

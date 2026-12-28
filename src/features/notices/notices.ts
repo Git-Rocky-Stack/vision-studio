@@ -75,7 +75,9 @@ export function reportExportResult(
   { successMessage }: { successMessage?: string } = {},
 ): boolean {
   if (!result?.success) {
-    reportActionError(result?.error ? `Export failed: ${result.error}` : 'Export failed.');
+    // Some files of several were exported: the bridge names the ones that were not.
+    if (result?.exportedCount && result.error) reportActionError(result.error);
+    else reportActionError(result?.error ? `Export failed: ${result.error}` : 'Export failed.');
     return false;
   }
   if (successMessage) pushNotice('success', successMessage);

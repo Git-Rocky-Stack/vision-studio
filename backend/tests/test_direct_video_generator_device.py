@@ -33,28 +33,28 @@ def _plan(**kw):
 
 def test_offload_plan_rides_the_resolved_cuda_device():
     pipeline = mock.MagicMock()
-    _gen("cuda")._apply_plan_runtime_flags(pipeline, _plan(offload=True), False)
+    _gen("cuda")._apply_plan_runtime_flags(pipeline, _plan(offload=True))
     pipeline.enable_model_cpu_offload.assert_called_once_with(device="cuda")
     pipeline.to.assert_not_called()
 
 
 def test_offload_plan_rides_the_resolved_mps_device():
     pipeline = mock.MagicMock()
-    _gen("mps")._apply_plan_runtime_flags(pipeline, _plan(offload=True), False)
+    _gen("mps")._apply_plan_runtime_flags(pipeline, _plan(offload=True))
     pipeline.enable_model_cpu_offload.assert_called_once_with(device="mps")
     pipeline.to.assert_not_called()
 
 
 def test_offload_plan_on_cpu_only_machine_places_on_cpu():
     pipeline = mock.MagicMock()
-    _gen("cpu")._apply_plan_runtime_flags(pipeline, _plan(offload=True), False)
+    _gen("cpu")._apply_plan_runtime_flags(pipeline, _plan(offload=True))
     pipeline.enable_model_cpu_offload.assert_not_called()
     pipeline.to.assert_called_once_with("cpu")
 
 
 def test_non_offload_plan_places_on_the_resolved_device():
     pipeline = mock.MagicMock()
-    _gen("mps")._apply_plan_runtime_flags(pipeline, _plan(), False)
+    _gen("mps")._apply_plan_runtime_flags(pipeline, _plan())
     pipeline.enable_model_cpu_offload.assert_not_called()
     pipeline.to.assert_called_once_with("mps")
 
@@ -68,14 +68,14 @@ def test_a_decoder_without_tiling_loads_and_decodes_in_small_groups():
     order.attach_mock(pipeline.enable_model_cpu_offload, "offload")
     with mock.patch.object(dvg, "fit_svd_to_small_card") as fit:
         order.attach_mock(fit, "fit")
-        loaded = _gen("cuda")._apply_plan_runtime_flags(pipeline, _plan(offload=True, vae_tiling=True), False)
+        loaded = _gen("cuda")._apply_plan_runtime_flags(pipeline, _plan(offload=True, vae_tiling=True))
     assert dvg.frames_per_decode(loaded) == 2
     assert order.mock_calls == [mock.call.fit(pipeline, "cuda"), mock.call.offload(device="cuda")]
 
 
 def test_a_decoder_with_tiling_or_a_roomy_plan_decodes_8_frames_at_a_time():
-    tiled = _gen("cuda")._apply_plan_runtime_flags(mock.MagicMock(), _plan(offload=True, vae_tiling=True), False)
-    roomy = _gen("cuda")._apply_plan_runtime_flags(mock.MagicMock(), _plan(), False)
+    tiled = _gen("cuda")._apply_plan_runtime_flags(mock.MagicMock(), _plan(offload=True, vae_tiling=True))
+    roomy = _gen("cuda")._apply_plan_runtime_flags(mock.MagicMock(), _plan())
     assert (dvg.frames_per_decode(tiled), dvg.frames_per_decode(roomy)) == (8, 8)
 
 

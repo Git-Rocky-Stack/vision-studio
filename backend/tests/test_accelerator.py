@@ -224,15 +224,10 @@ class ResolveDecisionTests(unittest.TestCase):
             compile_env=_TOOLCHAIN_OK)
         self.assertTrue(accel.compile)
 
-    def test_slicing_off_when_model_fits_with_headroom(self):
-        # The perf fix: abundant VRAM -> slicing OFF (was unconditionally on).
-        accel = resolve_acceleration(_FakePlan(fit="fits"), _gpu_profile(), AccelerationSettings())
-        self.assertIsNone(accel.attention_slicing)
-
-    def test_slicing_auto_under_tight_fit(self):
-        accel = resolve_acceleration(
-            _FakePlan(fit="fits-with-offload"), _gpu_profile(), AccelerationSettings())
-        self.assertEqual(accel.attention_slicing, "auto")
+    def test_slicing_is_never_automatic(self):
+        for fit in ("fits", "fits-with-offload"):
+            accel = resolve_acceleration(_FakePlan(fit=fit), _gpu_profile(), AccelerationSettings())
+            self.assertIsNone(accel.attention_slicing)
 
     def test_slicing_forced_off_by_setting(self):
         accel = resolve_acceleration(

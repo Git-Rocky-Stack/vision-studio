@@ -250,9 +250,10 @@ export function CanvasGuideSection() {
               stays as it was.
             </span>,
             <span>
-              Apply Crop works from the saved image file. Text, shapes, retouching, adjustments,
-              and filters you have not exported are not in the result, and the canvas and its undo
-              history start again with the new image. Crop first, or choose Export before you crop.
+              Text, shapes, retouching, adjustments, and filters you have not exported become part
+              of the cropped image: Apply Crop saves the picture as the canvas shows it to Assets
+              first. The canvas and its undo history then start again with the new image, so crop
+              first if you want to keep them editable.
             </span>,
           ]}
         />
@@ -296,6 +297,12 @@ export function CanvasGuideSection() {
               <strong>Generative Fill</strong>, <strong>Face Enhancement</strong>,{' '}
               <strong>Object Removal</strong>, and <strong>AI Expand</strong> (outpaint) for
               fill-in, restoration, removal, and outward extension respectively.
+            </span>,
+            <span>
+              AI tools work on the picture as the canvas shows it: changes you have not exported are
+              saved to Assets first and become part of the result. If you open another image or
+              change this one while a tool runs, the canvas keeps your work and the result waits in
+              Assets. <strong>Cancel</strong> stops a tool that is running.
             </span>,
           ]}
         />

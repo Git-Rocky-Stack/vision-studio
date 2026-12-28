@@ -5,6 +5,8 @@ import { toPreviewUrl, resolveStoredAssetPath } from '@/features/assets/assetRec
 import { watchJob } from '@/features/jobs/watchJob';
 import type { JobStatus } from '@/types/electron';
 
+import { landEditResult, type CanvasVersion, type EditSource } from './editSource';
+
 export type EditStore = UseBoundStore<StoreApi<AppState>>;
 
 const POLL_ERROR_CAP = 5;
@@ -24,11 +26,8 @@ export interface PollEditJobOptions {
   store: EditStore;
   jobId: string;
   outputRoot: string;
-  /**
-   * The canvas image the job was run on. The finished output becomes the
-   * current image only while the canvas still shows it (see landEditJobOutput).
-   */
-  sourceImage: string | null;
+  /** The canvas content the job was run on, which its output may replace (see editSource.ts). */
+  canvas: CanvasVersion | null;
   fallbackErrorMessage: string;
   pollIntervalMs: number;
   pollRetryMs: number;
@@ -48,24 +47,24 @@ export interface EditJobPollResult {
   jobId: string;
   error?: string;
   result?: JobStatus['result'];
+  /** The landed output (absent with `landAssets: false`). */
+  output?: EditSource;
   /** The terminal backend status of a completed job (for a deferred landing). */
   status?: JobStatus;
 }
 
 /**
  * The Studio-style landing of a finished edit job: registers its output in
- * the asset library and makes the first image the current canvas image -
- * but only while the canvas still shows `sourceImage`, the image the job
- * was run on. A user who moved to another image keeps it; the result waits
- * in the library. Returns the landed image's preview URL and library path
- * (null when the job produced no image).
+ * the asset library and, while the canvas still shows what the job was run
+ * on, makes the first image the current canvas image (landEditResult).
+ * Undefined when the job produced no image.
  */
 export function landEditJobOutput(
   store: EditStore,
   status: JobStatus,
   outputRoot: string,
-  sourceImage: string | null,
-): { previewUrl: string; assetPath: string } | null {
+  canvas: CanvasVersion | null,
+): EditSource | undefined {
   const state = store.getState();
   const job =
     state.activeJobs.find((entry) => entry.id === status.job_id) ??
@@ -75,18 +74,14 @@ export function landEditJobOutput(
     params: { ...(job?.params ?? {}), output_root: outputRoot },
   });
   const outputPath = status.result?.images?.[0];
-  if (!outputPath) return null;
+  if (!outputPath) return undefined;
   const asset = store
     .getState()
     .assetLibrary.find((entry) => entry.id === `${status.job_id}::${outputPath}`);
-  const landed = {
-    previewUrl: asset?.previewUrl ?? toPreviewUrl(outputPath),
-    assetPath: asset?.path ?? resolveStoredAssetPath(outputPath, { output_root: outputRoot }),
-  };
-  if (store.getState().currentImage === sourceImage) {
-    store.getState().setCurrentImage(landed.previewUrl, landed.assetPath);
-  }
-  return landed;
+  return landEditResult(store, canvas, {
+    path: asset?.path ?? resolveStoredAssetPath(outputPath, { output_root: outputRoot }),
+    preview: asset?.previewUrl ?? toPreviewUrl(outputPath),
+  });
 }
 
 /**
@@ -100,7 +95,7 @@ export async function pollEditJob({
   store,
   jobId,
   outputRoot,
-  sourceImage,
+  canvas,
   fallbackErrorMessage,
   pollIntervalMs,
   pollRetryMs,
@@ -147,8 +142,8 @@ export async function pollEditJob({
       result: status.result,
       completedAt: status.completed_at ? new Date(status.completed_at) : new Date(),
     });
-    if (landAssets) landEditJobOutput(store, status, outputRoot, sourceImage);
-    return { ok: true, jobId, result: status.result, status };
+    const output = landAssets ? landEditJobOutput(store, status, outputRoot, canvas) : undefined;
+    return { ok: true, jobId, result: status.result, status, output };
   }
 
   if (status.status === 'failed' || status.status === 'cancelled') {

@@ -1,6 +1,7 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { useNoticeStore } from '@/features/notices';
 import { useAppStore } from '@/store/appStore';
 
 import { ProgressivePreview } from './ProgressivePreview';
@@ -155,8 +156,21 @@ describe('ProgressivePreview', () => {
     await user.click(screen.getByLabelText('Cancel generation'));
 
     expect(cancel).toHaveBeenCalledWith('job-77');
-    expect(useAppStore.getState().isPreviewActive).toBe(false);
+    await waitFor(() => expect(useAppStore.getState().isPreviewActive).toBe(false));
     expect(useAppStore.getState().previewJobId).toBeNull();
+  });
+
+  it('keeps the preview of a job the backend would not cancel', async () => {
+    const cancel = vi.fn().mockResolvedValue({ success: false, error: 'No answer.' });
+    const getStatus = vi.fn().mockResolvedValue({ status: 'processing' });
+    window.electron = { generation: { cancel, getStatus } } as unknown as typeof window.electron;
+    useAppStore.setState({ currentStep: 5, totalSteps: 20, isPreviewActive: true, previewJobId: 'job-78' });
+
+    render(<ProgressivePreview />);
+    fireEvent.click(screen.getByLabelText('Cancel generation'));
+
+    await waitFor(() => expect(useNoticeStore.getState().notices.at(-1)?.message).toBe('Could not cancel: No answer.'));
+    expect(useAppStore.getState().previewJobId).toBe('job-78');
   });
 
   it('clears preview state when cancel button is clicked', async () => {

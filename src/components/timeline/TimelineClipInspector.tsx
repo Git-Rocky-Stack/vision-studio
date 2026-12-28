@@ -3,12 +3,15 @@ import { useShallow } from 'zustand/react/shallow';
 
 import { Led } from '@/components/hardware';
 import { useAppStore } from '@/store/appStore';
+import { CancelJobButton } from '@/components/jobs/CancelJobButton';
 import { Button } from '@/components/ui/Button';
+import { NumberField } from '@/components/ui/NumberField';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { cn } from '@/utils/cn';
 import type { MediaAsset } from '@/types/media';
 import type { TimelineClipRetakeRange, TimelineTransitionType } from '@/types/timeline';
-import { ClipRouteChoiceError, runTimelineClipGeneration } from '@/features/timeline/runTimelineClipGeneration';
+import { selectRunningClipJobId } from '@/features/jobs/appJobWatcher';
+import { ClipRouteChoiceError, runTimelineClipGeneration, TIMELINE_CANCELLED_MESSAGE } from '@/features/timeline/runTimelineClipGeneration';
 import { PROVIDER_NAMES, type OffDeviceProvider } from '@/features/accounts/providerRouting';
 import { fieldClass } from '@/components/ui/field';
 
@@ -19,8 +22,6 @@ const SECTION_CLASS = 'mt-4 border-t border-border pt-4';
 /** Field labels are instrument labels; the input below stays sans. */
 const FIELD_LABEL_CLASS = 'mono-label text-text-muted';
 const FIELD_INPUT_CLASS = fieldClass('md', 'mt-1 w-full');
-/** Numeric fields hold values, so they read in the data face. */
-const NUMBER_INPUT_CLASS = `${FIELD_INPUT_CLASS} data-mono`;
 
 const TRANSITION_OPTIONS: Array<{ value: TimelineTransitionType; label: string }> = [
   { value: 'cut', label: 'Cut' },
@@ -35,13 +36,26 @@ function formatSeconds(ms: number) {
   return (ms / 1000).toFixed(ms % 1000 === 0 ? 1 : 2);
 }
 
-function parseSeconds(value: string, fallbackMs: number) {
-  const parsed = Number.parseFloat(value);
-  if (!Number.isFinite(parsed)) {
-    return fallbackMs;
-  }
-
-  return Math.max(0, Math.round(parsed * 1000));
+/** A stretch of the timeline, stored in milliseconds and edited in seconds. */
+function SecondsField({ ms, onChange, min = 0, ...props }: {
+  id?: string;
+  'data-testid'?: string;
+  ms: number;
+  min?: number;
+  onChange: (ms: number) => void;
+}) {
+  return (
+    <NumberField
+      {...props}
+      min={min}
+      step="0.1"
+      applyOnLeave
+      className="mt-1 w-full"
+      value={ms / 1000}
+      format={(seconds) => formatSeconds(Math.round(seconds * 1000))}
+      onChange={(seconds) => onChange(Math.round(seconds * 1000))}
+    />
+  );
 }
 
 function isStoryboardPlaceholderAsset(asset: MediaAsset | null | undefined) {
@@ -234,6 +248,7 @@ export function TimelineClipInspector({
       null,
     [activeTimelineRetakeTakeId, selectedRetakeTakes],
   );
+  const runningJobId = useAppStore((state) => selectRunningClipJobId(state, clip?.id));
   const [aiActionError, setAiActionError] = useState<string | null>(null);
   const [aiActionNotices, setAiActionNotices] = useState<string[]>([]);
   const [routeChoice, setRouteChoice] = useState<
@@ -279,7 +294,9 @@ export function TimelineClipInspector({
     generationBinding?.lastRunSummary?.status === 'complete'
       ? 'Last run complete'
       : generationBinding?.lastRunSummary?.status === 'failed'
-        ? 'Last run failed'
+        ? generationBinding.lastRunSummary.errorMessage === TIMELINE_CANCELLED_MESSAGE
+          ? 'Last run cancelled'
+          : 'Last run failed'
         : generationBinding?.lastRunSummary?.status === 'running'
           ? 'Generation running'
           : generationBinding?.lastRunSummary?.status === 'queued'
@@ -293,23 +310,6 @@ export function TimelineClipInspector({
     : selectedRetakeRange
       ? `Range ${formatRetakeRangeLabel(selectedRetakeRange.startMs, selectedRetakeRange.endMs)}`
       : 'No retake range selected yet. Use the timeline toolbar to mark retake in and out.';
-
-  const handleRetakeRangeTimeChange = (
-    edge: 'startMs' | 'endMs',
-    value: string,
-  ) => {
-    if (!selectedRetakeRange) {
-      return;
-    }
-
-    const parsedValue = parseSeconds(
-      value,
-      edge === 'startMs' ? selectedRetakeRange.startMs : selectedRetakeRange.endMs,
-    );
-    updateTimelineClipRetakeRange(clip.id, selectedRetakeRange.id, {
-      [edge]: parsedValue,
-    });
-  };
 
   const handleAiAction = async (
     operation: AiOperation,
@@ -459,33 +459,22 @@ export function TimelineClipInspector({
         <div className="mt-3 grid grid-cols-2 gap-3">
           <label htmlFor="timeline-clip-start" className="block">
             <span className={FIELD_LABEL_CLASS}>Start</span>
-            <input
+            <SecondsField
               id="timeline-clip-start"
               data-testid="timeline-clip-start-input"
-              type="number"
-              min={0}
-              step="0.1"
-              className={NUMBER_INPUT_CLASS}
-              value={formatSeconds(clip.startMs)}
-              onChange={(event) =>
-                moveTimelineClip(clip.id, { startMs: parseSeconds(event.target.value, clip.startMs) })
-              }
+              ms={clip.startMs}
+              onChange={(startMs) => moveTimelineClip(clip.id, { startMs })}
             />
           </label>
 
           <label htmlFor="timeline-clip-duration" className="block">
             <span className={FIELD_LABEL_CLASS}>Duration</span>
-            <input
+            <SecondsField
               id="timeline-clip-duration"
-              type="number"
               min={0.1}
-              step="0.1"
-              className={NUMBER_INPUT_CLASS}
-              value={formatSeconds(clip.durationMs)}
-              onChange={(event) =>
-                trimTimelineClip(clip.id, {
-                  endMs: clip.startMs + parseSeconds(event.target.value, clip.durationMs),
-                })
+              ms={clip.durationMs}
+              onChange={(durationMs) =>
+                trimTimelineClip(clip.id, { endMs: clip.startMs + durationMs })
               }
             />
           </label>
@@ -566,51 +555,41 @@ export function TimelineClipInspector({
           <div className="mt-3 grid grid-cols-2 gap-3">
             <label className="block">
               <span className={FIELD_LABEL_CLASS}>Gain</span>
-              <input
+              <NumberField
                 data-testid="timeline-audio-gain-input"
-                type="number"
                 min={0}
                 max={200}
                 step={5}
-                className={NUMBER_INPUT_CLASS}
+                applyOnLeave
+                className="mt-1 w-full"
                 value={Math.round(clip.gain * 100)}
-                onChange={(event) =>
-                  updateTimelineClip(clip.id, {
-                    gain: Number.parseFloat(event.target.value || '100') / 100,
-                  })
-                }
+                onChange={(percent) => updateTimelineClip(clip.id, { gain: percent / 100 })}
               />
             </label>
             <label className="block">
               <span className={FIELD_LABEL_CLASS}>Fade In</span>
-              <input
+              <NumberField
                 data-testid="timeline-audio-fade-in-input"
-                type="number"
                 min={0}
                 step={50}
-                className={NUMBER_INPUT_CLASS}
+                integer
+                applyOnLeave
+                className="mt-1 w-full"
                 value={clip.fadeInMs}
-                onChange={(event) =>
-                  updateTimelineClip(clip.id, {
-                    fadeInMs: Number.parseInt(event.target.value || '0', 10),
-                  })
-                }
+                onChange={(fadeInMs) => updateTimelineClip(clip.id, { fadeInMs })}
               />
             </label>
             <label className="block">
               <span className={FIELD_LABEL_CLASS}>Fade Out</span>
-              <input
+              <NumberField
                 data-testid="timeline-audio-fade-out-input"
-                type="number"
                 min={0}
                 step={50}
-                className={NUMBER_INPUT_CLASS}
+                integer
+                applyOnLeave
+                className="mt-1 w-full"
                 value={clip.fadeOutMs}
-                onChange={(event) =>
-                  updateTimelineClip(clip.id, {
-                    fadeOutMs: Number.parseInt(event.target.value || '0', 10),
-                  })
-                }
+                onChange={(fadeOutMs) => updateTimelineClip(clip.id, { fadeOutMs })}
               />
             </label>
           </div>
@@ -662,29 +641,21 @@ export function TimelineClipInspector({
                   ))}
                 </select>
               </label>
-              <input
+              <NumberField
                 id="timeline-transition-in-duration"
                 aria-label="Transition in duration"
                 data-testid="timeline-transition-in-duration-input"
-                type="number"
                 min={50}
                 step={50}
-                className={cn(NUMBER_INPUT_CLASS, 'mt-2')}
+                integer
+                applyOnLeave
+                className="mt-2 w-full"
                 value={clip.transitionIn?.durationMs ?? 300}
-                onChange={(event) =>
-                  setTimelineClipTransition(
-                    clip.id,
-                    'in',
-                    clip.transitionIn
-                      ? {
-                          ...clip.transitionIn,
-                          durationMs: Number.parseInt(event.target.value || '300', 10),
-                        }
-                      : {
-                          type: 'fade',
-                          durationMs: Number.parseInt(event.target.value || '300', 10),
-                        },
-                  )
+                onChange={(durationMs) =>
+                  setTimelineClipTransition(clip.id, 'in', {
+                    ...(clip.transitionIn ?? { type: 'fade' }),
+                    durationMs,
+                  })
                 }
               />
             </div>
@@ -716,28 +687,20 @@ export function TimelineClipInspector({
                   ))}
                 </select>
               </label>
-              <input
+              <NumberField
                 id="timeline-transition-out-duration"
                 aria-label="Transition out duration"
-                type="number"
                 min={50}
                 step={50}
-                className={cn(NUMBER_INPUT_CLASS, 'mt-2')}
+                integer
+                applyOnLeave
+                className="mt-2 w-full"
                 value={clip.transitionOut?.durationMs ?? 300}
-                onChange={(event) =>
-                  setTimelineClipTransition(
-                    clip.id,
-                    'out',
-                    clip.transitionOut
-                      ? {
-                          ...clip.transitionOut,
-                          durationMs: Number.parseInt(event.target.value || '300', 10),
-                        }
-                      : {
-                          type: 'fade',
-                          durationMs: Number.parseInt(event.target.value || '300', 10),
-                        },
-                  )
+                onChange={(durationMs) =>
+                  setTimelineClipTransition(clip.id, 'out', {
+                    ...(clip.transitionOut ?? { type: 'fade' }),
+                    durationMs,
+                  })
                 }
               />
             </div>
@@ -829,26 +792,22 @@ export function TimelineClipInspector({
                 <div className="mt-3 grid grid-cols-2 gap-3">
                   <label className="block">
                     <span className={FIELD_LABEL_CLASS}>Retake In</span>
-                    <input
+                    <SecondsField
                       data-testid="timeline-retake-start-input"
-                      type="number"
-                      min={0}
-                      step="0.1"
-                      className={NUMBER_INPUT_CLASS}
-                      value={formatSeconds(selectedRetakeRange.startMs)}
-                      onChange={(event) => handleRetakeRangeTimeChange('startMs', event.target.value)}
+                      ms={selectedRetakeRange.startMs}
+                      onChange={(startMs) =>
+                        updateTimelineClipRetakeRange(clip.id, selectedRetakeRange.id, { startMs })
+                      }
                     />
                   </label>
                   <label className="block">
                     <span className={FIELD_LABEL_CLASS}>Retake Out</span>
-                    <input
+                    <SecondsField
                       data-testid="timeline-retake-end-input"
-                      type="number"
-                      min={0}
-                      step="0.1"
-                      className={NUMBER_INPUT_CLASS}
-                      value={formatSeconds(selectedRetakeRange.endMs)}
-                      onChange={(event) => handleRetakeRangeTimeChange('endMs', event.target.value)}
+                      ms={selectedRetakeRange.endMs}
+                      onChange={(endMs) =>
+                        updateTimelineClipRetakeRange(clip.id, selectedRetakeRange.id, { endMs })
+                      }
                     />
                   </label>
                 </div>
@@ -1033,6 +992,7 @@ export function TimelineClipInspector({
               <h3 className="type-section">AI Clip Actions</h3>
               <p className="mt-1 type-caption">{lastRunLabel}</p>
             </div>
+            {runningJobId ? <CancelJobButton jobId={runningJobId} data-testid="timeline-ai-cancel" /> : null}
             {generationBinding ? (
               <span className="flex-shrink-0 rounded-full border border-border bg-surface px-2 py-1 mono-label text-text-muted">
                 {generationBinding.generationType}

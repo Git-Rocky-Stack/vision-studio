@@ -8,9 +8,19 @@
 
 A professional AI-powered desktop application for image and video generation, free and open source under the [MIT license](LICENSE). No cloud required - generation runs locally on your own GPU by default, and the hosted OpenRouter and Hugging Face routes are opt-in, with your own key. No subscription.
 
-> **Current release: v4.0.4** - see [What's New](#whats-new) and the [release notes](docs/release-notes/v4.0.4.md); features below marked *(4.0.1)* arrived with that version. Download at **[vision-studio-x.com/download](https://vision-studio-x.com/download)**.
+> **Current release: v4.0.5** - see [What's New](#whats-new) and the [release notes](docs/release-notes/v4.0.5.md); features below marked *(4.0.1)* arrived with that version. Download at **[vision-studio-x.com/download](https://vision-studio-x.com/download)**.
 
 ## What's New
+
+### New in 4.0.5
+
+- **ComfyUI works** - images, FLUX, video and your own graphs run on your ComfyUI server. It refused every job before, and the built-in engine ran them instead
+- **Your own model files run** - checkpoints and LoRAs from a linked folder or from Discover are recognized by what is in the file
+- **SD 1.5 LoRAs on NVIDIA cards** - every run with one failed before
+- **Edits are kept** - AI tools and Crop include canvas work you have not saved, and never overwrite newer changes
+- **Cancel you can trust** - it says when a job could not be stopped, and keeps a picture that had already finished
+- **Timeline** - audio fades are heard, and a clip of an imported file is as long as the file
+- **Settings stay** - Performance and Batch settings are kept, and number fields take what you type
 
 ### New in 4.0.4
 
@@ -54,7 +64,7 @@ A professional AI-powered desktop application for image and video generation, fr
 - **RTX 50-series support** - PyTorch 2.14 on CUDA 13.2, for RTX 20 / GTX 16 cards and newer
 - **Jobs that survive a restart** - generation jobs outlive a backend restart, and a crashed backend restarts itself
 
-Full details: [4.0.4 notes](docs/release-notes/v4.0.4.md), [4.0.3 notes](docs/release-notes/v4.0.3.md), [4.0.2 notes](docs/release-notes/v4.0.2.md), [4.0.1 notes](docs/release-notes/v4.0.1.md), [3.5.0 notes](docs/release-notes/v3.5.0.md) and the [changelog](CHANGELOG.md).
+Full details: [4.0.5 notes](docs/release-notes/v4.0.5.md), [4.0.4 notes](docs/release-notes/v4.0.4.md), [4.0.3 notes](docs/release-notes/v4.0.3.md), [4.0.2 notes](docs/release-notes/v4.0.2.md), [4.0.1 notes](docs/release-notes/v4.0.1.md), [3.5.0 notes](docs/release-notes/v3.5.0.md) and the [changelog](CHANGELOG.md).
 
 ## Screenshots
 
@@ -132,7 +142,7 @@ Full details: [4.0.4 notes](docs/release-notes/v4.0.4.md), [4.0.3 notes](docs/re
 - **AI Director** - retrieval-augmented context drawn from your own prompt history and assets, sent with prompt tools routed to OpenRouter or Hugging Face
 - **GPU Acceleration** - per-optimization Performance panel (SDPA, channels-last, torch.compile, attention slicing, int8/fp8 quantization, and TensorRT - bundled on Windows/Linux, enabled per model family once that family passes the TensorRT correctness sweep) tuned to your hardware
 - **Batch Generation** - queue a list of prompts at once, one job per prompt, with one-click prompt variations
-- **Project Templates** - eight starting points (YouTube thumbnail, TikTok/Reels, Instagram post, stories, cinematic wide, product showcase, AI portrait, and 4K wallpaper) that set the model, prompt scaffold, steps and CFG for a new project
+- **Project Templates** - eight starting points (YouTube thumbnail, TikTok/Reels, Instagram post, stories, cinematic wide, product showcase, AI portrait, and 4K wallpaper) that set the model, size, prompt scaffold, steps and CFG for a new project
 - **Private by Default** - generation runs on your machine and every route starts on Local; no telemetry or analytics. The app goes online for model searches and downloads you start, an automatic update check (Windows and Linux; the macOS updater is off), and any cloud route you configure
 
 ## Quick Start (End Users)
@@ -195,7 +205,9 @@ npm install
 # Build the native backend bundle (heavy-by-design; ~30-60 min)
 npm run build:backend
 
-# Package the full app
+# Fetch the step-preview decoders, build the frontend, then package
+node scripts/fetch-preview-decoders.cjs
+npm run build
 npm run package:win    # macOS/Linux are built in CI (PyInstaller can't cross-compile)
 ```
 
@@ -252,8 +264,9 @@ release build runs.
 Vision Studio can hand work to a ComfyUI server you already run:
 
 1. Install [ComfyUI](https://github.com/comfyanonymous/ComfyUI) separately and start it
-2. Start Vision Studio. At startup the backend connects to `http://127.0.0.1:8188`,
-   or to the address in the `COMFYUI_URL` environment variable (no `.env` file is read)
+2. Start Vision Studio. The backend connects to `http://127.0.0.1:8188`, or to the
+   address in the `COMFYUI_URL` environment variable (no `.env` file is read), at
+   startup or before a later job
 3. While connected, plain image jobs and Stable Video Diffusion image-to-video
    jobs run on ComfyUI; text-to-video jobs, other video models, jobs with LoRAs,
    and image jobs with ControlNet, reference, inpaint or other canvas layers stay
@@ -261,13 +274,12 @@ Vision Studio can hand work to a ComfyUI server you already run:
 
 The hand-off maps each model to a fixed checkpoint file name (for example
 `flux1-dev.safetensors`) and each scheduler to the matching ComfyUI sampler; a
-model or scheduler with no mapping, such as an imported checkpoint, runs on the
-built-in engine instead. An image-to-video job there runs ComfyUI's SVD-XT
-workflow (14 frames), which does not receive the prompt or duration. (In 3.5.0
-and earlier the hand-off ran an unmapped model as FLUX.1 [dev], dropped LoRAs,
-and ran SVD-XT whatever video model was chosen; versions before 3.5.0 also sent
-text-to-video jobs there, where they failed for want of an input image.) Start
-Vision Studio without ComfyUI running to keep every job on the built-in engine.
+model or scheduler with no mapping, such as an imported checkpoint, and a job
+ComfyUI cannot finish run on the built-in engine instead. An image-to-video job there runs ComfyUI's SVD-XT
+workflow (14 frames), which does not receive the prompt or duration. (Up to 4.0.4
+ComfyUI refused every job the app sent, so they all ran on the built-in engine.)
+Keep ComfyUI closed while Vision Studio runs to keep every job
+on the built-in engine.
 
 ## Bundling the Python Backend
 
@@ -277,9 +289,10 @@ there is no slim or "download on first run" variant. Model *weights* are the onl
 thing fetched later, through the consent-gated in-app Foundry.
 
 ```bash
-npm run build:backend   # PyInstaller bundle -> resources/ (only if backend/ changed)
-npm run build           # frontend -> dist/
-npm run package:win     # nsis-web installer + portable zip
+npm run build:backend                     # PyInstaller bundle -> resources/ (only if backend/ changed)
+node scripts/fetch-preview-decoders.cjs   # step-preview decoders -> resources/ (keeps files already there)
+npm run build                             # frontend -> dist/
+npm run package:win                       # nsis-web installer + portable zip
 ```
 
 See [BUNDLING.md](BUNDLING.md) for how the bundle is produced and
@@ -428,7 +441,7 @@ covers the rest, including where the logs are.
 - Reduce image resolution
 - Close other GPU apps
 - Use smaller models (SD 1.5 instead of FLUX); the Foundry shows how each model fits your GPU
-- The engine already retries a model load that runs out of memory, stepping down through fp16, CPU offload, VAE tiling and maximum attention slicing before it gives up
+- The engine already retries a model load that runs out of memory, first with CPU offload and then with VAE tiling, before it gives up
 
 ### Slow generation
 - Check GPU is detected in **Settings > AI & Models**

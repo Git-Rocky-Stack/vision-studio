@@ -1,0 +1,295 @@
+{
+  "comfyui_version": "0.50.0",
+  "nodes": {
+    "CheckpointLoaderSimple": {
+      "required": {
+        "ckpt_name": {
+          "type": "COMBO"
+        }
+      },
+      "optional": [],
+      "output": [
+        "MODEL",
+        "CLIP",
+        "VAE"
+      ]
+    },
+    "CLIPTextEncode": {
+      "required": {
+        "text": {
+          "type": "STRING"
+        },
+        "clip": {
+          "type": "CLIP"
+        }
+      },
+      "optional": [],
+      "output": [
+        "CONDITIONING"
+      ]
+    },
+    "EmptyLatentImage": {
+      "required": {
+        "width": {
+          "type": "INT"
+        },
+        "height": {
+          "type": "INT"
+        },
+        "batch_size": {
+          "type": "INT"
+        }
+      },
+      "optional": [],
+      "output": [
+        "LATENT"
+      ]
+    },
+    "KSampler": {
+      "required": {
+        "model": {
+          "type": "MODEL"
+        },
+        "seed": {
+          "type": "INT"
+        },
+        "steps": {
+          "type": "INT"
+        },
+        "cfg": {
+          "type": "FLOAT"
+        },
+        "sampler_name": {
+          "type": "COMBO",
+          "options": [
+            "euler",
+            "euler_cfg_pp",
+            "euler_ancestral",
+            "euler_ancestral_cfg_pp",
+            "heun",
+            "heunpp2",
+            "exp_heun_2_x0",
+            "exp_heun_2_x0_sde",
+            "dpm_2",
+            "dpm_2_ancestral",
+            "lms",
+            "ab3",
+            "dpm_fast",
+            "dpm_adaptive",
+            "dpmpp_2s_ancestral",
+            "dpmpp_2s_ancestral_cfg_pp",
+            "dpmpp_sde",
+            "dpmpp_sde_gpu",
+            "dpmpp_2m",
+            "dpmpp_2m_cfg_pp",
+            "dpmpp_2m_sde",
+            "dpmpp_2m_sde_gpu",
+            "dpmpp_2m_sde_heun",
+            "dpmpp_2m_sde_heun_gpu",
+            "dpmpp_3m_sde",
+            "dpmpp_3m_sde_gpu",
+            "ddpm",
+            "lcm",
+            "ipndm",
+            "ipndm_v",
+            "deis",
+            "cfgpp_ud10_ab",
+            "res_multistep",
+            "res_multistep_cfg_pp",
+            "res_multistep_ancestral",
+            "res_multistep_ancestral_cfg_pp",
+            "gradient_estimation",
+            "gradient_estimation_cfg_pp",
+            "er_sde",
+            "seeds_2",
+            "seeds_3",
+            "sa_solver",
+            "sa_solver_pece",
+            "ddim",
+            "uni_pc",
+            "uni_pc_bh2"
+          ]
+        },
+        "scheduler": {
+          "type": "COMBO",
+          "options": [
+            "simple",
+            "sgm_uniform",
+            "karras",
+            "exponential",
+            "ddim_uniform",
+            "beta",
+            "normal",
+            "linear_quadratic",
+            "kl_optimal"
+          ]
+        },
+        "positive": {
+          "type": "CONDITIONING"
+        },
+        "negative": {
+          "type": "CONDITIONING"
+        },
+        "latent_image": {
+          "type": "LATENT"
+        },
+        "denoise": {
+          "type": "FLOAT"
+        }
+      },
+      "optional": [],
+      "output": [
+        "LATENT"
+      ]
+    },
+    "VAEDecode": {
+      "required": {
+        "samples": {
+          "type": "LATENT"
+        },
+        "vae": {
+          "type": "VAE"
+        }
+      },
+      "optional": [],
+      "output": [
+        "IMAGE"
+      ]
+    },
+    "SaveImage": {
+      "required": {
+        "images": {
+          "type": "IMAGE"
+        },
+        "filename_prefix": {
+          "type": "STRING"
+        }
+      },
+      "optional": [],
+      "output": [
+        "IMAGE"
+      ]
+    },
+    "FluxGuidance": {
+      "required": {
+        "conditioning": {
+          "type": "CONDITIONING"
+        },
+        "guidance": {
+          "type": "FLOAT"
+        }
+      },
+      "optional": [],
+      "output": [
+        "CONDITIONING"
+      ]
+    },
+    "ImageOnlyCheckpointLoader": {
+      "required": {
+        "ckpt_name": {
+          "type": "COMBO"
+        }
+      },
+      "optional": [],
+      "output": [
+        "MODEL",
+        "CLIP_VISION",
+        "VAE"
+      ]
+    },
+    "LoadImage": {
+      "required": {
+        "image": {
+          "type": "COMBO"
+        }
+      },
+      "optional": [],
+      "output": [
+        "IMAGE",
+        "MASK"
+      ]
+    },
+    "SVD_img2vid_Conditioning": {
+      "required": {
+        "clip_vision": {
+          "type": "CLIP_VISION"
+        },
+        "init_image": {
+          "type": "IMAGE"
+        },
+        "vae": {
+          "type": "VAE"
+        },
+        "width": {
+          "type": "INT"
+        },
+        "height": {
+          "type": "INT"
+        },
+        "video_frames": {
+          "type": "INT"
+        },
+        "motion_bucket_id": {
+          "type": "INT"
+        },
+        "fps": {
+          "type": "INT"
+        },
+        "augmentation_level": {
+          "type": "FLOAT"
+        }
+      },
+      "optional": [],
+      "output": [
+        "CONDITIONING",
+        "CONDITIONING",
+        "LATENT"
+      ]
+    },
+    "VideoLinearCFGGuidance": {
+      "required": {
+        "model": {
+          "type": "MODEL"
+        },
+        "min_cfg": {
+          "type": "FLOAT"
+        }
+      },
+      "optional": [],
+      "output": [
+        "MODEL"
+      ]
+    },
+    "SaveAnimatedWEBP": {
+      "required": {
+        "images": {
+          "type": "IMAGE"
+        },
+        "filename_prefix": {
+          "type": "STRING"
+        },
+        "fps": {
+          "type": "FLOAT"
+        },
+        "lossless": {
+          "type": "BOOLEAN"
+        },
+        "quality": {
+          "type": "INT"
+        },
+        "method": {
+          "type": "COMBO",
+          "options": [
+            "default",
+            "fastest",
+            "slowest"
+          ]
+        }
+      },
+      "optional": [],
+      "output": [
+        "IMAGE"
+      ]
+    }
+  }
+}

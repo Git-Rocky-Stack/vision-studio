@@ -4,7 +4,7 @@ FastAPI server for AI image and video generation
 """
 
 import sys
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Optional, Tuple
 
 
 def make_console_streams_safe() -> None:
@@ -77,20 +77,22 @@ from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
-from PIL import Image, ImageChops
-from pydantic import BaseModel, Field, field_validator
+from PIL import Image, ImageChops, ImageOps, ImageSequence
+from pydantic import BaseModel, Field, field_validator, model_validator
 from slowapi.errors import RateLimitExceeded
 
 from version import APP_VERSION
 from utils.job_manager import JobManager, JobStatus, GenerationJob, GenerationCancelled
 from utils.logging_config import setup_logging, get_logger
 from utils.comfy_workflows import (
+    SVD_CHECKPOINT,
     build_image_workflow,
     build_video_workflow,
+    comfy_checkpoint_for,
     comfy_image_unsupported_reason,
     comfy_video_unsupported_reason,
 )
-from utils.direct_video_generator import VIDEO_MACRO_BLOCK_SIZE, DirectVideoGenerator
+from utils.direct_video_generator import VIDEO_MACRO_BLOCK_SIZE, DirectVideoGenerator, build_video_result
 from utils.model_manager import ModelManager
 from utils.direct_generator import DirectGenerator, ModelLoadRefusedError, is_supported_scheduler
 from utils.device import process_reserved_vram_bytes, resident_ram_bytes
@@ -99,7 +101,7 @@ from foundry.accelerator import (
     AccelerationSettingsRequest,
     acceleration_feature_availability,
 )
-from utils.image_ops import apply_crop_and_transform
+from utils.image_ops import apply_crop_and_transform, open_upright
 from utils.prompt_service import enhance_prompt
 from utils.refusals import refusal, refusal_from
 from db.migrate import MigrationError, run_migrations
@@ -166,19 +168,20 @@ from guided.passes import GuidedValidationError, resolve_guided_pass
 from preview.step_preview import step_preview_service
 
 try:
-    from utils.comfy_client import ComfyUIClient, VIDEO_PROMPT_TIMEOUT_SECONDS
+    from utils.comfy_client import ComfyPromptFailed, ComfyUIClient, VIDEO_PROMPT_TIMEOUT_SECONDS
     COMFY_CLIENT_IMPORT_ERROR: Optional[Exception] = None
 except Exception as import_error:
-    ComfyUIClient = None  # type: ignore[assignment]
+    ComfyPromptFailed = ComfyUIClient = None  # type: ignore[assignment,misc]
     VIDEO_PROMPT_TIMEOUT_SECONDS = 1800
     COMFY_CLIENT_IMPORT_ERROR = import_error
 
 
 class ComfyQueueError(RuntimeError):
-    """ComfyUI did not accept a job (unreachable or refused before queueing).
+    """ComfyUI did not deliver a job, so it runs on the built-in engine instead.
 
-    Nothing ran on ComfyUI, so the job falls back to the direct GPU path.
-    Failures AFTER a prompt was queued are real job failures, never this.
+    It was unreachable, cannot run the request as asked, refused the workflow,
+    failed in one of its nodes (a checkpoint without text encoders, say) or
+    went away mid-run. A cancel and a timeout end the job.
     """
 
 
@@ -293,7 +296,16 @@ def _index_library() -> None:
         logger.warning("Library index failed: %s", exc)
 
 
-download_manager.on_installed = _index_library
+def _model_installed(model_id: str) -> None:
+    """Index a finished download. A model found in Discover first leaves its
+    name and repository with the index: its files alone do not carry them."""
+    record = model_registry.get_record(model_id)
+    if record is not None and model_registry.is_transient(model_id):
+        index_service.note_acquired(record, download_manager.install_path(record))
+    _index_library()
+
+
+download_manager.on_installed = _model_installed
 
 
 def _allowed_media_roots() -> List[str]:
@@ -873,11 +885,18 @@ def video_job_params(request: "VideoGenerationRequest") -> Dict[str, Any]:
     return params
 
 
+MAX_VIDEO_EDGE = 1920
+MAX_VIDEO_PIXELS = 1920 * 1080
+
+
 class VideoGenerationRequest(BaseModel):
     prompt: str = Field(..., max_length=MAX_PROMPT_LENGTH, description="Prompt for video generation")
+    negative_prompt: str = Field(
+        default="", max_length=MAX_PROMPT_LENGTH,
+        description="What to keep out of the clip; empty uses the engine's own (SVD reads no text)")
     image_path: Optional[str] = Field(default=None, description="Optional input image")
-    width: int = Field(default=1024, ge=256, le=1920, description="Snapped down to a multiple of 8")
-    height: int = Field(default=576, ge=256, le=1080, description="Snapped down to a multiple of 8")
+    width: int = Field(default=1024, ge=256, le=MAX_VIDEO_EDGE, description="Snapped down to a multiple of 8")
+    height: int = Field(default=576, ge=256, le=MAX_VIDEO_EDGE, description="Snapped down to a multiple of 8")
     fps: int = Field(default=24, ge=12, le=60)
     duration: int = Field(default=5, ge=1, le=10, description="Duration in seconds")
     steps: int = Field(default=25, ge=1, le=100)
@@ -891,6 +910,12 @@ class VideoGenerationRequest(BaseModel):
     @classmethod
     def _snap_dimension(cls, value: int) -> int:
         return snap_to_multiple_of_8(value)
+
+    @model_validator(mode="after")
+    def _within_full_hd(self) -> "VideoGenerationRequest":
+        if self.width * self.height > MAX_VIDEO_PIXELS:
+            raise ValueError("A clip can be at most 1920 x 1080 pixels, in either direction.")
+        return self
 
 
 class JobResponse(BaseModel):
@@ -1235,41 +1260,19 @@ def model_to_dict(model: BaseModel) -> Dict[str, Any]:
 
 
 def extract_video_frame_file(source_path: str, output_path: str, time_ms: int = 0) -> Dict[str, Any]:
-    reader = imageio.get_reader(source_path)
-
+    source = TimelineVideoSource(source_path)
     try:
-        metadata = reader.get_meta_data() or {}
-        fps_value = metadata.get("fps")
-        fps = float(fps_value) if isinstance(fps_value, (int, float)) and fps_value > 0 else None
-        frame_index = max(0, round((time_ms / 1000.0) * fps)) if fps else 0
-
-        frame_count_value = metadata.get("nframes")
-        if isinstance(frame_count_value, int) and frame_count_value > 0:
-            frame_index = min(frame_index, frame_count_value - 1)
-
-        try:
-            frame = reader.get_data(frame_index)
-        except Exception:
-            fallback_index = (
-                max(0, frame_count_value - 1)
-                if isinstance(frame_count_value, int) and frame_count_value > 0
-                else 0
-            )
-            frame = reader.get_data(fallback_index)
-            frame_index = fallback_index
-
-        image = Image.fromarray(frame)
+        image = source.frame_at(time_ms).convert("RGB")
         image.save(output_path, "PNG")
-
         return {
             "output_path": output_path,
             "width": image.width,
             "height": image.height,
-            "time_ms": int(round((frame_index / fps) * 1000)) if fps else int(time_ms),
-            "frame_index": int(frame_index),
+            "time_ms": round(source.frame_index / source.fps * 1000) if source.fps else int(time_ms),
+            "frame_index": source.frame_index,
         }
     finally:
-        reader.close()
+        source.close()
 
 
 def normalize_local_path(file_path: str) -> str:
@@ -1377,8 +1380,8 @@ def resolve_timeline_media_paths(export_request: "TimelineExportRequest") -> "Ti
 
 def fit_media_to_canvas(source_image: Image.Image, width: int, height: int, opacity: float) -> Image.Image:
     canvas = Image.new("RGBA", (width, height), (0, 0, 0, 0))
-    image = source_image.convert("RGBA")
-    image.thumbnail((width, height), Image.Resampling.LANCZOS)
+    # Grown or shrunk to touch the frame, as the playback preview shows it.
+    image = ImageOps.contain(source_image.convert("RGBA"), (width, height), Image.Resampling.LANCZOS)
 
     if opacity < 1.0:
         alpha = image.getchannel("A")
@@ -1438,38 +1441,53 @@ class TimelineVideoSource:
     """
 
     def __init__(self, source_path: str, reader_factory: Callable[[str], Any] = imageio.get_reader):
-        self._reader = reader_factory(source_path)
-        metadata = self._reader.get_meta_data() or {}
-        fps_value = metadata.get("fps")
-        self._fps = float(fps_value) if isinstance(fps_value, (int, float)) and fps_value > 0 else None
-        frame_count_value = metadata.get("nframes")
-        self._frame_count = (
-            frame_count_value
-            if isinstance(frame_count_value, int) and frame_count_value > 0
-            else None
-        )
+        self._open = lambda: reader_factory(source_path)
+        self._reader = self._open()
+        fps = (self._reader.get_meta_data() or {}).get("fps")
+        self.fps = float(fps) if isinstance(fps, (int, float)) and fps > 0 else None
+        # The frame held in memory, and its index.
+        self.frame_index = 0
+        self._frame: Optional[Image.Image] = None
+        # The clip's last frame, known once a read went past it.
         self._last_index: Optional[int] = None
-        self._last_frame: Optional[Image.Image] = None
-
-    def _index_for(self, time_ms: int) -> int:
-        frame_index = max(0, round((time_ms / 1000.0) * self._fps)) if self._fps else 0
-        if self._frame_count is not None:
-            frame_index = min(frame_index, self._frame_count - 1)
-        return frame_index
 
     def frame_at(self, time_ms: int) -> Image.Image:
-        frame_index = self._index_for(time_ms)
-        if frame_index != self._last_index or self._last_frame is None:
+        """The frame shown at ``time_ms``; past the end, the clip's last one."""
+        index = max(0, round((time_ms / 1000.0) * self.fps)) if self.fps else 0
+        if self._last_index is not None:
+            index = min(index, self._last_index)
+        if index != self.frame_index or self._frame is None:
             try:
-                frame = self._reader.get_data(frame_index)
-            except Exception:
-                # Past the real end (nframes is an estimate for some
-                # containers): hold the last frame that exists.
-                fallback_index = self._frame_count - 1 if self._frame_count else 0
-                frame = self._reader.get_data(fallback_index)
-            self._last_index = frame_index
-            self._last_frame = Image.fromarray(frame).convert("RGBA")
-        return self._last_frame.copy()
+                frame = self._reader.get_data(index)
+            except Exception as error:  # noqa: BLE001 - past the end, or a damaged frame
+                frame, index = self._frame_before(index, error)
+            self.frame_index = index
+            self._frame = Image.fromarray(frame).convert("RGBA")
+        return self._frame.copy()
+
+    def _frame_before(self, index: int, error: Exception) -> Tuple[Any, int]:
+        """(the last readable frame before ``index``, its index).
+
+        The reader does not know a clip's length up front (nframes is infinite),
+        so the frames are counted only once a read fails. A failed read leaves
+        its decoder stopped, so this needs a new one. Seeking straight to the
+        last frame can land behind it: start a little earlier and read on.
+        """
+        self.close()
+        self._reader = self._open()
+        count = self._reader.count_frames()
+        last = min(index, count) - 1
+        found = None
+        for candidate in range(max(last - 5, 0), last + 1):
+            try:
+                found = self._reader.get_data(candidate), candidate
+            except Exception:  # noqa: BLE001 - the one before it was the last
+                break
+        if found is None:
+            raise error
+        if index >= count:
+            self._last_index = found[1]
+        return found
 
     def close(self) -> None:
         try:
@@ -1536,8 +1554,7 @@ def render_timeline_export_frame(
         if layer.media_type == "image":
             cached_image = reusable_image_cache.get(source_path)
             if cached_image is None:
-                with Image.open(source_path) as opened_image:
-                    cached_image = opened_image.convert("RGBA")
+                cached_image = open_upright(source_path).convert("RGBA")
                 reusable_image_cache[source_path] = cached_image
             source_image = cached_image.copy()
         elif video_sources is not None:
@@ -1708,8 +1725,11 @@ def mux_timeline_audio_file(
             f"[{index}:a]"
             f"atrim=start={start_seconds:.6f}:duration={duration_seconds:.6f},"
             f"asetpts=PTS-STARTPTS,"
-            f"volume={volume_expression},"
-            f"adelay={delay_ms}"
+            # eval=frame: the fades are a function of time, and the default
+            # works the volume out once, before the first sample.
+            f"volume={volume_expression}:eval=frame,"
+            # all=1: a bare delay moves the first channel only.
+            f"adelay={delay_ms}:all=1"
             f"[{label}]"
         )
 
@@ -2263,11 +2283,9 @@ async def process_image_generation(job_id: str, request: ImageGenerationRequest)
             try:
                 result = await generate_with_comfyui(job_id, request)
             except ComfyQueueError as exc:
-                # ComfyUI went away between the connected check and the
-                # queue call: nothing ran there, so the job runs here instead.
                 if not direct_generator:
                     raise
-                logger.warning(f"[Job {job_id}] ComfyUI did not take the job ({exc}); using direct generator")
+                logger.warning(f"[Job {job_id}] ComfyUI did not deliver the job ({exc}); using direct generator")
                 result = await generate_direct(job_id, request)
         else:
             logger.info(f"[Job {job_id}] ComfyUI not connected, using direct generator. comfy_client={comfy_client is not None}")
@@ -2333,6 +2351,32 @@ def _remove_empty_job_dir(job_id: str) -> None:
         pass
 
 
+async def _require_comfy_checkpoint(name: str) -> None:
+    """Stop before queueing when ComfyUI has no such checkpoint. A list that
+    cannot be read decides nothing: ComfyUI answers for itself when it queues."""
+    list_names = getattr(comfy_client, "get_checkpoint_names", None)
+    if list_names is None:  # minimal test doubles
+        return
+    try:
+        names = await list_names()
+    except Exception as exc:  # noqa: BLE001
+        logger.info("Could not read ComfyUI's checkpoint list: %s", exc)
+        return
+    if names and name not in names:
+        raise ComfyQueueError(f"ComfyUI has no checkpoint named {name}.")
+
+
+async def _comfy_outputs(prompt_id: str, **kwargs) -> List[Dict[str, str]]:
+    """The outputs of a queued prompt, or ComfyQueueError when ComfyUI could
+    not finish it."""
+    try:
+        return await comfy_client.wait_for_prompt_completion(prompt_id, **kwargs)
+    except (GenerationCancelled, TimeoutError):
+        raise
+    except Exception as exc:  # noqa: BLE001 - a failed node or a lost connection
+        raise ComfyQueueError(str(exc) or type(exc).__name__) from exc
+
+
 async def generate_with_comfyui(job_id: str, request: ImageGenerationRequest) -> Dict:
     """Generate image using ComfyUI"""
     if not comfy_client:
@@ -2344,6 +2388,7 @@ async def generate_with_comfyui(job_id: str, request: ImageGenerationRequest) ->
         request.model, request.scheduler, bool(request.loras), clip_skip=request.clip_skip)
     if unsupported is not None:
         raise ComfyQueueError(unsupported)
+    await _require_comfy_checkpoint(comfy_checkpoint_for(request.model))
 
     workflow, resolved_seed = build_image_workflow(
         model=request.model,
@@ -2365,7 +2410,7 @@ async def generate_with_comfyui(job_id: str, request: ImageGenerationRequest) ->
         raise ComfyQueueError(str(exc) or type(exc).__name__) from exc
     logger.info(f"[Job {job_id}] Prompt queued, prompt_id={prompt_id}")
     job_manager.update_job(job_id, progress=10.0)
-    outputs = await comfy_client.wait_for_prompt_completion(
+    outputs = await _comfy_outputs(
         prompt_id,
         progress_callback=lambda progress: job_manager.update_job(job_id, progress=progress),
         should_cancel=lambda: job_manager.is_cancelled(job_id),
@@ -2404,9 +2449,23 @@ def _write_data_url_image(data_url: str, target_dir: Path) -> str:
     _, _, encoded = data_url.partition(",")
     target_dir.mkdir(parents=True, exist_ok=True)
     target = target_dir / "input.png"
-    with Image.open(BytesIO(base64.b64decode(encoded))) as image:
-        image.save(target, "PNG")
+    open_upright(BytesIO(base64.b64decode(encoded))).save(target, "PNG")
     return str(target).replace("\\", "/")
+
+
+def _save_comfy_clip(data: bytes, target: Path, fps: int) -> int:
+    """ComfyUI's animated WebP as the MP4 the app plays, edits and exports.
+    Returns the number of frames."""
+    with Image.open(BytesIO(data), formats=("WEBP",)) as clip:
+        writer = imageio.get_writer(str(target), fps=fps, macro_block_size=VIDEO_MACRO_BLOCK_SIZE)
+        try:
+            count = 0
+            for frame in ImageSequence.Iterator(clip):
+                writer.append_data(np.asarray(frame.convert("RGB")))
+                count += 1
+        finally:
+            writer.close()
+    return count
 
 
 async def generate_video_with_comfyui(job_id: str, request: VideoGenerationRequest) -> Dict:
@@ -2418,6 +2477,7 @@ async def generate_video_with_comfyui(job_id: str, request: VideoGenerationReque
     unsupported = comfy_video_unsupported_reason(request.model, bool(request.loras))
     if unsupported is not None:
         raise ComfyQueueError(unsupported)
+    await _require_comfy_checkpoint(SVD_CHECKPOINT)
 
     try:
         image_filename = ""
@@ -2428,7 +2488,10 @@ async def generate_video_with_comfyui(job_id: str, request: VideoGenerationReque
                 # the job's own output folder (off the loop) first.
                 upload_path = await asyncio.to_thread(
                     _write_data_url_image, upload_path, Path(OUTPUT_DIR) / job_id)
-            image_filename = await comfy_client.upload_image(upload_path)
+            # ComfyUI keeps uploads in one folder and replaces a file of the
+            # same name: each job uses its own, or two queued clips share a frame.
+            image_filename = await comfy_client.upload_image(
+                upload_path, name=f"vision_studio_{job_id}{Path(upload_path).suffix or '.png'}")
     except Exception as exc:  # noqa: BLE001 - classified for the direct fallback
         raise ComfyQueueError(str(exc) or type(exc).__name__) from exc
 
@@ -2449,7 +2512,7 @@ async def generate_video_with_comfyui(job_id: str, request: VideoGenerationReque
     except Exception as exc:  # noqa: BLE001 - classified for the direct fallback
         raise ComfyQueueError(str(exc) or type(exc).__name__) from exc
     job_manager.update_job(job_id, progress=10.0)
-    outputs = await comfy_client.wait_for_prompt_completion(
+    outputs = await _comfy_outputs(
         prompt_id,
         # Video prompts run for minutes: the image budget would time out a
         # healthy clip.
@@ -2461,18 +2524,18 @@ async def generate_video_with_comfyui(job_id: str, request: VideoGenerationReque
 
     output_dir = Path(OUTPUT_DIR) / job_id
     output_dir.mkdir(parents=True, exist_ok=True)
-    saved: List[str] = []
-    for index, output in enumerate(outputs, start=1):
-        data = await comfy_client.get_image(
-            output["filename"], output.get("subfolder", ""), output.get("type", "output")
-        )
-        extension = Path(output["filename"]).suffix or ".webp"
-        local_name = f"video_{index:03d}{extension}"
-        # Video files are tens of MB: write off the event loop (B11).
-        await asyncio.to_thread((output_dir / local_name).write_bytes, data)
-        saved.append(f"/outputs/{job_id}/{local_name}")
-
-    return {"videos": saved, "seed": resolved_seed, "prompt": request.prompt, "model": request.model}
+    output = outputs[0]
+    data = await comfy_client.get_image(
+        output["filename"], output.get("subfolder", ""), output.get("type", "output"))
+    # Encoding takes seconds: off the event loop (B11).
+    frames = await asyncio.to_thread(_save_comfy_clip, data, output_dir / "video.mp4", request.fps)
+    return {
+        **build_video_result(
+            job_id=job_id, relative_video_path=f"/outputs/{job_id}/video.mp4", frame_count=frames,
+            fps=request.fps, duration=round(frames / request.fps, 3),
+            requested_duration=request.duration, seed=resolved_seed),
+        "prompt": request.prompt, "model": request.model,
+    }
 
 
 def _acceleration_settings_for(requested: Optional[AccelerationSettingsRequest]):
@@ -2530,8 +2593,9 @@ async def generate_video(
     ### Request Body
     - `prompt`: Text description of the video to generate (required)
     - `image_path`: Optional input image for image-to-video (default: null)
-    - `width`: Video width in pixels (256-1920, default: 1024)
-    - `height`: Video height in pixels (256-1080, default: 576)
+    - `negative_prompt`: What to keep out of the clip (default: the engine's own)
+    - `width`, `height`: Video size in pixels (256-1920 each, default: 1024 x 576),
+      at most 1920 x 1080 in either direction
     - `fps`: Frames per second (12-60, default: 24)
     - `duration`: Video length in seconds (1-10, default: 5)
     - `steps`: Sampling iterations (1-100, default: 25)
@@ -2598,6 +2662,7 @@ async def generate_video_direct(job_id: str, request: VideoGenerationRequest) ->
     return await direct_video_generator.generate_video(
         job_id=job_id,
         prompt=request.prompt,
+        negative_prompt=request.negative_prompt,
         image_path=request.image_path,
         width=request.width,
         height=request.height,
@@ -2632,10 +2697,9 @@ async def process_video_generation(job_id: str, request: VideoGenerationRequest)
             try:
                 result = await generate_video_with_comfyui(job_id, request)
             except ComfyQueueError as exc:
-                # Nothing was queued there, so the job runs here instead.
                 if not direct_video_generator:
                     raise
-                logger.warning(f"[Job {job_id}] ComfyUI did not take the job ({exc}); using direct video generator")
+                logger.warning(f"[Job {job_id}] ComfyUI did not deliver the job ({exc}); using direct video generator")
                 result = await generate_video_direct(job_id, request)
         else:
             if not direct_video_generator:
@@ -3114,7 +3178,8 @@ async def search_models(
         return SearchResponseSchema(
             source=source, query=q, page=page, results=[], offline=False, warning=warning,
         )
-    model_registry.register_transient([_search_result_to_record(r) for r in results])
+    model_registry.register_transient(
+        [_search_result_to_record(r) for r in results], keep=download_manager.job_ids())
     return SearchResponseSchema(
         source=source, query=q, page=page,
         results=[SearchResultSchema(**asdict(r)) for r in results],
@@ -3269,8 +3334,13 @@ async def control_download(request: Request, model_id: str, action: str):
     if action not in {"pause", "resume", "cancel"}:
         raise HTTPException(status_code=404, detail=f"Unknown action '{action}'")
     if action == "resume":
-        token = _acquisition_token(request, model_registry.get_record(model_id))
-        job = download_manager.resume(model_id, token=token)
+        record = model_registry.get_record(model_id)
+        if record is None or model_id not in download_manager.job_ids():
+            raise HTTPException(status_code=404, detail=f"No download job for '{model_id}'")
+        # The same rails as a new download: consent can be withdrawn meanwhile.
+        _raise_if_remote_code(record)
+        _raise_unless_consented(record)
+        job = download_manager.resume(model_id, token=_acquisition_token(request, record))
     else:
         job = getattr(download_manager, action)(model_id)
     if job is None:

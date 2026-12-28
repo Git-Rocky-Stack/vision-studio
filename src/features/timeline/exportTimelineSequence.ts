@@ -144,7 +144,7 @@ export function buildTimelineExportRequest({
   });
 
   return {
-    sequence_name: sequence.name,
+    sequence_name: sequence.name.slice(0, 256),
     width: project.dimensions?.width ?? 1920,
     height: project.dimensions?.height ?? 1080,
     fps,

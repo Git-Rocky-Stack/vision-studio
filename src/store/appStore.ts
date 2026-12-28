@@ -86,6 +86,8 @@ import { pipelineInitialState, createPipelineActions } from './slices/pipelineSl
 import type { PipelineDefinition } from '@/types/pipeline';
 import { accelerationInitialState, createAccelerationActions } from './slices/accelerationSlice';
 import { batchQueueInitialState, createBatchQueueActions } from './slices/batchQueueSlice';
+import { readStoredTemplates } from '@/features/templates/parseTemplate';
+import { readStoredAccelerationSettings } from '@/types/acceleration';
 
 // Re-exports: local types
 export type {
@@ -918,6 +920,7 @@ export const PERSISTED_SOURCE_KEYS = [
   'activeTimelineRetakeTakeId',
   'workflowRecords',
   'activeWorkflowId',
+  'accelerationSettings',
 ] as const satisfies readonly (keyof AppState)[];
 
 /**
@@ -1182,6 +1185,7 @@ export function buildPersistedAppState(state: AppState) {
     // Runtime state (workflowRuntimeById: issues, the active job) is not stored.
     workflowRecords: toStoredWorkflows(state.workflowRecords),
     activeWorkflowId: state.activeWorkflowId,
+    accelerationSettings: state.accelerationSettings,
   };
 }
 
@@ -1308,6 +1312,12 @@ export const useAppStore = create<AppState>()(
           persisted.mediaAssets = (persisted.mediaAssets as MediaAsset[]).map((asset) =>
             asset && typeof asset === 'object' ? restoreMediaAssetPlaceholders(asset) : asset,
           );
+        }
+        if ('accelerationSettings' in persisted) {
+          persisted.accelerationSettings = readStoredAccelerationSettings(persisted.accelerationSettings);
+        }
+        if (Array.isArray(persisted.userTemplates)) {
+          persisted.userTemplates = readStoredTemplates(persisted.userTemplates);
         }
         if (Array.isArray(persisted.promptTemplates)) {
           // #J16: built-ins come from the shipped catalog, user templates as stored.

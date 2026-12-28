@@ -7,7 +7,12 @@ import { toAccelerationRequestPayload } from '@/features/generation/acceleration
 import { toClipSkipPayload } from '@/features/generation/requestLimits';
 import { resolveOutputRoot } from '@/features/workflow/runWorkflowExecution';
 import { DEFAULT_POLL_INTERVAL_MS, watchJob } from '@/features/jobs/watchJob';
-import type { JobStatus } from '@/types/electron';
+import {
+  getActiveUserAccount,
+  isHostedStillImageRoute,
+  resolveStillImageRoute,
+} from '@/features/accounts/providerRouting';
+import type { JobStatus, UserAccountsSnapshot } from '@/types/electron';
 import type { ImageGenerationRequestPayload } from '@/types/generation';
 import { computeDimensions } from '@/types/resolution';
 
@@ -26,6 +31,7 @@ export const STALLED_MESSAGE =
   'The job stopped reporting progress and was given up on. Please retry.';
 
 interface StudioGenerationElectronApi {
+  accounts?: { list: () => Promise<UserAccountsSnapshot> };
   app: { getPath: (name: 'userData') => Promise<string> };
   settings: { get: () => Promise<{ defaultOutputPath: string }> };
   generation: {
@@ -74,18 +80,45 @@ export async function runStudioGeneration({
 }: RunStudioGenerationOptions = {}): Promise<StudioGenerationResult> {
   const state = store.getState();
 
-  // Re-entrancy: the Generate button is a no-op while a run is tracked.
-  if (state.isPreviewActive) {
+  // Re-entrancy: the Generate button is a no-op while a run is tracked, or
+  // is still being submitted.
+  if (state.isPreviewActive || submitting.has(store)) {
     return { ok: false };
   }
+  submitting.add(store);
+  let submitted: SubmittedStudioJob | StudioGenerationResult;
+  try {
+    submitted = await submitStudioJob(electron, store);
+  } finally {
+    submitting.delete(store);
+  }
+  if ('ok' in submitted) return submitted;
+
+  return pollStudioJob({ electron, store, ...submitted, pollIntervalMs, pollRetryMs, signal });
+}
+
+const submitting = new WeakSet<StudioStore>();
+
+interface SubmittedStudioJob {
+  jobId: string;
+  steps: number;
+  prompt: string;
+  outputRoot: string;
+}
+
+async function submitStudioJob(
+  electron: StudioGenerationElectronApi,
+  store: StudioStore,
+): Promise<SubmittedStudioJob | StudioGenerationResult> {
+  const state = store.getState();
 
   const draft = state.generationDraft;
   const dimensions = draft
     ? { width: draft.width, height: draft.height }
     : computeDimensions(state.aspectRatio, state.resolutionTier, state.customWidth, state.customHeight);
-  const prompt = (draft?.prompt ?? '').trim();
-  const negativePrompt = (draft?.negativePrompt ?? '').trim();
-  const model = draft?.model?.trim() || state.selectedImageModelId;
+  // Generate takes the draft over when it opens; its form then holds the text.
+  const prompt = (draft?.prompt ?? state.generateForm.prompt).trim();
+  const negativePrompt = (draft?.negativePrompt ?? state.generateForm.negativePrompt).trim();
   const steps = draft?.steps ?? state.advancedGeneration.steps;
   const cfgScale = draft?.cfgScale ?? state.advancedGeneration.cfgScale;
   const scheduler = draft?.scheduler ?? state.advancedGeneration.scheduler;
@@ -95,7 +128,16 @@ export async function runStudioGeneration({
     state.setPreviewError(EMPTY_PROMPT_MESSAGE);
     return { ok: false, error: EMPTY_PROMPT_MESSAGE };
   }
-  if (!state.systemInfo.backendConnected) {
+  // The account may send still images to a hosted provider, as in Generate.
+  const accounts = await electron.accounts?.list().catch(() => null);
+  const route = resolveStillImageRoute(getActiveUserAccount(accounts));
+  const isHosted = isHostedStillImageRoute(route);
+  if (route.error) {
+    state.setPreviewError(route.error);
+    return { ok: false, error: route.error };
+  }
+  const model = isHosted ? route.model : draft?.model?.trim() || state.selectedImageModelId;
+  if (!isHosted && !state.systemInfo.backendConnected) {
     state.setPreviewError(BACKEND_DOWN_MESSAGE);
     return { ok: false, error: BACKEND_DOWN_MESSAGE };
   }
@@ -111,7 +153,7 @@ export async function runStudioGeneration({
     model,
     scheduler,
     ...toClipSkipPayload(draft?.clipSkip ?? state.advancedGeneration.clipSkip),
-    acceleration_settings: toAccelerationRequestPayload(state.accelerationSettings),
+    ...(isHosted ? {} : { acceleration_settings: toAccelerationRequestPayload(state.accelerationSettings) }),
   };
 
   let jobId: string;
@@ -142,17 +184,7 @@ export async function runStudioGeneration({
     createdAt: new Date(),
   });
 
-  return pollStudioJob({
-    electron,
-    store,
-    jobId,
-    steps,
-    prompt,
-    outputRoot,
-    pollIntervalMs,
-    pollRetryMs,
-    signal,
-  });
+  return { jobId, steps, prompt, outputRoot };
 }
 
 async function pollStudioJob({

@@ -72,7 +72,7 @@ def harness(monkeypatch, tmp_path):
         video = dvg.DirectVideoGenerator(str(tmp_path), str(tmp_path))
 
     for gen, kind in ((image, "image"), (video, "video")):
-        def load(name, plan, slicing, _kind=kind):
+        def load(name, plan, _kind=kind):
             events.append(("load", name, plan.free_seen))
             vram.held += 10  # every fake pipeline holds 10 units
             return mock.MagicMock(name=f"{_kind}:{name}")

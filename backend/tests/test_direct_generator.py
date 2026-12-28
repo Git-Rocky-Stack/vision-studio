@@ -176,17 +176,19 @@ class PlanConsumptionTests(unittest.TestCase):
         pipeline = mock.MagicMock()
         plan = _plan(
             pipeline_class="StableDiffusionXLPipeline", precision="bf16",
-            fallback_ladder=["precision:fp16"],
+            fallback_ladder=["offload:cpu"],
         )
         with mock.patch("utils.direct_generator.resolve_plan", return_value=plan), \
                 mock.patch.object(
                     diffusers.StableDiffusionXLPipeline, "from_pretrained",
                     side_effect=[torch.cuda.OutOfMemoryError("boom"), pipeline],
                 ) as loader:
+            generator.device = "cuda"
             generator.load_model("sdxl-base")
         self.assertEqual(loader.call_count, 2)
-        # The retry consumed the precision:fp16 rung.
-        self.assertEqual(loader.call_args.kwargs["torch_dtype"], torch.float16)
+        # The retry consumed the offload:cpu rung, at the same precision.
+        pipeline.enable_model_cpu_offload.assert_called_once_with(device="cuda")
+        self.assertEqual(loader.call_args.kwargs["torch_dtype"], torch.bfloat16)
 
         # Exhausted ladder re-raises the OOM honestly.
         generator2 = self._generator()

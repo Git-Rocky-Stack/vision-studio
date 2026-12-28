@@ -96,7 +96,7 @@ The table holds **exactly one row** at any time. `set_schema_version` issues `DE
 
 ### 3.3 Removed tables: `images`, `settings`
 
-Migration 001 created `images` and `settings` (and `idx_images_created_at`) as a forward-looking contract, but nothing in the backend, the Electron main process or the renderer ever read or wrote them. Migration 002 drops them rather than leaving misleading schema. Backend configuration comes from environment variables (`backend/.env.example` lists every one the backend reads except `VISION_STUDIO_ALLOWED_HOSTS`); user-facing settings are owned by Electron's `electron-store`.
+Migration 001 created `images` and `settings` (and `idx_images_created_at`) as a forward-looking contract, but nothing in the backend, the Electron main process or the renderer ever read or wrote them. Migration 002 drops them rather than leaving misleading schema. Backend configuration comes from environment variables (`backend/.env.example` lists every one the backend reads); user-facing settings are owned by Electron's `electron-store`.
 
 ---
 

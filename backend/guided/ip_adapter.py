@@ -243,6 +243,13 @@ def ip_adapter_applied(pipeline: Any, stack: ResolvedIPAdapterStack,
     """
     encoder = _cached_image_encoder(encoder_dir, getattr(pipeline, "dtype", None), device)
     weights = [stack.weight_name] * stack.instances
+    # diffusers cannot load or remove an adapter on sliced attention: use the
+    # normal kind for this run and give the user's choice back after it.
+    unet = getattr(pipeline, "unet", None) if stack.loader == LOADER_SD else None
+    sliced = {name: value for name, value in getattr(unet, "attn_processors", {}).items()
+              if type(value).__name__.startswith("Sliced")}
+    if sliced:
+        pipeline.disable_attention_slicing()
     try:
         pipeline.register_modules(image_encoder=encoder)
         if stack.loader == LOADER_FLUX:
@@ -262,6 +269,8 @@ def ip_adapter_applied(pipeline: Any, stack: ResolvedIPAdapterStack,
         yield
     finally:
         pipeline.unload_ip_adapter()
+        if sliced:
+            unet.set_attn_processor({**unet.attn_processors, **sliced})
         # The adapter's projection layers are gone with the unload; collect
         # their cycles before emptying the cache (the encoder stays cached).
         free_accelerator_memory()

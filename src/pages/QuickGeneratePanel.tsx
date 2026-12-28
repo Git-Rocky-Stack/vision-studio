@@ -8,6 +8,7 @@ import {
   selectLatestRunningJob,
   useTrackedJob,
 } from '@/features/jobs/appJobWatcher';
+import { CancelJobButton } from '@/components/jobs/CancelJobButton';
 import { Button } from '@/components/ui/Button';
 import { ModelSelector } from '@/components/generate/ModelSelector';
 import { cn } from '@/utils/cn';
@@ -54,10 +55,12 @@ export function QuickGeneratePanel() {
   const trackedJob = useTrackedJob(activeJobId);
   const isGeneratingRef = useRef(Boolean(resumedJob));
 
-  const [prompt, setPrompt] = useState('');
-  const [negativePrompt, setNegativePrompt] = useState('');
-  const [selectedModel, setSelectedModel] = useState('flux-dev');
-  const [selectedRatio, setSelectedRatio] = useState<(typeof ASPECT_RATIOS)[number]>(ASPECT_RATIOS[0]);
+  // The form lives in the store, so opening another panel does not clear it.
+  const { quickForm, updateQuickForm } = useAppStore(
+    useShallow((s) => ({ quickForm: s.quickForm, updateQuickForm: s.updateQuickForm })),
+  );
+  const { prompt, negativePrompt, model: selectedModel } = quickForm;
+  const selectedRatio = ASPECT_RATIOS.find((ratio) => ratio.name === quickForm.ratio) ?? ASPECT_RATIOS[0];
   const [activeAccount, setActiveAccount] = useState<UserAccountSummary | null>(null);
   const [genStatus, setGenStatus] = useState<GenStatus>({
     isGenerating: Boolean(resumedJob),
@@ -104,13 +107,6 @@ export function QuickGeneratePanel() {
       setGenStatus({ isGenerating: false, progress: 0, status: 'idle', errorMessage: '' });
     }
   }, [trackedJob]);
-
-  const handleCancel = () => {
-    if (!activeJobId) return;
-    void appJobWatcher.cancel(activeJobId).catch((error: unknown) => {
-      console.error('Failed to cancel quick generation:', error);
-    });
-  };
 
   const handleGenerate = async () => {
     if (!prompt.trim()) return;
@@ -271,8 +267,7 @@ export function QuickGeneratePanel() {
   };
 
   const handleClear = () => {
-    setPrompt('');
-    setNegativePrompt('');
+    updateQuickForm({ prompt: '', negativePrompt: '' });
     setGenStatus({ isGenerating: false, progress: 0, status: 'idle', errorMessage: '' });
   };
 
@@ -324,7 +319,7 @@ export function QuickGeneratePanel() {
             <textarea
               id="quick-prompt"
               value={prompt}
-              onChange={(e) => setPrompt(e.target.value)}
+              onChange={(e) => updateQuickForm({ prompt: e.target.value })}
               placeholder="Describe what you want to generate"
               rows={4}
               className={cn(
@@ -344,7 +339,7 @@ export function QuickGeneratePanel() {
             <textarea
               id="quick-neg-prompt"
               value={negativePrompt}
-              onChange={(e) => setNegativePrompt(e.target.value)}
+              onChange={(e) => updateQuickForm({ negativePrompt: e.target.value })}
               placeholder="What to avoid"
               rows={2}
               className={cn(
@@ -390,7 +385,7 @@ export function QuickGeneratePanel() {
             ) : (
               <ModelSelector
                 value={selectedModel}
-                onChange={setSelectedModel}
+                onChange={(model) => updateQuickForm({ model })}
                 generationType="image"
               />
             )}
@@ -408,7 +403,7 @@ export function QuickGeneratePanel() {
                 <button
                   key={ratio.name}
                   type="button"
-                  onClick={() => setSelectedRatio(ratio)}
+                  onClick={() => updateQuickForm({ ratio: ratio.name })}
                   disabled={genStatus.isGenerating}
                   aria-pressed={selectedRatio.name === ratio.name}
                   className={cn(
@@ -463,14 +458,7 @@ export function QuickGeneratePanel() {
                 <span className="flex-1" />
                 <span className="data-mono text-text-body">{Math.round(genStatus.progress)}%</span>
                 {activeJobId ? (
-                  <button
-                    type="button"
-                    onClick={handleCancel}
-                    data-testid="quick-cancel"
-                    className="mono-label h-7 rounded-md px-2 text-text-body transition hover:bg-elevated hover:text-text-primary"
-                  >
-                    Cancel
-                  </button>
+                  <CancelJobButton jobId={activeJobId} variant="ghost" data-testid="quick-cancel" />
                 ) : null}
               </div>
               <div className="h-1 bg-void rounded-full overflow-hidden">

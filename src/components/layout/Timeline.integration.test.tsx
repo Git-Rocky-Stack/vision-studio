@@ -241,6 +241,25 @@ describe('Timeline integration', () => {
     expect(useAppStore.getState().timelineClips).toHaveLength(2);
   });
 
+  it('makes a clip of an import as long as its file', async () => {
+    const user = userEvent.setup();
+    seedProjectAndMedia();
+    const take = useAppStore.getState().mediaAssets.find((asset) => asset.id === 'media-video')!;
+    useAppStore.setState({ mediaAssets: [{ ...take, durationMs: undefined }] });
+    const element = { duration: 12.5, removeAttribute: vi.fn(), load: vi.fn() } as unknown as HTMLVideoElement;
+    const createElement = document.createElement.bind(document);
+    const spy = vi
+      .spyOn(document, 'createElement')
+      .mockImplementation((tag: string) => (tag === 'video' && !element.src ? element : createElement(tag)) as never);
+    render(<Timeline />);
+    await user.selectOptions(screen.getByLabelText('Media asset for timeline'), 'media-video');
+    await user.click(screen.getByLabelText('Add clip to timeline'));
+    act(() => element.onloadedmetadata?.(new Event('loadedmetadata')));
+    spy.mockRestore();
+
+    await waitFor(() => expect(useAppStore.getState().timelineClips[0]?.durationMs).toBe(12_500));
+  });
+
   it('disables the clip tools and the Delete key on a locked track', async () => {
     const user = userEvent.setup();
     seedProjectAndMedia();

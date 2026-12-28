@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { findStyleTransferPreset } from '@/features/edit/styleTransferPresets';
 import { runEditTool } from '@/features/edit/runEditTool';
+import { landEditResult, type EditSource } from '@/features/edit/editSource';
 import { useAppStore } from '@/store/appStore';
 import type { PipelineStep } from '@/types/pipeline';
 import {
@@ -25,10 +26,9 @@ function seedPipeline(steps: PipelineStep[]) {
 
 /** A runner that lands its output the way the real edit bridge does. */
 function landingRunner(outputFor: (source: string) => string) {
-  return vi.fn(async (_step: PipelineStep, source: string) => {
+  return vi.fn(async (_step: PipelineStep, source: string, _signal: AbortSignal, edit: EditSource) => {
     const out = outputFor(source);
-    useAppStore.getState().setCurrentImage(`preview:${out}`, out);
-    return { ok: true };
+    return { ok: true, output: landEditResult(useAppStore, edit.canvas, { path: out, preview: `preview:${out}` }) };
   });
 }
 
@@ -47,13 +47,39 @@ describe('startPipelineRun', () => {
     });
 
     expect(result.status).toBe('complete');
-    expect(upscale).toHaveBeenCalledWith(expect.anything(), 'src.png', expect.any(AbortSignal));
-    expect(removeBg).toHaveBeenCalledWith(expect.anything(), 'src.png+up', expect.any(AbortSignal));
+    expect(upscale.mock.calls[0][1]).toBe('src.png');
+    expect(removeBg.mock.calls[0][1]).toBe('src.png+up');
     const execution = useAppStore.getState().pipelineExecutions[0];
     expect(execution.status).toBe('complete');
     expect(execution.finalOutput).toBe('src.png+up+bg');
     expect(execution.stepResults.map((r) => r.status)).toEqual(['complete', 'skipped', 'complete']);
     expect(execution.stepResults[0].output).toBe('preview:src.png+up');
+  });
+
+  it('stays on its own picture when another one is opened while it runs', async () => {
+    useAppStore.getState().setCurrentImage('preview:src.png', 'src.png');
+    const pipeline = seedPipeline([step('a', 'upscale'), step('b', 'background-remove')]);
+    const upscaled = landingRunner((s) => `${s}+up`);
+    const upscale = vi.fn(async (...args: Parameters<typeof upscaled>) => {
+      useAppStore.getState().setCurrentImage('preview:other.png', 'other.png');
+      return upscaled(...args);
+    });
+    const removeBg = landingRunner((s) => `${s}+bg`);
+
+    const result = await startPipelineRun(pipeline.id, 'src.png', { runners: { upscale, 'background-remove': removeBg } });
+
+    expect(removeBg.mock.calls[0][1]).toBe('src.png+up');
+    expect(result).toMatchObject({ status: 'complete', output: { path: 'src.png+up+bg', canvas: null } });
+    expect(useAppStore.getState().currentImageAssetPath).toBe('other.png');
+  });
+
+  it('lands on the Edit canvas when the picture is still open', async () => {
+    useAppStore.getState().setCurrentImage('preview:src.png', 'src.png');
+    const pipeline = seedPipeline([step('a', 'upscale'), step('b', 'background-remove')]);
+    await startPipelineRun(pipeline.id, 'src.png', {
+      runners: { upscale: landingRunner((s) => `${s}+up`), 'background-remove': landingRunner((s) => `${s}+bg`) },
+    });
+    expect(useAppStore.getState().currentImageAssetPath).toBe('src.png+up+bg');
   });
 
   it('keeps a step notice, such as no faces found, on that step', async () => {
@@ -153,6 +179,7 @@ describe('pipelineUnsupportedReason', () => {
 
 describe('step runners send what the step settings show', () => {
   const signal = new AbortController().signal;
+  const SOURCE: EditSource = { path: 'C:/a.png', preview: 'file:///C:/a.png', canvas: null };
 
   function withParams(type: PipelineStep['type'], params: Record<string, unknown>): PipelineStep {
     return { id: 's', type, label: type, params, enabled: true };
@@ -168,46 +195,46 @@ describe('step runners send what the step settings show', () => {
 
   it('passes the chosen Real-ESRGAN model and face enhance to the upscale job', async () => {
     const { editTool, runners } = makeRunners();
-    await runners.upscale!(withParams('upscale', { scale: 2, model: 'anime', face_enhance: true }), 'C:/a.png', signal);
+    await runners.upscale!(withParams('upscale', { scale: 2, model: 'anime', face_enhance: true }), 'C:/a.png', signal, SOURCE);
     expect(editTool).toHaveBeenCalledWith(
       'upscale',
       { source_path: 'C:/a.png', scale: 2, model: 'anime', face_enhance: true },
-      { signal },
+      { signal, source: SOURCE },
     );
   });
 
   it('runs a stored SwinIR upscale as the Real-ESRGAN the panel now shows', async () => {
     const { editTool, runners } = makeRunners();
-    await runners.upscale!(withParams('upscale', { model: 'SwinIR', scale: 4 }), 'C:/a.png', signal);
+    await runners.upscale!(withParams('upscale', { model: 'SwinIR', scale: 4 }), 'C:/a.png', signal, SOURCE);
     expect(editTool).toHaveBeenCalledWith(
       'upscale',
       { source_path: 'C:/a.png', scale: 4, model: 'general', face_enhance: false },
-      { signal },
+      { signal, source: SOURCE },
     );
   });
 
   it('runs a Lanczos upscale on this machine, never as an AI job', async () => {
     const { editTool, pixelStep, runners } = makeRunners();
     const lanczos = withParams('upscale', { model: 'Lanczos', scale: 2 });
-    await runners.upscale!(lanczos, 'C:/a.png', signal);
+    await runners.upscale!(lanczos, 'C:/a.png', signal, SOURCE);
     expect(editTool).not.toHaveBeenCalled();
-    expect(pixelStep).toHaveBeenCalledWith(lanczos, 'C:/a.png', signal);
+    expect(pixelStep).toHaveBeenCalledWith(lanczos, 'C:/a.png', signal, SOURCE);
   });
 
   it('sends face restore strength in the 0 to 100 whole numbers the backend takes', async () => {
     const { editTool, runners } = makeRunners();
-    await runners['face-restore']!(withParams('face-restore', { strength: 0.8 }), 'C:/a.png', signal);
-    await runners['face-restore']!(withParams('face-restore', { model: 'CodeFormer', strength: 0.555 }), 'C:/a.png', signal);
-    expect(editTool).toHaveBeenNthCalledWith(1, 'restore-faces', { source_path: 'C:/a.png', strength: 80 }, { signal });
-    expect(editTool).toHaveBeenNthCalledWith(2, 'restore-faces', { source_path: 'C:/a.png', strength: 56 }, { signal });
+    await runners['face-restore']!(withParams('face-restore', { strength: 0.8 }), 'C:/a.png', signal, SOURCE);
+    await runners['face-restore']!(withParams('face-restore', { model: 'CodeFormer', strength: 0.555 }), 'C:/a.png', signal, SOURCE);
+    expect(editTool).toHaveBeenNthCalledWith(1, 'restore-faces', { source_path: 'C:/a.png', strength: 80 }, { signal, source: SOURCE });
+    expect(editTool).toHaveBeenNthCalledWith(2, 'restore-faces', { source_path: 'C:/a.png', strength: 56 }, { signal, source: SOURCE });
   });
 
   it('sends background removal edge refinement, 50 when the step has none', async () => {
     const { editTool, runners } = makeRunners();
-    await runners['background-remove']!(withParams('background-remove', {}), 'C:/a.png', signal);
-    await runners['background-remove']!(withParams('background-remove', { model: 'SAM', edge_refinement: 30 }), 'C:/a.png', signal);
-    expect(editTool).toHaveBeenNthCalledWith(1, 'remove-background', { source_path: 'C:/a.png', edge_refinement: 50 }, { signal });
-    expect(editTool).toHaveBeenNthCalledWith(2, 'remove-background', { source_path: 'C:/a.png', edge_refinement: 30 }, { signal });
+    await runners['background-remove']!(withParams('background-remove', {}), 'C:/a.png', signal, SOURCE);
+    await runners['background-remove']!(withParams('background-remove', { model: 'SAM', edge_refinement: 30 }), 'C:/a.png', signal, SOURCE);
+    expect(editTool).toHaveBeenNthCalledWith(1, 'remove-background', { source_path: 'C:/a.png', edge_refinement: 50 }, { signal, source: SOURCE });
+    expect(editTool).toHaveBeenNthCalledWith(2, 'remove-background', { source_path: 'C:/a.png', edge_refinement: 30 }, { signal, source: SOURCE });
   });
 
   it('sends the style preset, the description and the strength the panel shows', async () => {
@@ -216,6 +243,7 @@ describe('step runners send what the step settings show', () => {
       withParams('style-transfer', { style: 'monet', prompt: 'a harbour at dawn', strength: 0.5 }),
       'C:/a.png',
       signal,
+      SOURCE,
     );
     expect(guidedTool).toHaveBeenCalledWith(
       'style-transfer',
@@ -225,7 +253,7 @@ describe('step runners send what the step settings show', () => {
         prompt: 'a harbour at dawn',
         styleStrength: 50,
       },
-      { signal },
+      { signal, source: SOURCE },
     );
   });
 
@@ -236,6 +264,7 @@ describe('step runners send what the step settings show', () => {
       withParams('style-transfer', { style: 'artistic', referencePath: 'C:/ref.png' }),
       'C:/a.png',
       signal,
+      SOURCE,
     );
     expect(guidedTool).toHaveBeenCalledWith(
       'style-transfer',
@@ -245,17 +274,17 @@ describe('step runners send what the step settings show', () => {
         prompt: '',
         styleStrength: 80,
       },
-      { signal },
+      { signal, source: SOURCE },
     );
   });
 
   it('runs a stored step that has no params with the defaults the panel shows', async () => {
     const { editTool, guidedTool, runners } = makeRunners();
     const bare = (type: PipelineStep['type']) => withParams(type, undefined as unknown as Record<string, unknown>);
-    await runners.upscale!(bare('upscale'), 'C:/a.png', signal);
-    await runners['face-restore']!(bare('face-restore'), 'C:/a.png', signal);
-    await runners['background-remove']!(bare('background-remove'), 'C:/a.png', signal);
-    await runners['style-transfer']!(bare('style-transfer'), 'C:/a.png', signal);
+    await runners.upscale!(bare('upscale'), 'C:/a.png', signal, SOURCE);
+    await runners['face-restore']!(bare('face-restore'), 'C:/a.png', signal, SOURCE);
+    await runners['background-remove']!(bare('background-remove'), 'C:/a.png', signal, SOURCE);
+    await runners['style-transfer']!(bare('style-transfer'), 'C:/a.png', signal, SOURCE);
     expect(editTool.mock.calls.map((call) => (call as unknown[])[1])).toEqual([
       { source_path: 'C:/a.png', scale: 4, model: 'general', face_enhance: false },
       { source_path: 'C:/a.png', strength: 80 },
@@ -264,7 +293,7 @@ describe('step runners send what the step settings show', () => {
     expect(guidedTool).toHaveBeenCalledWith(
       'style-transfer',
       expect.objectContaining({ styleStrength: 80, prompt: '' }),
-      { signal },
+      { signal, source: SOURCE },
     );
   });
 

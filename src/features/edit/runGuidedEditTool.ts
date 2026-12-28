@@ -18,6 +18,7 @@ import {
   type EditJobPollApi,
   type EditStore,
 } from './editJobPolling';
+import { canvasVersion, type EditSource } from './editSource';
 import { invertRegionMask } from './invertRegionMask';
 import { blendRegionResult } from './regionBlendRunner';
 import { supersedeRawEditOutput, type AssetDeleteApi } from './supersedeRawEditOutput';
@@ -93,9 +94,20 @@ export interface GuidedRequestContext {
 }
 
 /** Pipelines require /8 dimensions; keep the output within engine bounds. */
-export function snapDimension(value: number): number {
+function snapDimension(value: number): number {
   const snapped = Math.round(value / 8) * 8;
   return Math.min(MAX_DIMENSION, Math.max(MIN_DIMENSION, snapped));
+}
+
+/**
+ * The size an edit of a picture this large runs at: both sides are scaled
+ * together into the engine's range, so the result keeps the picture's shape.
+ */
+export function fitEditSize(width: number, height: number): { width: number; height: number } {
+  const largest = MAX_DIMENSION / Math.max(width, height);
+  const smallest = MIN_DIMENSION / Math.min(width, height);
+  const scale = Math.min(largest, Math.max(1, smallest));
+  return { width: snapDimension(width * scale), height: snapDimension(height * scale) };
 }
 
 /** Store RegionMask -> backend mask payload (the Canvas control-layer conversion). */
@@ -148,8 +160,7 @@ export function buildGuidedEditRequest(
   const base: ImageGenerationRequestPayload = {
     prompt: '',
     negative_prompt: '',
-    width: snapDimension(context.sourceWidth),
-    height: snapDimension(context.sourceHeight),
+    ...fitEditSize(context.sourceWidth, context.sourceHeight),
     steps: context.steps,
     cfg_scale: context.cfgScale,
     model: context.model,
@@ -232,8 +243,7 @@ export function buildGuidedEditRequest(
   return {
     ...base,
     prompt: (input.prompt ?? '').trim() || AI_EXPAND_DEFAULT_PROMPT,
-    width: snapDimension(context.sourceWidth + pixels * horizontal),
-    height: snapDimension(context.sourceHeight + pixels * vertical),
+    ...fitEditSize(context.sourceWidth + pixels * horizontal, context.sourceHeight + pixels * vertical),
     outpaint: {
       image_path: input.source_path,
       directions,
@@ -256,11 +266,15 @@ interface GuidedEditElectronApi {
 }
 
 export interface RunGuidedEditToolOptions {
+  /** The picture `source_path` names. Default: the one open on the canvas. */
+  source?: EditSource;
   electron?: GuidedEditElectronApi;
   store?: EditStore;
   pollIntervalMs?: number;
   pollRetryMs?: number;
   signal?: AbortSignal;
+  /** Called with the job once it is submitted, so it can be cancelled. */
+  onJobStarted?: (jobId: string) => void;
   onProgress?: (progress: number) => void;
   measureImage?: (src: string) => Promise<{ width: number; height: number }>;
   /** Blend Edges paste-back (injectable for tests). */
@@ -299,9 +313,11 @@ export async function runGuidedEditTool(
   {
     electron = window.electron as unknown as GuidedEditElectronApi,
     store = useAppStore,
+    source,
     pollIntervalMs = DEFAULT_POLL_INTERVAL_MS,
     pollRetryMs = POLL_RETRY_MS,
     signal,
+    onJobStarted,
     onProgress,
     measureImage = defaultMeasureImage,
     blendResult = blendRegionResult,
@@ -326,8 +342,9 @@ export async function runGuidedEditTool(
   let jobId: string;
   let outputRoot: string;
   let request: ImageGenerationRequestPayload;
-  const previewSrc = state.currentImage;
-  const originalPath = state.currentImageAssetPath;
+  const previewSrc = source ? source.preview : state.currentImage;
+  const originalPath = source ? source.path : state.currentImageAssetPath;
+  const canvas = source ? source.canvas : canvasVersion(state);
   let dimensions: { width: number; height: number };
   try {
     if (!previewSrc) {
@@ -368,6 +385,7 @@ export async function runGuidedEditTool(
     params: { ...request, operation, output_root: outputRoot, source: 'edit-tool' },
     createdAt: new Date(),
   });
+  onJobStarted?.(jobId);
 
   // Blend Edges composites the frame before it becomes the result, so the raw
   // frame is held back from the library and the canvas until the blend's
@@ -381,7 +399,7 @@ export async function runGuidedEditTool(
     store,
     jobId,
     outputRoot,
-    sourceImage: previewSrc,
+    canvas,
     fallbackErrorMessage: 'Edit generation failed',
     pollIntervalMs,
     pollRetryMs,
@@ -392,21 +410,20 @@ export async function runGuidedEditTool(
   if (!polled.ok) {
     return polled.error ? { ok: false, jobId, error: polled.error } : { ok: false, jobId };
   }
-  if (!blendSpec) return { ok: true, jobId };
+  if (!blendSpec) return { ok: true, jobId, output: polled.output };
 
   // Fallback: the raw output becomes the run's single result.
-  const landRaw = () => {
-    if (polled.status) landEditJobOutput(store, polled.status, outputRoot, previewSrc);
-  };
+  const landRaw = () =>
+    polled.status ? landEditJobOutput(store, polled.status, outputRoot, canvas) : undefined;
   const rawOutput = polled.result?.images?.[0] ?? null;
   if (!previewSrc || !rawOutput) {
-    landRaw();
-    return { ok: true, jobId, notice: blendNotApplied('the generated image did not load') };
+    return { ok: true, jobId, output: landRaw(), notice: blendNotApplied('the generated image did not load') };
   }
   const outcome = await blendResult({
     originalSrc: previewSrc,
     generatedSrc: toPreviewUrl(rawOutput, { type: 'image' }),
     originalPath,
+    canvas,
     mask: blendSpec.mask,
     invert: Boolean(input.invertMask),
     featherRadius: blendSpec.blend.featherRadius,
@@ -414,8 +431,7 @@ export async function runGuidedEditTool(
     height: dimensions.height,
   });
   if (!outcome.ok) {
-    landRaw();
-    return { ok: true, jobId, notice: blendNotApplied(outcome.error) };
+    return { ok: true, jobId, output: landRaw(), notice: blendNotApplied(outcome.error) };
   }
   // The composite landed (blendResult registered it, and made it current if
   // the canvas still shows the source):
@@ -431,5 +447,5 @@ export async function runGuidedEditTool(
     },
     { store, assetsApi: electron.assets },
   ).catch(() => undefined);
-  return { ok: true, jobId };
+  return { ok: true, jobId, output: outcome.output };
 }

@@ -384,9 +384,10 @@ export function SettingsPanel() {
     setDirectorError(null);
     try {
       const { promptHistory, favoritePrompts, assetLibrary, batchResults } = useAppStore.getState();
-      await window.electron.director.syncCorpus(
+      const result = await window.electron.director.syncCorpus(
         buildIngestRecords({ promptHistory, favoritePrompts, assetLibrary, batchResults }),
       );
+      if (result?.error) throw new Error(result.error);
     } catch (error) {
       setDirectorError(`Index rebuild failed: ${errorMessage(error)}`);
     } finally {
@@ -399,7 +400,8 @@ export function SettingsPanel() {
     setDirectorBusy('clear');
     setDirectorError(null);
     try {
-      await window.electron.director.clearIndex();
+      const result = await window.electron.director.clearIndex();
+      if (result?.success === false) throw new Error(result.error || 'the backend did not respond');
     } catch (error) {
       setDirectorError(`Clearing the index failed: ${errorMessage(error)}`);
     } finally {

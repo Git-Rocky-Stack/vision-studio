@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { Led } from '@/components/hardware';
+import { CancelJobButton } from '@/components/jobs/CancelJobButton';
 import { Button } from '@/components/ui/Button';
 import type { UserAccountSummary } from '@/types/electron';
 import type { WorkflowRecord } from '@/types/workflow';
@@ -11,7 +12,12 @@ import {
   resolveStillImageRoute,
 } from '@/features/accounts/providerRouting';
 import { exportWorkflowGraphToComfyPrompt, type ComfyPrompt } from '@/features/workflow/comfyExport';
-import { importComfyPromptToWorkflowGraph, type ImportFidelityReport } from '@/features/workflow/comfyImport';
+import {
+  ComfyImportError,
+  importComfyPromptToWorkflowGraph,
+  readComfyPrompt,
+  type ImportFidelityReport,
+} from '@/features/workflow/comfyImport';
 import { evaluateGraphSafety } from '@/features/workflow/comfyImportSafety';
 import { createWorkflowNodeFromClassType } from '@/features/workflow/nodeDefaults';
 import { runWorkflowExecution, runWorkflowOnComfy } from '@/features/workflow/runWorkflowExecution';
@@ -106,7 +112,6 @@ export function WorkflowWorkbench({ library = 'inline' }: WorkflowWorkbenchProps
     lastFailureMessage: null,
     lastResolvedRequest: null,
   };
-  const hasBlockingIssues = runtime.issues.some((issue) => issue.severity === 'error');
   const isRunning = activeWorkflow.status === 'running' || Boolean(runtime.activeJobId);
   const stillImageRoute = resolveStillImageRoute(activeAccount);
   const workflowCanRunWithoutBackend =
@@ -222,9 +227,10 @@ export function WorkflowWorkbench({ library = 'inline' }: WorkflowWorkbenchProps
     setImportError(null);
     let prompt: ComfyPrompt;
     try {
-      prompt = JSON.parse(importJson) as ComfyPrompt;
-    } catch {
-      setImportError('That is not valid JSON.');
+      prompt = readComfyPrompt(JSON.parse(importJson));
+    } catch (error) {
+      setImportReport(null);
+      setImportError(error instanceof ComfyImportError ? error.message : 'That is not valid JSON.');
       return;
     }
     const knownModelFilenames = availableModels
@@ -263,8 +269,9 @@ export function WorkflowWorkbench({ library = 'inline' }: WorkflowWorkbenchProps
 
   const statusLabel = isRunning ? 'Running' : formatLabel(activeWorkflow.status);
   const statusLed = isRunning ? 'cue' : WORKFLOW_STATUS_LED[activeWorkflow.status];
+  // The listed issues are from the last check and may be fixed by now. Run
+  // makes the same check again before it submits.
   const runDisabled =
-    hasBlockingIssues ||
     (!systemInfo.backendConnected && !workflowCanRunWithoutBackend) ||
     Boolean(stillImageRoute.error);
 
@@ -421,6 +428,7 @@ export function WorkflowWorkbench({ library = 'inline' }: WorkflowWorkbenchProps
             <Button type="button" variant="secondary" size="xs" onClick={handleValidate} disabled={isRunning}>
               Validate
             </Button>
+            {runtime.activeJobId ? <CancelJobButton jobId={runtime.activeJobId} label="Cancel run" /> : null}
             <Button
               type="button"
               variant="primary"

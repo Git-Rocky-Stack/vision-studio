@@ -48,7 +48,7 @@ def test_the_report_says_why_the_planner_left_something_out():
     skipped = _report().skipped
     assert "compile (not available in the installed app)" in skipped
     assert "tensorrt (No model family has been verified for TensorRT yet)" in skipped
-    assert "attention_slicing (not needed, the model fits)" in skipped
+    assert "attention_slicing (not needed, SDPA uses less memory)" in skipped
 
 
 @pytest.mark.parametrize("why, kw", [
@@ -87,12 +87,3 @@ def test_nothing_is_both_applied_and_skipped():
     assert not names(report.applied) & names(report.skipped)
 
 
-def test_slicing_forced_by_a_full_card_is_not_also_skipped():
-    plan = _plan(_profile(vram_free=23), "sdxl", "6.9 GB")
-    accel = accelerator.resolve_acceleration(plan, _profile(vram_free=23), AccelerationSettings(), backends=ALL)
-    with mock.patch.object(accelerator, "torch", _StubTorch), \
-            mock.patch.object(accelerator, "_sdpa_processor", lambda: object()), \
-            mock.patch.object(accelerator, "_quantize_module", lambda *a: None):
-        report = accelerator.apply_acceleration(_FakePipeline(), accel, "sdxl", slicing_max=True)
-    assert "attention_slicing:max" in report.applied
-    assert not [item for item in report.skipped if item.startswith("attention_slicing")]

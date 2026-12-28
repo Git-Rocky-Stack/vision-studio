@@ -205,3 +205,35 @@ jobs:
           name: backend-test-results
           path: backend/test-results/backend-junit.xml
           retention-days: 14
+
+  test-windows:
+    name: Windows Tests
+    # Most people run the Windows build, and paths, file locks and the Electron
+    # app itself behave differently there than on the Linux runners above.
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      - name: Run Vitest (unit + component + integration)
+        run: npx vitest run
+
+      - name: Desktop smoke tests (Playwright + Electron)
+        # The specs that open the app and use it. Playwright builds the app
+        # first (playwright.config.ts webServer). The release runs every spec.
+        run: npx playwright test generate-completion generate-happy-path batch-flow accessibility --reporter=list --fail-on-flaky-tests
+
+      - name: Upload desktop test results
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-test-results
+          path: test-results/
+          retention-days: 14

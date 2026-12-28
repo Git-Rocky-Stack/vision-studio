@@ -25,6 +25,7 @@ type RunDeps = {
       model: string;
       prompt: string;
       durationSeconds?: number;
+      seed?: number;
       signal?: AbortSignal;
     }) => Promise<{ model: string | null; dataUrl: string; mimeType: string }>;
   };
@@ -103,6 +104,7 @@ export async function runHuggingFaceVideoJob(
       model,
       prompt: String(params.prompt ?? ''),
       durationSeconds: typeof params.duration === 'number' && params.duration > 0 ? params.duration : undefined,
+      seed: typeof params.seed === 'number' && params.seed >= 0 ? params.seed : undefined,
       signal: controller.signal,
     });
 

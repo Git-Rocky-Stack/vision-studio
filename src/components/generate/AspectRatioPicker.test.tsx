@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach, afterEach } from 'vitest';
-import { render, screen, cleanup } from '@testing-library/react';
+import { act, render, screen, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AspectRatioPicker } from './AspectRatioPicker';
 import { useAppStore } from '@/store/appStore';
@@ -55,6 +55,16 @@ describe('AspectRatioPicker', () => {
     render(<AspectRatioPicker />);
     await user.click(screen.getByLabelText('Standard 512px'));
     expect(useAppStore.getState().resolutionTier).toBe('standard');
+  });
+
+  it('says when a clip is larger than the local engine makes', () => {
+    useAppStore.setState({ aspectRatio: 'custom', customWidth: 1080, customHeight: 1920 });
+    const { rerender } = render(<AspectRatioPicker isLocalVideo />);
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    act(() => useAppStore.setState({ customWidth: 1920, customHeight: 1920 }));
+    expect(screen.getByRole('status')).toHaveTextContent('1920 x 1080');
+    rerender(<AspectRatioPicker />);
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
   it('shows computed dimensions for current selection', () => {

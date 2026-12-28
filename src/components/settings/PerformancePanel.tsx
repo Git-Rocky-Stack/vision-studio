@@ -20,7 +20,7 @@ const OPTIMIZATIONS: Array<{ key: OptimizationKey; label: string; hint: string }
   { key: 'quantization', label: 'Quantization', hint: 'int8 / fp8 where proven safe' },
   { key: 'sdpa', label: 'SDPA', hint: 'Fused attention' },
   { key: 'channelsLast', label: 'Channels Last', hint: 'Conv-UNet families' },
-  { key: 'attentionSlicing', label: 'Attention Slicing', hint: 'Only under VRAM pressure' },
+  { key: 'attentionSlicing', label: 'Attention Slicing', hint: 'Slower; Auto leaves it off' },
   { key: 'tensorrt', label: 'TensorRT', hint: 'Engine build (one-time)' },
 ];
 

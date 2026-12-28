@@ -68,6 +68,13 @@ export interface JobWatcherElectronApi {
   };
 }
 
+/** `finished`: the job had already ended by itself, so its result stands. */
+export interface JobCancelResult {
+  success: boolean;
+  finished?: boolean;
+  error?: string;
+}
+
 export type AppStoreApi = UseBoundStore<StoreApi<AppState>>;
 
 export interface JobWatcherDeps {
@@ -141,6 +148,14 @@ export function createJobWatcher({ store, electron, progressEvents, watchOptions
     const api = electron();
     if (!api?.generation?.getStatus) throw new Error('The desktop bridge is unavailable.');
     return api;
+  };
+
+  const readStatus = async (jobId: string): Promise<JobStatus | null> => {
+    try {
+      return (await electron()?.generation.getStatus(jobId)) ?? null;
+    } catch {
+      return null;
+    }
   };
 
   const notify = (type: 'generation_complete' | 'generation_failed', title: string, body: string) =>
@@ -250,6 +265,8 @@ export function createJobWatcher({ store, electron, progressEvents, watchOptions
       const batch = spec.batch;
       const imagePath = replacement ?? status.result?.images?.[0] ?? '';
       const seed = typeof status.result?.seed === 'number' ? status.result.seed : batch.settings.seed;
+      const width = status.result?.width ?? batch.settings.width;
+      const height = status.result?.height ?? batch.settings.height;
       await isolate('batch result', () => {
         const result: BatchResult = {
           id: spec.jobId,
@@ -265,13 +282,13 @@ export function createJobWatcher({ store, electron, progressEvents, watchOptions
             ? Math.max(0, new Date(status.completed_at).getTime() - new Date(status.created_at).getTime())
             : 0,
           params: {
-            width: batch.settings.width,
-            height: batch.settings.height,
+            width,
+            height,
             steps: batch.settings.steps,
             cfgScale: batch.settings.cfgScale,
             model: batch.settings.model,
             negativePrompt: '',
-            resolution: formatDimensions(batch.settings.width, batch.settings.height),
+            resolution: formatDimensions(width, height),
           },
           createdAt: status.created_at ? new Date(status.created_at) : new Date(),
           isFavorite: false,
@@ -424,22 +441,44 @@ export function createJobWatcher({ store, electron, progressEvents, watchOptions
   };
 
   /**
-   * User cancel: stops the watch, asks the backend to stop the job, and
-   * records it as cancelled. Resolves with the backend's answer.
+   * User cancel: asks the backend to stop the job, and records it as cancelled
+   * once it has. The watch goes on until then, so a job the backend would not
+   * cancel is still followed, and one that had just finished keeps its result.
+   * Works for a job another runner follows too: that runner reads the
+   * cancelled status itself.
    */
-  const cancel = async (jobId: string): Promise<{ success: boolean; error?: string }> => {
+  const cancel = async (jobId: string): Promise<JobCancelResult> => {
     const entry = tracked.get(jobId);
     // A user-cancelled batch ends without a "Batch Complete" notification.
-    if (entry?.spec.batch) silencedBatches.add(entry.spec.batch.batchId);
-    entry?.controller.abort();
-    let result: { success: boolean; error?: string };
+    const batchId = entry?.spec.batch?.batchId;
+    if (batchId) silencedBatches.add(batchId);
+
+    let refusal: string | null = null;
     try {
-      result = (await electron()?.generation.cancel(jobId)) ?? { success: false, error: 'The desktop bridge is unavailable.' };
+      const answer = await electron()?.generation.cancel(jobId);
+      if (!answer) refusal = 'The desktop bridge is unavailable.';
+      else if (!answer.success) refusal = answer.error || 'The job could not be cancelled.';
     } catch (error) {
-      result = { success: false, error: error instanceof Error ? error.message : 'Cancel failed' };
+      refusal = error instanceof Error ? error.message : 'The job could not be cancelled.';
     }
+    // The answer does not say whether the job had already ended.
+    const status = await readStatus(jobId);
+
+    if (status?.status === 'completed' || status?.status === 'failed') {
+      if (entry) {
+        await settle(entry.spec, { kind: status.status, status });
+        entry.controller.abort();
+        await entry.done;
+      }
+      return { success: true, finished: true };
+    }
+    if (refusal && status?.status !== 'cancelled') {
+      if (batchId) silencedBatches.delete(batchId);
+      return { success: false, error: refusal };
+    }
+    entry?.controller.abort();
     if (entry) await entry.done;
-    return result;
+    return { success: true };
   };
 
   return {

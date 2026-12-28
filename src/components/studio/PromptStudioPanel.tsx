@@ -72,6 +72,8 @@ function CollapsibleSection({
   );
 }
 
+const TEXT_KEPT_NOTICE = 'You changed the text while the suggestion was on its way. Your text was kept.';
+
 const BANNER_LED: Record<StudioBannerState['tone'], 'play' | 'rec' | 'jog'> = {
   success: 'play',
   error: 'rec',
@@ -89,6 +91,7 @@ export const PromptStudioPanel = memo(function PromptStudioPanel() {
     customWidth,
     customHeight,
     selectedImageModelId,
+    generateForm,
   } = useAppStore(
     useShallow((state) => ({
       generationDraft: state.generationDraft,
@@ -100,6 +103,7 @@ export const PromptStudioPanel = memo(function PromptStudioPanel() {
       customWidth: state.customWidth,
       customHeight: state.customHeight,
       selectedImageModelId: state.selectedImageModelId,
+      generateForm: state.generateForm,
     })),
   );
 
@@ -124,8 +128,18 @@ export const PromptStudioPanel = memo(function PromptStudioPanel() {
         customWidth,
         customHeight,
         selectedImageModelId,
+        generateForm,
       }),
-    [advancedGeneration, aspectRatio, customHeight, customWidth, generationDraft, resolutionTier, selectedImageModelId],
+    [
+      advancedGeneration,
+      aspectRatio,
+      customHeight,
+      customWidth,
+      generateForm,
+      generationDraft,
+      resolutionTier,
+      selectedImageModelId,
+    ],
   );
   const promptRoute = resolvePromptEnhancementRoute(activeAccount);
   const featuredStylePresets = useMemo(
@@ -135,13 +149,24 @@ export const PromptStudioPanel = memo(function PromptStudioPanel() {
 
   const updateDraft = useCallback(
     (patch: Partial<GenerationDraft>) => {
-      const nextDraft = {
-        ...draft,
-        ...patch,
-      };
-      setGenerationDraft(nextDraft);
+      // The newest draft, not this render's: an answer that took a while must
+      // not undo an edit made while it was on its way.
+      setGenerationDraft({ ...(useAppStore.getState().generationDraft ?? draft), ...patch });
     },
     [draft, setGenerationDraft],
+  );
+  /** Applies a suggestion, unless the text it was made from has been changed since. */
+  const applySuggestion = useCallback(
+    (field: 'prompt' | 'negativePrompt', sent: string, suggestion: string): boolean => {
+      const current = (useAppStore.getState().generationDraft ?? draft)[field];
+      if (current !== sent) {
+        setBanner({ tone: 'info', message: TEXT_KEPT_NOTICE });
+        return false;
+      }
+      updateDraft({ [field]: suggestion });
+      return true;
+    },
+    [draft, updateDraft],
   );
 
   const syncActiveAccount = useCallback(async () => {
@@ -248,7 +273,7 @@ export const PromptStudioPanel = memo(function PromptStudioPanel() {
         throw new Error(result.error || 'Prompt enhancement failed.');
       }
 
-      updateDraft({ prompt: result.prompt });
+      if (!applySuggestion('prompt', draft.prompt, result.prompt)) return;
       setContextProvenance(result.provenance ?? []);
       setContextMode(result.contextMode);
       setBanner({
@@ -268,7 +293,7 @@ export const PromptStudioPanel = memo(function PromptStudioPanel() {
     } finally {
       setIsEnhancing(false);
     }
-  }, [activeAccount, buildAugment, draft.prompt, syncActiveAccount, updateDraft]);
+  }, [activeAccount, applySuggestion, buildAugment, draft.prompt, syncActiveAccount]);
 
   const handleExpand = useCallback(async () => {
     if (!draft.prompt.trim()) {
@@ -298,7 +323,7 @@ export const PromptStudioPanel = memo(function PromptStudioPanel() {
         throw new Error(result.error || 'Prompt expansion failed.');
       }
 
-      updateDraft({ prompt: result.prompt });
+      if (!applySuggestion('prompt', draft.prompt, result.prompt)) return;
       setContextProvenance(result.provenance ?? []);
       setContextMode(result.contextMode);
       setBanner({
@@ -313,7 +338,7 @@ export const PromptStudioPanel = memo(function PromptStudioPanel() {
     } finally {
       setIsExpanding(false);
     }
-  }, [activeAccount, buildAugment, draft.prompt, syncActiveAccount, updateDraft]);
+  }, [activeAccount, applySuggestion, buildAugment, draft.prompt, syncActiveAccount]);
 
   const handleNegativeSuggest = useCallback(async () => {
     if (!draft.prompt.trim()) {
@@ -343,7 +368,7 @@ export const PromptStudioPanel = memo(function PromptStudioPanel() {
         throw new Error(result.error || 'Negative prompt suggestion failed.');
       }
 
-      updateDraft({ negativePrompt: result.negativePrompt });
+      if (!applySuggestion('negativePrompt', draft.negativePrompt, result.negativePrompt)) return;
       setContextProvenance(result.provenance ?? []);
       setContextMode(result.contextMode);
       const suggestionCount = result.suggestions?.length ?? 0;
@@ -362,7 +387,7 @@ export const PromptStudioPanel = memo(function PromptStudioPanel() {
     } finally {
       setIsNegativeSuggesting(false);
     }
-  }, [activeAccount, buildAugment, draft.negativePrompt, draft.prompt, syncActiveAccount, updateDraft]);
+  }, [activeAccount, applySuggestion, buildAugment, draft.negativePrompt, draft.prompt, syncActiveAccount]);
 
   const handleStyleTransferToggle = useCallback(() => {
     setIsStyleTransferOpen((prev) => !prev);
@@ -530,6 +555,7 @@ export function buildDefaultGenerationDraft(
     | 'customWidth'
     | 'customHeight'
     | 'selectedImageModelId'
+    | 'generateForm'
   >,
 ): GenerationDraft {
   const dimensions = computeDimensions(
@@ -541,8 +567,9 @@ export function buildDefaultGenerationDraft(
 
   return {
     generationType: 'image',
-    prompt: '',
-    negativePrompt: '',
+    // Generate takes the draft over when it opens; its form then holds the text.
+    prompt: state.generateForm.prompt,
+    negativePrompt: state.generateForm.negativePrompt,
     width: dimensions.width,
     height: dimensions.height,
     steps: state.advancedGeneration.steps,

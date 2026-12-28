@@ -211,7 +211,8 @@ runs `scripts/host-models.cjs` once per model, with the `R2_*` secrets:
 - it ends by checking every file at its public address.
 
 `node scripts/host-models.cjs --dry-run` prints the plan and `--verify` checks the
-public addresses. Neither needs credentials.
+public addresses. Neither needs credentials. Both release workflows run `--verify`
+before they build, so a release never names a model file that is not there.
 
 **Sources that need a sign-in.** FLUX.1 [schnell] and SD 3.5 are gated on Hugging
 Face. `scripts/host-model-sources.json` names open copies of the same files; the

@@ -222,7 +222,7 @@ terms, with a link to the license.
 
 ## 3. The Foundry: finding and managing models
 
-Open **Foundry** from the left navigation bar. The header shows the GPU the
+Open **Foundry** from the navigation bar. The header shows the GPU the
 engine detected and the token fields (**Hugging Face token**, **CivitAI token**).
 Below the Model Library card are three sections.
 
@@ -264,6 +264,10 @@ launch.
   default locations and lists what it finds under **Detected installs**, each
   with an **Add** button. A network share cannot be a library root: map it to a
   drive letter first.
+  Vision Studio reads each file's own tensors to tell what it was made for. SD 1.5,
+  SDXL and FLUX.1 checkpoints, and LoRAs for those and for SD 3.5, can run; a FLUX file also needs
+  FLUX.1 [schnell] installed, for its text encoders. Files for other models are listed
+  but cannot run.
 
 ### Hardware
 
@@ -316,7 +320,8 @@ FLUX.1 [schnell], so install that one too.
    the long edge), **High** (768) or **Ultra** (1024). **Custom** takes any width
    and height from 256 to 2048.
 6. Click **Generate Image** at the bottom. The button becomes a progress bar
-   showing the step count, with **Cancel** to stop the run.
+   showing the step count, with **Cancel** to stop the run. A picture that was
+   already finished when you pressed Cancel is kept.
 
 Defaults, under **Advanced**: 25 sampling steps (1 to 50), CFG scale 7.5 (1 to
 20), scheduler **Euler a**, and seed **-1** (a new random seed each run). Type a
@@ -435,6 +440,9 @@ duration and frame-rate controls.
 - **LTX Video** works from a prompt, once you have downloaded it, and also
   ignores a Start Frame.
 
+AnimateDiff and LTX Video also read the negative prompt. A clip can be up to
+1920 x 1080, wide or tall.
+
 You can ask for 1 to 10 seconds at 12, 16, 24 or 30 fps, but each model has a
 frame limit on the local engine, and a longer request is cut to it. The panel
 warns you, with the length you will get, when that happens:
@@ -475,7 +483,7 @@ Generate button names it, with a **Manage in Foundry** link.
   Model picker moves to an installed model the same way.
 - **Batch** gives each prompt its own card: **Add** adds a card,
   **Variations** adds one-click variations of a prompt, and import fills cards
-  from a `.txt`, `.csv` or `.json` file of prompts. Cards can be duplicated,
+  from a `.txt`, `.csv` or `.json` file of prompts, up to 500 in a batch. Cards can be duplicated,
   dragged to reorder, or all removed with **Clear**, and a seed strategy
   decides the seeds the batch uses. Each card becomes its own job with the
   shared model, size and settings. **Cancel Batch** stops the run; results can
@@ -595,7 +603,7 @@ both places.
 
 ## 6. The workspaces
 
-The navigation bar on the left holds eight tabs: **Generate**, **Canvas**,
+The navigation bar at the top of the window holds eight tabs: **Generate**, **Canvas**,
 **Story**, **Workflows**, then **Assets**, **Collections**, **Foundry** and
 **Settings**. Arrow keys move between them when the bar has focus.
 
@@ -651,7 +659,11 @@ click **Send to Edit**. For a video, **Extract to Edit** takes the current frame
 - **AI Tools**: Background Removal (with an optional replacement background
   prompt), AI Upscale, Style Transfer (Van Gogh, Monet, Ukiyo-e, Comic,
   Watercolor, Pencil Sketch), Generative Fill, Face Enhancement, Object Removal
-  and AI Expand. They run on the local engine.
+  and AI Expand. They run on the local engine, and **Cancel** stops one that is
+  running. They work on the picture as the canvas shows it: changes you have not
+  exported are saved to Assets first and become part of the result. If you open
+  another image or change this one while a tool runs, the canvas keeps your work
+  and the result waits in Assets.
 - **Undo and redo**: Ctrl+Z / Cmd+Z undoes, Ctrl+Y / Cmd+Y or Ctrl+Shift+Z /
   Cmd+Shift+Z redoes. Undo restores your edit layers as they were - a removed
   layer comes back, a moved one returns to its place. The Undo and Redo buttons
@@ -715,10 +727,10 @@ choose it again to take it off.
   a new image. The original file stays as it was. Rotation and Flip then go back to
   off; the aspect ratio stays.
 
-**Apply Crop works from the saved image file.** Text, shapes, retouching,
-adjustments and filters you have not exported are not in the result, and the canvas
-and its undo history start again with the new image. Crop first, or choose
-**Export** before you crop.
+Text, shapes, retouching, adjustments and filters you have not exported become part
+of the cropped image: Apply Crop saves the picture as the canvas shows it to Assets
+first. The canvas and its undo history then start again with the new image, so crop
+first if you want to keep them editable.
 
 #### Control layers
 
@@ -781,7 +793,9 @@ video and audio tracks.
 - Editing the selected clip: S splits it at the playhead, Ctrl+D / Cmd+D
   duplicates it, Delete or Backspace removes it (after a confirmation; the media
   stays in Assets). The same actions are buttons on the clip toolbar.
-- **Add clip** puts the selected media asset on the timeline; **Add track** adds
+- **Add clip** puts the selected media asset on the timeline, at the length of the
+  file (5 seconds for a still, and for a file whose length cannot be read, such as
+  AVI or GIF); **Add track** adds
   a track. Click a track header (or focus it and press Enter or Space) to select
   the track; tracks can be muted, soloed, hidden, locked and deleted. The
   sequence's frame rate (FPS) can be changed.
@@ -803,7 +817,7 @@ video and audio tracks.
 ### Workflows
 
 **Workflows > Workflows** is a node-graph editor. **Import graph** takes a
-ComfyUI API-format graph; **Validate** shows the exact request a run would send
+ComfyUI API-format graph (in ComfyUI, export it with **Export (API)**); **Validate** shows the exact request a run would send
 (prompt, model, size) and any problems; **Run workflow** runs it on the built-in
 engine; **Export ComfyUI JSON** hands it back to ComfyUI, and **Run on ComfyUI**
 sends it to a ComfyUI server you run yourself. A graph with a single KSampler

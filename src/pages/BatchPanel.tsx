@@ -24,6 +24,7 @@ import { cn } from '@/utils/cn';
 import { Button } from '@/components/ui/Button';
 import { DisclosureState } from '@/components/ui/DisclosureState';
 import { SEGMENT_GROUP_CLASS, segmentClass } from '@/components/ui/segment';
+import { NumberField } from '@/components/ui/NumberField';
 import { Slider } from '@/components/ui/Slider';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import type { BatchParams, UserAccountSummary } from '@/types/electron';
@@ -37,6 +38,8 @@ import {
   BatchPromptImportError,
   parseBatchPromptFile,
 } from '@/features/generation/batchPromptImport';
+import { toAccelerationRequestPayload } from '@/features/generation/accelerationRequest';
+import { BATCH_MAX_PROMPTS } from '../../shared/localEngineLimits';
 import { formatCount, formatDimensions } from '@/utils/formatUtils';
 import { reportActionError, runExport } from '@/features/notices/notices';
 import { fieldClass } from '@/components/ui/field';
@@ -268,11 +271,10 @@ export function BatchPromptQueue() {
   const [activeAccount, setActiveAccount] = useState<UserAccountSummary | null>(null);
 
   // Generation settings
-  const [width, setWidth] = useState(1024);
-  const [height, setHeight] = useState(1024);
-  const [steps, setSteps] = useState(25);
-  const [cfgScale, setCfgScale] = useState(7.5);
-  const [model, setModel] = useState('flux-dev');
+  const { batchSettings, updateBatchSettings } = useAppStore(
+    useShallow((s) => ({ batchSettings: s.batchSettings, updateBatchSettings: s.updateBatchSettings })),
+  );
+  const { width, height, steps, cfgScale, model } = batchSettings;
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -298,6 +300,15 @@ export function BatchPromptQueue() {
   const openRouterRouteReady = Boolean(openRouterImageModel) && Boolean(activeAccount?.openRouter.apiKeyStored);
   const huggingFaceImageEnabled = activeAccount?.preferences.imageGenerationProvider === 'huggingface';
   const huggingFaceImageModel = activeAccount?.preferences.huggingFaceImageModel?.trim() ?? '';
+  const hostedRoute = openRouterImageEnabled
+    ? { name: 'OpenRouter', model: openRouterImageModel, ready: openRouterRouteReady }
+    : huggingFaceImageEnabled
+      ? {
+          name: 'Hugging Face',
+          model: huggingFaceImageModel,
+          ready: Boolean(huggingFaceImageModel) && Boolean(activeAccount?.huggingFace?.tokenStored),
+        }
+      : null;
 
   const handleDragEnd = useCallback(
     (event: DragEndEvent) => {
@@ -344,12 +355,16 @@ export function BatchPromptQueue() {
       const added = appendBatchQueuePrompts(parsed.prompts);
       const settings = parsed.settings;
       if (settings) {
-        if (settings.width !== undefined) setWidth(nearestOption(settings.width));
-        if (settings.height !== undefined) setHeight(nearestOption(settings.height));
-        if (settings.steps !== undefined) setSteps(Math.min(50, Math.max(10, Math.round(settings.steps))));
-        if (settings.cfgScale !== undefined) setCfgScale(Math.min(20, Math.max(1, settings.cfgScale)));
+        if (settings.width !== undefined) updateBatchSettings({ width: nearestOption(settings.width) });
+        if (settings.height !== undefined) updateBatchSettings({ height: nearestOption(settings.height) });
+        if (settings.steps !== undefined) {
+          updateBatchSettings({ steps: Math.min(50, Math.max(10, Math.round(settings.steps))) });
+        }
+        if (settings.cfgScale !== undefined) {
+          updateBatchSettings({ cfgScale: Math.min(20, Math.max(1, settings.cfgScale)) });
+        }
         if (settings.model !== undefined && !openRouterImageEnabled && !huggingFaceImageEnabled) {
-          setModel(settings.model);
+          updateBatchSettings({ model: settings.model });
         }
       }
       setBatchNotice({
@@ -401,6 +416,13 @@ export function BatchPromptQueue() {
     // The ref closes the gap before isSubmitting renders: a second click
     // during the account lookup would otherwise submit the batch twice.
     if (validPrompts.length === 0 || isGenerating || isStartingRef.current) return;
+    if (validPrompts.length > BATCH_MAX_PROMPTS) {
+      setBatchNotice({
+        tone: 'error',
+        message: `A batch can have at most ${BATCH_MAX_PROMPTS} prompts; this queue has ${validPrompts.length}.`,
+      });
+      return;
+    }
     isStartingRef.current = true;
     try {
       await startBatch(validPrompts);
@@ -503,6 +525,9 @@ export function BatchPromptQueue() {
         steps,
         cfg_scale: cfgScale,
         model: submittedModel,
+        ...(useHostedImage
+          ? {}
+          : { acceleration_settings: toAccelerationRequestPayload(useAppStore.getState().accelerationSettings) }),
       });
 
       if ('error' in submission) {
@@ -569,33 +594,33 @@ export function BatchPromptQueue() {
 
   const handleCancel = async () => {
     // Every submitted prompt (running or still queued on the backend) is
-    // 'generating'. They go back to pending and drop their job id, so a late
-    // outcome for a cancelled job no longer touches the card.
+    // 'generating'. A cancelled one goes back to pending and drops its job id.
+    // One that had already finished keeps its picture, and one the backend
+    // would not cancel keeps its card and stays part of the batch.
     const inFlight = useAppStore
       .getState()
       .batchQueue.filter((p) => p.status === 'generating' && p.jobId);
-    setActiveBatchId(null);
+    setBatchNotice({ tone: 'info', message: 'Cancelling the batch' });
+    const answers = await Promise.all(inFlight.map((p) => appJobWatcher.cancel(p.jobId as string)));
+    const cancelledIds = new Set(inFlight.filter((_, i) => answers[i].success && !answers[i].finished).map((p) => p.id));
+    const finished = answers.filter((answer) => answer.finished).length;
+    const refused = answers.filter((answer) => !answer.success).length;
     setBatchQueue(
       useAppStore
         .getState()
         .batchQueue.map((p) =>
-          p.status === 'generating' ? { id: p.id, prompt: p.prompt, status: 'pending' as const } : p,
+          cancelledIds.has(p.id) ? { id: p.id, prompt: p.prompt, status: 'pending' as const } : p,
         ),
     );
-    setBatchNotice({ tone: 'info', message: 'Cancelling the batch' });
-    const outcomes = await Promise.allSettled(
-      inFlight.map((p) => appJobWatcher.cancel(p.jobId as string)),
-    );
-    const failed = outcomes.filter(
-      (outcome) => outcome.status === 'rejected' || outcome.value?.success === false,
-    ).length;
+    if (refused === 0) setActiveBatchId(null);
+    const finishedNote = finished > 0 ? ` ${finished} had already finished.` : '';
     setBatchNotice(
-      failed > 0
+      refused > 0
         ? {
             tone: 'error',
-            message: `Cancelled ${inFlight.length - failed} of ${formatCount(inFlight.length, 'prompt')}; ${failed} could not be cancelled and may still finish.`,
+            message: `Cancelled ${cancelledIds.size} of ${formatCount(inFlight.length, 'prompt')}; ${refused} could not be cancelled and may still finish.${finishedNote}`,
           }
-        : { tone: 'info', message: `Batch cancelled (${inFlight.length} prompt${inFlight.length === 1 ? '' : 's'}).` },
+        : { tone: 'info', message: `Batch cancelled (${formatCount(cancelledIds.size, 'prompt')}).${finishedNote}` },
     );
   };
 
@@ -738,13 +763,13 @@ export function BatchPromptQueue() {
         )}
       </div>
 
-      {(openRouterImageEnabled || batchNotice) && (
+      {(hostedRoute || batchNotice) && (
         <div className="space-y-3 border-b border-border px-4 py-3">
-          {openRouterImageEnabled && (
-            <RouteStatusCard title="OpenRouter Batch Route" ready={openRouterRouteReady}>
+          {hostedRoute && (
+            <RouteStatusCard title={`${hostedRoute.name} Batch Route`} ready={hostedRoute.ready}>
               <p className="mt-1 type-caption">
                 Account: {activeAccount?.name ?? 'No active account'}.
-                {' '}Model: {openRouterImageModel || 'Not set in Settings'}.
+                {' '}Model: {hostedRoute.model || 'Not set in Settings'}.
               </p>
               <p className="mt-1 type-caption">
                 Runs while the local backend is offline. Steps and CFG are local only.
@@ -929,7 +954,7 @@ export function BatchPromptQueue() {
                     <select
                       id="batch-width"
                       value={width}
-                      onChange={(e) => setWidth(Number(e.target.value))}
+                      onChange={(e) => updateBatchSettings({ width: Number(e.target.value) })}
                       className={fieldClass('md', 'w-full')}
                     >
                       {BATCH_WIDTH_HEIGHT_OPTIONS.map((option) => (
@@ -944,7 +969,7 @@ export function BatchPromptQueue() {
                     <select
                       id="batch-height"
                       value={height}
-                      onChange={(e) => setHeight(Number(e.target.value))}
+                      onChange={(e) => updateBatchSettings({ height: Number(e.target.value) })}
                       className={fieldClass('md', 'w-full')}
                     >
                       {BATCH_WIDTH_HEIGHT_OPTIONS.map((option) => (
@@ -983,19 +1008,16 @@ export function BatchPromptQueue() {
                       <label htmlFor="batch-base-seed" className="mono-label text-text-body mb-1 block">
                         {seedStrategy.mode === 'fixed' ? 'Seed' : 'Base seed'}
                       </label>
-                      <input
+                      <NumberField
                         id="batch-base-seed"
-                        type="number"
                         min={0}
                         max={BATCH_SEED_MAX}
                         step={1}
+                        integer
                         value={seedStrategy.baseSeed}
                         disabled={isGenerating}
-                        onChange={(e) => {
-                          const value = Number(e.target.value);
-                          if (Number.isFinite(value)) setBatchSeedStrategy({ baseSeed: value });
-                        }}
-                        className="w-full rounded-md border border-border bg-elevated px-3 py-2 data-mono text-text-primary focus:border-accent-primary transition disabled:opacity-50"
+                        onChange={(baseSeed) => setBatchSeedStrategy({ baseSeed })}
+                        className="w-full"
                       />
                     </div>
                   ) : null}
@@ -1008,20 +1030,20 @@ export function BatchPromptQueue() {
                       Model Router
                     </span>
                     <p className="type-caption">
-                      {openRouterImageEnabled
-                        ? `Hosted OpenRouter model: ${openRouterImageModel || 'none selected in Settings'}. Set the still-image provider to Local in Settings to use the controls below.`
+                      {hostedRoute
+                        ? `Hosted ${hostedRoute.name} model: ${hostedRoute.model || 'none selected in Settings'}. Set the still-image provider to Local in Settings to use the controls below.`
                         : 'Runs on the local still-image stack.'}
                     </p>
                   </div>
 
-                  {openRouterImageEnabled ? null : (
+                  {hostedRoute ? null : (
                     <>
                       <Slider
                         label="Steps"
                         value={steps}
                         min={10}
                         max={50}
-                        onChange={setSteps}
+                        onChange={(value) => updateBatchSettings({ steps: value })}
                       />
 
                       <Slider
@@ -1030,7 +1052,7 @@ export function BatchPromptQueue() {
                         min={1}
                         max={20}
                         step={0.5}
-                        onChange={setCfgScale}
+                        onChange={(value) => updateBatchSettings({ cfgScale: value })}
                       />
 
                       <div>
@@ -1040,7 +1062,7 @@ export function BatchPromptQueue() {
                         <select
                           id="batch-model"
                           value={model}
-                          onChange={(e) => setModel(e.target.value)}
+                          onChange={(e) => updateBatchSettings({ model: e.target.value })}
                           className={fieldClass('md', 'w-full')}
                         >
                           <option value="flux-dev">FLUX.1 [dev]</option>

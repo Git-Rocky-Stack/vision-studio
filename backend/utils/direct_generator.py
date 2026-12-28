@@ -38,8 +38,10 @@ except ImportError as e:
 # M9 acceleration seam (import-safe: accelerator imports no torch at module load).
 from foundry.accelerator import DEFAULT_ACCELERATION_SETTINGS, accelerate_pipeline, offload_by_layer
 from foundry.lora import loras_applied
-from utils.device import free_accelerator_memory, is_out_of_memory, resolve_device
+from utils.device import free_accelerator_memory, is_out_of_memory, offloaded_afterwards, resolve_device
+from utils.generation_size import fit_size
 from utils.gpu_gate import gpu_work
+from utils.image_ops import open_upright
 from utils.job_manager import GenerationCancelled
 from utils.pipeline_cache import register_pipeline_owner, release_other_pipeline_caches
 from utils.prompt_weights import apply_prompt_weights, clip_skip_supported
@@ -285,21 +287,12 @@ def _acceleration_payload(applied) -> Optional[Dict[str, Any]]:
     }
 
 
-def apply_fallback_rung(plan, rung: str) -> bool:
-    """Apply one OOM-recovery rung onto the plan (spec 6.6).
-
-    Returns True when the rung requests max attention slicing (applied
-    post-load rather than on the plan itself).
-    """
-    if rung == "precision:fp16":
-        plan.precision = "fp16"
-    elif rung == "offload:cpu":
+def apply_fallback_rung(plan, rung: str) -> None:
+    """Apply one OOM-recovery rung onto the plan (spec 6.6)."""
+    if rung == "offload:cpu":
         plan.offload = True
     elif rung == "vae:tiling":
         plan.vae_tiling = True
-    elif rung == "attention:slicing-max":
-        return True
-    return False
 
 
 class DirectGenerator:
@@ -412,10 +405,9 @@ class DirectGenerator:
             and offload_by_layer(plan, getattr(plan, "hardware_profile", None), requested_acceleration))
 
         ladder = list(plan.fallback_ladder)
-        slicing_max = False
         while True:
             try:
-                pipeline = self._load_from_plan(model_name, plan, slicing_max)
+                pipeline = self._load_from_plan(model_name, plan)
                 break
             # CUDA raises torch.cuda.OutOfMemoryError; MPS raises a plain
             # RuntimeError - is_out_of_memory tells OOM apart from real
@@ -428,11 +420,10 @@ class DirectGenerator:
                     raise
                 rung = ladder.pop(0)
                 logger.warning("OOM loading %s: stepping fallback rung '%s'", model_name, rung)
-                slicing_max = apply_fallback_rung(plan, rung) or slicing_max
+                apply_fallback_rung(plan, rung)
                 free_accelerator_memory(torch)
 
-        applied = accelerate_pipeline(
-            pipeline, plan, requested_acceleration, slicing_max=slicing_max)
+        applied = accelerate_pipeline(pipeline, plan, requested_acceleration)
         self.applied_acceleration[model_name] = applied
         self._loaded_acceleration[model_name] = requested_acceleration
 
@@ -440,7 +431,7 @@ class DirectGenerator:
         logger.info("Model loaded: %s (%s, %s)", model_name, plan.pipeline_class, plan.precision)
         return pipeline
 
-    def _load_from_plan(self, model_name: str, plan, slicing_max: bool):
+    def _load_from_plan(self, model_name: str, plan):
         """One load attempt driven entirely by the plan (no name-sniffing)."""
         dtype = dtype_for_precision(plan.precision)
         pipeline_cls = pipeline_class_for(plan)
@@ -490,10 +481,8 @@ class DirectGenerator:
         if plan.vae_tiling:
             enable_vae_tiling(pipeline)
 
-        # Memory optimizations (attention slicing + fused attention) and
-        # torch.compile are now owned by the M9 accel layer, applied once in
-        # load_model after this returns. slicing_max stays a parameter for
-        # signature stability and is threaded into accelerate_pipeline there.
+        # Fused attention, slicing, compression and torch.compile belong to the
+        # M9 accel layer, applied once in load_model after this returns.
         return pipeline
 
     def _configure_scheduler(self, pipeline, scheduler_name: str):
@@ -570,6 +559,7 @@ class DirectGenerator:
         # #33: family for the step-preview decoder; None disables previews
         # (the service fail-softs on unsupported families).
         preview_family = (_resolve_record(model_name) or {}).get("base_architecture")
+        width, height = fit_size(preview_family, width, height)
 
         def progress_callback_fn(step, timestep, latents):
             # Raising here, in the worker thread, unwinds the diffusers call:
@@ -748,7 +738,7 @@ class DirectGenerator:
                         "on disk - reinstall it from the Foundry."
                     )
             for ref in ip_stack.references:
-                ip_images.append(Image.open(ref.get("source_path")).convert("RGB"))
+                ip_images.append(open_upright(ref.get("source_path")).convert("RGB"))
                 if ip_stack.masked:
                     mask_image = rasterize_mask(ref.get("mask") or {}, width, height)
                     if mask_coverage(mask_image) == 0.0:
@@ -804,7 +794,7 @@ class DirectGenerator:
             call_kwargs["width"] = width
             call_kwargs["height"] = height
         else:
-            init_image = Image.open(pass_plan.image_path).convert("RGB")
+            init_image = open_upright(pass_plan.image_path).convert("RGB")
             computed_mask = None
             if pass_plan.outpaint:
                 # #34 PR2 AI Expand: grow the canvas; the computed border mask
@@ -927,7 +917,8 @@ class DirectGenerator:
                     guided_report["outpaint"] = dict(pass_plan.outpaint)
 
             with loras_applied(pipeline, loras or [], _resolve_lora_record) as lora_result:
-                with torch.inference_mode(), clip_skip_supported(run_pipeline):
+                with offloaded_afterwards(pipeline, run_pipeline), \
+                        torch.inference_mode(), clip_skip_supported(run_pipeline):
                     output = run_pipeline(**apply_prompt_weights(run_pipeline, call_kwargs))
 
             # Save the image before the ControlNet weights are released.
@@ -940,8 +931,9 @@ class DirectGenerator:
         return {
             "images": [f"/outputs/{os.path.basename(output_dir)}/generated.png"],
             "seed": seed,
-            "width": width,
-            "height": height,
+            # An outpaint is larger than the request, so read the picture itself.
+            "width": image.width,
+            "height": image.height,
             "prompt": prompt,
             "model": model_name,
             "acceleration": _acceleration_payload(self.applied_acceleration.get(model_for_pass)),

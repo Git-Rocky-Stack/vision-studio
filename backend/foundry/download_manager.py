@@ -236,9 +236,9 @@ class DownloadManager:
         # model_id -> manifest mirror stanza ({base_url, files}): the Vision
         # Studio server's copy, or None for a model it may not host.
         self._mirror_lookup = mirror_lookup
-        # Runs in a worker thread once a download is on disk, before its job
-        # reads ready (main.py indexes the library here).
-        self.on_installed: Optional[Callable[[], None]] = None
+        # Runs in a worker thread, with the model id, once a download is on disk
+        # and before its job reads ready (main.py indexes the library here).
+        self.on_installed: Optional[Callable[[str], None]] = None
         # Manifest integrity pins: model_id -> [snapshot{repo_id, revision,
         # subdir, files[{path, size, sha256|git_oid}]}], bound by the
         # provisioning orchestrator (register_manifest_pins).
@@ -300,6 +300,14 @@ class DownloadManager:
         """On-disk destination for ``model_id`` (None for an unknown id)."""
         record = self.get_record(model_id)
         return self._target_dir(record) if record is not None else None
+
+    def install_path(self, record: dict) -> str:
+        """What a record's download leaves on disk: its folder, or its one file."""
+        folder = self._target_dir(record)
+        return os.path.join(folder, _direct_filename(record["id"], record)) if record.get("download_url") else folder
+
+    def job_ids(self) -> Set[str]:
+        return set(self._jobs)
 
     def enqueue(self, model_id: str, token: Optional[str] = None) -> DownloadJob:
         """Queue a download. Idempotent for an already-active id.
@@ -454,7 +462,7 @@ class DownloadManager:
             # the model-level verify is the presence of every one of them.
             self._verify(filenames, self._target_dir(record))
             self._delete_partials(model_id)  # left by the source that did not deliver
-            await self._installed()
+            await self._installed(model_id)
 
             job.progress = 1.0
             job.speed = 0.0
@@ -481,9 +489,9 @@ class DownloadManager:
         finally:
             self._cleanup_task(model_id)
 
-    async def _installed(self) -> None:
+    async def _installed(self, model_id: str) -> None:
         if self.on_installed is not None:
-            await asyncio.to_thread(self.on_installed)
+            await asyncio.to_thread(self.on_installed, model_id)
 
     async def _download_hf(self, model_id: str, record: dict, token: Optional[str],
                            cancel_event: threading.Event) -> List[str]:
@@ -709,10 +717,15 @@ class DownloadManager:
                     with open(incomplete, "ab" if offset else "wb") as handle:
                         for chunk in response.iter_content(chunk_size=_CIVITAI_CHUNK_BYTES):
                             sink.add(len(chunk))  # raises DownloadCancelledError on signal
-                            handle.write(chunk)
                             offset += len(chunk)
+                            if offset > size:
+                                break
+                            handle.write(chunk)
                 finally:
                     response.close()
+                if offset > size:  # not the file in the list, however often it is fetched
+                    os.remove(incomplete)
+                    raise DownloadFailedError(f"{name} is larger than listed")
                 if offset < size:
                     raise ConnectionError(f"{name} ended early ({offset} of {size} bytes)")
             except (DownloadCancelledError, DownloadFailedError):

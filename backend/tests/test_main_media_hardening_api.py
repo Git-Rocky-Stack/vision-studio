@@ -237,10 +237,15 @@ class _FakeReader:
         _FakeReader.instances.append(self)
 
     def get_meta_data(self):
-        return {"fps": 10.0, "nframes": 5}
+        return {"fps": 10.0, "nframes": float("inf")}  # as the real reader reports
+
+    def count_frames(self):
+        return 5
 
     def get_data(self, index):
         self.reads.append(index)
+        if index >= 5:
+            raise IndexError(index)
         return np.full((4, 4, 3), index * 10, dtype=np.uint8)
 
     def close(self):
@@ -250,14 +255,17 @@ class _FakeReader:
 def test_timeline_sources_open_one_reader_per_source_and_close_it():
     _FakeReader.instances = []
     sources = main.TimelineVideoSources(reader_factory=_FakeReader)
-    for time_ms in (0, 100, 100, 200, 900):  # 900ms is past the end (index 4 clamps)
+    for time_ms in (0, 100, 100, 200, 900, 1000):  # five frames: the last two are past the end
         sources.frame_at("a.mp4", time_ms)
     sources.frame_at("b.mp4", 0)
 
-    assert [r.path for r in _FakeReader.instances] == ["a.mp4", "b.mp4"]
+    # A read past the end stops the decoder, so that source is opened once more.
+    assert [r.path for r in _FakeReader.instances] == ["a.mp4", "a.mp4", "b.mp4"]
     a = _FakeReader.instances[0]
-    # Sequential forward reads; the repeated 100ms frame is served from memory.
-    assert a.reads == [0, 1, 2, 4]
+    # Sequential forward reads; the repeated 100 ms frame, and the last one while
+    # it is held, are served from memory.
+    assert a.reads == [0, 1, 2, 9]
+    assert _FakeReader.instances[1].reads == [0, 1, 2, 3, 4]
     sources.close()
     assert all(r.closed for r in _FakeReader.instances)
     assert sources.open_count == 0

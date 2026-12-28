@@ -126,18 +126,11 @@ describe('KeyboardShortcuts', () => {
 
       render(<KeyboardShortcuts open={true} onClose={onClose} />);
 
-      // The backdrop click is handled by the outer container
-      // which has onClick={onClose} and the inner modal has onClick={(e) => e.stopPropagation()}
-      // Click on an area outside the modal content - the backdrop div
-      const allTitles = screen.getAllByText('Keyboard Shortcuts');
-      const visibleTitle = allTitles[allTitles.length - 1];
-      const dialog = visibleTitle.closest('[role="dialog"]');
-      const backdrop = dialog?.previousSibling as HTMLElement;
-
-      if (backdrop) {
-        await user.click(backdrop);
-        expect(onClose).toHaveBeenCalledTimes(1);
-      }
+      const [backdrop, panel] = screen.getByRole('dialog').children;
+      await user.click(panel);
+      expect(onClose).not.toHaveBeenCalled();
+      await user.click(backdrop);
+      expect(onClose).toHaveBeenCalledTimes(1);
     });
   });
 

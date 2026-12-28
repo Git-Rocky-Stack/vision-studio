@@ -24,6 +24,12 @@ def test_the_app_under_test_uses_a_scratch_folder(name):
     assert not folder.is_relative_to(BACKEND_ROOT)
 
 
+def test_job_history_goes_to_a_scratch_database():
+    database = pathlib.Path(main.DATABASE_PATH).resolve()
+    assert database.is_relative_to(pathlib.Path(tempfile.gettempdir()).resolve())
+    assert not database.is_relative_to(BACKEND_ROOT)
+
+
 def test_the_model_manager_and_index_use_that_folder():
     scratch = pathlib.Path(main.MODELS_DIR).resolve()
     assert pathlib.Path(main.model_manager.models_dir).resolve() == scratch

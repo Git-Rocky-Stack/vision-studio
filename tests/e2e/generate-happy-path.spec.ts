@@ -1,15 +1,8 @@
 /**
- * E2E: Happy-path image generation flow.
+ * E2E: the Generate page with no AI backend running.
  *
- * Validates the critical user journey:
- *   Navigate to Generate → Enter prompt → Click Generate → See progress → See result
- *
- * NOTE: This test requires a built app (`npm run build`) and will skip gracefully
- * if the build artifacts are missing. The backend is not started during tests,
- * so generation will fail — the test validates the UI flow up to the point of
- * backend interaction, then verifies the error state is handled gracefully.
- * When a backend mock or real backend is available, the test can be extended
- * to verify full completion.
+ * Requires a built app (`npm run build`); skips if the build is missing. A run
+ * that completes is covered with a mock backend in generate-completion.spec.ts.
  */
 import { test, expect } from '../e2e/fixtures/electron.fixture';
 import { GeneratePage } from './pages/generate.page';
@@ -53,37 +46,17 @@ test.describe('Generate - Happy Path', () => {
     expect(disabled).toBe(false);
   });
 
-  test('clicking generate triggers a state change', async ({ page }) => {
+  test('Generate without a backend says why nothing ran, and keeps the prompt', async ({ page }) => {
     const generate = new GeneratePage(page);
+    const prompt = 'A cinematic portrait in golden hour light';
 
-    await generate.setPrompt('A cinematic portrait in golden hour light');
-
-    // Verify the generate button is present and enabled before clicking
-    const buttonBefore = await generate.generateButton.textContent();
-    expect(buttonBefore).toContain('Generate');
-
-    // Click generate — backend is not running, so this will either:
-    // 1. Show a progress bar (if backend were available)
-    // 2. Show an error state (backend unreachable)
-    // 3. Remain on generate button if the IPC call fails silently
+    await generate.setPrompt(prompt);
     await generate.clickGenerate();
 
-    // Wait for the UI to react to the IPC response
-    await page.waitForTimeout(5000);
-
-    // Check for any state change: progress bar, error message, or success message
-    const hasProgress = await generate.progressBar.isVisible().catch(() => false);
-    const hasErrorBanner = await page.locator('[class*="red-primary/10"], [class*="error"]').isVisible().catch(() => false);
-    const hasSuccessBanner = await page.locator('[class*="status-success"]').isVisible().catch(() => false);
-
-    // At minimum, the generate action was dispatched (prompt was saved to history).
-    // In no-backend mode, the IPC may fail silently or show an error.
-    // We verify the UI didn't crash by checking the page is still interactive.
-    const pageStillInteractive = await page.getByTestId('nav-generate').isVisible();
-    expect(pageStillInteractive).toBe(true);
-
-    // At least one visual feedback mechanism should be present, or the page is still stable
-    expect(hasProgress || hasErrorBanner || hasSuccessBanner || pageStillInteractive).toBe(true);
+    await expect(page.getByRole('alert').filter({ hasText: 'The AI backend is not running' })).toBeVisible();
+    await expect(generate.progressBar).toHaveCount(0);
+    await expect(generate.promptInput).toHaveValue(prompt);
+    await expect(generate.generateButton).toBeEnabled();
   });
 
   test('sidebar navigation works between panels', async ({ page }) => {
@@ -102,14 +75,13 @@ test.describe('Generate - Happy Path', () => {
     expect(await sidebar.getActivePanel()).toBe('generate');
   });
 
-  test('model selector is visible and interactive', async ({ page }) => {
+  test('with no model installed, the model selector leads to the Foundry', async ({ page }) => {
     const generate = new GeneratePage(page);
+    const sidebar = new SidebarPage(page);
 
-    await expect(generate.modelSelector).toBeVisible();
-    // Use force click to bypass Timeline overlay that can intercept pointer events
-    await generate.modelSelector.click({ force: true });
+    await expect(generate.modelSelector).toHaveText('Open Foundry');
+    await generate.modelSelector.click();
 
-    // A dropdown or popover should appear with model options
-    await page.waitForTimeout(500);
+    expect(await sidebar.getActivePanel()).toBe('foundry');
   });
 });

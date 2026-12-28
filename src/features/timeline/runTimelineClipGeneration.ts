@@ -55,6 +55,7 @@ type TimelineStore = UseBoundStore<StoreApi<AppState>>;
  * run ends early only when the backend stops answering (status error budget)
  * or the job stops reporting progress for the watch's stall window.
  */
+export const TIMELINE_CANCELLED_MESSAGE = 'Timeline generation was cancelled.';
 export const TIMELINE_JOB_LOST_MESSAGE =
   'Lost connection to the AI backend while the timeline job was running. Please retry.';
 export const TIMELINE_JOB_STALLED_MESSAGE =
@@ -97,6 +98,7 @@ interface TimelineGenerationElectronApi {
     generateImage: (params: ImageGenerationRequestPayload) => Promise<{ success: boolean; jobId?: string; error?: string }>;
     generateVideo: (params: {
       prompt: string;
+      negative_prompt?: string;
       image_path?: string;
       width: number;
       height: number;
@@ -482,6 +484,7 @@ export async function runTimelineClipGeneration({
     providerResolved.generationType === 'video'
       ? {
           prompt: providerResolved.prompt,
+          negative_prompt: providerResolved.negativePrompt,
           image_path: sourceImagePath ?? undefined,
           width: providerResolved.width,
           height: providerResolved.height,
@@ -682,7 +685,7 @@ export async function runTimelineClipGeneration({
           status: 'failed',
           outputMediaAssetId: null,
           completedAt: new Date().toISOString(),
-          errorMessage: 'Timeline generation was cancelled.',
+          errorMessage: TIMELINE_CANCELLED_MESSAGE,
         },
       });
     }
@@ -743,7 +746,7 @@ export async function runTimelineClipGeneration({
           status: 'failed',
           outputMediaAssetId: null,
           completedAt: finalStatus.completed_at ?? new Date().toISOString(),
-          errorMessage: 'Timeline generation was cancelled.',
+          errorMessage: TIMELINE_CANCELLED_MESSAGE,
         },
       });
     }

@@ -8,7 +8,9 @@ raised. Dedup is by repo_id + revision against the verified catalog.
 from dataclasses import dataclass, field
 from typing import Dict, List, Tuple
 
+from foundry.architecture import family_capability, pipeline_folder_family
 from foundry.model_record import ModelRecord
+from foundry.safetensors_header import detect_diffusers_dir
 
 
 def _scan():
@@ -60,13 +62,18 @@ def scan_hf_cache(catalog_by_repo: Dict[Tuple[str, str], str]) -> HfCacheScan:
                 catalog_id = None  # tier/quality fall to experimental/local
             else:
                 record_id = f"hf-{repo.repo_id.replace('/', '--')}"
+            # A repository without a model_index.json (a text encoder, a LoRA, a
+            # language model) is no pipeline: listed, never offered for a run.
+            snapshot = str(revision.snapshot_path)
+            is_pipeline = catalog_id is not None or detect_diffusers_dir(snapshot)
+            family = None if catalog_id is not None else pipeline_folder_family(snapshot)[0]
             result.records.append(
                 ModelRecord(
                     id=record_id,
                     name=repo.repo_id,
-                    artifact_type="diffusers-pipeline",
-                    capability="image",
-                    base_architecture="unknown",
+                    artifact_type="diffusers-pipeline" if is_pipeline else "unknown",
+                    capability=family_capability(family),
+                    base_architecture=family or "unknown",
                     source="huggingface",
                     repo_id=repo.repo_id,
                     revision=revision.commit_hash,
@@ -75,7 +82,7 @@ def scan_hf_cache(catalog_by_repo: Dict[Tuple[str, str], str]) -> HfCacheScan:
                     tier="verified" if catalog_id else "experimental",
                     quality="balanced" if catalog_id else "local",
                     description="Indexed from the local Hugging Face cache.",
-                    locations=[str(revision.snapshot_path)],
+                    locations=[snapshot],
                     identity=f"hf:{repo.repo_id}@{revision.commit_hash}",
                 )
             )

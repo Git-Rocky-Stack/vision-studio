@@ -18,9 +18,14 @@ export class BatchPage {
 
   // ── Selectors ─────────────────────────────────────────────────
 
-  /** All prompt input textareas in the batch queue */
-  get promptInputs() {
-    return this.page.locator('textarea');
+  /** One card per prompt in the queue */
+  get promptCards() {
+    return this.page.getByTestId('batch-prompt-card');
+  }
+
+  /** The text of the prompt at `position`, counted from 1 */
+  promptInput(position: number) {
+    return this.page.getByRole('textbox', { name: `Prompt ${position}`, exact: true });
   }
 
   /** The "Add Prompt" button */
@@ -28,29 +33,12 @@ export class BatchPage {
     return this.page.getByRole('button', { name: /add prompt/i });
   }
 
-  /** The main "Generate All" / "Start Batch" button */
-  get startBatchButton() {
-    return this.page.getByRole('button', { name: /generate|start batch/i });
-  }
-
-  /** Result cards rendered in the results grid */
-  get resultCards() {
-    return this.page.locator('[data-testid^="result-card-"]');
-  }
-
   // ── Actions ───────────────────────────────────────────────────
 
   /** Add a prompt to the batch queue */
   async addPrompt(text: string) {
-    // Click the add button, then fill the most recently added textarea
+    const position = (await this.promptCards.count()) + 1;
     await this.addPromptButton.click();
-    const inputs = this.promptInputs;
-    const lastInput = inputs.last();
-    await lastInput.fill(text);
-  }
-
-  /** Start the batch generation */
-  async clickStartBatch() {
-    await this.startBatchButton.click();
+    await this.promptInput(position).fill(text);
   }
 }

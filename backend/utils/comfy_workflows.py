@@ -35,6 +35,28 @@ COMFY_SAMPLERS: Dict[str, Tuple[str, str]] = {
 
 SD15_CHECKPOINT = "v1-5-pruned-emaonly.safetensors"
 
+# Vision Studio model id -> the checkpoint file ComfyUI needs. Exact: an id
+# that only contains one of these names is another model (a refiner, a merge, a
+# community checkpoint) and runs on the built-in engine. FLUX.1 Fill is not
+# here: it repaints a masked picture, which this text-to-image workflow has not.
+COMFY_CHECKPOINTS: Dict[str, str] = {
+    "flux-dev": "flux1-dev.safetensors",
+    "flux-schnell": "flux1-schnell.safetensors",
+    "sd3.5-large": "sd3.5_large.safetensors",
+    "sd3.5-medium": "sd3.5_medium.safetensors",
+    "sdxl-base": "sdxl_base.safetensors",
+    "sdxl": "sdxl_base.safetensors",
+    "sd-1-5": SD15_CHECKPOINT,
+}
+
+# Flow-matching models keep one sampler, as on the built-in engine: Karras and
+# SDE schedules break them.
+FLOW_MATCHING_MODELS = frozenset({"flux-dev", "flux-schnell", "sd3.5-large", "sd3.5-medium"})
+FLOW_MATCHING_SAMPLER = ("euler", "simple")
+
+SVD_MODELS = frozenset({"svd", "svd-xt"})
+SVD_CHECKPOINT = "svd_xt.safetensors"
+
 
 class ComfyUnsupportedRequest(ValueError):
     """The fixed ComfyUI workflow cannot run this request as asked (model,
@@ -49,22 +71,7 @@ def comfy_sampler_for(scheduler: str) -> Optional[Tuple[str, str]]:
 def comfy_checkpoint_for(model: str) -> Optional[str]:
     """The ComfyUI checkpoint file for a Vision Studio model id, or None when
     there is no known equivalent (a custom or imported checkpoint)."""
-    value = str(model or "").lower()
-    if "flux" in value and "fill" in value:
-        return "flux1-fill-dev.safetensors"
-    if "flux" in value and "schnell" in value:
-        return "flux1-schnell.safetensors"
-    if "flux" in value and "dev" in value:
-        return "flux1-dev.safetensors"
-    if "sd3.5" in value and "large" in value:
-        return "sd3.5_large.safetensors"
-    if "sd3.5" in value and "medium" in value:
-        return "sd3.5_medium.safetensors"
-    if "sdxl" in value:
-        return "sdxl_base.safetensors"
-    if "sd-1-5" in value or "stable-diffusion-v1-5" in value:
-        return SD15_CHECKPOINT
-    return None
+    return COMFY_CHECKPOINTS.get(str(model or "").strip().lower())
 
 
 def comfy_image_unsupported_reason(
@@ -87,7 +94,7 @@ def comfy_video_unsupported_reason(model: str, has_loras: bool) -> Optional[str]
     this request, or None."""
     if has_loras:
         return "Video LoRAs run on the built-in engine only."
-    if "svd" not in str(model or "").lower():
+    if str(model or "").strip().lower() not in SVD_MODELS:
         return f"ComfyUI runs Stable Video Diffusion only, not '{model}'."
     return None
 
@@ -110,7 +117,8 @@ def build_image_workflow(
         raise ComfyUnsupportedRequest(
             comfy_image_unsupported_reason(model, scheduler, has_loras=False) or "Unsupported request."
         )
-    sampler_name, scheduler_name = sampler
+    model_id = model.strip().lower()
+    sampler_name, scheduler_name = FLOW_MATCHING_SAMPLER if model_id in FLOW_MATCHING_MODELS else sampler
     normalized_seed = _normalize_seed(seed)
 
     workflow = {
@@ -137,6 +145,7 @@ def build_image_workflow(
                 "cfg": cfg_scale,
                 "sampler_name": sampler_name,
                 "scheduler": scheduler_name,
+                "denoise": 1.0,
                 "model": ["1", 0],
                 "positive": ["2", 0],
                 "negative": ["3", 0],
@@ -153,6 +162,16 @@ def build_image_workflow(
             "class_type": "SaveImage",
         },
     }
+    if model_id.startswith("flux"):
+        # FLUX runs without a negative pass. [dev] takes its guidance as an
+        # input; [schnell] has none.
+        workflow["5"]["inputs"]["cfg"] = 1.0
+        if model_id == "flux-dev":
+            workflow["8"] = {
+                "inputs": {"conditioning": ["2", 0], "guidance": cfg_scale},
+                "class_type": "FluxGuidance",
+            }
+            workflow["5"]["inputs"]["positive"] = ["8", 0]
 
     return workflow, normalized_seed
 
@@ -206,8 +225,8 @@ def build_video_workflow(
     normalized_seed = _normalize_seed(seed)
 
     workflow = {
-        "1": {"inputs": {"ckpt_name": "svd_xt.safetensors"}, "class_type": "ImageOnlyCheckpointLoader"},
-        "2": {"inputs": {"image": image_filename, "upload": "image"}, "class_type": "LoadImage"},
+        "1": {"inputs": {"ckpt_name": SVD_CHECKPOINT}, "class_type": "ImageOnlyCheckpointLoader"},
+        "2": {"inputs": {"image": image_filename}, "class_type": "LoadImage"},
         "3": {
             "inputs": {
                 "width": width,
@@ -240,7 +259,11 @@ def build_video_workflow(
         },
         "6": {"inputs": {"samples": ["5", 0], "vae": ["1", 2]}, "class_type": "VAEDecode"},
         "7": {
-            "inputs": {"filename_prefix": file_prefix, "fps": fps, "images": ["6", 0]},
+            "inputs": {
+                "filename_prefix": file_prefix, "fps": fps, "images": ["6", 0],
+                # Lossless: the app encodes the MP4 it keeps from these frames.
+                "lossless": True, "quality": 80, "method": "default",
+            },
             "class_type": "SaveAnimatedWEBP",
         },
     }

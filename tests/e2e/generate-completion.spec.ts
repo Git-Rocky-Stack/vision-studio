@@ -19,7 +19,7 @@
  * gate opens.
  *
  * Requires a built app (`npm run build`); skips gracefully if dist-electron is
- * missing. Runs on the Windows release/E2E path (pr-gate does not run Electron).
+ * missing. Runs in the PR gate's Windows job and in the release.
  */
 import {
   _electron as electron,

@@ -180,9 +180,10 @@ The OpenRouter and HuggingFace image routes take prompt-only jobs: ControlNet, r
 ```ts
 type GenerateVideoParams = {
   prompt: string;
+  negative_prompt?: string;       // local engine; SVD reads no text
   image_path?: string;            // optional; absolute managed path, or a base64 data: URL of a PNG, JPEG or WebP up to 24 MB
   width: number;                  // 256–1920
-  height: number;                 // 256–1080
+  height: number;                 // 256–1920; at most 1920 x 1080 pixels in either direction
   duration: number;               // 1–10 seconds
   fps: number;                    // 12–60
   steps?: number;                 // 1–100
@@ -380,7 +381,7 @@ Base URL: `http://127.0.0.1:8000` (Uvicorn binds `127.0.0.1:8000` by default; `V
 
 #### Environment variables the backend reads
 
-The backend never loads a `.env` file; `backend/.env.example` documents the same list, except `VISION_STUDIO_ALLOWED_HOSTS`. The Main process sets the first six and `VISION_STUDIO_MEDIA_ROOTS` whenever it spawns the backend (`buildBackendEnvironment`, `electron/services/backendProcess.ts`).
+The backend never loads a `.env` file; `backend/.env.example` documents the same list. The Main process sets the first six and `VISION_STUDIO_MEDIA_ROOTS` whenever it spawns the backend (`buildBackendEnvironment`, `electron/services/backendProcess.ts`).
 
 | Variable | Default | Meaning |
 |----------|---------|---------|
@@ -537,7 +538,7 @@ Errors (each refusal is `{ "detail": { "error_code", "message" } }`; every check
 | `channels_last` | string | `auto` | `auto` / `on` / `off` - channels-last memory format (conv-UNet families) |
 | `compile` | string | `auto` | `auto` / `on` / `off` - `torch.compile` (reduce-overhead). Engaged only when Triton is importable, the backend is NOT the frozen release bundle, and the model is not CPU-offloaded - an explicit `on` is skipped otherwise, and `acceleration.skipped` says why. When engaged, a warm-up call compiles at load time inside a fallback: any compile error restores the eager model and is reported in `acceleration.fell_back` |
 | `quantization` | string | `auto` | `auto` / `on` / `off` - int8 / fp8 where the family + hardware allow (`optimum-quanto`, bundled in release builds). `on` picks the method as `auto` does, but never lets FLUX run one layer at a time. `auto` does that, uncompressed, when compressed FLUX does not fit the free VRAM, the card supports bf16 and about 44 GB of system memory is free (`offload_by_layer`, `backend/foundry/accelerator.py`) |
-| `attention_slicing` | string | `auto` | `auto` / `on` / `off` - only engaged under VRAM pressure |
+| `attention_slicing` | string | `auto` | `auto` / `on` / `off` - only `on` slices (SD 1.5 and SDXL); it is slower, and above 512 px it needs more memory than the default |
 | `tensorrt` | string | `auto` | `auto` / `on` / `off` - TensorRT engine build (one-time); needs `torch_tensorrt` (bundled with the Windows/Linux CUDA builds). `auto` builds an engine only for a family in `TRT_PROVEN_FAMILIES` - none yet. `on` forces a build for any family, with a hard fallback to eager (the verification sweep's path). `GET /api/system/info` `availability.tensorrt` reports whether the toggle is usable |
 
 Check `GET /api/system/info` → `availability` before offering the quantization or TensorRT toggle: each entry says whether the capability can run on this install and machine, and why not.
@@ -550,7 +551,7 @@ Response - `JobResponse`:
 
 The job runs asynchronously in `BackgroundTasks`. Poll via `GET /api/jobs/{id}` or subscribe via `/ws`.
 
-Requests with a guided field (`controlnet`, `reference_images`, `inpaint`, `outpaint`, `background_replace`) always run on the built-in engine. Any other request is offered to ComfyUI when one is connected ([README, Option C](../README.md#option-c-external-comfyui-advanced)), which receives the model, prompts, size, steps, CFG, scheduler and seed, but not `acceleration_settings`. ComfyUI's fixed workflow declines, and the built-in engine runs instead, a request with `loras`, an SD 1.5 request with `clip_skip` 2, a `model` with no mapped ComfyUI checkpoint (only the FLUX, SD 3.5, SDXL and SD 1.5 families are mapped) or a `scheduler` with no mapped sampler (`comfy_image_unsupported_reason`, `backend/utils/comfy_workflows.py`). If ComfyUI does not accept the job (its queue call fails, or it disconnected - the backend notices a dropped ComfyUI WebSocket), the job also runs on the built-in engine.
+Requests with a guided field (`controlnet`, `reference_images`, `inpaint`, `outpaint`, `background_replace`) always run on the built-in engine. Any other request is offered to ComfyUI when one is connected ([README, Option C](../README.md#option-c-external-comfyui-advanced)), which receives the model, prompts, size, steps, CFG, scheduler and seed, but not `acceleration_settings`. ComfyUI's fixed workflow declines, and the built-in engine runs instead, a request with `loras`, an SD 1.5 request with `clip_skip` 2, a `model` with no mapped ComfyUI checkpoint (only the ids in `COMFY_CHECKPOINTS` are mapped: FLUX.1 [dev] and [schnell], SD 3.5, SDXL and SD 1.5) or whose file ComfyUI does not list, or a `scheduler` with no mapped sampler (`comfy_image_unsupported_reason`, `backend/utils/comfy_workflows.py`). FLUX.1 [dev] gets `cfg_scale` as its guidance, and FLUX and SD 3.5 keep their own sampler, as on the built-in engine. If ComfyUI refuses the job, fails in one of its nodes or goes away while it runs, the job also runs on the built-in engine; a run that passes ComfyUI's 10-minute limit fails.
 
 #### `POST /api/generate/image/batch` - `tags=[Generation]`, limit `10/min`
 
@@ -578,8 +579,9 @@ Body - `VideoGenerationRequest`:
 |-------|------|---------|----------------|
 | `prompt` | string | - (required) | at most 4000 characters |
 | `image_path` | string \| null | `null` | optional input image (image-to-video): a base64 `data:` URL of a PNG, JPEG or WebP image up to 24 MB, or a file path inside the media allow-list (`400` otherwise). A `data:` URL is not kept with the job: its `params` hold `image_path: null` and `start_frame: true` |
-| `width` | int | `1024` | 256–1920, snapped down to a multiple of 8 |
-| `height` | int | `576` | 256–1080, snapped down to a multiple of 8 |
+| `negative_prompt` | string | `""` | at most 4000 characters; empty uses the engine's own. SVD reads no text |
+| `width` | int | `1024` | 256–1920, snapped down to a multiple of 8 (LTX-Video: 32) |
+| `height` | int | `576` | as `width`; together at most 1920 x 1080 pixels, in either direction |
 | `fps` | int | `24` | 12–60 |
 | `duration` | int | `5` | 1–10 seconds |
 | `steps` | int | `25` | 1–100 |
@@ -588,7 +590,7 @@ Body - `VideoGenerationRequest`:
 | `acceleration_settings` | object \| null | `null` | M9 acceleration toggles ([same shape as image](#acceleration-settings)); `null` = all defaults |
 | `loras` | array | `[]` | as for images; applied to `ltx-video` and `animatediff`, ignored for `svd` |
 
-On the built-in engine the clip asks for `fps` x `duration` frames (minimum 8), capped per model family: AnimateDiff 32, SVD 25, LTX rounded to the nearest 8k+1 up to 257. The result reports what was produced (`frames`, and `duration` = frames / fps) next to `requested_duration`. With ComfyUI connected, an image-to-video job (one with `image_path`) whose `model` is an SVD model and that has no `loras` goes to ComfyUI's SVD-XT workflow instead: it receives `image_path`, size, `fps`, `steps` and `seed`, renders 14 frames, and ignores `prompt` and `duration` (`backend/utils/comfy_workflows.py`). Any other image-to-video job (another model, or `loras`), and any job whose upload or queue call ComfyUI does not accept, runs on the built-in engine (`comfy_video_unsupported_reason`). Text-to-video always runs on the built-in engine; if that engine is unavailable while ComfyUI is connected, the job fails with an error saying ComfyUI runs image-to-video only. (Versions before 3.5.0 sent every video job to ComfyUI, where text-to-video failed for want of an input image.)
+On the built-in engine the clip asks for `fps` x `duration` frames (minimum 8), capped per model family: AnimateDiff 32, SVD 25, LTX rounded to the nearest 8k+1 up to 257. The result reports what was produced (`frames`, and `duration` = frames / fps) next to `requested_duration`. With ComfyUI connected, an image-to-video job (one with `image_path`) whose `model` is an SVD model and that has no `loras` goes to ComfyUI's SVD-XT workflow instead: it receives `image_path`, size, `fps`, `steps` and `seed`, renders 14 frames, and ignores `prompt` and `duration` (`backend/utils/comfy_workflows.py`). Any other image-to-video job (another model, or `loras`), and any job ComfyUI does not accept or cannot finish, runs on the built-in engine (`comfy_video_unsupported_reason`). Text-to-video always runs on the built-in engine; if that engine is unavailable while ComfyUI is connected, the job fails with an error saying ComfyUI runs image-to-video only.
 
 Returns `JobResponse`. Errors: `400` when the media allow-list refuses `image_path` (`media-outside-allowed-folders`, `media-on-network-share`, `media-path-invalid`) or a `data:` URL cannot be used (`start-frame-invalid`, `start-frame-too-large`); FastAPI's `422` array for an invalid body; `429` `RATE_LIMITED`.
 
@@ -615,8 +617,8 @@ When `status === "completed"`, `result` is provider-specific:
 
 - Image, built-in engine: `{ "images": ["/outputs/<job_id>/generated.png"], "seed": 12345, "width": 1024, "height": 1024, "prompt": "...", "model": "flux-dev", "acceleration": {...}, "loras": [...], "guided": ... }`. Through ComfyUI the files are `image_NNN.<ext>`.
 - Edit: `{ "images": ["/outputs/<job_id>/<name>"], ... }`; `restore-faces` adds `faces_detected`.
-- Video, built-in engine: `{ "video": "/outputs/<job_id>/video.mp4", "frames": 121, "fps": 24, "duration": 5.042, "requested_duration": 5, "seed": 12345, "job_id": "...", "loras": [...] }`, plus `acceleration` when it applies. `duration` is the produced length in seconds (frames / fps).
-- Video through ComfyUI: `{ "videos": ["/outputs/<job_id>/video_001.webp"], "seed": ..., "prompt": "...", "model": "..." }`.
+- Video, built-in engine: `{ "video": "/outputs/<job_id>/video.mp4", "frames": 121, "fps": 24, "duration": 5.042, "requested_duration": 5, "seed": 12345, "width": 1920, "height": 1056, "job_id": "...", "loras": [...] }`, plus `acceleration` when it applies. `width` and `height` are the size made: LTX-Video works in steps of 32 pixels (images: FLUX and SD 3.5 in steps of 16), so a size between steps is rounded down. `duration` is the produced length in seconds (frames / fps).
+- Video through ComfyUI: the same shape (`video` is the MP4 encoded from ComfyUI's animated WebP), plus `prompt` and `model`, without `width`, `height` and `loras`.
 - Timeline export: `{ "video": "<output_path>", "output_path": "<output_path>", "fps": 24, "duration": 5.0, "frames": 120, "width": 1920, "height": 1080, "sequence_name": "..." }`. Here `video` is the local file the export wrote, not an `/outputs/` URL.
 
 For local diffusers generations (M9), the result also carries `acceleration` - the optimizations that actually took effect, honestly split into applied / skipped / fell-back lists (`null` for hosted-provider jobs). `skipped` names each optimization that was not used and why, except those the request switched off; `applied` has `layer_offload (one layer at a time)` when FLUX ran that way:
@@ -624,7 +626,7 @@ For local diffusers generations (M9), the result also carries `acceleration` - t
 ```json
 "acceleration": {
   "applied": ["sdpa", "compile:reduce-overhead", "channels_last"],
-  "skipped": ["compile (not available in the installed app)", "attention_slicing (not needed, the model fits)"],
+  "skipped": ["compile (not available in the installed app)", "attention_slicing (not needed, SDPA uses less memory)"],
   "fell_back": ["compile (RuntimeError, ran eager)"]
 }
 ```
@@ -881,7 +883,7 @@ Errors:
 
 #### `POST /api/models/{model_id}/download/{action}` - `tags=[Models]`, limit `30/min`
 
-Pause, resume, or cancel an in-flight download. `action` ∈ `pause | resume | cancel`. Returns the updated `DownloadJob`. `resume` re-reads the per-source token header (`X-Civitai-Token` for `civitai`-source records, `X-HF-Token` otherwise) so resumed transfers stay authenticated. `404` for an unknown action or when no download job exists for `model_id`.
+Pause, resume, or cancel an in-flight download. `action` ∈ `pause | resume | cancel`. Returns the updated `DownloadJob`. `resume` re-reads the per-source token header (`X-Civitai-Token` for `civitai`-source records, `X-HF-Token` otherwise) so resumed transfers stay authenticated, and makes the same safety checks as a new download (the `409` and `422` answers above). `404` for an unknown action or when no download job exists for `model_id`.
 
 #### `POST /api/models/{model_id}/convert-safetensors` - `tags=[Models]`, limit `5/min` (heavy)
 
@@ -913,7 +915,7 @@ The load plan for **this** machine (spec 6.4). No request body. Probes the hardw
   "precision": "bf16",
   "offload": false,
   "vae_tiling": false,
-  "attention_slicing": true,
+  "attention_slicing": false,
   "single_file": false,
   "config_catalog_id": null,
   "vram_plan": {
@@ -925,7 +927,7 @@ The load plan for **this** machine (spec 6.4). No request body. Probes the hardw
   },
   "fit": "fits",
   "missing_components": [],
-  "fallback_ladder": ["precision:fp16", "offload:cpu", "vae:tiling", "attention:slicing-max"],
+  "fallback_ladder": ["offload:cpu", "vae:tiling"],
   "readiness": "Ready - bf16 - fits (estimated)",
   "refusal": null
 }
@@ -978,6 +980,8 @@ Re-index all feeds (built-in app tree, HF cache, and every registered library ro
 ```
 
 `records_indexed` is the total count across all feeds. `warnings` lists any paths that were skipped due to permissions or parse errors.
+
+A scan reads each `.safetensors` header once and sets `base_architecture` from its tensor names and shapes (`backend/foundry/architecture.py`; a diffusers folder's from its `model_index.json`), or `unknown` for a layout no shipped pipeline loads. A file downloaded from a search keeps the `name`, `license` and, when the download holds one model, the `repo_id` it was found under.
 
 Concurrent scans (this route, `POST /api/models/import`, a model delete's re-index) are serialized on one lock, and the index state (`<MODELS_DIR>/.foundry/index_state.json`) is written atomically. A library root whose drive is unmounted keeps listing its last-known models as `availability: "unavailable"` - across a backend restart too. The app tree's own `.foundry/`, `.cache/` and `text-embedder/` folders are never indexed as library models.
 
@@ -1165,7 +1169,7 @@ before it reaches `queue_prompt`.
 | Method | Path | Body → Response | Notes |
 |---|---|---|---|
 | GET | `/api/v1/comfy/checkpoints` | - → `{ connected, checkpoints }` | Limit `60/min` (the default). The connected ComfyUI server's checkpoint names, read from its `GET /object_info/CheckpointLoaderSimple` (`ckpt_name`, in either the classic `[[names], {...}]` or the newer `["COMBO", { options }]` shape; any other shape lists nothing). `connected: false` with no names when no server is reachable after one on-demand reconnect; `502` when the server answers but its list cannot be read (10 s bound). The workflow editor offers these names in the Model Loader node, and Run on ComfyUI refuses a checkpoint the server does not list before anything is queued. |
-| POST | `/api/v1/comfy/run-graph` | `{ graph, generation_type? }` → `{ job_id, status, message }` | Limit `10/min` (the generation limit). `generation_type` must be `image` (the default): `video` is refused with `422` because the safety gate's allow-list holds image nodes only, and any other value is `422` too. `200` schedules a background job (poll `GET /api/jobs/{job_id}`); `409` `comfy-not-connected` when ComfyUI is still unreachable after one on-demand reconnect attempt; `422` `comfy-graph-unsupported` when the graph fails the safety gate. The `generation_type` refusal is FastAPI's `422` `detail` array. |
+| POST | `/api/v1/comfy/run-graph` | `{ graph, generation_type? }` → `{ job_id, status, message }` | Limit `10/min` (the generation limit). `generation_type` must be `image` (the default): `video` is refused with `422` because the safety gate's allow-list holds image nodes only, and any other value is `422` too. `200` schedules a background job (poll `GET /api/jobs/{job_id}`); `409` `comfy-not-connected` when ComfyUI is still unreachable after one on-demand reconnect attempt; `422` `comfy-graph-unsupported` when the graph fails the safety gate. The `generation_type` refusal is FastAPI's `422` `detail` array. When ComfyUI refuses the graph or a node fails, the job's `error` is ComfyUI's reason, naming the node. |
 
 **Safety gate (Codex):** a **class-type allow-list** (the first-class core pipeline -
 `CheckpointLoaderSimple`, `CLIPTextEncode`, `EmptyLatentImage`, `KSampler`,
@@ -1177,7 +1181,7 @@ at the endpoint **and** as defense-in-depth at the start of `execute_comfy_graph
 **Video-through-Comfy:** only **image-to-video** jobs from the flat video path
 (`process_video_generation`, a request with `image_path`, an SVD `model` and no `loras`) go to a connected Comfy
 server (`build_video_workflow`'s SVD-XT graph + image/gif/video output extraction),
-falling back to `DirectVideoGenerator` if ComfyUI does not accept the job.
+falling back to `DirectVideoGenerator` if ComfyUI does not accept or cannot finish the job.
 Text-to-video always runs on `DirectVideoGenerator`.
 
 **Connection and progress:** the backend never connects just once. At startup it
@@ -1433,9 +1437,10 @@ if status["status"] == "completed":
 | `422` | Unprocessable | Request validation failure (FastAPI's default, a `detail` array - including an empty image prompt, an unknown `scheduler`, an untyped `acceleration_settings`, out-of-range crop/rotation/timeline bounds, a `generation_type` other than `image` on run-graph, out-of-bounds search params such as `page` outside 1–50 or an over-length `q`/`author`/`task`). Refusals with `detail.error_code`: `remote-code-unsupported` (`POST /api/models/{id}/download`); `comfy-graph-unsupported` (run-graph safety gate); `checkpoint-not-convertible` (convert-safetensors); `export-path-invalid \| export-path-on-network-share \| export-folder-missing` (timeline export `output_path`); `upscale-too-large` (`POST /api/v1/edit/upscale`); `guided-setup-unsupported \| guided-model-not-installed \| guided-source-missing \| flux-fill-not-installed \| background-weights-not-installed \| guided-stack-too-large` (image and batch guided pre-flight) |
 | `429` | Rate limited | Hit the per-client rate limit; response includes a `Retry-After: <seconds>` header (seconds until the window resets), `X-RateLimit-Limit` when the limiter reports it, and `{ "success": false, "error": "Rate limit exceeded", "error_code": "RATE_LIMITED", "retry_after": <seconds> }` |
 | `500` | Server error | `DELETE /api/models/{id}` with `detail.error_code` `model-files-in-use` (files could not be removed); retrieval ingest/query failures (`RETRIEVAL_INGEST_ERROR`, `RETRIEVAL_QUERY_ERROR`), each as `{ "detail": { "error", "error_code" } }`; or any unhandled exception. Generation and edit failures are not HTTP errors: they mark the job `failed` with its `error` |
+| `502` | Bad gateway | `GET /api/v1/comfy/checkpoints` when the ComfyUI server answered but its checkpoint list could not be read |
 | `503` | Unavailable | `POST /api/models/{id}/convert-safetensors` with `detail.error_code` `conversion-unavailable` - stub mode, `torch` is not installed; `POST /api/models/{id}/download` with `detail.error_code` `repo-signals-unverifiable` - a transient HF record's full safety signals could not be fetched, so the download fails closed |
 | WS `1008` | Policy violation | Missing or mismatched `x-vision-studio-token` header on `/ws` |
 
 ---
 
-_Last verified against the codebase on 2026-12-27, at v4.0.4 (the parts changed since v4.0.1). Canonical source: `backend/main.py`, `backend/api/{edit,retrieval,comfy_graph}.py`, `backend/utils/{media_paths,log_redaction,job_store,refusals,comfy_workflows}.py`, `backend/middleware/rate_limit.py`, `backend/services/retrieval/*`, `backend/foundry/{schemas,library_roots,index_service,hub_search,civitai_search,security_policy,download_manager,convert,hardware,runtime_resolver}.py`, `shared/{ipcContract,ipcTypes,retrieval}.ts`, `electron/preload.ts`, `electron/ipc-handlers/{generation,hostedJobStore}.ts`, `electron/services/{mainIpc,downloadTokens,pathGrants,retrievalClient,contextAssembler,promptAugmentation}.ts`, `electron/main.ts`._
+_Last verified against the codebase on 2026-12-28, at v4.0.5 (the parts changed since v4.0.1). Canonical source: `backend/main.py`, `backend/api/{edit,retrieval,comfy_graph}.py`, `backend/utils/{media_paths,log_redaction,job_store,refusals,comfy_workflows}.py`, `backend/middleware/rate_limit.py`, `backend/services/retrieval/*`, `backend/foundry/{schemas,library_roots,index_service,hub_search,civitai_search,security_policy,download_manager,convert,hardware,runtime_resolver}.py`, `shared/{ipcContract,ipcTypes,retrieval}.ts`, `electron/preload.ts`, `electron/ipc-handlers/{generation,hostedJobStore}.ts`, `electron/services/{mainIpc,downloadTokens,pathGrants,retrievalClient,contextAssembler,promptAugmentation}.ts`, `electron/main.ts`._

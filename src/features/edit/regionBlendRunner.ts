@@ -1,5 +1,6 @@
 import { useAppStore } from '@/store/appStore';
 
+import { landEditResult, type CanvasVersion, type EditSource } from './editSource';
 import { registerSavedEditFile, type SaveDataUrlApi } from './exportEdit';
 import { loadEditableImage } from './pixelAccess';
 import { blendRegionPixels, type RegionBlendSpec } from './regionBlend';
@@ -52,6 +53,8 @@ export interface BlendRegionResultParams extends RegionBlendSpec {
   generatedSrc: string;
   /** Library path of the original, used to name the composite. */
   originalPath: string | null;
+  /** The canvas content the original shows, which the composite may replace. */
+  canvas: CanvasVersion | null;
   width: number;
   height: number;
 }
@@ -63,7 +66,9 @@ export interface BlendRegionResultOptions {
   now?: Date;
 }
 
-export type BlendRegionOutcome = { ok: true; path: string } | { ok: false; error: string };
+export type BlendRegionOutcome =
+  | { ok: true; path: string; output?: EditSource }
+  | { ok: false; error: string };
 
 function blendFileName(originalPath: string | null, now: Date): string {
   const base = (originalPath ?? 'image').split(/[\\/]/).pop() ?? 'image';
@@ -99,12 +104,8 @@ export async function blendRegionResult(
       return { ok: false, error: saved.error || 'the blended image could not be saved' };
     }
     const asset = registerSavedEditFile(store, saved.file);
-    // Only over the image the blend was made from: a user who moved on keeps
-    // the image they are on; the composite waits in the library.
-    if (store.getState().currentImage === params.originalSrc) {
-      store.getState().setCurrentImage(asset.previewUrl, asset.path);
-    }
-    return { ok: true, path: asset.path };
+    const output = landEditResult(store, params.canvas, { path: asset.path, preview: asset.previewUrl });
+    return { ok: true, path: asset.path, output };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : 'the blend failed' };
   }

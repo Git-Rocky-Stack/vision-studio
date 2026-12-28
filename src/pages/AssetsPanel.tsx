@@ -16,6 +16,7 @@ import {
   viewerItemIdForAsset,
 } from '@/features/assets/assetRecords';
 import { extractFrameToEdit } from '@/features/media/frameExtraction';
+import { withMediaDuration } from '@/features/media/mediaDuration';
 import { MediaPreview } from '@/components/ui/MediaPreview';
 import { reportActionError, runExport } from '@/features/notices';
 import { AddToCollectionMenu } from '@/components/collections/AddToCollectionMenu';
@@ -184,7 +185,10 @@ export function AssetsPanel() {
       }));
 
       for (const importedFile of result.files) {
-        upsertMediaAsset(createMediaAssetFromImportedFile(importedFile));
+        const mediaAsset = createMediaAssetFromImportedFile(importedFile);
+        upsertMediaAsset(mediaAsset);
+        // So a clip of it, and a storyboard scene, is as long as the file.
+        void withMediaDuration(mediaAsset);
       }
     } catch (error) {
       reportActionError(`Import failed: ${error instanceof Error ? error.message : String(error)}`);

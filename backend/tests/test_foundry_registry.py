@@ -45,6 +45,39 @@ class FoundryRegistryTests(unittest.TestCase):
         assert record is not None
         assert record["id"] == "sd-1-5"
 
+    def _with_linked(self, *ids, provider="not_found"):
+        registry = ModelRegistry(models_dir=tempfile.mkdtemp(), catalog_path=CATALOG_PATH,
+                                 status_provider=lambda _id: provider)
+        folder = tempfile.mkdtemp()
+        records = []
+        for model_id in ids:
+            path = os.path.join(folder, f"{model_id}.safetensors")
+            pathlib.Path(path).write_bytes(b"x")
+            records.append(ModelRecord(
+                id=model_id, name=model_id, artifact_type="checkpoint", capability="image", base_architecture="sdxl",
+                source="linked", size="1 GB", status="ready", tier="compatible", tier_reason="", quality="local",
+                description="", locations=[path]))
+        registry.apply_index(records)
+        return registry, records
+
+    def test_a_catalog_model_in_a_linked_folder_is_installed(self):
+        # The download manager only knows the app's own folder.
+        registry, records = self._with_linked("sdxl-base")
+        assert registry.get_record("sdxl-base")["status"] == "ready"
+        os.remove(records[0].locations[0])
+        assert registry.get_record("sdxl-base")["status"] == "not_found"
+
+    def test_a_running_download_outranks_the_linked_copy(self):
+        registry, _records = self._with_linked("sdxl-base", provider="downloading")
+        assert registry.get_record("sdxl-base")["status"] == "downloading"
+
+    def test_a_linked_file_does_not_stand_for_a_model_with_more_parts(self):
+        # FLUX.1 [schnell] also brings the text encoders every FLUX file needs,
+        # and annotators and VAEs only run from the app's own folder.
+        registry, _records = self._with_linked("flux-schnell", "annotator-midas", "sdxl-vae")
+        for model_id in ("flux-schnell", "annotator-midas", "sdxl-vae"):
+            assert registry.get_record(model_id)["status"] == "not_found", model_id
+
     def test_status_reconciles_to_ready_when_present_on_disk(self):
         models_dir = tempfile.mkdtemp()
         # Simulate a downloaded diffusers bundle for ltx-video.
@@ -172,6 +205,21 @@ class TransientLayerTests(unittest.TestCase):
         registry.register_transient([b])
         self.assertIsNone(registry.get_record("search-hf--a"))
         self.assertIsNotNone(registry.get_record("search-hf--b"))
+
+    def test_a_search_keeps_the_records_that_are_downloading(self):
+        # A queued download reads its record when its turn comes, and a paused or
+        # failed one when it is resumed. The kept record is the one the download
+        # route verified: a repeated search must not drop its pinned revision.
+        registry = make_registry()
+        def record(name):
+            return ModelRecord(id=f"search-hf--{name}", name=name, artifact_type="checkpoint",
+                               capability="image", base_architecture="sdxl", source="huggingface")
+        registry.register_transient([record("a"), record("b")])
+        registry.update_transient("search-hf--a", revision="abc123")
+        registry.register_transient([record("a"), record("c")], keep={"search-hf--a"})
+        self.assertEqual(registry.get_record("search-hf--a")["revision"], "abc123")
+        self.assertIsNone(registry.get_record("search-hf--b"))
+        self.assertIsNotNone(registry.get_record("search-hf--c"))
 
     def test_transient_status_is_not_found(self):
         registry = make_registry()

@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from typing import List, Optional, Set, Tuple
 
 from foundry.hub_signals import RepoSignals
+from foundry.safetensors_header import is_lora_key
 
 SHIPPED_PIPELINES = {
     "StableDiffusionPipeline",
@@ -96,15 +97,7 @@ def tree_weight_format(siblings: List[str]) -> Tuple[int, int, int, int]:
 
 
 def file_is_lora(keys: List[str]) -> bool:
-    # NOTE: .lora_A./.lora_B. are PEFT-format keys. classify_safetensors in
-    # safetensors_header.py deliberately does NOT include them (M3 indexer
-    # scope); if PEFT loras need local indexing, update BOTH sites together.
-    return any(
-        ".lora_down." in k or ".lora_up." in k or ".lora_A." in k or ".lora_B." in k
-        or k.startswith(("lora_unet_", "lora_te", "lora_transformer_"))
-        or ("_lora" in k and ("double_blocks." in k or "single_blocks." in k))
-        for k in keys
-    )
+    return any(is_lora_key(key) for key in keys)
 
 
 def lora_family_from_keys(keys: List[str]) -> Optional[str]:
@@ -149,7 +142,7 @@ def indexed_tier(artifact_type: str, family: Optional[str]) -> Tuple[str, str, O
     recognized families, None otherwise (M5 structured field).
     """
     if artifact_type == "lora":
-        if family in ("sdxl", "sd-unet-family", "flux"):
+        if family in ("sd15", "sdxl", "sd-unet-family", "sd35", "flux"):
             return "compatible", f"indexed {family} lora - loads via load_lora_weights", family
         return "experimental", "indexed lora - base family unrecognized from header", None
     if artifact_type == "checkpoint":
@@ -173,7 +166,9 @@ def indexed_tier(artifact_type: str, family: Optional[str]) -> Tuple[str, str, O
         # vae/controlnet is explicitly out of M5 scope (browse-panel pass).
         return "experimental", f"indexed loose {artifact_type} - no auto-wire path yet", None
     if artifact_type == "diffusers-pipeline":
-        return "experimental", "indexed diffusers directory - family unproven at index time", None
+        if family is not None:
+            return "compatible", f"diffusers {family} folder - safetensors", family
+        return "experimental", "indexed diffusers directory - no shipped pipeline proven for it", None
     return "experimental", "indexed artifact of unrecognized type", None
 
 

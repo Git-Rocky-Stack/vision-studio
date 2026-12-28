@@ -9,6 +9,8 @@ import {
   type EditStore,
 } from './editJobPolling';
 
+import { canvasVersion, type EditSource } from './editSource';
+
 export { EDIT_POLL_LOST_MESSAGE };
 
 export type EditOperation = 'remove-background' | 'upscale' | 'restore-faces';
@@ -39,11 +41,15 @@ interface EditToolElectronApi {
 }
 
 export interface RunEditToolOptions {
+  /** The picture `source_path` names. Default: the one open on the canvas. */
+  source?: EditSource;
   electron?: EditToolElectronApi;
   store?: EditStore;
   pollIntervalMs?: number;
   pollRetryMs?: number;
   signal?: AbortSignal;
+  /** Called with the job once it is submitted, so it can be cancelled. */
+  onJobStarted?: (jobId: string) => void;
   onProgress?: (progress: number) => void;
 }
 
@@ -52,6 +58,8 @@ export interface EditToolResult {
   jobId?: string;
   error?: string;
   notice?: string;
+  /** The finished picture; its `canvas` is null when it waits in Assets instead of being shown. */
+  output?: EditSource;
 }
 
 /**
@@ -67,9 +75,11 @@ export async function runEditTool(
   {
     electron = window.electron as unknown as EditToolElectronApi,
     store = useAppStore,
+    source,
     pollIntervalMs = DEFAULT_POLL_INTERVAL_MS,
     pollRetryMs = POLL_RETRY_MS,
     signal,
+    onJobStarted,
     onProgress,
   }: RunEditToolOptions = {},
 ): Promise<EditToolResult> {
@@ -77,6 +87,8 @@ export async function runEditTool(
   if (!state.systemInfo.backendConnected) {
     return { ok: false, error: EDIT_BACKEND_DOWN_MESSAGE };
   }
+
+  const canvas = source ? source.canvas : canvasVersion(state);
 
   let jobId: string;
   let outputRoot: string;
@@ -103,13 +115,14 @@ export async function runEditTool(
     params: { operation, ...params, output_root: outputRoot, source: 'edit-tool' },
     createdAt: new Date(),
   });
+  onJobStarted?.(jobId);
 
   const polled = await pollEditJob({
     electron: electron.generation,
     store,
     jobId,
     outputRoot,
-    sourceImage: state.currentImage,
+    canvas,
     fallbackErrorMessage: 'Edit operation failed',
     pollIntervalMs,
     pollRetryMs,
@@ -122,5 +135,5 @@ export async function runEditTool(
   const facesDetected = polled.result?.faces_detected;
   const notice =
     operation === 'restore-faces' && facesDetected === 0 ? NO_FACES_NOTICE : undefined;
-  return { ok: true, jobId, notice };
+  return { ok: true, jobId, notice, output: polled.output };
 }

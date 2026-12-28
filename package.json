@@ -1,7 +1,7 @@
 {
   "name": "vision-studio",
   "private": true,
-  "version": "4.0.4",
+  "version": "4.0.5",
   "license": "MIT",
   "type": "module",
   "main": "dist-electron/main.mjs",
@@ -49,7 +49,7 @@
     "clean:all": "npx rimraf dist dist-electron release resources node_modules backend/venv backend/build backend/dist",
     "build:backend": "node build-backend.cjs",
     "build:windows": "node scripts/build-windows.cjs",
-    "build:all": "npm run build:backend && npm run package",
+    "build:all": "npm run build:backend && node scripts/fetch-preview-decoders.cjs && npm run build && npm run package",
     "create:icon": "powershell -ExecutionPolicy Bypass -File scripts/create-icon.ps1",
     "test:build": "npm run build:windows && echo 'Build complete! Check release/ folder'",
     "test:e2e": "npx playwright test",
@@ -83,7 +83,7 @@
     "tailwind-merge": "^3.0.2",
     "ws": "^8.18.0",
     "zod": "^4.6.7",
-    "zustand": "^5.0.3"
+    "zustand": "^5.1.1"
   },
   "devDependencies": {
     "@aws-sdk/client-s3": "^3.1085.0",

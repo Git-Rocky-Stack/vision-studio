@@ -86,7 +86,13 @@ function normalizePathLike(value: string | null | undefined) {
     // Not a full URL; fall through to path normalization.
   }
 
-  return decodeURIComponent(trimmed).replace(/\\/g, '/');
+  // A path on disk is not encoded: a percent sign in it is part of the name.
+  if (/^[A-Za-z]:[\\/]/.test(trimmed)) return trimmed.replace(/\\/g, '/');
+  try {
+    return decodeURIComponent(trimmed).replace(/\\/g, '/');
+  } catch {
+    return trimmed.replace(/\\/g, '/');
+  }
 }
 
 function looksLikeImageSource(value: string) {

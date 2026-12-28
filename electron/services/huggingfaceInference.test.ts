@@ -489,6 +489,7 @@ describe('createHuggingFaceInferenceService.generateVideo', () => {
       model: 'Lightricks/LTX-Video',
       prompt: 'a wave',
       durationSeconds: 5,
+      seed: 0,
     });
 
     expect(clientTextToVideo).toHaveBeenCalledWith(
@@ -497,7 +498,7 @@ describe('createHuggingFaceInferenceService.generateVideo', () => {
         model: 'Lightricks/LTX-Video',
         provider: 'auto',
         inputs: 'a wave',
-        parameters: { num_frames: 120 },
+        parameters: { num_frames: 120, seed: 0 },
       },
       expect.objectContaining({ retry_on_error: false, signal: expect.any(AbortSignal) }),
     );

@@ -32,6 +32,19 @@ export const DEFAULT_ACCELERATION_SETTINGS: AccelerationSettings = {
   tensorrt: 'auto',
 };
 
+const TRI_STATES: readonly unknown[] = ['auto', 'on', 'off'];
+
+/** Settings from storage; a value this version does not know becomes the default. */
+export function readStoredAccelerationSettings(stored: unknown): AccelerationSettings {
+  const source = (stored && typeof stored === 'object' ? stored : {}) as Record<string, unknown>;
+  const known = Object.entries(DEFAULT_ACCELERATION_SETTINGS).map(([key, fallback]) => {
+    const value = source[key];
+    const valid = typeof fallback === 'boolean' ? typeof value === 'boolean' : TRI_STATES.includes(value);
+    return [key, valid ? value : fallback];
+  });
+  return Object.fromEntries(known) as AccelerationSettings;
+}
+
 /**
  * Whether each optional, separately packaged runtime feature is present in
  * this build, as the backend reports it (GET /api/system/info `availability`,

@@ -61,6 +61,26 @@ export function computeDimensions(
   }
 }
 
+/** The Aspect Ratio and Size controls set to make a picture of this size. */
+export interface SizeSelection {
+  aspectRatio: AspectRatio;
+  resolutionTier?: ResolutionTier;
+  customWidth?: number;
+  customHeight?: number;
+}
+
+/** A preset when one makes exactly this size, a custom size otherwise. */
+export function selectionForSize(width: number, height: number): SizeSelection {
+  for (const { id } of ASPECT_RATIOS) {
+    for (const tier of Object.keys(TIER_LONG_EDGE) as ResolutionTier[]) {
+      const made = computeDimensions(id, tier);
+      if (made.width === width && made.height === height) return { aspectRatio: id, resolutionTier: tier };
+    }
+  }
+  const custom = computeDimensions('custom', 'ultra', Math.round(width), Math.round(height));
+  return { aspectRatio: 'custom', customWidth: custom.width, customHeight: custom.height };
+}
+
 function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }

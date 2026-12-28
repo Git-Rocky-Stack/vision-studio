@@ -4,6 +4,7 @@ import { cn } from '@/utils/cn';
 import { useAppStore } from '@/store/appStore';
 import { Led } from '@/components/hardware';
 import { Button } from '@/components/ui/Button';
+import { NumberField } from '@/components/ui/NumberField';
 import { segmentClass } from '@/components/ui/segment';
 import {
   requiredRecordsFor,
@@ -347,36 +348,26 @@ export const CanvasControlLayerProperties = memo(function CanvasControlLayerProp
             <div className="grid grid-cols-2 gap-3">
               <label className="block">
                 <span className={FIELD_LABEL}>Start Step</span>
-                <input
-                  type="number"
+                <NumberField
                   min={0}
                   max={100}
-                  value={layer.startStep ?? ''}
-                  onChange={(event) =>
-                    onUpdate({
-                      startStep:
-                        event.target.value === '' ? undefined : Number(event.target.value),
-                    })
-                  }
-                  className={VALUE_FIELD}
+                  value={layer.startStep}
+                  onChange={(startStep) => onUpdate({ startStep })}
+                  onClear={() => onUpdate({ startStep: undefined })}
+                  className="w-full"
                   placeholder="0"
                   aria-label="Control layer start step"
                 />
               </label>
               <label className="block">
                 <span className={FIELD_LABEL}>End Step</span>
-                <input
-                  type="number"
+                <NumberField
                   min={0}
                   max={100}
-                  value={layer.endStep ?? ''}
-                  onChange={(event) =>
-                    onUpdate({
-                      endStep:
-                        event.target.value === '' ? undefined : Number(event.target.value),
-                    })
-                  }
-                  className={VALUE_FIELD}
+                  value={layer.endStep}
+                  onChange={(endStep) => onUpdate({ endStep })}
+                  onClear={() => onUpdate({ endStep: undefined })}
+                  className="w-full"
                   placeholder="100"
                   aria-label="Control layer end step"
                 />

@@ -3,7 +3,7 @@
   "info": {
     "title": "Vision Studio API",
     "description": "Local-first AI image and video generation backend for the Vision Studio Electron desktop app. The runtime backend exposes a richer, fully introspectable spec at http://127.0.0.1:8000/api/openapi.json - this file is a hand-curated, human-friendly snapshot suitable for diffing in PRs.",
-    "version": "4.0.4",
+    "version": "4.0.5",
     "contact": {
       "name": "Vision Studio Team",
       "email": "hello@vision-studio-x.com"
@@ -345,7 +345,9 @@
         ],
         "responses": {
           "200": { "description": "Updated download job", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DownloadJob" } } } },
-          "404": { "$ref": "#/components/responses/NotFound" }
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "description": "resume only: detail.error_code pickle-consent-required", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "422": { "description": "resume only: detail.error_code remote-code-unsupported", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
         }
       }
     },
@@ -471,7 +473,8 @@
         "responses": {
           "200": { "description": "Deleted", "content": { "application/json": { "schema": { "type": "object", "properties": { "success": { "type": "boolean" } } } } } },
           "404": { "$ref": "#/components/responses/NotFound" },
-          "409": { "description": "Model is a linked library reference - remove its library root instead", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+          "409": { "description": "Model is a linked library reference - remove its library root instead", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "500": { "description": "The files could not be removed, for example because another program holds them open", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
         }
       }
     },
@@ -1011,13 +1014,13 @@
           "precision": { "type": "string", "nullable": true, "description": "bf16 | fp16 | fp32 (fp16-corrupting families like flux/sd35 get fp32 on pre-bf16 GPUs)" },
           "offload": { "type": "boolean", "default": false, "description": "CPU offload enabled (auto-on for fits-with-offload)" },
           "vae_tiling": { "type": "boolean", "default": false },
-          "attention_slicing": { "type": "boolean", "default": true },
+          "attention_slicing": { "type": "boolean", "default": false },
           "single_file": { "type": "boolean", "default": false, "description": "Load via from_single_file (local single-file checkpoint)" },
           "config_catalog_id": { "type": "string", "nullable": true, "description": "Catalog id whose local config folder from_single_file uses (single-file plans only)" },
           "vram_plan": { "allOf": [{ "$ref": "#/components/schemas/VramEstimate" }], "nullable": true },
           "fit": { "type": "string", "nullable": true, "enum": ["fits", "fits-with-offload", "over-budget", "cpu-only", null], "description": "Hardware fit verdict" },
           "missing_components": { "type": "array", "items": { "type": "string" }, "default": [], "description": "Weighted model_index.json submodels with no weights on disk; config-only components never appear" },
-          "fallback_ladder": { "type": "array", "items": { "type": "string" }, "default": [], "description": "Ordered OOM-recovery rungs (spec 6.6), e.g. precision:fp16, offload:cpu, vae:tiling, attention:slicing-max" },
+          "fallback_ladder": { "type": "array", "items": { "type": "string" }, "default": [], "description": "Ordered OOM-recovery rungs (spec 6.6), offload:cpu, vae:tiling" },
           "readiness": { "type": "string", "description": "Human-readable preflight readout for the Generate panel footer", "example": "Ready - bf16 - fits (estimated)" },
           "refusal": { "type": "string", "nullable": true, "description": "Set when the model will not load on any hardware (remote code, unconverted pickle, unsupported architecture, no single-file path). Informational - still HTTP 200" }
         }
@@ -1086,9 +1089,10 @@
         "required": ["prompt"],
         "properties": {
           "prompt": { "type": "string", "maxLength": 4000 },
+          "negative_prompt": { "type": "string", "maxLength": 4000, "default": "", "description": "What to keep out of the clip; empty uses the engine's own. SVD reads no text" },
           "image_path": { "type": "string", "nullable": true, "description": "Optional input image for image-to-video: a base64 data: URL of a PNG, JPEG or WebP image up to 24 MB, or a file path inside the allowed media roots (400 otherwise)" },
-          "width": { "type": "integer", "minimum": 256, "maximum": 1920, "default": 1024, "description": "Snapped down to a multiple of 8" },
-          "height": { "type": "integer", "minimum": 256, "maximum": 1080, "default": 576, "description": "Snapped down to a multiple of 8" },
+          "width": { "type": "integer", "minimum": 256, "maximum": 1920, "default": 1024, "description": "Snapped down to a multiple of 8 (LTX-Video: 32). width x height is at most 1920 x 1080 pixels, in either direction" },
+          "height": { "type": "integer", "minimum": 256, "maximum": 1920, "default": 576, "description": "As width" },
           "fps": { "type": "integer", "minimum": 12, "maximum": 60, "default": 24 },
           "duration": { "type": "integer", "minimum": 1, "maximum": 10, "default": 5, "description": "Requested seconds. The built-in engine caps the frame count per family (AnimateDiff 32, SVD 25, LTX 8k+1 up to 257); the result reports the produced duration and requested_duration" },
           "steps": { "type": "integer", "minimum": 1, "maximum": 100, "default": 25 },
@@ -1108,7 +1112,7 @@
           "channels_last": { "type": "string", "enum": ["auto", "on", "off"], "default": "auto", "description": "Channels-last memory format (conv-UNet families)" },
           "compile": { "type": "string", "enum": ["auto", "on", "off"], "default": "auto", "description": "torch.compile (reduce-overhead). Engaged only with Triton importable, outside the frozen release bundle, and without CPU offload; compiled by a warm-up call at load, falling back to eager on any error" },
           "quantization": { "type": "string", "enum": ["auto", "on", "off"], "default": "auto", "description": "int8 / fp8 where the family and hardware allow (optimum-quanto, bundled in release builds). on picks the method as auto does, but never lets FLUX run one layer at a time" },
-          "attention_slicing": { "type": "string", "enum": ["auto", "on", "off"], "default": "auto", "description": "Only engaged under VRAM pressure" },
+          "attention_slicing": { "type": "string", "enum": ["auto", "on", "off"], "default": "auto", "description": "Only on slices (SD 1.5 and SDXL); slower, and above 512 px it needs more memory than the default" },
           "tensorrt": { "type": "string", "enum": ["auto", "on", "off"], "default": "auto", "description": "TensorRT engine build (one-time). Needs torch_tensorrt (bundled with the Windows/Linux CUDA builds). auto builds only for families in TRT_PROVEN_FAMILIES (none yet); on forces a build with a hard fallback to eager. GET /api/system/info availability.tensorrt reports whether the toggle is usable." }
         }
       },

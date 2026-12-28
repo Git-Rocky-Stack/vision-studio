@@ -91,9 +91,9 @@ class ComfyWorkflowTests(unittest.TestCase):
 
     def test_every_accepted_scheduler_has_an_exact_comfy_sampler(self):
         self.assertEqual(set(COMFY_SAMPLERS), set(SUPPORTED_SCHEDULERS))
-        sampler = self._image(scheduler="DPM++ SDE Karras")["5"]["inputs"]
+        sampler = self._image(model="sd-1-5", scheduler="DPM++ SDE Karras")["5"]["inputs"]
         self.assertEqual((sampler["sampler_name"], sampler["scheduler"]), ("dpmpp_sde", "karras"))
-        sampler = self._image(scheduler="UniPC")["5"]["inputs"]
+        sampler = self._image(model="sd-1-5", scheduler="UniPC")["5"]["inputs"]
         self.assertEqual(sampler["sampler_name"], "uni_pc")
 
     def test_a_model_with_no_comfy_checkpoint_is_refused_not_swapped_for_flux(self):
@@ -101,6 +101,33 @@ class ComfyWorkflowTests(unittest.TestCase):
             self._image(model="juggernaut-xl-custom")
         self.assertIn("juggernaut-xl-custom", comfy_image_unsupported_reason("juggernaut-xl-custom", "euler", False))
         self.assertEqual(self._image(model="sdxl-base")["1"]["inputs"]["ckpt_name"], "sdxl_base.safetensors")
+
+    def test_flux_guidance_is_not_sent_as_cfg(self):
+        # FLUX.1 [dev] takes its guidance as an input of its own. Sent as KSampler
+        # cfg it runs a second, negative pass and burns the picture.
+        workflow = self._image(model="flux-dev", cfg_scale=3.5)
+        sampler = workflow["5"]["inputs"]
+        self.assertEqual(sampler["cfg"], 1.0)
+        guidance = workflow[sampler["positive"][0]]
+        self.assertEqual(guidance["class_type"], "FluxGuidance")
+        self.assertEqual(guidance["inputs"]["guidance"], 3.5)
+        # [schnell] has no guidance input at all.
+        workflow = self._image(model="flux-schnell", cfg_scale=3.5)
+        self.assertEqual(workflow["5"]["inputs"]["cfg"], 1.0)
+        self.assertNotIn("FluxGuidance", {node["class_type"] for node in workflow.values()})
+        self.assertEqual(self._image(model="sd-1-5", cfg_scale=7.0)["5"]["inputs"]["cfg"], 7.0)
+
+    def test_flow_matching_models_keep_their_own_sampler(self):
+        # As on the built-in engine: Karras and SDE schedules break FLUX and SD 3.5.
+        for model in ("flux-dev", "flux-schnell", "sd3.5-large", "sd3.5-medium"):
+            sampler = self._image(model=model, scheduler="DPM++ SDE Karras")["5"]["inputs"]
+            self.assertEqual((sampler["sampler_name"], sampler["scheduler"]), ("euler", "simple"))
+
+    def test_only_the_named_models_are_handed_over(self):
+        # A name that merely contains one is another model: it must not run as the base.
+        for model in ("sdxl-refiner", "search-hf--me-dreamy-sdxl", "my-flux-dev-merge", "flux-fill"):
+            self.assertIsNotNone(comfy_image_unsupported_reason(model, "euler", False), model)
+        self.assertIsNotNone(comfy_video_unsupported_reason("my-svd-tune", False))
 
     def test_loras_keep_a_request_off_comfyui(self):
         self.assertIsNotNone(comfy_image_unsupported_reason("flux-dev", "euler", True))

@@ -15,6 +15,7 @@ from PIL import Image
 
 from edit_tools.weights import EditCancelled, EditModelUnavailable, EditToolError
 from utils.device import free_accelerator_memory, resolve_device
+from utils.image_ops import keep_transparency
 from utils.pipeline_cache import register_pipeline_owner
 
 try:  # stub CI / slim install
@@ -153,4 +154,4 @@ def upscale(
 
     if scale != model_scale:
         output = output.resize((width * scale, height * scale), Image.Resampling.LANCZOS)
-    return output
+    return keep_transparency(output, image)

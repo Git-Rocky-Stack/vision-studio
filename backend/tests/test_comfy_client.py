@@ -9,6 +9,7 @@ if str(BACKEND_ROOT) not in sys.path:
 
 from utils.comfy_client import (  # type: ignore[import-not-found]
     ComfyPromptFailed,
+    ComfyPromptRefused,
     ComfyUIClient,
     checkpoint_names_from_object_info,
 )
@@ -69,6 +70,51 @@ class CheckpointNamesTests(unittest.TestCase):
         client._session = FakeSession()  # type: ignore[assignment]
         self.assertEqual(asyncio.run(client.get_checkpoint_names()), ["m.safetensors"])
         self.assertEqual(requested, ["http://127.0.0.1:8188/object_info/CheckpointLoaderSimple"])
+
+
+class QueuePromptRefusalTests(unittest.TestCase):
+    """ComfyUI answers 400 with the node and input it objects to."""
+
+    def _queue(self, body, status=400):
+        class FakeResponse:
+            async def json(self, content_type=None):
+                if isinstance(body, Exception):
+                    raise body
+                return body
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *exc):
+                return False
+
+        FakeResponse.status = status
+
+        class FakeSession:
+            def post(self, url, json=None):
+                return FakeResponse()
+
+        client = ComfyUIClient()
+        client._session = FakeSession()  # type: ignore[assignment]
+        with self.assertRaises(ComfyPromptRefused) as raised:
+            asyncio.run(client.queue_prompt({"1": {}}))
+        return str(raised.exception)
+
+    def test_names_the_node_and_the_input(self):
+        message = self._queue({
+            "error": {"type": "prompt_outputs_failed_validation", "message": "Prompt outputs failed validation"},
+            "node_errors": {"5": {"class_type": "KSampler", "errors": [
+                {"type": "required_input_missing", "message": "Required input is missing", "details": "denoise"}]}},
+        })
+        self.assertEqual(message, "ComfyUI refused the workflow. KSampler: Required input is missing (denoise)")
+
+    def test_uses_the_general_error_when_no_node_is_named(self):
+        message = self._queue({"error": {"message": "Prompt has no outputs", "details": ""}, "node_errors": {}})
+        self.assertEqual(message, "ComfyUI refused the workflow. Prompt has no outputs")
+
+    def test_a_reply_that_cannot_be_read_still_says_what_happened(self):
+        self.assertEqual(self._queue(ValueError("not json"), status=500),
+                         "ComfyUI refused the workflow (HTTP 500).")
 
 
 class ComfyClientPollTests(unittest.TestCase):

@@ -47,6 +47,25 @@ function videoAsset(): AssetRecord {
   };
 }
 
+describe('performance settings', () => {
+  beforeEach(() => useAppStore.setState(useAppStore.getInitialState()));
+
+  it('are kept over a restart', () => {
+    useAppStore.getState().updateAccelerationSettings({ quantization: 'off', masterEnable: false });
+    const stored = JSON.parse(JSON.stringify(persistOptions().partialize(useAppStore.getState())));
+    const restarted = persistOptions().merge(stored, useAppStore.getInitialState());
+    expect(restarted.accelerationSettings).toMatchObject({ quantization: 'off', masterEnable: false, sdpa: 'auto' });
+  });
+
+  it('fall back to the default for a value this version does not know', () => {
+    const restarted = persistOptions().merge(
+      { accelerationSettings: { quantization: 'int2', compile: 'on' } },
+      useAppStore.getInitialState(),
+    );
+    expect(restarted.accelerationSettings).toMatchObject({ masterEnable: true, quantization: 'auto', compile: 'on' });
+  });
+});
+
 describe('persisted slice memoization (#J4)', () => {
   beforeEach(() => {
     useAppStore.setState(useAppStore.getInitialState());

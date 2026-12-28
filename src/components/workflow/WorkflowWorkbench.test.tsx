@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -310,14 +310,15 @@ describe('WorkflowWorkbench', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Prompt is required.');
   });
 
-  it('disables Run Workflow while the active workflow has blocking errors', () => {
+  it('lets a workflow be run again after its last check found errors: Run checks it anew', async () => {
     useAppStore.getState().setWorkflowRuntimeState('image-generation-baseline', {
       issues: [{ severity: 'error', code: 'missing-prompt', message: 'Prompt is required.' }],
     });
 
     render(<WorkflowWorkbench />);
+    fireEvent.click(screen.getByRole('button', { name: 'Run workflow' }));
 
-    expect(screen.getByRole('button', { name: 'Run workflow' })).toBeDisabled();
+    await waitFor(() => expect(runWorkflowExecutionMock).toHaveBeenCalled());
   });
 
   it('allows workflow runs when OpenRouter still-image routing is configured and the backend is offline', async () => {
@@ -356,6 +357,21 @@ describe('WorkflowWorkbench', () => {
     expect(screen.getByRole('button', { name: 'Run workflow' })).not.toBeDisabled();
   });
 
+  it('cancels the running job', async () => {
+    const cancel = vi.fn().mockResolvedValue({ success: true });
+    window.electron = {
+      ...window.electron,
+      generation: { cancel, getStatus: vi.fn() },
+    } as unknown as ElectronAPI;
+    render(<WorkflowWorkbench />);
+    expect(screen.queryByRole('button', { name: 'Cancel run' })).not.toBeInTheDocument();
+
+    act(() => useAppStore.getState().setWorkflowRuntimeState('image-generation-baseline', { activeJobId: 'job-flow' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel run' }));
+
+    await waitFor(() => expect(cancel).toHaveBeenCalledWith('job-flow'));
+  });
+
   it('invokes the runner when Run Workflow is clicked', async () => {
     const user = userEvent.setup();
 
@@ -379,6 +395,21 @@ describe('WorkflowWorkbench', () => {
     // in the now-active imported graph, so assert at least one occurrence.
     await waitFor(() => expect(screen.getByText(/not executable/i)).toBeInTheDocument());
     expect(screen.getAllByText('WeirdCustomNode').length).toBeGreaterThanOrEqual(1);
+  });
+
+  it.each([
+    ['a file saved from the ComfyUI editor', { nodes: [{ id: 1, type: 'KSampler' }], links: [] }, /Export \(API\)/],
+    ['an empty object', {}, /no ComfyUI nodes/],
+    ['a list', [1, 2], /no ComfyUI nodes/],
+    ['something else', { name: 'x', settings: { width: 1 } }, /no ComfyUI nodes/],
+  ])('says what is wrong with %s', async (_name, value, message) => {
+    render(<WorkflowWorkbench />);
+    const before = useAppStore.getState().workflowRecords.length;
+    fireEvent.change(screen.getByLabelText(/comfy graph json/i), { target: { value: JSON.stringify(value) } });
+    fireEvent.click(screen.getByRole('button', { name: /import graph/i }));
+
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(useAppStore.getState().workflowRecords).toHaveLength(before);
   });
 
   it('disables Run on ComfyUI when the active graph is not executable', async () => {

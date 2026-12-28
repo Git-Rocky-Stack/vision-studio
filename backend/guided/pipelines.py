@@ -81,7 +81,10 @@ def derive_variant(base_pipeline: Any, kind: str, controlnet: Any = None,
             raise ValueError(
                 f"diffusers ships no '{kind}' ControlNet pipeline for loader '{loader}'"
             )
-        return getattr(diffusers, class_name).from_pipe(base_pipeline, controlnet=controlnet)
+        # from_pipe converts the shared models to this type, and to fp32 when it
+        # is not told: that breaks the loaded model and fails on a compressed one.
+        return getattr(diffusers, class_name).from_pipe(
+            base_pipeline, controlnet=controlnet, torch_dtype=base_pipeline.dtype)
     auto_class = getattr(diffusers, _VARIANT_CLASSES[kind])
     if controlnet is not None:
         return auto_class.from_pipe(base_pipeline, controlnet=controlnet)

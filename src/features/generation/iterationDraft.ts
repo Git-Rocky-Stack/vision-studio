@@ -46,6 +46,8 @@ export function toGenerationDraftFromIteration(
   mode: 'fork' | 're-roll',
 ): GenerationDraft {
   const params = node.generationJob.params ?? {};
+  const duration = readNumber(params, 'duration');
+  const fps = readNumber(params, 'fps');
 
   return {
     generationType: node.generationJob.type === 'video' ? 'video' : 'image',
@@ -61,5 +63,7 @@ export function toGenerationDraftFromIteration(
     // A fork re-explores the same point, so it keeps the seed. A re-roll exists
     // to produce a *different* render, so it releases the seed to random.
     seed: mode === 're-roll' ? -1 : (readNumber(params, 'seed') ?? DRAFT_DEFAULTS.seed),
+    ...(duration != null ? { duration } : {}),
+    ...(fps != null ? { fps } : {}),
   };
 }

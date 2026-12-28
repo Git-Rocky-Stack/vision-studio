@@ -6,6 +6,7 @@ import type {
   BatchResult,
   GenerationDraft,
   GenerateFormState,
+  QuickFormState,
 } from '@/types/generation';
 import { BUILT_IN_STYLE_PRESETS } from '@/types/generation';
 import type { AssetJobStatus, AssetRecord, DerivedAssetResult } from '@/types/assets';
@@ -46,6 +47,8 @@ export const generationInitialState = {
     denoisingStrength: 0.75,
     loraConfigs: [],
   } as GenerateFormState,
+  // Quick Generate's form, kept while another panel is open.
+  quickForm: { prompt: '', negativePrompt: '', model: 'flux-dev', ratio: 'Square' } as QuickFormState,
   // The template project whose settings the form last took, so a remount
   // does not re-apply them over the user's edits.
   generateFormTemplateSource: null as RecentProject | null,
@@ -93,6 +96,8 @@ export function createGenerationActions(set: AppSet, _get: AppGet) {
   return {
     updateGenerateForm: (patch: Partial<GenerateFormState>) =>
       set((state) => ({ generateForm: { ...state.generateForm, ...patch } })),
+    updateQuickForm: (patch: Partial<QuickFormState>) =>
+      set((state) => ({ quickForm: { ...state.quickForm, ...patch } })),
     setGenerateFormTemplateSource: (project: RecentProject | null) =>
       set({ generateFormTemplateSource: project }),
     addJob: (job: GenerationJob) => set((state) => ({
