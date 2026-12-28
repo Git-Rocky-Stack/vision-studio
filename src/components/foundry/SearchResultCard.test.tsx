@@ -136,6 +136,52 @@ describe('SearchResultCard', () => {
     expect(openExternal).toHaveBeenCalledWith('https://hf.co/gate');
   });
 
+  // The license is accepted in a browser, so the app cannot see it happen: the
+  // failed job must offer the download again. Only a restart used to.
+  it('offers a gated download again once its license can be accepted', () => {
+    const enqueueDownload = vi.fn();
+    const result = makeResult({ id: 'gated1', gated: true });
+    useAppStore.setState({
+      enqueueDownload,
+      downloads: {
+        gated1: makeJob({ model_id: 'gated1', status: 'error', gate_url: 'https://hf.co/gate' }),
+      },
+    } as never);
+    render(<SearchResultCard result={result} />);
+
+    expect(screen.getByRole('button', { name: /accept license/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(enqueueDownload).toHaveBeenCalledWith('gated1');
+  });
+
+  it('offers a failed download again', () => {
+    const enqueueDownload = vi.fn();
+    const result = makeResult();
+    useAppStore.setState({
+      enqueueDownload,
+      downloads: { [result.id]: makeJob({ status: 'error', error: 'network' }) },
+    } as never);
+    render(<SearchResultCard result={result} />);
+
+    expect(screen.getByText('Failed')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(enqueueDownload).toHaveBeenCalledWith(result.id);
+  });
+
+  it('offers a cancelled download again instead of a spinner', () => {
+    const enqueueDownload = vi.fn();
+    const result = makeResult();
+    useAppStore.setState({
+      enqueueDownload,
+      downloads: { [result.id]: makeJob({ status: 'cancelled' }) },
+    } as never);
+    render(<SearchResultCard result={result} />);
+
+    expect(screen.queryByTestId('busy-indicator')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Acquire' }));
+    expect(enqueueDownload).toHaveBeenCalledWith(result.id);
+  });
+
   it('renders security badges for a risky result', () => {
     useAppStore.setState({ downloads: {} } as never);
     render(<SearchResultCard result={makeResult({ format: 'pickle', gated: true })} />);

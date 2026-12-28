@@ -210,8 +210,8 @@ and never ask for an account.
 2. Click **Accept license**, sign in to Hugging Face in your browser and accept the
    licence on the model page. The token must belong to the same Hugging Face
    account.
-3. Restart Vision Studio, then acquire the model again in **Discover**. The failed
-   download has no retry button.
+3. Choose **Retry**, next to **Accept license** in **Discover** or under
+   **Library > Downloads**.
 
 A CivitAI download that answers 401 or 403 needs a CivitAI API key in **CivitAI
 token**.

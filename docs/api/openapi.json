@@ -3,7 +3,7 @@
   "info": {
     "title": "Vision Studio API",
     "description": "Local-first AI image and video generation backend for the Vision Studio Electron desktop app. The runtime backend exposes a richer, fully introspectable spec at http://127.0.0.1:8000/api/openapi.json - this file is a hand-curated, human-friendly snapshot suitable for diffing in PRs.",
-    "version": "4.0.3",
+    "version": "4.0.4",
     "contact": {
       "name": "Vision Studio Team",
       "email": "hello@vision-studio-x.com"
@@ -1117,7 +1117,7 @@
         "description": "M9 result-side report of which optimizations actually took effect on a local generation. Null for hosted-provider jobs.",
         "properties": {
           "applied": { "type": "array", "items": { "type": "string" }, "description": "Optimizations that took effect, e.g. 'sdpa', 'compile:reduce-overhead'" },
-          "skipped": { "type": "array", "items": { "type": "string" }, "description": "Optimizations not attempted, with reason" },
+          "skipped": { "type": "array", "items": { "type": "string" }, "description": "Optimizations not used, each with its reason; those the request switched off are not listed" },
           "fell_back": { "type": "array", "items": { "type": "string" }, "description": "Optimizations attempted that fell back, with reason" }
         }
       },

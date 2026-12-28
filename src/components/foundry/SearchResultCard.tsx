@@ -34,7 +34,8 @@ const TIER_CLASS: Record<SearchResult['tier'], string> = {
  * and no consent changes that, so none is asked for. A started job with a
  * gate_url (license acceptance required) surfaces an "Accept license" action
  * that opens the gate page externally; otherwise the live job status is
- * reflected inline.
+ * reflected inline. A failed job offers Retry and a cancelled one Acquire: a
+ * license is accepted in the browser, where the app cannot see it.
  */
 export function SearchResultCard({ result }: SearchResultCardProps) {
   const { enqueueDownload, grantConsent } = useAppStore(
@@ -43,7 +44,8 @@ export function SearchResultCard({ result }: SearchResultCardProps) {
       grantConsent: s.grantConsent,
     })),
   );
-  const job = useAppStore((s) => s.downloads[result.id] ?? null);
+  const latest = useAppStore((s) => s.downloads[result.id] ?? null);
+  const job = latest?.status === 'cancelled' ? null : latest;
 
   const [consentOpen, setConsentOpen] = useState(false);
 
@@ -74,12 +76,21 @@ export function SearchResultCard({ result }: SearchResultCardProps) {
     if (job?.gate_url) void window.electron?.app?.openExternal(job.gate_url);
   };
 
+  const retry = (
+    <Button type="button" variant="secondary" size="sm" onClick={() => void enqueueDownload(result.id)}>
+      Retry
+    </Button>
+  );
+
   const renderAction = () => {
     if (job?.gate_url) {
       return (
-        <Button type="button" variant="primary" size="sm" onClick={openGate}>
-          Accept license
-        </Button>
+        <span className="inline-flex items-center gap-2">
+          <Button type="button" variant="primary" size="sm" onClick={openGate}>
+            Accept license
+          </Button>
+          {job.status === 'error' && retry}
+        </span>
       );
     }
     if (job) {
@@ -96,6 +107,7 @@ export function SearchResultCard({ result }: SearchResultCardProps) {
           <span className="inline-flex items-center gap-2">
             <Led color="rec" />
             <span className="mono-label text-status-error">Failed</span>
+            {retry}
           </span>
         );
       }

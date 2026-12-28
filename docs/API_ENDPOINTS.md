@@ -535,7 +535,7 @@ Errors (each refusal is `{ "detail": { "error_code", "message" } }`; every check
 | `master_enable` | bool | `true` | `false` disables all acceleration for the run |
 | `sdpa` | string | `auto` | `auto` / `on` / `off` - fused scaled-dot-product attention |
 | `channels_last` | string | `auto` | `auto` / `on` / `off` - channels-last memory format (conv-UNet families) |
-| `compile` | string | `auto` | `auto` / `on` / `off` - `torch.compile` (reduce-overhead). Engaged only when Triton is importable, the backend is NOT the frozen release bundle, and the model is not CPU-offloaded - an explicit `on` is ignored otherwise. When engaged, a warm-up call compiles at load time inside a fallback: any compile error restores the eager model and is reported in `acceleration.fell_back` |
+| `compile` | string | `auto` | `auto` / `on` / `off` - `torch.compile` (reduce-overhead). Engaged only when Triton is importable, the backend is NOT the frozen release bundle, and the model is not CPU-offloaded - an explicit `on` is skipped otherwise, and `acceleration.skipped` says why. When engaged, a warm-up call compiles at load time inside a fallback: any compile error restores the eager model and is reported in `acceleration.fell_back` |
 | `quantization` | string | `auto` | `auto` / `on` / `off` - int8 / fp8 where the family + hardware allow (`optimum-quanto`, bundled in release builds). `on` picks the method as `auto` does, but never lets FLUX run one layer at a time. `auto` does that, uncompressed, when compressed FLUX does not fit the free VRAM, the card supports bf16 and about 44 GB of system memory is free (`offload_by_layer`, `backend/foundry/accelerator.py`) |
 | `attention_slicing` | string | `auto` | `auto` / `on` / `off` - only engaged under VRAM pressure |
 | `tensorrt` | string | `auto` | `auto` / `on` / `off` - TensorRT engine build (one-time); needs `torch_tensorrt` (bundled with the Windows/Linux CUDA builds). `auto` builds an engine only for a family in `TRT_PROVEN_FAMILIES` - none yet. `on` forces a build for any family, with a hard fallback to eager (the verification sweep's path). `GET /api/system/info` `availability.tensorrt` reports whether the toggle is usable |
@@ -619,12 +619,12 @@ When `status === "completed"`, `result` is provider-specific:
 - Video through ComfyUI: `{ "videos": ["/outputs/<job_id>/video_001.webp"], "seed": ..., "prompt": "...", "model": "..." }`.
 - Timeline export: `{ "video": "<output_path>", "output_path": "<output_path>", "fps": 24, "duration": 5.0, "frames": 120, "width": 1920, "height": 1080, "sequence_name": "..." }`. Here `video` is the local file the export wrote, not an `/outputs/` URL.
 
-For local diffusers generations (M9), the result also carries `acceleration` - the optimizations that actually took effect, honestly split into applied / skipped / fell-back lists (`null` for hosted-provider jobs):
+For local diffusers generations (M9), the result also carries `acceleration` - the optimizations that actually took effect, honestly split into applied / skipped / fell-back lists (`null` for hosted-provider jobs). `skipped` names each optimization that was not used and why, except those the request switched off; `applied` has `layer_offload (one layer at a time)` when FLUX ran that way:
 
 ```json
 "acceleration": {
   "applied": ["sdpa", "compile:reduce-overhead", "channels_last"],
-  "skipped": ["quantization:int8 (backend unavailable)"],
+  "skipped": ["compile (not available in the installed app)", "attention_slicing (not needed, the model fits)"],
   "fell_back": ["compile (RuntimeError, ran eager)"]
 }
 ```
@@ -1438,4 +1438,4 @@ if status["status"] == "completed":
 
 ---
 
-_Last verified against the codebase on 2026-12-27, at v4.0.3 (the parts changed since v4.0.1). Canonical source: `backend/main.py`, `backend/api/{edit,retrieval,comfy_graph}.py`, `backend/utils/{media_paths,log_redaction,job_store,refusals,comfy_workflows}.py`, `backend/middleware/rate_limit.py`, `backend/services/retrieval/*`, `backend/foundry/{schemas,library_roots,index_service,hub_search,civitai_search,security_policy,download_manager,convert,hardware,runtime_resolver}.py`, `shared/{ipcContract,ipcTypes,retrieval}.ts`, `electron/preload.ts`, `electron/ipc-handlers/{generation,hostedJobStore}.ts`, `electron/services/{mainIpc,downloadTokens,pathGrants,retrievalClient,contextAssembler,promptAugmentation}.ts`, `electron/main.ts`._
+_Last verified against the codebase on 2026-12-27, at v4.0.4 (the parts changed since v4.0.1). Canonical source: `backend/main.py`, `backend/api/{edit,retrieval,comfy_graph}.py`, `backend/utils/{media_paths,log_redaction,job_store,refusals,comfy_workflows}.py`, `backend/middleware/rate_limit.py`, `backend/services/retrieval/*`, `backend/foundry/{schemas,library_roots,index_service,hub_search,civitai_search,security_policy,download_manager,convert,hardware,runtime_resolver}.py`, `shared/{ipcContract,ipcTypes,retrieval}.ts`, `electron/preload.ts`, `electron/ipc-handlers/{generation,hostedJobStore}.ts`, `electron/services/{mainIpc,downloadTokens,pathGrants,retrievalClient,contextAssembler,promptAugmentation}.ts`, `electron/main.ts`._

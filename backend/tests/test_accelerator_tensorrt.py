@@ -99,7 +99,7 @@ class TensorrtDecisionTests(unittest.TestCase):
             compile_env=accelerator.CompileEnvironment(True))
         self.assertTrue(accel.tensorrt)
         self.assertFalse(accel.compile)
-        self.assertTrue(any("tensorrt" in n.lower() and "compile" in n.lower() for n in accel.notes))
+        self.assertTrue(any("tensorrt" in n.lower() and "compile" in n.lower() for n in accel.skipped))
 
     def test_explicit_on_enables_for_any_family(self):
         accel = resolve_acceleration(

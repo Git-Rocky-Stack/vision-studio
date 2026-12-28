@@ -2,6 +2,23 @@
 
 All notable changes to Vision Studio will be documented in this file.
 
+## [4.0.4] - 2026-12-28
+
+Retry for failed downloads, and the reasons behind skipped optimizations. Curated
+release notes: [`docs/release-notes/v4.0.4.md`](docs/release-notes/v4.0.4.md).
+
+### Fixed
+
+- **A failed download can be tried again.** After accepting a model's license, only
+  a restart brought **Acquire** back. **Retry** is now next to **Accept license** in
+  Discover, and under **Library > Downloads**. It checks the repository's safety
+  signals again, as a first download does.
+- **A cancelled download offers Acquire again**, instead of a spinner that never
+  ends.
+- **The Performance tab says why an optimization was skipped**, and lists
+  `layer_offload` when FLUX ran one layer at a time. The reasons were recorded but
+  never shown.
+
 ## [4.0.3] - 2026-12-27
 
 FLUX in under a minute on small NVIDIA cards, and two fixes. Curated release

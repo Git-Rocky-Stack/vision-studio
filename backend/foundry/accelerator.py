@@ -78,7 +78,9 @@ class AccelerationPlan:
     attention_slicing: Optional[str] = None  # None | "auto" | "max"
     quantization: Optional[str] = None  # None | "int8" | "fp8"
     tensorrt: bool = False
-    notes: List[str] = field(default_factory=list)
+    #: What was left out and why, as the Performance panel shows it: "name (reason)".
+    #: What the user switched off is not listed.
+    skipped: List[str] = field(default_factory=list)
 
 
 @dataclass
@@ -180,7 +182,7 @@ def _decide(setting: str, auto_default: bool) -> bool:
     return auto_default
 
 
-def _resolve_slicing(plan, settings: AccelerationSettings, gpu: bool, notes: List[str]) -> Optional[str]:
+def _resolve_slicing(plan, settings: AccelerationSettings, gpu: bool, skipped: List[str]) -> Optional[str]:
     """Attention-slicing decision - the always-on perf-bug fix (spec S4).
 
     Today RuntimePlan.attention_slicing defaults True unconditionally, slowing
@@ -192,13 +194,12 @@ def _resolve_slicing(plan, settings: AccelerationSettings, gpu: bool, notes: Lis
         return None
     if settings.attention_slicing == "on":
         return "auto"
-    if not gpu:
-        return None  # CPU: no VRAM-pressure concept
-    fit = getattr(plan, "fit", None)
-    if fit == "fits":
-        notes.append("attention_slicing off: model fits with headroom")
+    if not gpu:  # no VRAM to run short of
+        skipped.append("attention_slicing (not needed on the CPU)")
         return None
-    notes.append(f"attention_slicing auto: tight/unknown fit ({fit or 'unknown'})")
+    if getattr(plan, "fit", None) == "fits":
+        skipped.append("attention_slicing (not needed, the model fits)")
+        return None
     return "auto"
 
 
@@ -236,33 +237,34 @@ def _auto_quant(family, profile, backends: QuantBackends) -> Optional[str]:
     return None
 
 
-def _resolve_quant(family, profile, settings, backends: QuantBackends, notes: List[str]) -> Optional[str]:
+def _resolve_quant(family, profile, settings, backends: QuantBackends, skipped: List[str]) -> Optional[str]:
     """Four-gate quantization (spec S5): family allowlist, hardware capability,
     backend availability, GPU-only. Explicit method honored only if all pass."""
     s = settings.quantization
     if s == "off":
         return None
     if not getattr(profile, "gpu_available", False):
-        if s in ("int8", "fp8"):
-            notes.append(f"quantization {s} skipped: no GPU")
+        skipped.append("quantization (needs a supported GPU)")
         return None
     if s in ("auto", "on"):  # the setting is Auto, On or Off; the method is ours to pick
+        if not (backends.int8 or backends.fp8):
+            skipped.append("quantization (not included in this build)")
+            return None
         method = _auto_quant(family, profile, backends)
-        if method:
-            notes.append(f"quantization {s}: {method} ({family})")
+        if method is None:
+            skipped.append(f"quantization (not verified for {family or 'this model'})")
         return method
     # Forced method - honor only if every gate passes (spec S5 Gate-4 override).
     method = s
     if family not in _QUANT_ALLOWLIST.get(method, set()):
-        notes.append(f"quantization {method} skipped: {family or 'unknown'} not on the {method} allowlist")
+        skipped.append(f"quantization:{method} (not verified for {family or 'this model'})")
         return None
     if method == "fp8" and not getattr(profile, "supports_fp8", False):
-        notes.append("quantization fp8 skipped: GPU compute < 8.9")
+        skipped.append("quantization:fp8 (GPU compute < 8.9)")
         return None
     if not getattr(backends, method, False):
-        notes.append(f"quantization {method} skipped: backend unavailable")
+        skipped.append(f"quantization:{method} (backend unavailable)")
         return None
-    notes.append(f"quantization forced: {method}")
     return method
 
 
@@ -285,7 +287,7 @@ def compile_environment() -> CompileEnvironment:
     """
     if getattr(sys, "frozen", False):
         return CompileEnvironment(
-            False, "the packaged backend is frozen - Inductor cannot generate and import kernels")
+            False, "not available in the installed app")
     if not _spec_present("triton"):
         return CompileEnvironment(False, "triton is not installed (Inductor's kernel compiler)")
     return CompileEnvironment(True)
@@ -317,11 +319,11 @@ def _trt_unverified_reason(family: Optional[str]) -> str:
     return f"{family or 'this model family'} has not been verified for TensorRT"
 
 
-def _resolve_tensorrt(family, settings: AccelerationSettings, gpu: bool, notes: List[str]) -> bool:
+def _resolve_tensorrt(family, settings: AccelerationSettings, gpu: bool, skipped: List[str]) -> bool:
     """TensorRT decision (spec S7). Off by default in ``auto`` (engine build is
     expensive); enabled only when forced ``on`` OR the family is TRT-proven and a
     TRT backend is present on a GPU. Never auto-builds for an un-vetted family -
-    and says so in the plan notes (they reach the result's ``skipped`` list),
+    and says so in ``skipped``,
     so a user who sees the runtime is installed also sees why it did not run.
     Explicit ``on`` still builds (with a hard fallback to eager): it is how the
     verification sweep exercises an unproven family."""
@@ -331,14 +333,14 @@ def _resolve_tensorrt(family, settings: AccelerationSettings, gpu: bool, notes: 
         return False
     if not gpu or not _trt_backend_available():
         if settings.tensorrt == "on":
-            notes.append("tensorrt off: no GPU or TRT backend")
+            skipped.append("tensorrt (needs a GPU and the TensorRT runtime)")
         return False
     if settings.tensorrt == "on":
         return True
     # auto: only proven families, and never unbidden for un-vetted ones.
     if is_trt_eligible(family):
         return True
-    notes.append(f"tensorrt off: {_trt_unverified_reason(family)}")
+    skipped.append(f"tensorrt ({_trt_unverified_reason(family)})")
     return False
 
 
@@ -369,7 +371,7 @@ def tensorrt_availability(
 
 
 def _resolve_compile(plan, settings: AccelerationSettings, gpu: bool,
-                     env: CompileEnvironment, notes: List[str]) -> bool:
+                     env: CompileEnvironment, skipped: List[str]) -> bool:
     """torch.compile decision (B5). OFF unless the toolchain exists.
 
     Hard gates apply to ``auto`` AND ``on`` (like the quantization gates): a
@@ -379,13 +381,16 @@ def _resolve_compile(plan, settings: AccelerationSettings, gpu: bool,
       CUDA-graph capture ("reduce-overhead") and forces recompiles.
     ``auto`` additionally requires a GPU.
     """
-    if not _decide(settings.compile, auto_default=gpu):
+    if settings.compile == "off":
         return False
     if not env.available:
-        notes.append(f"compile off: {env.reason}")
+        skipped.append(f"compile ({env.reason})")
+        return False
+    if not _decide(settings.compile, auto_default=gpu):
+        skipped.append("compile (needs a supported GPU)")
         return False
     if getattr(plan, "offload", False):
-        notes.append("compile off: CPU offload is active (incompatible with compiled graphs)")
+        skipped.append("compile (does not work with CPU offload)")
         return False
     return True
 
@@ -397,14 +402,12 @@ def resolve_acceleration(plan, profile, settings: AccelerationSettings, *,
     no torch, no I/O (the backend probes use find_spec, which imports
     nothing). Security refusals and the master switch short-circuit to an
     all-disabled plan before any optimization is considered."""
-    notes: List[str] = []
-
     if getattr(plan, "refusal", None):
-        notes.append("acceleration disabled: plan refused load")
-        return AccelerationPlan(sdpa=False, notes=notes)
+        return AccelerationPlan(sdpa=False, skipped=["all optimizations (the model was refused)"])
     if not settings.master_enable:
-        notes.append("acceleration disabled: master switch off")
-        return AccelerationPlan(sdpa=False, notes=notes)
+        return AccelerationPlan(sdpa=False, skipped=["all optimizations (switched off in Performance)"])
+
+    skipped: List[str] = []
 
     family = family_for_plan(plan)
     gpu = bool(getattr(profile, "gpu_available", False))
@@ -413,25 +416,27 @@ def resolve_acceleration(plan, profile, settings: AccelerationSettings, *,
         backends = quant_backends_available()
     if getattr(plan, "layer_offload", False) is True:
         quantization = None
-        notes.append("quantization off: the model moves through the GPU one layer at a time")
+        if settings.quantization != "off":
+            skipped.append("quantization (the model moves through the GPU one layer at a time)")
     else:
-        quantization = _resolve_quant(family, profile, settings, backends, notes)
+        quantization = _resolve_quant(family, profile, settings, backends, skipped)
 
     sdpa = _decide(settings.sdpa, auto_default=True)
 
     conv = family in _CONV_UNET_FAMILIES
     channels_last = _decide(settings.channels_last, auto_default=gpu and conv)
-    if settings.channels_last == "auto" and gpu and not conv:
-        notes.append(f"channels_last off: {family or 'unknown'} is not a conv-UNet family")
+    if settings.channels_last == "auto" and not channels_last:
+        skipped.append(f"channels_last ({family or 'unknown'} not conv-UNet)" if gpu
+                       else "channels_last (needs a supported GPU)")
 
     compile_on = _resolve_compile(
-        plan, settings, gpu, compile_env or compile_environment(), notes)
-    attention_slicing = _resolve_slicing(plan, settings, gpu, notes)
+        plan, settings, gpu, compile_env or compile_environment(), skipped)
+    attention_slicing = _resolve_slicing(plan, settings, gpu, skipped)
 
-    tensorrt = _resolve_tensorrt(family, settings, gpu, notes)
+    tensorrt = _resolve_tensorrt(family, settings, gpu, skipped)
     if tensorrt and compile_on:
         compile_on = False
-        notes.append("compile off: tensorrt is the compiled artifact (mutually exclusive)")
+        skipped.append("compile (TensorRT is used instead)")
 
     return AccelerationPlan(
         compile=compile_on,
@@ -440,7 +445,7 @@ def resolve_acceleration(plan, profile, settings: AccelerationSettings, *,
         attention_slicing=attention_slicing,
         quantization=quantization,
         tensorrt=tensorrt,
-        notes=notes,
+        skipped=skipped,
     )
 
 
@@ -732,6 +737,7 @@ def apply_acceleration(pipeline, accel: AccelerationPlan, family, *, slicing_max
         result.skipped.append("all optimizations (torch unavailable)")
         return result
 
+    result.skipped.extend(accel.skipped)
     if accel.sdpa:
         _apply_sdpa(pipeline, result)
     if accel.channels_last:
@@ -740,6 +746,8 @@ def apply_acceleration(pipeline, accel: AccelerationPlan, family, *, slicing_max
         _apply_quant(pipeline, accel.quantization, result)
 
     slicing = "max" if slicing_max else accel.attention_slicing
+    if slicing_max:  # the load ran out of memory, so it was needed after all
+        result.skipped = [item for item in result.skipped if not item.startswith("attention_slicing")]
     if slicing is not None:
         _apply_slicing(pipeline, slicing, result)
 
@@ -758,7 +766,10 @@ def accelerate_pipeline(pipeline, plan, settings: AccelerationSettings, *, slici
     hardware_profile, then apply. Returns AppliedAcceleration for surfacing."""
     profile = getattr(plan, "hardware_profile", None)
     accel = resolve_acceleration(plan, profile, settings)
-    return apply_acceleration(pipeline, accel, family_for_plan(plan), slicing_max=slicing_max)
+    result = apply_acceleration(pipeline, accel, family_for_plan(plan), slicing_max=slicing_max)
+    if getattr(plan, "layer_offload", False) is True:
+        result.applied.append("layer_offload (one layer at a time)")
+    return result
 
 
 def _unavailable(reason: str) -> Dict[str, Any]:

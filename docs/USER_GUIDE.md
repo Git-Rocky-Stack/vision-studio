@@ -292,8 +292,7 @@ the model's licence.
 2. **Foundry > Discover**, search Hugging Face (for example "FLUX.1-dev" or
    "LTX-Video").
 3. **Acquire** the result. If it is gated, the card shows **Accept license**:
-   accept it in your browser, restart Vision Studio, then acquire it again. The
-   failed download has no retry button.
+   accept it in your browser, then click **Retry**.
 4. When it shows **Installed**, it appears in the Generate panel's Model picker.
 
 FLUX.1 [dev] and FLUX.1 Fill use the text encoders and VAE that install with
@@ -942,7 +941,7 @@ Face, the excerpts it retrieved are sent to that provider with your prompt.
 |-----|---------------|
 | **General** | **Default Output Location** (**Browse**; changing it restarts the backend so new work goes to the new folder), **Backend Autostart**, **Storage Usage** with **Clear Cache** (removes cached generated assets in the app's internal output folder; custom output folders are kept) |
 | **AI & Models** | GPU status, **Start Backend** when the backend is offline, **User Accounts & BYOK**, **Over-Budget Policy**, prompt-based tagging, **AI Director (RAG)**, and **Installed Models** with **Manage in Foundry** |
-| **Performance** | Acceleration: **Master Enable** and Auto / On / Off for each optimization (Compile, Quantization, SDPA, Channels Last, Attention Slicing, TensorRT). An optimization that cannot run here is disabled with the reason: TensorRT is bundled on Windows and Linux but stays off until a model family passes the TensorRT verification sweep, and none has yet. **Quantization** On compresses wherever the model and card allow it, as Auto does, but for FLUX on a card with 12 GB or less choose Auto: On prevents the faster way of running it one layer at a time. Compile does not run in the installed app. After a local run it reports what was applied, skipped or fell back |
+| **Performance** | Acceleration: **Master Enable** and Auto / On / Off for each optimization (Compile, Quantization, SDPA, Channels Last, Attention Slicing, TensorRT). An optimization that cannot run here is disabled with the reason: TensorRT is bundled on Windows and Linux but stays off until a model family passes the TensorRT verification sweep, and none has yet. **Quantization** On compresses wherever the model and card allow it, as Auto does, but for FLUX on a card with 12 GB or less choose Auto: On prevents the faster way of running it one layer at a time. Compile does not run in the installed app. After a local run it reports what was applied, what was skipped and why, and what fell back; `layer_offload` under Applied means FLUX ran one layer at a time |
 | **Appearance** | **Theme** (dark, light or system) and **Film Grain** (Off by default, or Static or Animated) |
 | **Notifications** | Desktop notifications for **Generation Complete**, **Generation Failed** and **Model Downloads** |
 | **User Guide** | The in-app guide |

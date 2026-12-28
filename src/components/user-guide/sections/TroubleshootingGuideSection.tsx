@@ -68,7 +68,8 @@ export function TroubleshootingGuideSection() {
               <strong>FLUX takes many minutes a picture.</strong> On an NVIDIA RTX 30-series card or
               newer with 12 GB or less, it is many times faster when about 44 GB of system memory
               is free. Close other programs, and leave Quantization on Auto in the Performance tab.
-              RTX 20-series and GTX 16-series cards cannot use the fast way.
+              RTX 20-series and GTX 16-series cards cannot use the fast way. After a run, the
+              Performance tab lists layer_offload under Applied when it was used.
             </span>,
           ]}
         />
@@ -84,8 +85,7 @@ export function TroubleshootingGuideSection() {
             <span>
               <strong>A gated model</strong>, such as FLUX.1 [dev], needs its license accepted on
               huggingface.co by the account that owns your token. Choose
-              Accept license and accept it in your browser. Then restart Vision Studio and choose
-              Acquire again in Discover.
+              Accept license, accept it in your browser, then choose Retry.
             </span>,
             <span>
               <strong>FLUX.1 [dev] and FLUX.1 Fill</strong> also need FLUX.1 [schnell], because they

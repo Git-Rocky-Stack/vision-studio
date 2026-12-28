@@ -24,14 +24,15 @@ const ACTIVE_STATUSES = new Set<DownloadJob['status']>([
 
 /**
  * One active (or recently finished) download with its live progress and
- * controls. Pause is offered while transferring, Resume while paused, and
- * Cancel while the job is in any non-terminal state - all keyed by
- * job.model_id. A license-gated job (gate_url present) surfaces an "Accept
+ * controls. Pause is offered while transferring, Resume while paused, Retry
+ * after a failure, and Cancel while the job is in any non-terminal state - all
+ * keyed by job.model_id. A license-gated job (gate_url present) surfaces an "Accept
  * license" action that opens the gate page externally.
  */
 export function DownloadRow({ job, modelName }: DownloadRowProps) {
-  const { pauseDownload, resumeDownload, cancelDownload } = useAppStore(
+  const { enqueueDownload, pauseDownload, resumeDownload, cancelDownload } = useAppStore(
     useShallow((s) => ({
+      enqueueDownload: s.enqueueDownload,
       pauseDownload: s.pauseDownload,
       resumeDownload: s.resumeDownload,
       cancelDownload: s.cancelDownload,
@@ -94,6 +95,16 @@ export function DownloadRow({ job, modelName }: DownloadRowProps) {
               className={ROW_ACTION_CLASS}
             >
               Resume
+            </button>
+          )}
+          {job.status === 'error' && (
+            <button
+              type="button"
+              aria-label="Retry download"
+              onClick={() => enqueueDownload(job.model_id)}
+              className={ROW_ACTION_CLASS}
+            >
+              Retry
             </button>
           )}
           {isActive && (

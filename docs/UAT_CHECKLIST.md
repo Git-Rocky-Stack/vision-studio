@@ -40,7 +40,7 @@ On CPU-only machines generation is slow; use SD 1.5 at 512 x 512 and a low step
 count, and record a pass when the result is correct, however long it takes.
 
 Rows marked *(fixed in this release)*, *(new in this release)* or *(changed in
-this release)* cover behaviour changed since 3.4.1, in 3.5.0 to 4.0.3; give them
+this release)* cover behaviour changed since 3.4.1, in 3.5.0 to 4.0.4; give them
 extra attention.
 
 ## 1. Install and launch
@@ -93,7 +93,7 @@ Run on a machine (or user account) that has never had Vision Studio installed.
 | FDY-04 | **Acquire** a safetensors result | Download starts with no consent dialog; card shows progress then **Installed**; it appears under **Library > Installed models** and in the Generate Model picker | | | | | |
 | FDY-05 | **Acquire** a **Pickle** result; click **Cancel** in the dialog | "Pickle checkpoint - security risk" dialog; Cancel starts nothing | | | | | |
 | FDY-06 | Repeat FDY-05 and click **I understand, continue** | Download starts | | | | | |
-| FDY-07 | **Acquire** FLUX.1 [dev] from Hugging Face; accept the licence; retry | Gated failure with **Accept license** first; downloads after acceptance | | | | | |
+| FDY-07 | **Acquire** FLUX.1 [dev] from Hugging Face; accept the license; click **Retry**. Then cancel another download *(fixed in this release)* | Gated failure with **Accept license** and **Retry**; downloads after acceptance, with no restart. The cancelled model offers **Acquire** again | | | | | |
 | FDY-08 | **Library > Downloads**: pause, resume and cancel a download | Each control works and the row reflects it | | | | | |
 | FDY-09 | Convert an installed pickle checkpoint to safetensors | Conversion completes; model still generates | | | | | |
 | FDY-10 | Remove an installed model | Disappears from the library and the Model picker; disk space freed | | | | | |
@@ -260,7 +260,7 @@ Load an image first: open it in the viewer and click **Send to Edit**.
 | SET-01 | **General > Default Output Location > Browse**, choose a new folder | Backend restarts; next generation is written to the new folder; earlier assets still open | | | | | |
 | SET-02 | **Backend Autostart** off; relaunch; **AI & Models > Start Backend** | Backend does not start by itself; Start Backend starts it | | | | | |
 | SET-03 | **Clear Cache** | Confirmation; internal cache cleared; custom output folder untouched | | | | | |
-| SET-04 | **Performance**: master switch and Auto / On / Off; generate locally | Panel reports what was applied, skipped or fell back | | | | | |
+| SET-04 | **Performance**: master switch and Auto / On / Off; generate locally | Panel reports what was applied, what was skipped and why, and what fell back *(changed in this release)* | | | | | |
 | SET-05 | **Appearance**: dark, light, system | Theme switches at once and persists across relaunch | | | | | |
 | SET-06 | **Notifications**: each toggle off, then trigger the event | No desktop notification for a disabled event | | | | | |
 | SET-07 | **AI Director (RAG)**: enable, choose sources, **Rebuild index**, **Clear index** | Indexed count changes; Studio reports the context it used | | | | | |

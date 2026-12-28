@@ -526,7 +526,7 @@ If applicable, add screenshots.
 - Node: [e.g., v22.22.2]
 - Python: [e.g., 3.12.8]
 - GPU: [e.g., RTX 4070]
-- App Version: [e.g., 4.0.3]
+- App Version: [e.g., 4.0.4]
 
 **Logs**
 ```
