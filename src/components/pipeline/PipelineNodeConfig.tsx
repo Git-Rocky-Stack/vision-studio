@@ -1,5 +1,6 @@
 import { memo, useId, useState } from 'react';
 import { cn } from '@/utils/cn';
+import { NumberField } from '@/components/ui/NumberField';
 import { Slider } from '@/components/ui/Slider';
 import { Switch } from '@/components/ui/Switch';
 import { DisclosureState } from '@/components/ui/DisclosureState';
@@ -277,26 +278,26 @@ export const PipelineNodeConfig = memo(function PipelineNodeConfig({
                   <div className="flex gap-2">
                     <div className="flex-1">
                       <label htmlFor={`${fieldId}-width`} className="mono-label mb-1 block text-text-body">Width</label>
-                      <input
+                      <NumberField
                         id={`${fieldId}-width`}
-                        type="number"
                         value={Number(p.width ?? 1024)}
-                        onChange={(e) => setParam('width', Number(e.target.value))}
+                        onChange={(value) => setParam('width', value)}
                         min={64}
                         max={4096}
-                        className={FIELD_CLASS}
+                        integer
+                        className="w-full"
                       />
                     </div>
                     <div className="flex-1">
                       <label htmlFor={`${fieldId}-height`} className="mono-label mb-1 block text-text-body">Height</label>
-                      <input
+                      <NumberField
                         id={`${fieldId}-height`}
-                        type="number"
                         value={Number(p.height ?? 1024)}
-                        onChange={(e) => setParam('height', Number(e.target.value))}
+                        onChange={(value) => setParam('height', value)}
                         min={64}
                         max={4096}
-                        className={FIELD_CLASS}
+                        integer
+                        className="w-full"
                       />
                     </div>
                   </div>

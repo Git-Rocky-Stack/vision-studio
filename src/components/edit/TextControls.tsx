@@ -3,6 +3,7 @@ import { cn } from '@/utils/cn';
 import { useAppStore } from '@/store/appStore';
 import { useShallow } from 'zustand/react/shallow';
 import { Button } from '@/components/ui/Button';
+import { NumberField } from '@/components/ui/NumberField';
 import { Slider } from '@/components/ui/Slider';
 import { Switch } from '@/components/ui/Switch';
 import { ColorPicker } from '@/components/edit/ColorPicker';
@@ -228,18 +229,15 @@ export function TextControls() {
         <div>
           <label htmlFor={`${fieldId}-size`} className="mono-label mb-1 block text-text-body">Size</label>
           {/* Arrow keys and the field's own stepper move it two points at a time. */}
-          <input
+          <NumberField
             id={`${fieldId}-size`}
-            type="number"
             min={12}
             max={200}
             step={2}
             value={style.fontSize}
             aria-label="Font size"
-            onChange={(e) =>
-              applyStyle({ fontSize: Math.max(12, Math.min(200, Number(e.target.value))) })
-            }
-            className="w-full bg-elevated border border-border rounded-md px-2 py-2 data-mono text-text-primary focus:border-accent-primary transition"
+            onChange={(fontSize) => applyStyle({ fontSize })}
+            className="w-full"
           />
         </div>
         <div>

@@ -58,6 +58,8 @@ export default defineConfig([
       // (axe scrollable-region-focusable requires a tab stop). Their key
       // handlers carry a targeted, commented disable at the element because
       // this rule's per-element options are keyed by tag, not role.
+      // Components that render the native input a wrapping label belongs to.
+      'jsx-a11y-x/label-has-associated-control': ['error', { controlComponents: ['NumberField', 'SecondsField'] }],
       'jsx-a11y-x/no-noninteractive-tabindex': [
         'error',
         { tags: [], roles: ['tabpanel', 'separator', 'application', 'region'], allowExpressionValues: true },

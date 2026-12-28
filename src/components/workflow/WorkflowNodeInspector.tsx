@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { NumberField } from '@/components/ui/NumberField';
 import { Textarea } from '@/components/ui/Textarea';
 import { fieldClass } from '@/components/ui/field';
 import type { WorkflowGraph, WorkflowGraphEdge, WorkflowGraphNode } from '@/types/workflow';
@@ -537,19 +538,15 @@ function LoraLoaderFields({
         <label htmlFor={strengthId} className="mono-label text-text-body">
           Model strength
         </label>
-        <input
+        <NumberField
           id={strengthId}
           aria-label="LoRA model strength"
-          type="number"
           min={0}
           max={2}
           step={0.05}
           value={typeof strength === 'number' ? strength : 1}
-          onChange={(event) => {
-            const value = Number(event.target.value);
-            if (Number.isFinite(value)) onWrite('strength_model', value);
-          }}
-          className={fieldClass('md', 'w-full data-mono')}
+          onChange={(value) => onWrite('strength_model', value)}
+          className="w-full"
         />
       </div>
     </div>

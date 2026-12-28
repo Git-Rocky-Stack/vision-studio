@@ -2,6 +2,7 @@ import { memo, useMemo, useCallback } from 'react';
 import { useAppStore } from '@/store/appStore';
 import { cn } from '@/utils/cn';
 import { Button } from '@/components/ui/Button';
+import { NumberField } from '@/components/ui/NumberField';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { SEGMENT_GROUP_CLASS, segmentClass } from '@/components/ui/segment';
 import { OnionSkinOverlay } from '@/components/timeline/OnionSkinOverlay';
@@ -209,19 +210,17 @@ export const StoryboardPlayback = memo(function StoryboardPlayback({
               <label htmlFor="onion-skin-frames" className="mono-label text-text-muted">
                 Frames
               </label>
-              <input
+              <NumberField
                 id="onion-skin-frames"
-                type="number"
                 min={1}
                 max={5}
                 step={1}
+                integer
                 value={onionSkinFrameCount}
-                onChange={(e) => {
-                  const next = Number.parseInt(e.target.value, 10);
-                  if (Number.isFinite(next)) setOnionSkinFrameCount(Math.min(5, Math.max(1, next)));
-                }}
+                onChange={setOnionSkinFrameCount}
                 aria-label="Onion skin frames"
-                className="w-12 rounded-md border border-border bg-canvas px-1 py-0.5 data-mono text-text-primary"
+                size="compact"
+                className="w-14"
               />
               <label htmlFor="onion-skin-opacity" className="mono-label text-text-muted">
                 Opacity

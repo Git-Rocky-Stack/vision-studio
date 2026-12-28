@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { cn } from '@/utils/cn';
 import { Button } from '@/components/ui/Button';
+import { NumberField } from '@/components/ui/NumberField';
 import { segmentClass } from '@/components/ui/segment';
 import { Slider } from '@/components/ui/Slider';
 import { useAppStore } from '@/store/appStore';
@@ -344,30 +345,30 @@ export function TemplateCreator({ onClose, editingTemplate }: TemplateCreatorPro
                         <label htmlFor={widthId} className="mono-label mb-1 block text-text-body">
                           Width
                         </label>
-                        <input
+                        <NumberField
                           id={widthId}
-                          type="number"
                           value={width}
-                          onChange={(e) => setWidth(Number(e.target.value))}
+                          onChange={setWidth}
                           min={256}
-                          max={4096}
+                          max={2048}
                           step={64}
-                          className="data-mono w-full bg-elevated border border-border rounded-md px-3 py-2 text-text-primary focus:border-accent-primary transition"
+                          integer
+                          className="w-full"
                         />
                       </div>
                       <div>
                         <label htmlFor={heightId} className="mono-label mb-1 block text-text-body">
                           Height
                         </label>
-                        <input
+                        <NumberField
                           id={heightId}
-                          type="number"
                           value={height}
-                          onChange={(e) => setHeight(Number(e.target.value))}
+                          onChange={setHeight}
                           min={256}
-                          max={4096}
+                          max={2048}
                           step={64}
-                          className="data-mono w-full bg-elevated border border-border rounded-md px-3 py-2 text-text-primary focus:border-accent-primary transition"
+                          integer
+                          className="w-full"
                         />
                       </div>
                     </div>

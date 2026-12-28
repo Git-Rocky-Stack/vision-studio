@@ -24,6 +24,7 @@ import { cn } from '@/utils/cn';
 import { Button } from '@/components/ui/Button';
 import { DisclosureState } from '@/components/ui/DisclosureState';
 import { SEGMENT_GROUP_CLASS, segmentClass } from '@/components/ui/segment';
+import { NumberField } from '@/components/ui/NumberField';
 import { Slider } from '@/components/ui/Slider';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import type { BatchParams, UserAccountSummary } from '@/types/electron';
@@ -983,19 +984,16 @@ export function BatchPromptQueue() {
                       <label htmlFor="batch-base-seed" className="mono-label text-text-body mb-1 block">
                         {seedStrategy.mode === 'fixed' ? 'Seed' : 'Base seed'}
                       </label>
-                      <input
+                      <NumberField
                         id="batch-base-seed"
-                        type="number"
                         min={0}
                         max={BATCH_SEED_MAX}
                         step={1}
+                        integer
                         value={seedStrategy.baseSeed}
                         disabled={isGenerating}
-                        onChange={(e) => {
-                          const value = Number(e.target.value);
-                          if (Number.isFinite(value)) setBatchSeedStrategy({ baseSeed: value });
-                        }}
-                        className="w-full rounded-md border border-border bg-elevated px-3 py-2 data-mono text-text-primary focus:border-accent-primary transition disabled:opacity-50"
+                        onChange={(baseSeed) => setBatchSeedStrategy({ baseSeed })}
+                        className="w-full"
                       />
                     </div>
                   ) : null}

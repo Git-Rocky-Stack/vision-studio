@@ -3,6 +3,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { cn } from '@/utils/cn';
 import { Led } from '@/components/hardware';
 import { Button } from '@/components/ui/Button';
+import { NumberField } from '@/components/ui/NumberField';
 import { DisclosureState } from '@/components/ui/DisclosureState';
 import { Slider } from '@/components/ui/Slider';
 import { isLikelyVideoPath } from '@/components/ui/MediaPreview';
@@ -571,14 +572,14 @@ export function AIToolsPanel() {
                           <label htmlFor={`${fieldId}-expand-pixels`} className="mono-label block text-text-body">
                             Pixels
                           </label>
-                          <input
+                          <NumberField
                             id={`${fieldId}-expand-pixels`}
-                            type="number"
                             value={expandPixels}
                             min={64}
                             max={512}
-                            onChange={(e) => setExpandPixels(Number(e.target.value))}
-                            className="w-full bg-surface border border-border rounded-md px-3 py-2 data-mono text-text-primary focus:border-accent-primary transition"
+                            integer
+                            onChange={setExpandPixels}
+                            className="w-full"
                           />
                         </div>
                         <input
