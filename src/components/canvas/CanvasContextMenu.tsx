@@ -169,7 +169,8 @@ export function CanvasContextMenu({
               if (result.status === 'error') {
                 reportActionError(`${p.name} failed: ${result.error ?? 'unknown error'}`);
               } else if (result.status === 'complete') {
-                pushNotice('success', `${p.name} finished. The result is on the Edit canvas.`);
+                const place = result.output?.canvas ? 'on the Edit canvas' : 'in Assets';
+                pushNotice('success', `${p.name} finished. The result is ${place}.`);
               }
             })
             .catch((error: unknown) => {

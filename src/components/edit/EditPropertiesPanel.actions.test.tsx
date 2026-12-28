@@ -190,6 +190,24 @@ describe('EditPropertiesPanel actions', () => {
     expect(screen.getByRole('button', { name: '1:1' })).toHaveAttribute('aria-pressed', 'true');
   });
 
+  it('crops the picture as the canvas shows it, changes included', async () => {
+    const cropImage = vi.fn().mockResolvedValue({ image: '/outputs/crop-1/a.png', output_path: 'C:/out/a.png', width: 90, height: 90 });
+    const saveDataUrl = vi.fn().mockResolvedValue({
+      success: true,
+      file: { originalPath: 'a', importedPath: 'C:/assets/img-edit.png', name: 'img-edit.png', type: 'image', importedAt: '2026-12-28T00:00:00Z' },
+    });
+    vi.stubGlobal('electron', { generation: { cropImage }, assets: { saveDataUrl } });
+    registerEditFlattener(() => 'data:image/png;base64,AAAA');
+    useAppStore.getState().setCurrentImage('img.png', 'C:/img.png');
+    useAppStore.getState().setImageAdjustments({ exposure: 40 });
+    render(<EditPropertiesPanel />);
+    fireEvent.click(screen.getByRole('tab', { name: /crop/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /apply crop/i }));
+
+    await waitFor(() => expect(useAppStore.getState().currentImageAssetPath).toBe('C:/out/a.png'));
+    expect(cropImage).toHaveBeenCalledWith(expect.objectContaining({ source_path: 'C:/assets/img-edit.png' }));
+  });
+
   it('keeps rotation and flips when the crop fails, so it can be tried again', async () => {
     vi.stubGlobal('electron', { generation: { cropImage: vi.fn().mockRejectedValue(new Error('Backend offline')) } });
     useAppStore.getState().setCurrentImage('img.png', 'C:/img.png');

@@ -1,4 +1,6 @@
 import { useAppStore } from '@/store/appStore';
+import { toPreviewUrl } from '@/features/assets/assetRecords';
+import { takeEditSource, type EditSource } from '@/features/edit/editSource';
 import { runEditTool, type EditToolResult } from '@/features/edit/runEditTool';
 import { runGuidedEditTool } from '@/features/edit/runGuidedEditTool';
 import type { PipelineDefinition, PipelineStep, PipelineStepType } from '@/types/pipeline';
@@ -27,7 +29,12 @@ import {
  * to have done something it cannot.
  */
 
-type StepRunner = (step: PipelineStep, sourcePath: string, signal: AbortSignal) => Promise<EditToolResult>;
+type StepRunner = (
+  step: PipelineStep,
+  sourcePath: string,
+  signal: AbortSignal,
+  source: EditSource,
+) => Promise<EditToolResult>;
 
 const STEP_LABELS: Record<PipelineStepType, string> = {
   upscale: 'Upscale',
@@ -63,26 +70,26 @@ export function createStepRunners({
   pixelStep = createPixelStepRunner(),
 }: StepRunnerDeps = {}): Partial<Record<PipelineStepType, StepRunner>> {
   return {
-    upscale: (step, source_path, signal) => {
+    upscale: (step, source_path, signal, source) => {
       const { scale, model, face_enhance } = normalizeUpscaleParams(step.params);
       // Lanczos is a plain resample, run on this machine like the other pixel steps.
-      if (model === 'lanczos') return pixelStep(step, source_path, signal);
-      return editTool('upscale', { source_path, scale, model, face_enhance }, { signal });
+      if (model === 'lanczos') return pixelStep(step, source_path, signal, source);
+      return editTool('upscale', { source_path, scale, model, face_enhance }, { signal, source });
     },
-    'face-restore': (step, source_path, signal) =>
+    'face-restore': (step, source_path, signal, source) =>
       editTool(
         'restore-faces',
         // The backend takes 0 to 100 whole numbers (FaceRestoreRequest).
         { source_path, strength: Math.round(normalizeFaceRestoreParams(step.params).strength * 100) },
-        { signal },
+        { signal, source },
       ),
-    'background-remove': (step, source_path, signal) =>
+    'background-remove': (step, source_path, signal, source) =>
       editTool(
         'remove-background',
         { source_path, edge_refinement: normalizeBackgroundRemoveParams(step.params).edge_refinement },
-        { signal },
+        { signal, source },
       ),
-    'style-transfer': (step, source_path, signal) => {
+    'style-transfer': (step, source_path, signal, source) => {
       const { style, prompt, strength } = normalizeStyleTransferParams(step.params);
       return guidedTool(
         'style-transfer',
@@ -92,7 +99,7 @@ export function createStepRunners({
           prompt,
           styleStrength: Math.round(strength * 100),
         },
-        { signal },
+        { signal, source },
       );
     },
     'color-correct': pixelStep,
@@ -130,6 +137,8 @@ export interface PipelineRunResult {
   executionId: string | null;
   status: 'complete' | 'error' | 'cancelled';
   error?: string;
+  /** The finished picture; its `canvas` is null when it waits in Assets instead of being shown. */
+  output?: EditSource;
 }
 
 /**
@@ -169,8 +178,13 @@ export async function startPipelineRun(
   controllers.set(executionId, controller);
   state().updatePipelineExecution(executionId, { status: 'running' });
 
-  let currentSource = sourcePath;
   try {
+    // Each step works on the output of the one before, whatever is opened on
+    // the canvas meanwhile.
+    let source: EditSource =
+      state().currentImageAssetPath === sourcePath
+        ? await takeEditSource({ store })
+        : { path: sourcePath, preview: toPreviewUrl(sourcePath), canvas: null };
     for (const [index, step] of pipeline.steps.entries()) {
       if (controller.signal.aborted) break;
       if (!step.enabled) {
@@ -182,7 +196,7 @@ export async function startPipelineRun(
 
       let result: EditToolResult;
       try {
-        result = await runners[step.type]!(step, currentSource, controller.signal);
+        result = await runners[step.type]!(step, source.path, controller.signal, source);
       } catch (error) {
         result = { ok: false, error: error instanceof Error ? error.message : 'Step failed.' };
       }
@@ -193,13 +207,10 @@ export async function startPipelineRun(
         return fail(result.error ?? `${step.label} was cancelled.`, step.id);
       }
 
-      // The edit bridge lands each output on the Edit canvas; that frame is
-      // the next step's input.
-      const landed = state();
-      currentSource = landed.currentImageAssetPath ?? currentSource;
+      source = result.output ?? source;
       state().updatePipelineStepResult(executionId, step.id, {
         status: 'complete',
-        output: landed.currentImage ?? undefined,
+        output: source.preview,
         ...(result.notice ? { notice: result.notice } : {}),
       });
     }
@@ -208,8 +219,10 @@ export async function startPipelineRun(
       state().cancelPipelineExecution(executionId);
       return { executionId, status: 'cancelled' };
     }
-    state().updatePipelineExecution(executionId, { status: 'complete', finalOutput: currentSource });
-    return { executionId, status: 'complete' };
+    state().updatePipelineExecution(executionId, { status: 'complete', finalOutput: source.path });
+    return { executionId, status: 'complete', output: source };
+  } catch (error) {
+    return fail(error instanceof Error ? error.message : 'The pipeline failed.');
   } finally {
     controllers.delete(executionId);
   }

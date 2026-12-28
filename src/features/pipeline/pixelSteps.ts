@@ -1,6 +1,7 @@
 import { useAppStore } from '@/store/appStore';
 import { toPreviewUrl } from '@/features/assets/assetRecords';
 import { registerSavedEditFile, type SaveDataUrlApi } from '@/features/edit/exportEdit';
+import { landEditResult, type EditSource } from '@/features/edit/editSource';
 import type { EditToolResult } from '@/features/edit/runEditTool';
 import type { PipelineStep, PipelineStepType } from '@/types/pipeline';
 import {
@@ -76,7 +77,12 @@ function stepFailure(label: string, error: unknown): string {
 /** A pipeline step runner for the pixel steps (the StepRunner shape in runPipelineExecution.ts). */
 export function createPixelStepRunner({ io, engine, assetsApi, store = useAppStore }: PixelStepRunnerOptions = {}) {
   const pixelEngine = engine ?? (io ? createMainThreadPixelEngine(io) : createDefaultPixelEngine());
-  return async (step: PipelineStep, sourcePath: string, signal: AbortSignal): Promise<EditToolResult> => {
+  return async (
+    step: PipelineStep,
+    sourcePath: string,
+    signal: AbortSignal,
+    source: EditSource,
+  ): Promise<EditToolResult> => {
     if (signal.aborted) return { ok: false };
     const api = assetsApi ?? ((typeof window !== 'undefined' ? window.electron?.assets : undefined) ?? {}) as SaveDataUrlApi;
     if (typeof api.saveDataUrl !== 'function') {
@@ -102,8 +108,10 @@ export function createPixelStepRunner({ io, engine, assetsApi, store = useAppSto
       }
       if (signal.aborted) return { ok: false };
       const asset = registerSavedEditFile(store, saved.file);
-      store.getState().setCurrentImage(asset.previewUrl, asset.path);
-      return { ok: true };
+      return {
+        ok: true,
+        output: landEditResult(store, source.canvas, { path: asset.path, preview: asset.previewUrl }),
+      };
     } catch (error) {
       return { ok: false, error: `${step.label} could not save its result: ${errorMessage(error, 'the save failed')}` };
     }

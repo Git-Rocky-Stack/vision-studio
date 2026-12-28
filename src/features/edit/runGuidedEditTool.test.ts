@@ -13,7 +13,7 @@ import {
   OBJECT_REMOVAL_PROMPT,
   buildGuidedEditRequest,
   runGuidedEditTool,
-  snapDimension,
+  fitEditSize,
 } from './runGuidedEditTool';
 
 function checkpoint(over: Partial<ModelRecord> = {}): ModelRecord {
@@ -66,11 +66,16 @@ function makeElectron(overrides: Record<string, unknown> = {}) {
 
 const measureImage = vi.fn().mockResolvedValue({ width: 512, height: 512 });
 
-describe('snapDimension', () => {
-  it('rounds to a multiple of 8 within engine bounds', () => {
-    expect(snapDimension(511)).toBe(512);
-    expect(snapDimension(100)).toBe(256);
-    expect(snapDimension(4000)).toBe(2048);
+describe('fitEditSize', () => {
+  it.each([
+    [511, 512, 512, 512],
+    [4000, 3000, 2048, 1536],
+    [3000, 4000, 1536, 2048],
+    [100, 200, 256, 512],
+    // Too long and thin for both limits: the shape cannot be kept.
+    [4000, 200, 2048, 256],
+  ])('%i x %i runs at %i x %i', (width, height, fitWidth, fitHeight) => {
+    expect(fitEditSize(width, height)).toEqual({ width: fitWidth, height: fitHeight });
   });
 });
 
@@ -174,6 +179,10 @@ describe('buildGuidedEditRequest', () => {
     expect(request.outpaint).toEqual({
       image_path: 'C:/img.png', directions: ['right'], pixels: 128,
     });
+    const large = buildGuidedEditRequest('ai-expand', {
+      source_path: 'C:/img.png', directions: ['left', 'right'], pixels: 512,
+    }, { ...CONTEXT, sourceWidth: 3072, sourceHeight: 2048 });
+    expect([large.width, large.height]).toEqual([2048, 1024]);
     const clamped = buildGuidedEditRequest('ai-expand', {
       source_path: 'C:/img.png', directions: ['up', 'down'], pixels: 9999,
     }, CONTEXT);
@@ -317,11 +326,12 @@ describe('runGuidedEditTool', () => {
         electron: makeElectron(), pollIntervalMs: 0, measureImage, blendResult,
       });
 
-      expect(result).toEqual({ ok: true, jobId: 'gen-1' });
+      expect(result).toMatchObject({ ok: true, jobId: 'gen-1' });
       expect(blendResult).toHaveBeenCalledWith({
         originalSrc: 'preview://img.png',
         generatedSrc: 'http://localhost:8000/outputs/gen-1/generated.png',
         originalPath: 'C:/img.png',
+        canvas: { image: 'preview://img.png', change: null },
         mask: MASK,
         invert: true,
         featherRadius: 6,
@@ -351,7 +361,7 @@ describe('runGuidedEditTool', () => {
       const result = await runGuidedEditTool('generative-fill', blendInput, {
         electron: makeElectron(), pollIntervalMs: 0, measureImage, blendResult,
       });
-      expect(result).toEqual({
+      expect(result).toMatchObject({
         ok: true,
         jobId: 'gen-1',
         notice: 'Blend Edges was not applied (pixels unreadable), so the unblended result is shown.',
@@ -369,7 +379,7 @@ describe('runGuidedEditTool', () => {
         electron: makeElectron({ assets: { delete: remove } }), pollIntervalMs: 0, measureImage, blendResult,
       });
 
-      expect(result).toEqual({ ok: true, jobId: 'gen-1' });
+      expect(result).toMatchObject({ ok: true, jobId: 'gen-1' });
       const state = useAppStore.getState();
       expect(state.assetLibrary.some((asset) => asset.id.startsWith('gen-1::'))).toBe(false);
       expect(state.currentImageAssetPath).toBe('C:/edits/img-region.png');
@@ -408,7 +418,7 @@ describe('runGuidedEditTool', () => {
       const result = await runGuidedEditTool('style-transfer', {
         source_path: 'C:/img.png', styleModifier: 'oil painting', blend: { featherRadius: 6 },
       }, { electron: makeElectron(), pollIntervalMs: 0, measureImage, blendResult });
-      expect(result).toEqual({ ok: true, jobId: 'gen-1' });
+      expect(result).toMatchObject({ ok: true, jobId: 'gen-1' });
       expect(blendResult).not.toHaveBeenCalled();
       expect(useAppStore.getState().assetLibrary.filter((asset) => asset.id.startsWith('gen-1::'))).toHaveLength(1);
     });
