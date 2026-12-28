@@ -36,7 +36,7 @@ body:
     attributes:
       label: Vision Studio version
       description: Settings -> About, or the installer filename.
-      placeholder: 4.0.4
+      placeholder: 4.0.5
     validations:
       required: true
 

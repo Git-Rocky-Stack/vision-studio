@@ -40,7 +40,7 @@ On CPU-only machines generation is slow; use SD 1.5 at 512 x 512 and a low step
 count, and record a pass when the result is correct, however long it takes.
 
 Rows marked *(fixed in this release)*, *(new in this release)* or *(changed in
-this release)* cover behaviour changed since 3.4.1, in 3.5.0 to 4.0.4; give them
+this release)* cover behaviour changed since 3.4.1, in 3.5.0 to 4.0.5; give them
 extra attention.
 
 ## 1. Install and launch
@@ -100,6 +100,8 @@ Run on a machine (or user account) that has never had Vision Studio installed.
 | FDY-11 | **Library roots**: choose **ComfyUI**, **Add folder** (an existing ComfyUI models folder), **Scan now** | Its models appear in the library | | | | | |
 | FDY-12 | **Hardware** | GPU name, VRAM, RAM, disk, CUDA and compute values match the machine (CPU-only: **No CUDA GPU detected**, **CPU only**); **Model Fit** lists installed models with a fit label | | | | | |
 | FDY-13 | Save a token so that the reply is **Saved**; relaunch | Token still applies after relaunch (gated download works without re-entering it) | | | | | |
+| FDY-14 | Link a folder with an SD 1.5 or SDXL checkpoint and a LoRA for the same base model; **Scan now**; generate with both *(fixed in this release)* | Both are listed with their base model; the picture is made with the LoRA | | | | | |
+| FDY-15 | Queue two downloads, then search for something else in **Discover** *(fixed in this release)* | Both downloads finish | | | | | |
 
 ## 4. Generate
 
@@ -136,6 +138,8 @@ Run on a machine (or user account) that has never had Vision Studio installed.
 | GEN-31 | SD 1.5 with a fixed seed: **CLIP Skip** 1, then 2 *(new in this release)* | Both finish; the images differ | | | | | |
 | GEN-32 | **Video**, **Stable Video Diffusion**: drop a photo of several MB on **Start Frame** and generate; then drop a text file *(fixed in this release)* | The clip starts from the photo; the text file is refused with a reason | | | | | |
 | GEN-33 | FLUX.1 [schnell], 4 steps, on an NVIDIA RTX 30-series card or newer with 12 GB or less and at least 44 GB of system memory free: generate twice *(new in this release)* | Each picture takes about a minute or less, and the second shows no over-budget dialog | | | | | |
+| GEN-34 | SD 1.5 with a LoRA on an NVIDIA card, **Quantization** on Auto *(fixed in this release)* | The picture is made and shows the LoRA | | | | | |
+| GEN-35 | Press **Cancel** as a run is about to finish; repeat in **Batch** *(fixed in this release)* | A finished picture is kept; otherwise the job stops | | | | | |
 | GEN-23 | **Story > Templates**: apply a template | Size, prompt scaffold, steps and CFG set for a new project | | | | | |
 | GEN-24 | Notifications on: generate with the app in the background | Desktop notification on completion; with **Generation Complete** off, none | | | | | |
 
@@ -182,6 +186,7 @@ Load an image first: open it in the viewer and click **Send to Edit**.
 | CAN-09 | **Region**: create a region lock; press V R L B E I | Mask tools switch to select, rectangle, lasso, brush, erase; I inverts the mask | | | | | |
 | CAN-22 | **Region**: mask part of an image loaded from Assets, give the region a prompt, **Generate Region**; repeat with **Invert Mask** on *(new in this release)* | Only the masked area changes; with Invert, only the area outside it; each result is added to Assets and becomes the canvas image | | | | | |
 | CAN-23 | **Region**: look at the region AI tool choices *(new in this release)* | Upscale is disabled with an explanation; Style Transfer runs on the region only | | | | | |
+| CAN-27 | Paint a stroke, do not save, run **Upscale**; repeat and paint again while it runs *(changed in this release)* | The first result includes the stroke; the second waits in Assets and the new stroke stays | | | | | |
 | CAN-10 | **AI Tools > Background Removal** | Background removed on a new result | | | | | |
 | CAN-11 | **AI Upscale** (2x and 4x), **Face Enhancement** on a portrait | Larger image; restored face | | | | | |
 | CAN-12 | **Generative Fill** and **Object Removal** with a mask | Masked area filled / object removed | | | | | |
@@ -221,6 +226,7 @@ Load an image first: open it in the viewer and click **Send to Edit**.
 | TL-14 | Delete a track that holds clips *(new in this release)* | Confirmation; the track and its clips leave the timeline; their media stays in Assets | | | | | |
 | TL-15 | Change the sequence frame rate (FPS); play and **Export MP4** *(new in this release)* | The new FPS persists across relaunch; the exported MP4 reports it | | | | | |
 | TL-16 | Generate a video clip on the HuggingFace route, set the account to **Local**, then **Regenerate In Place** *(fixed in this release)* | The inspector offers the hosted provider, **Run Locally** and **Cancel**; nothing is sent before you choose | | | | | |
+| TL-17 | Import a video and an audio file longer than 5 seconds; add both; set a fade in and a fade out; **Export MP4** *(fixed in this release)* | Each clip is as long as its file; the fades are heard | | | | | |
 
 ## 8. Workflows and Pipelines
 
@@ -232,6 +238,7 @@ Load an image first: open it in the viewer and click **Send to Edit**.
 | WF-04 | Import a graph with an unsupported node | **Unsupported nodes** listed; run disabled with a reason | | | | | |
 | WF-05 | **Export ComfyUI JSON** | JSON produced; loads in ComfyUI | | | | | |
 | WF-06 | With OpenRouter still images and the backend stopped, run a still-image workflow | Runs on the hosted route | | | | | |
+| WF-07 | Set `COMFYUI_URL` to a running ComfyUI server with an SD 1.5 checkpoint; generate; then **Run on ComfyUI**; then stop the server and generate *(fixed in this release)* | The first two run on the server (its console shows the job); the last one runs on the built-in engine | | | | | |
 | PL-01 | **Workflows > Pipelines**: open a built-in; **Duplicate**; **Add step** on the copy | Duplicate created; step added and saved; built-in unchanged (it is read-only) | | | | | |
 | PL-02 | Run a pipeline from the Story tab canvas right-click **Refine** menu | Result lands as a new asset | | | | | |
 
@@ -269,6 +276,7 @@ Load an image first: open it in the viewer and click **Send to Edit**.
 | SET-10 | **General** *(changed in this release)* | There is no **Auto Save** setting; projects and settings still persist across a relaunch | | | | | |
 | SET-11 | Quit the app, replace the contents of config.json in the app data folder with a word, relaunch *(fixed in this release)* | The app starts with the defaults and names the file it kept | | | | | |
 | SET-12 | macOS and Linux: lock the login keychain, refuse to unlock it, start the app; then unlock it *(new in this release)* | **Settings Locked** offers **Try Again**, **Start With Defaults** and **Quit**; after unlocking, **Try Again** brings the settings back | N/A | N/A | | | |
+| SET-13 | Change **Performance** settings and relaunch; change Batch settings, open another tab and come back *(fixed in this release)* | Both are as you left them | | | | | |
 
 ## 11. Accessibility
 

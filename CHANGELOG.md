@@ -2,6 +2,85 @@
 
 All notable changes to Vision Studio will be documented in this file.
 
+## [4.0.5] - 2026-12-28
+
+Fixes from a full sweep of the app: ComfyUI, LoRAs, linked models, lost work and
+Cancel. Curated release notes:
+[`docs/release-notes/v4.0.5.md`](docs/release-notes/v4.0.5.md).
+
+### Added
+
+- **Clips take a negative prompt**, and a portrait clip may be as large as a
+  landscape one, up to 1080 x 1920.
+- **Cancel for more jobs**: edit tools, Region Lock, timeline clip actions and
+  workflows.
+
+### Changed
+
+- **AI tools, Crop and pipelines work on the picture as the canvas shows it.**
+  Strokes, text and adjustments that were not saved yet are saved to Assets first
+  and are part of the result.
+- **A picture opened, or a change made, while a tool runs is kept.** The result
+  waits in Assets, and the panel says so.
+- **Attention Slicing is never automatic.** It needed more memory than the default
+  attention, not less.
+
+### Fixed
+
+**ComfyUI**
+
+- Jobs run on ComfyUI. It refused every job the app built, and the built-in engine
+  ran them without a word. A job ComfyUI cannot finish still falls back, and **Run
+  on ComfyUI** says what ComfyUI objected to.
+- FLUX.1 [dev] gets its guidance as guidance, FLUX and SD 3.5 keep their own
+  sampler, and a video made on ComfyUI is saved as an MP4.
+- A workflow saved from the ComfyUI editor gets told which export to use.
+
+**Models and LoRAs**
+
+- SD 1.5 LoRAs run on a compressed model, the default on NVIDIA cards.
+- Linked and downloaded checkpoints run. Each was refused as an unknown
+  architecture, and each LoRA was hidden as incompatible.
+- A new search in Discover no longer breaks downloads that are waiting, paused or
+  failed.
+- A ControlNet on FLUX, SD 3.5 or an SDXL union no longer damages the loaded model.
+- Reference images work with Attention Slicing on.
+- LTX Video, SD 3.5 and FLUX get a size they can make, and report it.
+- A cancelled, failed or guided run gives the video memory back.
+- A hosted file larger than listed is refused, and a resumed download passes the
+  same safety checks as a new one.
+
+**Generate, Batch and Prompt Studio**
+
+- Templates, New Variant, Fork, Re-roll and Studio drafts keep their size.
+- Number fields keep what you type. 1536 could not be typed in some of them.
+- A prompt or clip size over the limit is named before it is sent.
+- Cancel keeps a picture that had already finished, and a job the backend would
+  not stop is still followed.
+- Performance settings are kept over a restart. Batch settings and the Quick
+  Generate form stay when you leave the panel.
+- Text typed while an AI suggestion was loading is kept.
+- A file that is not a template is refused. One such file kept the Templates tab
+  from opening.
+
+**Edit and Timeline**
+
+- Pictures over 2048 px keep their shape in AI tools.
+- A pipeline passes each step's own result on.
+- Upscale and Restore Faces keep a removed background transparent.
+- Photos stored on their side are turned the right way up.
+- Audio fades are heard in exports, and an offset moves every channel.
+- A clip of an imported file is as long as the file. It was always 5 seconds. AVI
+  and GIF files still are.
+- Small clips fill the exported frame, and a start frame is cropped instead of
+  squeezed.
+
+**Messages**
+
+- Library folders, the AI Director index and **Export Selected** say why something
+  failed.
+- The user guide and the in-app guide match the app again.
+
 ## [4.0.4] - 2026-12-28
 
 Retry for failed downloads, and the reasons behind skipped optimizations. Curated
