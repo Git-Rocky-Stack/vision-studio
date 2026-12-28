@@ -1011,13 +1011,13 @@
           "precision": { "type": "string", "nullable": true, "description": "bf16 | fp16 | fp32 (fp16-corrupting families like flux/sd35 get fp32 on pre-bf16 GPUs)" },
           "offload": { "type": "boolean", "default": false, "description": "CPU offload enabled (auto-on for fits-with-offload)" },
           "vae_tiling": { "type": "boolean", "default": false },
-          "attention_slicing": { "type": "boolean", "default": true },
+          "attention_slicing": { "type": "boolean", "default": false },
           "single_file": { "type": "boolean", "default": false, "description": "Load via from_single_file (local single-file checkpoint)" },
           "config_catalog_id": { "type": "string", "nullable": true, "description": "Catalog id whose local config folder from_single_file uses (single-file plans only)" },
           "vram_plan": { "allOf": [{ "$ref": "#/components/schemas/VramEstimate" }], "nullable": true },
           "fit": { "type": "string", "nullable": true, "enum": ["fits", "fits-with-offload", "over-budget", "cpu-only", null], "description": "Hardware fit verdict" },
           "missing_components": { "type": "array", "items": { "type": "string" }, "default": [], "description": "Weighted model_index.json submodels with no weights on disk; config-only components never appear" },
-          "fallback_ladder": { "type": "array", "items": { "type": "string" }, "default": [], "description": "Ordered OOM-recovery rungs (spec 6.6), e.g. precision:fp16, offload:cpu, vae:tiling, attention:slicing-max" },
+          "fallback_ladder": { "type": "array", "items": { "type": "string" }, "default": [], "description": "Ordered OOM-recovery rungs (spec 6.6), offload:cpu, vae:tiling" },
           "readiness": { "type": "string", "description": "Human-readable preflight readout for the Generate panel footer", "example": "Ready - bf16 - fits (estimated)" },
           "refusal": { "type": "string", "nullable": true, "description": "Set when the model will not load on any hardware (remote code, unconverted pickle, unsupported architecture, no single-file path). Informational - still HTTP 200" }
         }
@@ -1108,7 +1108,7 @@
           "channels_last": { "type": "string", "enum": ["auto", "on", "off"], "default": "auto", "description": "Channels-last memory format (conv-UNet families)" },
           "compile": { "type": "string", "enum": ["auto", "on", "off"], "default": "auto", "description": "torch.compile (reduce-overhead). Engaged only with Triton importable, outside the frozen release bundle, and without CPU offload; compiled by a warm-up call at load, falling back to eager on any error" },
           "quantization": { "type": "string", "enum": ["auto", "on", "off"], "default": "auto", "description": "int8 / fp8 where the family and hardware allow (optimum-quanto, bundled in release builds). on picks the method as auto does, but never lets FLUX run one layer at a time" },
-          "attention_slicing": { "type": "string", "enum": ["auto", "on", "off"], "default": "auto", "description": "Only engaged under VRAM pressure" },
+          "attention_slicing": { "type": "string", "enum": ["auto", "on", "off"], "default": "auto", "description": "Only on slices (SD 1.5 and SDXL); slower, and above 512 px it needs more memory than the default" },
           "tensorrt": { "type": "string", "enum": ["auto", "on", "off"], "default": "auto", "description": "TensorRT engine build (one-time). Needs torch_tensorrt (bundled with the Windows/Linux CUDA builds). auto builds only for families in TRT_PROVEN_FAMILIES (none yet); on forces a build with a hard fallback to eager. GET /api/system/info availability.tensorrt reports whether the toggle is usable." }
         }
       },

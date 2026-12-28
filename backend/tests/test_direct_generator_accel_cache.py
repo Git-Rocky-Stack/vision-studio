@@ -55,7 +55,7 @@ class AccelerationCacheTests(unittest.TestCase):
 
         builds = []
 
-        def fake_load_from_plan(model_name, plan, slicing_max):
+        def fake_load_from_plan(model_name, plan):
             builds.append(model_name)
             return mock.MagicMock(name=f"pipeline-{len(builds)}")
 

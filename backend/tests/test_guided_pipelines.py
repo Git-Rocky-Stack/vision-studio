@@ -213,11 +213,12 @@ def test_controlnets_attached_unknown_loader_raises(monkeypatch):
 def test_derive_variant_explicit_classes_per_loader(monkeypatch):
     fake = _fake_diffusers_pr3()
     monkeypatch.setattr(gp, "diffusers", fake)
-    base = object()
+    base = types.SimpleNamespace(dtype="bf16")
 
     assert derive_variant(base, "none", controlnet="u", loader="controlnet-union") == \
         ("StableDiffusionXLControlNetUnionPipeline", base)
-    assert fake.StableDiffusionXLControlNetUnionPipeline.seen_kwargs == {"controlnet": "u"}
+    assert fake.StableDiffusionXLControlNetUnionPipeline.seen_kwargs == {
+        "controlnet": "u", "torch_dtype": "bf16"}
     assert derive_variant(base, "img2img", controlnet="u", loader="controlnet-union") == \
         ("StableDiffusionXLControlNetUnionImg2ImgPipeline", base)
     assert derive_variant(base, "inpaint", controlnet="u", loader="controlnet-union") == \

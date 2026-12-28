@@ -537,7 +537,7 @@ Errors (each refusal is `{ "detail": { "error_code", "message" } }`; every check
 | `channels_last` | string | `auto` | `auto` / `on` / `off` - channels-last memory format (conv-UNet families) |
 | `compile` | string | `auto` | `auto` / `on` / `off` - `torch.compile` (reduce-overhead). Engaged only when Triton is importable, the backend is NOT the frozen release bundle, and the model is not CPU-offloaded - an explicit `on` is skipped otherwise, and `acceleration.skipped` says why. When engaged, a warm-up call compiles at load time inside a fallback: any compile error restores the eager model and is reported in `acceleration.fell_back` |
 | `quantization` | string | `auto` | `auto` / `on` / `off` - int8 / fp8 where the family + hardware allow (`optimum-quanto`, bundled in release builds). `on` picks the method as `auto` does, but never lets FLUX run one layer at a time. `auto` does that, uncompressed, when compressed FLUX does not fit the free VRAM, the card supports bf16 and about 44 GB of system memory is free (`offload_by_layer`, `backend/foundry/accelerator.py`) |
-| `attention_slicing` | string | `auto` | `auto` / `on` / `off` - only engaged under VRAM pressure |
+| `attention_slicing` | string | `auto` | `auto` / `on` / `off` - only `on` slices (SD 1.5 and SDXL); it is slower, and above 512 px it needs more memory than the default |
 | `tensorrt` | string | `auto` | `auto` / `on` / `off` - TensorRT engine build (one-time); needs `torch_tensorrt` (bundled with the Windows/Linux CUDA builds). `auto` builds an engine only for a family in `TRT_PROVEN_FAMILIES` - none yet. `on` forces a build for any family, with a hard fallback to eager (the verification sweep's path). `GET /api/system/info` `availability.tensorrt` reports whether the toggle is usable |
 
 Check `GET /api/system/info` → `availability` before offering the quantization or TensorRT toggle: each entry says whether the capability can run on this install and machine, and why not.
@@ -615,8 +615,8 @@ When `status === "completed"`, `result` is provider-specific:
 
 - Image, built-in engine: `{ "images": ["/outputs/<job_id>/generated.png"], "seed": 12345, "width": 1024, "height": 1024, "prompt": "...", "model": "flux-dev", "acceleration": {...}, "loras": [...], "guided": ... }`. Through ComfyUI the files are `image_NNN.<ext>`.
 - Edit: `{ "images": ["/outputs/<job_id>/<name>"], ... }`; `restore-faces` adds `faces_detected`.
-- Video, built-in engine: `{ "video": "/outputs/<job_id>/video.mp4", "frames": 121, "fps": 24, "duration": 5.042, "requested_duration": 5, "seed": 12345, "job_id": "...", "loras": [...] }`, plus `acceleration` when it applies. `duration` is the produced length in seconds (frames / fps).
-- Video through ComfyUI: the same shape (`video` is the MP4 encoded from ComfyUI's animated WebP), plus `prompt` and `model`.
+- Video, built-in engine: `{ "video": "/outputs/<job_id>/video.mp4", "frames": 121, "fps": 24, "duration": 5.042, "requested_duration": 5, "seed": 12345, "width": 1920, "height": 1056, "job_id": "...", "loras": [...] }`, plus `acceleration` when it applies. `width` and `height` are the size made: LTX-Video works in steps of 32 pixels (images: FLUX and SD 3.5 in steps of 16), so a size between steps is rounded down. `duration` is the produced length in seconds (frames / fps).
+- Video through ComfyUI: the same shape (`video` is the MP4 encoded from ComfyUI's animated WebP), plus `prompt` and `model`, without `width`, `height` and `loras`.
 - Timeline export: `{ "video": "<output_path>", "output_path": "<output_path>", "fps": 24, "duration": 5.0, "frames": 120, "width": 1920, "height": 1080, "sequence_name": "..." }`. Here `video` is the local file the export wrote, not an `/outputs/` URL.
 
 For local diffusers generations (M9), the result also carries `acceleration` - the optimizations that actually took effect, honestly split into applied / skipped / fell-back lists (`null` for hosted-provider jobs). `skipped` names each optimization that was not used and why, except those the request switched off; `applied` has `layer_offload (one layer at a time)` when FLUX ran that way:
@@ -624,7 +624,7 @@ For local diffusers generations (M9), the result also carries `acceleration` - t
 ```json
 "acceleration": {
   "applied": ["sdpa", "compile:reduce-overhead", "channels_last"],
-  "skipped": ["compile (not available in the installed app)", "attention_slicing (not needed, the model fits)"],
+  "skipped": ["compile (not available in the installed app)", "attention_slicing (not needed, SDPA uses less memory)"],
   "fell_back": ["compile (RuntimeError, ran eager)"]
 }
 ```
@@ -913,7 +913,7 @@ The load plan for **this** machine (spec 6.4). No request body. Probes the hardw
   "precision": "bf16",
   "offload": false,
   "vae_tiling": false,
-  "attention_slicing": true,
+  "attention_slicing": false,
   "single_file": false,
   "config_catalog_id": null,
   "vram_plan": {
@@ -925,7 +925,7 @@ The load plan for **this** machine (spec 6.4). No request body. Probes the hardw
   },
   "fit": "fits",
   "missing_components": [],
-  "fallback_ladder": ["precision:fp16", "offload:cpu", "vae:tiling", "attention:slicing-max"],
+  "fallback_ladder": ["offload:cpu", "vae:tiling"],
   "readiness": "Ready - bf16 - fits (estimated)",
   "refusal": null
 }

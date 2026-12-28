@@ -428,7 +428,7 @@ covers the rest, including where the logs are.
 - Reduce image resolution
 - Close other GPU apps
 - Use smaller models (SD 1.5 instead of FLUX); the Foundry shows how each model fits your GPU
-- The engine already retries a model load that runs out of memory, stepping down through fp16, CPU offload, VAE tiling and maximum attention slicing before it gives up
+- The engine already retries a model load that runs out of memory, first with CPU offload and then with VAE tiling, before it gives up
 
 ### Slow generation
 - Check GPU is detected in **Settings > AI & Models**

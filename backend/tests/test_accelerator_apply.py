@@ -26,6 +26,9 @@ class _FakeModule:
     def set_attn_processor(self, processor):
         self.attn_processor = processor
 
+    def set_attention_slice(self, _size):
+        pass
+
 
 class _FakePipeline:
     def __init__(self, *, unet=True, transformer=False):
@@ -121,15 +124,9 @@ class ApplyTests(unittest.TestCase):
 
     def test_slicing_applied_when_requested(self):
         pipe = _FakePipeline()
-        result = apply_acceleration(pipe, AccelerationPlan(attention_slicing="auto"), "sdxl")
-        self.assertEqual(pipe.slicing, "default")
-        self.assertTrue(any(a.startswith("attention_slicing") for a in result.applied))
-
-    def test_slicing_max_override(self):
-        pipe = _FakePipeline()
-        result = apply_acceleration(
-            pipe, AccelerationPlan(attention_slicing=None), "sdxl", slicing_max=True)
+        result = apply_acceleration(pipe, AccelerationPlan(attention_slicing="max"), "sdxl")
         self.assertEqual(pipe.slicing, "max")
+        self.assertIn("attention_slicing:max", result.applied)
 
     def test_compile_failure_is_non_fatal(self):
         pipe = _FakePipeline()

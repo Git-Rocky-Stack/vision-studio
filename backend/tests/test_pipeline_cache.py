@@ -55,7 +55,7 @@ class PipelineCacheTests(unittest.TestCase):
             self.image = dg.DirectGenerator(tmp, tmp)
             self.video = dvg.DirectVideoGenerator(tmp, tmp)
         for gen in (self.image, self.video):
-            gen._load_from_plan = lambda name, plan, slicing: mock.MagicMock(name=name)
+            gen._load_from_plan = lambda name, plan: mock.MagicMock(name=name)
 
     def test_loading_a_second_model_unloads_the_first(self):
         first = self.image.load_model("sdxl")

@@ -191,9 +191,10 @@ If a run still fails with "CUDA out of memory":
 - Lower the resolution (**Output** section) or the number of ControlNet and
   reference layers.
 - Close other programs that use the GPU.
-- The engine already retries a model load that runs out of memory, stepping down
-  through fp16, CPU offload, VAE tiling and maximum attention slicing before it
-  gives up.
+- The engine already retries a model load that runs out of memory, first with CPU
+  offload and then with VAE tiling, before it gives up.
+- Leave **Attention Slicing** on Auto (**Settings > Performance**). On is slower
+  and, above 512 px, needs more memory.
 
 ## Model downloads
 

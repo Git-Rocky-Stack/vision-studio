@@ -157,6 +157,19 @@ class GenerateVideoTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(frame.size, (512, 512))
         self.assertEqual([frame.getpixel((x, 256)) for x in (5, 256, 506)], [(255, 0, 0)] * 3)
 
+    async def test_a_size_ltx_cannot_make_is_rounded_down_and_reported(self):
+        result = await self._run(width=1920, height=1080)
+        self.assertEqual([self.pipeline.calls[0][key] for key in ("width", "height")], [1920, 1056])
+        self.assertEqual((result["width"], result["height"]), (1920, 1056))
+
+    async def test_a_cancelled_clip_gives_the_gpu_back(self):
+        self.pipeline._all_hooks = ["hook"]
+        self.pipeline.maybe_free_model_hooks = mock.Mock()
+        # Cancelled once the model is already running.
+        with self.assertRaises(dvg.GenerationCancelled):
+            await self._run(should_cancel=lambda: bool(self.pipeline.calls))
+        self.pipeline.maybe_free_model_hooks.assert_called_once_with()
+
     async def test_no_seed_draws_a_random_one_and_reports_it(self):
         with mock.patch.object(dvg.random, "randint", return_value=123456789):
             result = await self._run(seed=None)

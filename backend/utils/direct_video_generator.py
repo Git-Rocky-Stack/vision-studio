@@ -34,7 +34,8 @@ except ImportError:
 # Plan seam + typed refusal shared with the image generator so main.py maps
 # ONE error type to its job-failure envelope. Tests patch the seam where it
 # is used: ``utils.direct_video_generator.resolve_plan``.
-from utils.device import free_accelerator_memory, is_out_of_memory, resolve_device
+from utils.device import free_accelerator_memory, is_out_of_memory, offloaded_afterwards, resolve_device
+from utils.generation_size import fit_size
 from utils.gpu_gate import gpu_work
 from utils.image_ops import open_upright
 from utils.job_manager import GenerationCancelled
@@ -292,10 +293,9 @@ class DirectVideoGenerator:
             raise ModelLoadRefusedError(plan.refusal)
 
         ladder = list(plan.fallback_ladder)
-        slicing_max = False
         while True:
             try:
-                pipeline = self._load_from_plan(model_name, plan, slicing_max)
+                pipeline = self._load_from_plan(model_name, plan)
                 break
             # CUDA raises torch.cuda.OutOfMemoryError; MPS raises a plain
             # RuntimeError - is_out_of_memory tells OOM apart from real
@@ -308,18 +308,17 @@ class DirectVideoGenerator:
                     raise
                 rung = ladder.pop(0)
                 logger.warning("OOM loading %s: stepping fallback rung '%s'", model_name, rung)
-                slicing_max = apply_fallback_rung(plan, rung) or slicing_max
+                apply_fallback_rung(plan, rung)
                 free_accelerator_memory(torch)
 
-        applied = accelerate_pipeline(
-            pipeline, plan, requested_acceleration, slicing_max=slicing_max)
+        applied = accelerate_pipeline(pipeline, plan, requested_acceleration)
         self.applied_acceleration[model_name] = applied
         self._loaded_acceleration[model_name] = requested_acceleration
 
         self.pipelines[model_name] = pipeline
         return pipeline
 
-    def _load_from_plan(self, model_name: str, plan, slicing_max: bool):
+    def _load_from_plan(self, model_name: str, plan):
         """One load attempt driven entirely by the plan (no name-sniffing)."""
         dtype = dtype_for_precision(plan.precision)
         pipeline_cls = pipeline_class_for(plan)
@@ -339,7 +338,7 @@ class DirectVideoGenerator:
                 torch_dtype=dtype,
                 local_files_only=True,
             )
-            return self._apply_plan_runtime_flags(pipeline, plan, slicing_max)
+            return self._apply_plan_runtime_flags(pipeline, plan)
 
         source = resolve_video_model_source(
             self.models_dir, model_name, default=getattr(plan, "load_source", None)
@@ -381,9 +380,9 @@ class DirectVideoGenerator:
                 local_files_only=True,
             )
 
-        return self._apply_plan_runtime_flags(pipeline, plan, slicing_max)
+        return self._apply_plan_runtime_flags(pipeline, plan)
 
-    def _apply_plan_runtime_flags(self, pipeline, plan, slicing_max: bool):
+    def _apply_plan_runtime_flags(self, pipeline, plan):
         """Post-load flags from the plan - shared by both load branches."""
         # Only SVD's decoder has no tiling, so a tight plan saves memory in other ways.
         pipeline.vs_small_card = bool(plan.vae_tiling) and not enable_vae_tiling(pipeline)
@@ -398,9 +397,8 @@ class DirectVideoGenerator:
         else:
             pipeline = pipeline.to(self.device)
 
-        # Attention slicing + fused attention + compile are owned by the M9
-        # accel layer (applied once in load_model). slicing_max stays a
-        # parameter for signature stability and is threaded there.
+        # Fused attention, slicing, compression and torch.compile belong to the
+        # M9 accel layer, applied once in load_model.
         return pipeline
 
     def _export_frames_to_video(self, frames, output_path: str, fps: int) -> None:
@@ -440,6 +438,7 @@ class DirectVideoGenerator:
         family = resolve_video_family(model_name, record)
         strategy = resolve_video_model_strategy(model_name, bool(image_path), record)
         frame_count = plan_video_frame_count(family, fps, duration)
+        width, height = fit_size(family, width, height)
         pipeline = self.load_model(model_name, acceleration_settings=acceleration_settings)
 
         generator = None
@@ -466,7 +465,7 @@ class DirectVideoGenerator:
         # svd (StableVideoDiffusionPipeline) has no text/LoRA conditioning path.
         effective_loras = [] if family == "svd" else (loras or [])
         with loras_applied(pipeline, effective_loras, _resolve_lora_record) as lora_result:
-            with _inference_mode():
+            with offloaded_afterwards(pipeline, pipeline), _inference_mode():
                 if strategy == "text-to-video":
                     output = pipeline(**apply_prompt_weights(pipeline, {
                         "prompt": prompt,
@@ -499,6 +498,7 @@ class DirectVideoGenerator:
             requested_duration=duration,
             seed=seed,
         )
+        result["width"], result["height"] = width, height
         applied = self.applied_acceleration.get(model_name)
         if applied is not None:
             result["acceleration"] = {

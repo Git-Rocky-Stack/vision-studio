@@ -75,7 +75,7 @@ class AccelerationPlan:
     compile_dynamic: bool = True
     channels_last: bool = False
     sdpa: bool = True
-    attention_slicing: Optional[str] = None  # None | "auto" | "max"
+    attention_slicing: Optional[str] = None  # None | "max"
     quantization: Optional[str] = None  # None | "int8" | "fp8"
     tensorrt: bool = False
     #: What was left out and why, as the Performance panel shows it: "name (reason)".
@@ -182,25 +182,19 @@ def _decide(setting: str, auto_default: bool) -> bool:
     return auto_default
 
 
-def _resolve_slicing(plan, settings: AccelerationSettings, gpu: bool, skipped: List[str]) -> Optional[str]:
-    """Attention-slicing decision - the always-on perf-bug fix (spec S4).
+def _resolve_slicing(settings: AccelerationSettings, skipped: List[str]) -> Optional[str]:
+    """Attention slicing: only when asked, and then the kind that can save memory.
 
-    Today RuntimePlan.attention_slicing defaults True unconditionally, slowing
-    every generation even with abundant VRAM. We derive it from fit headroom
-    instead. The OOM fallback ladder still re-adds max slicing at runtime if we
-    are wrong, so removing the default carries zero stability risk.
+    It replaces the fused attention (SDPA) every model uses. Measured on SD 1.5
+    at 1024 px: 520 MB and 0.5 s a step fused, 1.3 GB and 0.8 s sliced to the
+    maximum, 4.3 GB and 6 s in two halves. Only at 512 px does the maximum win,
+    by 30 MB.
     """
-    if settings.attention_slicing == "off":
-        return None
     if settings.attention_slicing == "on":
-        return "auto"
-    if not gpu:  # no VRAM to run short of
-        skipped.append("attention_slicing (not needed on the CPU)")
-        return None
-    if getattr(plan, "fit", None) == "fits":
-        skipped.append("attention_slicing (not needed, the model fits)")
-        return None
-    return "auto"
+        return "max"
+    if settings.attention_slicing == "auto":
+        skipped.append("attention_slicing (not needed, SDPA uses less memory)")
+    return None
 
 
 #: Every FLUX.1 transformer has 12 billion parameters.
@@ -431,7 +425,7 @@ def resolve_acceleration(plan, profile, settings: AccelerationSettings, *,
 
     compile_on = _resolve_compile(
         plan, settings, gpu, compile_env or compile_environment(), skipped)
-    attention_slicing = _resolve_slicing(plan, settings, gpu, skipped)
+    attention_slicing = _resolve_slicing(settings, skipped)
 
     tensorrt = _resolve_tensorrt(family, settings, gpu, skipped)
     if tensorrt and compile_on:
@@ -522,11 +516,12 @@ def _apply_channels_last(pipeline, family, result: AppliedAcceleration) -> None:
 
 
 def _apply_slicing(pipeline, level: str, result: AppliedAcceleration) -> None:
+    # Every pipeline has the call; only the SD 1.5 and SDXL network obeys it.
+    if not hasattr(getattr(pipeline, "unet", None), "set_attention_slice"):
+        result.skipped.append("attention_slicing (this model has none)")
+        return
     try:
-        if not hasattr(pipeline, "enable_attention_slicing"):
-            result.skipped.append("attention_slicing (unsupported pipeline)")
-            return
-        pipeline.enable_attention_slicing("max" if level == "max" else None)
+        pipeline.enable_attention_slicing(level)
         result.applied.append(f"attention_slicing:{level}")
     except Exception as exc:  # noqa: BLE001
         result.skipped.append(f"attention_slicing ({type(exc).__name__})")
@@ -753,7 +748,7 @@ def _apply_quant(pipeline, method: str, result: AppliedAcceleration) -> None:
         result.fell_back.append(f"quantization:{method} ({type(exc).__name__})")
 
 
-def apply_acceleration(pipeline, accel: AccelerationPlan, family, *, slicing_max: bool = False) -> AppliedAcceleration:
+def apply_acceleration(pipeline, accel: AccelerationPlan, family) -> AppliedAcceleration:
     """Apply ``accel`` to a loaded, on-device pipeline. Every step is guarded and
     non-fatal; returns the honest AppliedAcceleration record."""
     result = AppliedAcceleration()
@@ -769,11 +764,8 @@ def apply_acceleration(pipeline, accel: AccelerationPlan, family, *, slicing_max
     if accel.quantization:
         _apply_quant(pipeline, accel.quantization, result)
 
-    slicing = "max" if slicing_max else accel.attention_slicing
-    if slicing_max:  # the load ran out of memory, so it was needed after all
-        result.skipped = [item for item in result.skipped if not item.startswith("attention_slicing")]
-    if slicing is not None:
-        _apply_slicing(pipeline, slicing, result)
+    if accel.attention_slicing is not None:
+        _apply_slicing(pipeline, accel.attention_slicing, result)
 
     # TensorRT and torch.compile are mutually exclusive (the decision layer
     # already forces compile off when tensorrt wins); guard here too so a direct
@@ -785,12 +777,12 @@ def apply_acceleration(pipeline, accel: AccelerationPlan, family, *, slicing_max
     return result
 
 
-def accelerate_pipeline(pipeline, plan, settings: AccelerationSettings, *, slicing_max: bool = False) -> AppliedAcceleration:
+def accelerate_pipeline(pipeline, plan, settings: AccelerationSettings) -> AppliedAcceleration:
     """The single seam both generators call: resolve from the plan's attached
     hardware_profile, then apply. Returns AppliedAcceleration for surfacing."""
     profile = getattr(plan, "hardware_profile", None)
     accel = resolve_acceleration(plan, profile, settings)
-    result = apply_acceleration(pipeline, accel, family_for_plan(plan), slicing_max=slicing_max)
+    result = apply_acceleration(pipeline, accel, family_for_plan(plan))
     if getattr(plan, "layer_offload", False) is True:
         result.applied.append("layer_offload (one layer at a time)")
     return result
