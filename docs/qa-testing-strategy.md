@@ -412,8 +412,8 @@ the accessibility, visual and performance specs) with
 `VISION_STUDIO_SKIP_BACKEND=1`. A test that passes only on its retry fails the
 job. A manual
 run can skip E2E with the `skip_e2e` input. `release-mac-linux.yml` runs no
-test suite; its gate is a live `/api/health` smoke test of each built backend
-bundle (`generation_available` must be `true`).
+test suite; its gates are the same hosted-model check and a live `/api/health`
+smoke test of each built backend bundle (`generation_available` must be `true`).
 
 ### 5.3 Release Criteria
 

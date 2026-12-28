@@ -86,6 +86,11 @@ jobs:
 
       - run: npm ci
 
+      - name: Every model file is on our server
+        # The same check as release.yml, which cannot stop this workflow: each
+        # one publishes its own platforms (docs/R2-DELIVERY.md).
+        run: node scripts/host-models.cjs --verify
+
       - name: Build backend bundle (torch + diffusers stack + PyInstaller)
         # build-backend.cjs: Python 3.12 venv, the hash-locked torch 2.14.1
         # (cu132 on Linux, the MPS wheel on macOS arm64), the locked runtime,
