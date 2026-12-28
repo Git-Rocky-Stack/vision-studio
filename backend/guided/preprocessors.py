@@ -31,6 +31,7 @@ from guided.masks import mask_coverage, rasterize_mask
 from guided.passes import GuidedValidationError
 
 from utils.device import free_accelerator_memory
+from utils.image_ops import open_upright
 from utils.pipeline_cache import register_pipeline_owner
 
 # Detector instances are expensive to build; cache per (name, weights dir).
@@ -134,7 +135,7 @@ def produce_control_image(
             f"Unknown ControlNet preprocessor '{preprocessor}' - supported: {supported}."
         )
 
-    source = Image.open(layer["source_path"]).convert("RGB")
+    source = open_upright(layer["source_path"]).convert("RGB")
     base_width, base_height = source.size
 
     # Mask coordinates are intrinsic source pixels: rasterize at source size,

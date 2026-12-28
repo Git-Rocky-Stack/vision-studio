@@ -23,6 +23,7 @@ BACKEND_ROOT = pathlib.Path(__file__).resolve().parents[1]
 if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
+from tests.comfy_fixtures import CLIP_OUTPUT, webp_clip  # noqa: E402
 from utils import comfy_client as cc  # noqa: E402
 from utils.job_manager import GenerationJob, JobManager, JobStatus  # noqa: E402
 
@@ -186,7 +187,7 @@ class _QueueFailingClient:
 
     async def wait_for_prompt_completion(self, prompt_id, **kwargs):
         self.wait_kwargs = kwargs
-        return []
+        return [CLIP_OUTPUT]
 
 
 class DirectFallbackTests(unittest.IsolatedAsyncioTestCase):
@@ -253,11 +254,12 @@ class DirectFallbackTests(unittest.IsolatedAsyncioTestCase):
             return "p-1"
 
         async def get_image(*a, **k):
-            return b""
+            return webp_clip()
 
         client.queue_prompt = queue_ok
         client.get_image = get_image
-        with mock.patch.object(self.main, "comfy_client", client):
+        with mock.patch.object(self.main, "comfy_client", client), \
+                mock.patch.object(self.main, "OUTPUT_DIR", tempfile.mkdtemp()):
             await self.main.generate_video_with_comfyui(
                 "vid2", self.main.VideoGenerationRequest(
                     prompt="", model="svd", image_path="frame.png"))

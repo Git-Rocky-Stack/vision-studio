@@ -40,6 +40,7 @@ from foundry.accelerator import DEFAULT_ACCELERATION_SETTINGS, accelerate_pipeli
 from foundry.lora import loras_applied
 from utils.device import free_accelerator_memory, is_out_of_memory, resolve_device
 from utils.gpu_gate import gpu_work
+from utils.image_ops import open_upright
 from utils.job_manager import GenerationCancelled
 from utils.pipeline_cache import register_pipeline_owner, release_other_pipeline_caches
 from utils.prompt_weights import apply_prompt_weights, clip_skip_supported
@@ -748,7 +749,7 @@ class DirectGenerator:
                         "on disk - reinstall it from the Foundry."
                     )
             for ref in ip_stack.references:
-                ip_images.append(Image.open(ref.get("source_path")).convert("RGB"))
+                ip_images.append(open_upright(ref.get("source_path")).convert("RGB"))
                 if ip_stack.masked:
                     mask_image = rasterize_mask(ref.get("mask") or {}, width, height)
                     if mask_coverage(mask_image) == 0.0:
@@ -804,7 +805,7 @@ class DirectGenerator:
             call_kwargs["width"] = width
             call_kwargs["height"] = height
         else:
-            init_image = Image.open(pass_plan.image_path).convert("RGB")
+            init_image = open_upright(pass_plan.image_path).convert("RGB")
             computed_mask = None
             if pass_plan.outpaint:
                 # #34 PR2 AI Expand: grow the canvas; the computed border mask

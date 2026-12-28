@@ -261,7 +261,8 @@ def build_video_workflow(
         "7": {
             "inputs": {
                 "filename_prefix": file_prefix, "fps": fps, "images": ["6", 0],
-                "lossless": False, "quality": 90, "method": "default",
+                # Lossless: the app encodes the MP4 it keeps from these frames.
+                "lossless": True, "quality": 80, "method": "default",
             },
             "class_type": "SaveAnimatedWEBP",
         },

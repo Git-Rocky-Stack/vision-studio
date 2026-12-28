@@ -4,7 +4,7 @@ FastAPI server for AI image and video generation
 """
 
 import sys
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Optional, Tuple
 
 
 def make_console_streams_safe() -> None:
@@ -77,7 +77,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
-from PIL import Image, ImageChops
+from PIL import Image, ImageChops, ImageOps, ImageSequence
 from pydantic import BaseModel, Field, field_validator
 from slowapi.errors import RateLimitExceeded
 
@@ -92,7 +92,7 @@ from utils.comfy_workflows import (
     comfy_image_unsupported_reason,
     comfy_video_unsupported_reason,
 )
-from utils.direct_video_generator import VIDEO_MACRO_BLOCK_SIZE, DirectVideoGenerator
+from utils.direct_video_generator import VIDEO_MACRO_BLOCK_SIZE, DirectVideoGenerator, build_video_result
 from utils.model_manager import ModelManager
 from utils.direct_generator import DirectGenerator, ModelLoadRefusedError, is_supported_scheduler
 from utils.device import process_reserved_vram_bytes, resident_ram_bytes
@@ -101,7 +101,7 @@ from foundry.accelerator import (
     AccelerationSettingsRequest,
     acceleration_feature_availability,
 )
-from utils.image_ops import apply_crop_and_transform
+from utils.image_ops import apply_crop_and_transform, open_upright
 from utils.prompt_service import enhance_prompt
 from utils.refusals import refusal, refusal_from
 from db.migrate import MigrationError, run_migrations
@@ -1247,41 +1247,19 @@ def model_to_dict(model: BaseModel) -> Dict[str, Any]:
 
 
 def extract_video_frame_file(source_path: str, output_path: str, time_ms: int = 0) -> Dict[str, Any]:
-    reader = imageio.get_reader(source_path)
-
+    source = TimelineVideoSource(source_path)
     try:
-        metadata = reader.get_meta_data() or {}
-        fps_value = metadata.get("fps")
-        fps = float(fps_value) if isinstance(fps_value, (int, float)) and fps_value > 0 else None
-        frame_index = max(0, round((time_ms / 1000.0) * fps)) if fps else 0
-
-        frame_count_value = metadata.get("nframes")
-        if isinstance(frame_count_value, int) and frame_count_value > 0:
-            frame_index = min(frame_index, frame_count_value - 1)
-
-        try:
-            frame = reader.get_data(frame_index)
-        except Exception:
-            fallback_index = (
-                max(0, frame_count_value - 1)
-                if isinstance(frame_count_value, int) and frame_count_value > 0
-                else 0
-            )
-            frame = reader.get_data(fallback_index)
-            frame_index = fallback_index
-
-        image = Image.fromarray(frame)
+        image = source.frame_at(time_ms).convert("RGB")
         image.save(output_path, "PNG")
-
         return {
             "output_path": output_path,
             "width": image.width,
             "height": image.height,
-            "time_ms": int(round((frame_index / fps) * 1000)) if fps else int(time_ms),
-            "frame_index": int(frame_index),
+            "time_ms": round(source.frame_index / source.fps * 1000) if source.fps else int(time_ms),
+            "frame_index": source.frame_index,
         }
     finally:
-        reader.close()
+        source.close()
 
 
 def normalize_local_path(file_path: str) -> str:
@@ -1389,8 +1367,8 @@ def resolve_timeline_media_paths(export_request: "TimelineExportRequest") -> "Ti
 
 def fit_media_to_canvas(source_image: Image.Image, width: int, height: int, opacity: float) -> Image.Image:
     canvas = Image.new("RGBA", (width, height), (0, 0, 0, 0))
-    image = source_image.convert("RGBA")
-    image.thumbnail((width, height), Image.Resampling.LANCZOS)
+    # Grown or shrunk to touch the frame, as the playback preview shows it.
+    image = ImageOps.contain(source_image.convert("RGBA"), (width, height), Image.Resampling.LANCZOS)
 
     if opacity < 1.0:
         alpha = image.getchannel("A")
@@ -1450,38 +1428,53 @@ class TimelineVideoSource:
     """
 
     def __init__(self, source_path: str, reader_factory: Callable[[str], Any] = imageio.get_reader):
-        self._reader = reader_factory(source_path)
-        metadata = self._reader.get_meta_data() or {}
-        fps_value = metadata.get("fps")
-        self._fps = float(fps_value) if isinstance(fps_value, (int, float)) and fps_value > 0 else None
-        frame_count_value = metadata.get("nframes")
-        self._frame_count = (
-            frame_count_value
-            if isinstance(frame_count_value, int) and frame_count_value > 0
-            else None
-        )
+        self._open = lambda: reader_factory(source_path)
+        self._reader = self._open()
+        fps = (self._reader.get_meta_data() or {}).get("fps")
+        self.fps = float(fps) if isinstance(fps, (int, float)) and fps > 0 else None
+        # The frame held in memory, and its index.
+        self.frame_index = 0
+        self._frame: Optional[Image.Image] = None
+        # The clip's last frame, known once a read went past it.
         self._last_index: Optional[int] = None
-        self._last_frame: Optional[Image.Image] = None
-
-    def _index_for(self, time_ms: int) -> int:
-        frame_index = max(0, round((time_ms / 1000.0) * self._fps)) if self._fps else 0
-        if self._frame_count is not None:
-            frame_index = min(frame_index, self._frame_count - 1)
-        return frame_index
 
     def frame_at(self, time_ms: int) -> Image.Image:
-        frame_index = self._index_for(time_ms)
-        if frame_index != self._last_index or self._last_frame is None:
+        """The frame shown at ``time_ms``; past the end, the clip's last one."""
+        index = max(0, round((time_ms / 1000.0) * self.fps)) if self.fps else 0
+        if self._last_index is not None:
+            index = min(index, self._last_index)
+        if index != self.frame_index or self._frame is None:
             try:
-                frame = self._reader.get_data(frame_index)
-            except Exception:
-                # Past the real end (nframes is an estimate for some
-                # containers): hold the last frame that exists.
-                fallback_index = self._frame_count - 1 if self._frame_count else 0
-                frame = self._reader.get_data(fallback_index)
-            self._last_index = frame_index
-            self._last_frame = Image.fromarray(frame).convert("RGBA")
-        return self._last_frame.copy()
+                frame = self._reader.get_data(index)
+            except Exception as error:  # noqa: BLE001 - past the end, or a damaged frame
+                frame, index = self._frame_before(index, error)
+            self.frame_index = index
+            self._frame = Image.fromarray(frame).convert("RGBA")
+        return self._frame.copy()
+
+    def _frame_before(self, index: int, error: Exception) -> Tuple[Any, int]:
+        """(the last readable frame before ``index``, its index).
+
+        The reader does not know a clip's length up front (nframes is infinite),
+        so the frames are counted only once a read fails. A failed read leaves
+        its decoder stopped, so this needs a new one. Seeking straight to the
+        last frame can land behind it: start a little earlier and read on.
+        """
+        self.close()
+        self._reader = self._open()
+        count = self._reader.count_frames()
+        last = min(index, count) - 1
+        found = None
+        for candidate in range(max(last - 5, 0), last + 1):
+            try:
+                found = self._reader.get_data(candidate), candidate
+            except Exception:  # noqa: BLE001 - the one before it was the last
+                break
+        if found is None:
+            raise error
+        if index >= count:
+            self._last_index = found[1]
+        return found
 
     def close(self) -> None:
         try:
@@ -1548,8 +1541,7 @@ def render_timeline_export_frame(
         if layer.media_type == "image":
             cached_image = reusable_image_cache.get(source_path)
             if cached_image is None:
-                with Image.open(source_path) as opened_image:
-                    cached_image = opened_image.convert("RGBA")
+                cached_image = open_upright(source_path).convert("RGBA")
                 reusable_image_cache[source_path] = cached_image
             source_image = cached_image.copy()
         elif video_sources is not None:
@@ -1720,8 +1712,11 @@ def mux_timeline_audio_file(
             f"[{index}:a]"
             f"atrim=start={start_seconds:.6f}:duration={duration_seconds:.6f},"
             f"asetpts=PTS-STARTPTS,"
-            f"volume={volume_expression},"
-            f"adelay={delay_ms}"
+            # eval=frame: the fades are a function of time, and the default
+            # works the volume out once, before the first sample.
+            f"volume={volume_expression}:eval=frame,"
+            # all=1: a bare delay moves the first channel only.
+            f"adelay={delay_ms}:all=1"
             f"[{label}]"
         )
 
@@ -2441,9 +2436,23 @@ def _write_data_url_image(data_url: str, target_dir: Path) -> str:
     _, _, encoded = data_url.partition(",")
     target_dir.mkdir(parents=True, exist_ok=True)
     target = target_dir / "input.png"
-    with Image.open(BytesIO(base64.b64decode(encoded))) as image:
-        image.save(target, "PNG")
+    open_upright(BytesIO(base64.b64decode(encoded))).save(target, "PNG")
     return str(target).replace("\\", "/")
+
+
+def _save_comfy_clip(data: bytes, target: Path, fps: int) -> int:
+    """ComfyUI's animated WebP as the MP4 the app plays, edits and exports.
+    Returns the number of frames."""
+    with Image.open(BytesIO(data), formats=("WEBP",)) as clip:
+        writer = imageio.get_writer(str(target), fps=fps, macro_block_size=VIDEO_MACRO_BLOCK_SIZE)
+        try:
+            count = 0
+            for frame in ImageSequence.Iterator(clip):
+                writer.append_data(np.asarray(frame.convert("RGB")))
+                count += 1
+        finally:
+            writer.close()
+    return count
 
 
 async def generate_video_with_comfyui(job_id: str, request: VideoGenerationRequest) -> Dict:
@@ -2502,18 +2511,18 @@ async def generate_video_with_comfyui(job_id: str, request: VideoGenerationReque
 
     output_dir = Path(OUTPUT_DIR) / job_id
     output_dir.mkdir(parents=True, exist_ok=True)
-    saved: List[str] = []
-    for index, output in enumerate(outputs, start=1):
-        data = await comfy_client.get_image(
-            output["filename"], output.get("subfolder", ""), output.get("type", "output")
-        )
-        extension = Path(output["filename"]).suffix or ".webp"
-        local_name = f"video_{index:03d}{extension}"
-        # Video files are tens of MB: write off the event loop (B11).
-        await asyncio.to_thread((output_dir / local_name).write_bytes, data)
-        saved.append(f"/outputs/{job_id}/{local_name}")
-
-    return {"videos": saved, "seed": resolved_seed, "prompt": request.prompt, "model": request.model}
+    output = outputs[0]
+    data = await comfy_client.get_image(
+        output["filename"], output.get("subfolder", ""), output.get("type", "output"))
+    # Encoding takes seconds: off the event loop (B11).
+    frames = await asyncio.to_thread(_save_comfy_clip, data, output_dir / "video.mp4", request.fps)
+    return {
+        **build_video_result(
+            job_id=job_id, relative_video_path=f"/outputs/{job_id}/video.mp4", frame_count=frames,
+            fps=request.fps, duration=round(frames / request.fps, 3),
+            requested_duration=request.duration, seed=resolved_seed),
+        "prompt": request.prompt, "model": request.model,
+    }
 
 
 def _acceleration_settings_for(requested: Optional[AccelerationSettingsRequest]):

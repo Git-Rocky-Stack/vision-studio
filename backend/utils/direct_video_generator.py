@@ -17,7 +17,7 @@ from typing import Any, Callable, Dict, Iterator, List, Optional
 
 import imageio.v2 as imageio
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageOps
 
 try:
     import torch
@@ -36,6 +36,7 @@ except ImportError:
 # is used: ``utils.direct_video_generator.resolve_plan``.
 from utils.device import free_accelerator_memory, is_out_of_memory, resolve_device
 from utils.gpu_gate import gpu_work
+from utils.image_ops import open_upright
 from utils.job_manager import GenerationCancelled
 from utils.direct_generator import (
     ModelLoadRefusedError,
@@ -186,12 +187,10 @@ def decode_data_url_to_image(image_source: str) -> Iterator[Image.Image]:
     if image_source.startswith("data:image/"):
         _, encoded = image_source.split(",", 1)
         image_bytes = base64.b64decode(encoded)
-        with Image.open(BytesIO(image_bytes)) as image:
-            yield image.copy()
+        yield open_upright(BytesIO(image_bytes))
         return
 
-    with Image.open(image_source) as image:
-        yield image.copy()
+    yield open_upright(image_source)
 
 
 # imageio scales every frame up to a multiple of 16 unless told otherwise, so
@@ -476,10 +475,9 @@ class DirectVideoGenerator:
                     }))
                 else:
                     with decode_data_url_to_image(image_path) as source_image:
-                        source = source_image.convert("RGB").resize(
-                            (width, height),
-                            Image.Resampling.LANCZOS,
-                        )
+                        # Cropped to the clip's shape, never squeezed into it.
+                        source = ImageOps.fit(
+                            source_image.convert("RGB"), (width, height), Image.Resampling.LANCZOS)
                     if family == "svd":
                         # The VAE decodes every frame at once by default - the
                         # VRAM peak of an SVD run.

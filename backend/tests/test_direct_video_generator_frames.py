@@ -5,6 +5,7 @@ Torch/diffusers-free: the pipeline is a fake that records its call kwargs.
 """
 
 import asyncio
+import os
 import pathlib
 import shutil
 import sys
@@ -144,6 +145,17 @@ class GenerateVideoTests(unittest.IsolatedAsyncioTestCase):
                       height=64, fps=24, duration=5, steps=4, model_name="ltx-video")
         kwargs.update(overrides)
         return await self.gen.generate_video(**kwargs)
+
+    async def test_a_start_frame_is_cropped_to_the_clip_never_squeezed(self):
+        # A wide picture with a red middle third: the middle is what stays.
+        picture = Image.new("RGB", (1800, 600), "blue")
+        picture.paste("red", (600, 0, 1200, 600))
+        path = os.path.join(self.tmp, "wide.png")
+        picture.save(path)
+        await self._run(model_name="svd", image_path=path, width=512, height=512)
+        frame = self.pipeline.calls[0]["args"][0]
+        self.assertEqual(frame.size, (512, 512))
+        self.assertEqual([frame.getpixel((x, 256)) for x in (5, 256, 506)], [(255, 0, 0)] * 3)
 
     async def test_no_seed_draws_a_random_one_and_reports_it(self):
         with mock.patch.object(dvg.random, "randint", return_value=123456789):

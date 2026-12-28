@@ -28,6 +28,7 @@ if str(BACKEND_ROOT) not in sys.path:
 
 import main  # noqa: E402
 import utils.direct_generator as dg  # noqa: E402
+from tests.comfy_fixtures import CLIP_OUTPUT, webp_clip  # noqa: E402
 import utils.direct_video_generator as dvg  # noqa: E402
 from utils.comfy_client import ComfyUIClient  # noqa: E402
 from utils.job_manager import (  # noqa: E402
@@ -296,8 +297,16 @@ class ComfyRequestFitTests(unittest.IsolatedAsyncioTestCase):
             uploads.append(name)
             return name
 
+        async def wait(prompt_id, **kwargs):
+            return [CLIP_OUTPUT]
+
+        async def get_image(*_args):
+            return webp_clip()
+
         request = main.VideoGenerationRequest(prompt="x", model="svd", image_path="C:/frames/frame.png")
         with mock.patch.object(main.comfy_client, "upload_image", upload, create=True), \
+                mock.patch.object(main.comfy_client, "wait_for_prompt_completion", wait), \
+                mock.patch.object(main.comfy_client, "get_image", get_image, create=True), \
                 mock.patch.object(main, "OUTPUT_DIR", tempfile.mkdtemp()):
             await main.generate_video_with_comfyui("vid-a", request)
             await main.generate_video_with_comfyui("vid-b", request)

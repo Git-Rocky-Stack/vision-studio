@@ -21,6 +21,7 @@ from PIL import Image
 
 from edit_tools.weights import EditCancelled, EditModelUnavailable
 from utils.device import free_accelerator_memory, resolve_device
+from utils.image_ops import keep_transparency
 from utils.pipeline_cache import register_pipeline_owner
 
 try:  # stub CI / slim install
@@ -158,7 +159,7 @@ def restore_faces(
 
     faces = list(helper.cropped_faces)
     if not faces:
-        return source, 0
+        return image, 0
 
     for index, cropped in enumerate(faces):
         if cancel_check is not None and cancel_check():
@@ -174,4 +175,4 @@ def restore_faces(
 
     helper.get_inverse_affine(None)
     pasted = helper.paste_faces_to_input_image()
-    return Image.fromarray(pasted[:, :, ::-1]), len(faces)
+    return keep_transparency(Image.fromarray(pasted[:, :, ::-1]), image), len(faces)

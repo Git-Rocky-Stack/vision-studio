@@ -616,7 +616,7 @@ When `status === "completed"`, `result` is provider-specific:
 - Image, built-in engine: `{ "images": ["/outputs/<job_id>/generated.png"], "seed": 12345, "width": 1024, "height": 1024, "prompt": "...", "model": "flux-dev", "acceleration": {...}, "loras": [...], "guided": ... }`. Through ComfyUI the files are `image_NNN.<ext>`.
 - Edit: `{ "images": ["/outputs/<job_id>/<name>"], ... }`; `restore-faces` adds `faces_detected`.
 - Video, built-in engine: `{ "video": "/outputs/<job_id>/video.mp4", "frames": 121, "fps": 24, "duration": 5.042, "requested_duration": 5, "seed": 12345, "job_id": "...", "loras": [...] }`, plus `acceleration` when it applies. `duration` is the produced length in seconds (frames / fps).
-- Video through ComfyUI: `{ "videos": ["/outputs/<job_id>/video_001.webp"], "seed": ..., "prompt": "...", "model": "..." }`.
+- Video through ComfyUI: the same shape (`video` is the MP4 encoded from ComfyUI's animated WebP), plus `prompt` and `model`.
 - Timeline export: `{ "video": "<output_path>", "output_path": "<output_path>", "fps": 24, "duration": 5.0, "frames": 120, "width": 1920, "height": 1080, "sequence_name": "..." }`. Here `video` is the local file the export wrote, not an `/outputs/` URL.
 
 For local diffusers generations (M9), the result also carries `acceleration` - the optimizations that actually took effect, honestly split into applied / skipped / fell-back lists (`null` for hosted-provider jobs). `skipped` names each optimization that was not used and why, except those the request switched off; `applied` has `layer_offload (one layer at a time)` when FLUX ran that way:
