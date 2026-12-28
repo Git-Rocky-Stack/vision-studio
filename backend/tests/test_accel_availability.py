@@ -72,19 +72,19 @@ def test_tensorrt_not_in_this_build_wins_over_everything():
 
 
 def test_auto_declines_an_unverified_family_and_says_why():
-    notes = []
+    skipped = []
     settings = AccelerationSettings(tensorrt="auto")
     with mock.patch.object(accelerator, "_spec_present", _spec({"torch_tensorrt"})), \
             mock.patch.object(tensorrt_engine, "TRT_PROVEN_FAMILIES", set()):
-        assert accelerator._resolve_tensorrt("sdxl", settings, True, notes) is False
-    assert notes == ["tensorrt off: No model family has been verified for TensorRT yet"]
+        assert accelerator._resolve_tensorrt("sdxl", settings, True, skipped) is False
+    assert skipped == ["tensorrt (No model family has been verified for TensorRT yet)"]
 
-    notes = []
+    skipped = []
     with mock.patch.object(accelerator, "_spec_present", _spec({"torch_tensorrt"})), \
             mock.patch.object(tensorrt_engine, "TRT_PROVEN_FAMILIES", {"sd15"}):
-        assert accelerator._resolve_tensorrt("sdxl", settings, True, notes) is False
+        assert accelerator._resolve_tensorrt("sdxl", settings, True, skipped) is False
         assert accelerator._resolve_tensorrt("sd15", settings, True, []) is True
-    assert notes == ["tensorrt off: sdxl has not been verified for TensorRT"]
+    assert skipped == ["tensorrt (sdxl has not been verified for TensorRT)"]
 
 
 def test_explicit_on_still_builds_for_the_verification_sweep():
@@ -110,7 +110,7 @@ def test_frozen_bundle_reports_compile_unavailable():
             mock.patch.object(sys, "frozen", True, create=True):
         features = acceleration_feature_availability()
     assert features["compile"]["available"] is False
-    assert "frozen" in features["compile"]["reason"]
+    assert "installed app" in features["compile"]["reason"]
 
 
 def test_no_gpu_marks_installed_features_unavailable():

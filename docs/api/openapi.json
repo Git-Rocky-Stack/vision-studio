@@ -1117,7 +1117,7 @@
         "description": "M9 result-side report of which optimizations actually took effect on a local generation. Null for hosted-provider jobs.",
         "properties": {
           "applied": { "type": "array", "items": { "type": "string" }, "description": "Optimizations that took effect, e.g. 'sdpa', 'compile:reduce-overhead'" },
-          "skipped": { "type": "array", "items": { "type": "string" }, "description": "Optimizations not attempted, with reason" },
+          "skipped": { "type": "array", "items": { "type": "string" }, "description": "Optimizations not used, each with its reason; those the request switched off are not listed" },
           "fell_back": { "type": "array", "items": { "type": "string" }, "description": "Optimizations attempted that fell back, with reason" }
         }
       },

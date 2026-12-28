@@ -59,7 +59,7 @@ class DataclassDefaultsTests(unittest.TestCase):
         self.assertIsNone(p.attention_slicing)
         self.assertIsNone(p.quantization)
         self.assertFalse(p.tensorrt)
-        self.assertEqual(p.notes, [])
+        self.assertEqual(p.skipped, [])
 
     def test_applied_defaults_empty(self):
         a = AppliedAcceleration()
@@ -132,7 +132,7 @@ class ResolveDecisionTests(unittest.TestCase):
             _gpu_profile(), AccelerationSettings())
         self.assertFalse(accel.sdpa)
         self.assertFalse(accel.compile)
-        self.assertTrue(any("refus" in n.lower() for n in accel.notes))
+        self.assertTrue(any("refus" in n.lower() for n in accel.skipped))
 
     def test_master_disable_disables_everything(self):
         accel = resolve_acceleration(
@@ -153,7 +153,7 @@ class ResolveDecisionTests(unittest.TestCase):
         accel = resolve_acceleration(
             _FakePlan("FluxPipeline"), _gpu_profile(), AccelerationSettings())
         self.assertFalse(accel.channels_last)
-        self.assertTrue(any("channels_last" in n for n in accel.notes))
+        self.assertTrue(any("channels_last" in n for n in accel.skipped))
 
     def test_channels_last_off_on_cpu(self):
         accel = resolve_acceleration(
@@ -172,7 +172,7 @@ class ResolveDecisionTests(unittest.TestCase):
             _FakePlan(), _gpu_profile(), AccelerationSettings(),
             compile_env=CompileEnvironment(False, "triton is not installed"))
         self.assertFalse(accel.compile)
-        self.assertIn("compile off: triton is not installed", accel.notes)
+        self.assertIn("compile (triton is not installed)", accel.skipped)
 
     def test_compile_auto_off_with_cpu_offload(self):
         plan = _FakePlan()
@@ -180,7 +180,7 @@ class ResolveDecisionTests(unittest.TestCase):
         accel = resolve_acceleration(plan, _gpu_profile(), AccelerationSettings(),
                                      compile_env=_TOOLCHAIN_OK)
         self.assertFalse(accel.compile)
-        self.assertTrue(any("offload" in n for n in accel.notes))
+        self.assertTrue(any("offload" in n for n in accel.skipped))
 
     def test_forced_compile_still_respects_the_hard_gates(self):
         # "on" overrides the GPU default, never a missing toolchain or offload.
@@ -198,7 +198,7 @@ class ResolveDecisionTests(unittest.TestCase):
         with mock.patch.object(sys, "frozen", True, create=True):
             env = compile_environment()
         self.assertFalse(env.available)
-        self.assertIn("frozen", env.reason)
+        self.assertIn("installed app", env.reason)
 
     def test_compile_environment_requires_triton(self):
         with mock.patch("foundry.accelerator._spec_present", lambda name: name != "triton"):

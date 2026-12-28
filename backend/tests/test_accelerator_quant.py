@@ -76,14 +76,14 @@ class QuantDecisionTests(unittest.TestCase):
             _FakePlan("FluxPipeline"), _profile(major=8, minor=9),
             AccelerationSettings(quantization="fp8"), backends=QuantBackends(int8=False, fp8=False))
         self.assertIsNone(accel.quantization)
-        self.assertTrue(any("backend unavailable" in n for n in accel.notes))
+        self.assertTrue(any("backend unavailable" in n for n in accel.skipped))
 
     def test_forced_fp8_blocked_on_old_gpu(self):
         accel = resolve_acceleration(
             _FakePlan("FluxPipeline"), _profile(major=8, minor=0),
             AccelerationSettings(quantization="fp8"), backends=_ALL)
         self.assertIsNone(accel.quantization)
-        self.assertTrue(any("8.9" in n for n in accel.notes))
+        self.assertTrue(any("8.9" in n for n in accel.skipped))
 
     def test_off_disables_quant(self):
         accel = resolve_acceleration(
