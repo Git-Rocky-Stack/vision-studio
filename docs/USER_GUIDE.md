@@ -292,8 +292,8 @@ the model's licence.
 2. **Foundry > Discover**, search Hugging Face (for example "FLUX.1-dev" or
    "LTX-Video").
 3. **Acquire** the result. If it is gated, the card shows **Accept license**:
-   accept it in your browser, remove the failed job with **Cancel download** under
-   **Library > Downloads**, then acquire again.
+   accept it in your browser, restart Vision Studio, then acquire it again. The
+   failed download has no retry button.
 4. When it shows **Installed**, it appears in the Generate panel's Model picker.
 
 FLUX.1 [dev] and FLUX.1 Fill use the text encoders and VAE that install with
@@ -310,9 +310,9 @@ FLUX.1 [schnell], so install that one too.
    optional.
 4. Under **Style and Model**, choose an installed model in the Model picker - for
    a first test, Stable Diffusion 1.5 is the fastest and lightest; SDXL and
-   FLUX.1 [schnell] give better results and need more VRAM. On an NVIDIA card with
-   12 GB or less, FLUX needs about 44 GB of free system memory to run at a good
-   speed.
+   FLUX.1 [schnell] give better results and need more VRAM. On an RTX 30-series
+   card or newer with 12 GB or less, FLUX needs about 44 GB of free system memory to
+   run at a good speed. RTX 20 and GTX 16 cards run it slowly.
 5. Under **Output**, choose an aspect ratio and a size: **Standard** (512 px on
    the long edge), **High** (768) or **Ultra** (1024). **Custom** takes any width
    and height from 256 to 2048.
@@ -759,8 +759,8 @@ into a draft of scenes and elements for you to review before anything is added.
 scenes into one clip each on a project sequence; **Timeline** on a scene card
 sends that scene alone.
 
-The canvas in the centre of the Story tab is the generation canvas - the only
-tab that shows it. + or = zooms in, - zooms out, 0 resets; scroll to zoom;
+The canvas in the centre of the Story tab is the generation canvas. The Generate
+tab's Stage shows it too while **Overlay** is on. + or = zooms in, - zooms out, 0 resets; scroll to zoom;
 Shift+drag or the middle mouse button pans. Right-click the image (or, with the
 canvas focused, press Shift+F10 or the Menu key) for a menu with Copy Image,
 Save As, Send to Edit, Open in Explorer, and a **Refine** list that runs any of
@@ -942,7 +942,7 @@ Face, the excerpts it retrieved are sent to that provider with your prompt.
 |-----|---------------|
 | **General** | **Default Output Location** (**Browse**; changing it restarts the backend so new work goes to the new folder), **Backend Autostart**, **Storage Usage** with **Clear Cache** (removes cached generated assets in the app's internal output folder; custom output folders are kept) |
 | **AI & Models** | GPU status, **Start Backend** when the backend is offline, **User Accounts & BYOK**, **Over-Budget Policy**, prompt-based tagging, **AI Director (RAG)**, and **Installed Models** with **Manage in Foundry** |
-| **Performance** | Acceleration: **Master Enable** and Auto / On / Off for each optimization (Compile, Quantization, SDPA, Channels Last, Attention Slicing, TensorRT). An optimization that cannot run here is disabled with the reason: TensorRT is bundled on Windows and Linux but stays off until a model family passes the TensorRT verification sweep, and none has yet. After a local run it reports what was applied, skipped or fell back |
+| **Performance** | Acceleration: **Master Enable** and Auto / On / Off for each optimization (Compile, Quantization, SDPA, Channels Last, Attention Slicing, TensorRT). An optimization that cannot run here is disabled with the reason: TensorRT is bundled on Windows and Linux but stays off until a model family passes the TensorRT verification sweep, and none has yet. **Quantization** On compresses wherever the model and card allow it, as Auto does, but for FLUX on a card with 12 GB or less choose Auto: On prevents the faster way of running it one layer at a time. Compile does not run in the installed app. After a local run it reports what was applied, skipped or fell back |
 | **Appearance** | **Theme** (dark, light or system) and **Film Grain** (Off by default, or Static or Animated) |
 | **Notifications** | Desktop notifications for **Generation Complete**, **Generation Failed** and **Model Downloads** |
 | **User Guide** | The in-app guide |
@@ -985,10 +985,10 @@ where each key is active, is [`KEYBOARD_SHORTCUTS.md`](./KEYBOARD_SHORTCUTS.md).
 | Canvas tab (Zoom tool) | Click / Shift+click | Zoom in / zoom out |
 | Canvas tab (Control or Region open) | V R L B E | Select, rectangle, lasso, brush, erase mask tools |
 | Canvas tab (Control or Region open) | I | Invert the mask |
-| Story tab canvas | + or =, -, 0 | Zoom in, zoom out, reset zoom and pan |
-| Story tab canvas | Shift+drag, middle mouse button | Pan |
-| Story tab canvas | Scroll | Zoom |
-| Story tab canvas | Right-click, or Shift+F10 / Menu key with the canvas focused | Canvas menu |
+| Story tab canvas, and the Stage with Overlay on | + or =, -, 0 | Zoom in, zoom out, reset zoom and pan |
+| Story tab canvas, and the Stage with Overlay on | Shift+drag, middle mouse button | Pan |
+| Story tab canvas, and the Stage with Overlay on | Scroll | Zoom |
+| Story tab canvas, and the Stage with Overlay on | Right-click, or Shift+F10 / Menu key with the canvas focused | Canvas menu |
 | Timeline | Space | Play or pause |
 | Timeline | Home / End | Start / end of the range |
 | Timeline | Left / Right | Step 250 ms (with Shift: 1 s) |
@@ -1024,8 +1024,10 @@ only for:
 
 - **Model searches and downloads you start** - Hugging Face and CivitAI. Your
   Foundry tokens are sent to those hosts with the requests that need them.
-- **The first-run model set**, if you install it - from each model's upstream
-  host.
+- **The first-run model set**, if you install it - from the Vision Studio server
+  (`models.vision-studio-x.com`). If it cannot deliver a file, the app gets the file
+  from the model's original publisher. The OpenPose annotator always comes from its
+  publisher.
 - **The automatic update check**, in the installed app on Windows and Linux -
   to `updates.vision-studio-x.com`. The update itself downloads only when you
   click **Download update**.

@@ -288,8 +288,8 @@ export default defineConfig({
 > **As built:** `playwright.config.ts` uses `testDir: './tests/e2e'`, one
 > worker (Electron specs run serially), one retry, `video: 'on-first-retry'`,
 > a 2% `maxDiffPixelRatio` for screenshots, and `updateSnapshots: 'none'` on
-> CI. Every spec but one launches the built app (`dist-electron/main.mjs`, so
-> run `npm run build` first) through `tests/e2e/fixtures/electron.fixture.ts`,
+> CI. Every spec but one launches the built app (`dist-electron/main.mjs`, which
+> the run builds first) through `tests/e2e/fixtures/electron.fixture.ts`,
 > or, in `generate-completion.spec.ts`, a direct `electron.launch`. Only
 > `tests/e2e/performance/performance.spec.ts` drives a plain browser, against
 > `vite preview` on `127.0.0.1:4273`. Each run starts that server with
@@ -404,7 +404,8 @@ of every platform's runtime and dev locks and the PyPI torch lock, then
 
 As implemented, the **Full Test Suite** job of
 [`.github/workflows/release.yml`](../.github/workflows/release.yml) runs on
-`windows-latest` before **Build Windows** may start: `npm run typecheck`,
+`windows-latest` before **Build Windows** may start: a check that every setup
+model is on our server (`node scripts/host-models.cjs --verify`), `npm run typecheck`,
 `npx vitest run`, `python -m pytest`, `npm run build`, then the whole
 Playwright suite (`npx playwright test --fail-on-flaky-tests`, which includes
 the accessibility, visual and performance specs) with
@@ -651,7 +652,7 @@ the Playwright accessibility suite does instead.
 | Type checking | TypeScript 6.0 (`tsc`) | In use - `npm run typecheck`; the PR gate's **TypeScript** job |
 | Linting | ESLint 10 | In use - `npm run lint`; the PR gate's **ESLint** job |
 | Pre-commit hooks | Husky 9 + lint-staged 17 | In use - `.husky/pre-commit` runs `npx lint-staged`; `.lintstagedrc.cjs` runs `npm run typecheck`, `npm run lint` and `npm run test` for staged TypeScript, and the packaging config tests for staged packaging inputs |
-| CI/CD | GitHub Actions | In use - `.github/workflows/pr-gate.yml` (type-check, lint, production build, lockfile, shipped npm audit, frontend tests, and backend tests with pip-audit, on every pull request and push to `main`); release workflows in `release.yml` and `release-mac-linux.yml` |
+| CI/CD | GitHub Actions | In use - `.github/workflows/pr-gate.yml` (type-check, lint, production build, lockfile, shipped npm audit, frontend tests, and backend tests with pip-audit, on every pull request and push to `main`); release workflows in `release.yml` and `release-mac-linux.yml`; `host-models.yml` uploads the setup models to our server |
 
 ---
 

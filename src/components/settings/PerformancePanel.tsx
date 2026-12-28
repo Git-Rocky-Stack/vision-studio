@@ -27,7 +27,7 @@ const OPTIMIZATIONS: Array<{ key: OptimizationKey; label: string; hint: string }
 const TRISTATES: TriState[] = ['auto', 'on', 'off'];
 const TRISTATE_LABEL: Record<TriState, string> = { auto: 'Auto', on: 'On', off: 'Off' };
 
-/** Optimizations that depend on a separately packaged backend library. */
+/** Optimizations whose availability the backend reports. */
 const AVAILABILITY_KEY: Partial<Record<OptimizationKey, keyof OptionalFeatureAvailability>> = {
   quantization: 'quantization',
   tensorrt: 'tensorrt',

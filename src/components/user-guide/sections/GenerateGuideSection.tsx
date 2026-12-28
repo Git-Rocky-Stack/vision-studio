@@ -40,7 +40,7 @@ export function GenerateGuideSection() {
           {
             title: 'Pick a model and aspect ratio',
             description:
-              'Pick an installed model in Style and Model, then set the aspect ratio in the Output card. Choose a preset ratio and a size tier (Standard 512, High 768, or Ultra 1024 pixels on the long edge), or choose Custom and set width and height from 256 to 2048. The card shows the resulting size and an estimated run time.',
+              'Pick an installed model in Style and Model, then set the aspect ratio in the Output card. Choose a preset ratio and a size tier (Standard 512, High 768, or Ultra 1024 pixels on the long edge), or choose Custom and set width and height from 256 to 2048. The card shows the resulting size. The run summary above the Generate button shows a typical time, which does not depend on your model or GPU.',
           },
           {
             title: 'Tune Advanced settings if you need to',
@@ -186,7 +186,7 @@ export function GenerateGuideSection() {
           items={[
             <span>
               <strong>Model</strong> drives both quality and capability. The picker lists the
-              installed models for the current type; video models such as LTX-Video and SVD appear
+              models for the current type and marks the ones that are not installed; video models such as LTX-Video and SVD appear
               when the panel is set to Video.
             </span>,
             <span>
@@ -221,7 +221,8 @@ export function GenerateGuideSection() {
             <span>
               <strong>Start Frame</strong> in the Motion card is the image Stable Video Diffusion
               animates, on the Local route. Without one, the first image in Reference Inputs is
-              used: Current Run first, then the scene, then the board. AnimateDiff and LTX-Video
+              used: Current Run first, then the scene, then the board. Use a PNG, JPEG, or WebP
+              image of up to 24 MB. AnimateDiff and LTX-Video
               work from the prompt alone and ignore the image.
             </span>,
             <span>
@@ -246,7 +247,12 @@ export function GenerateGuideSection() {
               <code>(word)</code> is 1.1 and <code>[word]</code> is 0.9, within 0.1 to 2. They work
               in every prompt box on the built-in engine and ComfyUI; OpenRouter and HuggingFace
               read the marks as plain text. Type <code>{'\\('}</code> and <code>{'\\)'}</code> for
-              brackets that are part of the text.
+              brackets that are part of the text. FLUX does not use the negative prompt, so weights
+              there have no effect.
+            </span>,
+            <span>
+              <strong>LoRAs that cannot be used</strong> do not stop a local run. It finishes
+              without them, and Pass Notices in the run summary names each one and says why.
             </span>,
             <span>
               <strong>Negatives</strong> suggests negative prompt terms with the active

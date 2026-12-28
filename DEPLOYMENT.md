@@ -47,6 +47,9 @@ Intel build would ship without its backend.
 - [ ] Write the curated release notes in `docs/release-notes/v<ver>.md`: the
       `Release` workflow's `publish-release` job fails a tag that has none
       (`.github/workflows/release.yml`, "Require curated release notes")
+- [ ] If `backend/foundry/provision-manifest.json` changed, the **Host models**
+      workflow has passed (check with `node scripts/host-models.cjs --verify`).
+      `release.yml` fails without it; `release-mac-linux.yml` does not check
 - [ ] Only rebuild the backend bundle if `backend/` or `build-backend.cjs` actually
       changed since the last release
       (`git diff <last-release-commit>..HEAD -- backend/ build-backend.cjs`) -
@@ -89,11 +92,11 @@ Produces, in `release/` and `release/nsis-web/`:
 | Artifact | Approx size | Role |
 |----------|-------------|------|
 | `Vision-Studio-<ver>-Setup.exe` | ~1 MB | **nsis-web stub** - downloads the app package at install time |
-| `vision-studio-<ver>-x64.nsis.7z` | ~4.07 GB (4.0.1) | app package the stub pulls from the R2 host |
-| `Vision Studio-<ver>-win.zip` | ~4.44 GB (4.0.1) | portable ZIP (no install) |
+| `vision-studio-<ver>-x64.nsis.7z` | ~4.07 GB (4.0.2) | app package the stub pulls from the R2 host |
+| `Vision Studio-<ver>-win.zip` | ~4.45 GB (4.0.2) | portable ZIP (no install) |
 | `latest.yml` | <1 KB | electron-updater feed |
 
-(Sizes are the published 4.0.1 artifacts. A local build of the CUDA 13.2 +
+(Sizes are the published 4.0.2 artifacts. A local build of the CUDA 13.2 +
 TensorRT backend measured 6.06 GB uncompressed, 2.36 GB of it TensorRT - see
 File sizes below.)
 
@@ -115,9 +118,9 @@ secrets are present) or manually:
 gh workflow run release-mac-linux.yml --ref main -f publish_r2=true
 ```
 
-macOS output: `Vision-Studio-<ver>-arm64.dmg` (~619 MB in 4.0.1) + `.zip` (~609 MB, the
+macOS output: `Vision-Studio-<ver>-arm64.dmg` (~622 MB in 4.0.2) + `.zip` (~612 MB, the
 format electron-updater consumes) + blockmaps + `latest-mac.yml`.
-Linux output: `Vision-Studio-<ver>-x86_64.AppImage` (~7.26 GB in 4.0.1, with TensorRT) + `latest-linux.yml`.
+Linux output: `Vision-Studio-<ver>-x86_64.AppImage` (~7.26 GB in 4.0.2, with TensorRT) + `latest-linux.yml`.
 
 ## Delivery: Cloudflare R2
 
@@ -129,7 +132,11 @@ per platform mirroring each platform's electron-updater feed URL:
 win/     latest.yml        stub .exe + .nsis.7z + portable zip
 mac/     latest-mac.yml    dmg + zip + blockmaps
 linux/   latest-linux.yml  AppImage
+models/  weights and licences, served from models.vision-studio-x.com
 ```
+
+The **Host models** workflow uploads `models/` (see
+[`docs/R2-DELIVERY.md`](docs/R2-DELIVERY.md), section 5).
 
 ### Publishing
 
@@ -182,9 +189,10 @@ gh release create v<ver> --title "Vision Studio v<ver>" --notes-file notes.md \
 `electron/services/updater.ts` (electron-updater, generic provider) reads the
 per-platform R2 feed. It checks on its own but **never downloads on its own**
 (`autoDownload` is off): the user starts the multi-GB download with **Download
-update** in **Settings > About**. On Windows it is **dormant until builds are
-signed**: `electron-builder.yml` sets `win.verifyUpdateCodeSignature: true`, so
-the updater refuses to install an unsigned package. Kill-switch:
+update** in **Settings > About**. On Windows it installs only
+signed packages (`win.verifyUpdateCodeSignature: true` in `electron-builder.yml`).
+Releases have been signed since 3.5.0, so installs from then on update from the
+feed. Kill-switch:
 `VISION_STUDIO_DISABLE_UPDATES=1`. The updater runs only in packaged builds and
 always reads the packaged `app-update.yml`; the old `VISION_STUDIO_UPDATE_URL`
 override is ignored. macOS builds are ad-hoc signed, so the updater is off on
@@ -234,15 +242,15 @@ Set `CSC_LINK`/`CSC_KEY_PASSWORD` (or a Keychain identity) and enable
 
 ## File sizes
 
-Approximate, as measured on the published v4.0.1 artifacts (CUDA 13.2 torch +
+Approximate, as measured on the published v4.0.2 artifacts (CUDA 13.2 torch +
 TensorRT on Windows and Linux). The bundled backend dominates every package;
 check the files on the release before quoting them.
 
 | Platform | Installer / package | Notes |
 |----------|--------------------|-------|
-| Windows | ~1 MB stub + ~4.07 GB app package, or ~4.44 GB portable zip, as of v4.0.1 | nsis-web, signed |
-| macOS (Apple Silicon) | ~619 MB dmg as of v4.0.1 | MPS wheel, no CUDA or TensorRT payload |
-| Linux x64 | ~7.26 GB AppImage as of v4.0.1 | CUDA 13.2 torch + TensorRT |
+| Windows | ~1 MB stub + ~4.07 GB app package, or ~4.45 GB portable zip, as of v4.0.2 | nsis-web, signed |
+| macOS (Apple Silicon) | ~622 MB dmg as of v4.0.2 | MPS wheel, no CUDA or TensorRT payload |
+| Linux x64 | ~7.26 GB AppImage as of v4.0.2 | CUDA 13.2 torch + TensorRT |
 
 From the CUDA 13.2 + TensorRT backend on, the Windows and Linux bundles grow by
 the TensorRT runtime - **+2.36 GB (Windows) / +4.55 GB (Linux)** installed

@@ -171,7 +171,7 @@ type BatchParams = Omit<GenerateImageParams, 'prompt'> & {
 };
 ```
 
-`generateImage` also carries the optional guided fields (`controlnet`, `reference_images`, `inpaint`, `outpaint`, `background_replace`, `denoising_strength`), `scheduler`, `loras` and `acceleration_settings` of [`POST /api/generate/image`](#24-generation); `imageGenerationRequestSchema` in `shared/ipcContract.ts` is the full shape.
+`generateImage` also carries the optional guided fields (`controlnet`, `reference_images`, `inpaint`, `outpaint`, `background_replace`, `denoising_strength`), `scheduler`, `clip_skip`, `loras` and `acceleration_settings` of [`POST /api/generate/image`](#24-generation); `imageGenerationRequestSchema` in `shared/ipcContract.ts` is the full shape.
 
 The OpenRouter and HuggingFace image routes take prompt-only jobs: ControlNet, reference-image, init-image, mask, inpaint, outpaint and background-replace inputs get a structured error.
 
@@ -180,7 +180,7 @@ The OpenRouter and HuggingFace image routes take prompt-only jobs: ControlNet, r
 ```ts
 type GenerateVideoParams = {
   prompt: string;
-  image_path?: string;            // optional; absolute managed path
+  image_path?: string;            // optional; absolute managed path, or a base64 data: URL of a PNG, JPEG or WebP up to 24 MB
   width: number;                  // 256–1920
   height: number;                 // 256–1080
   duration: number;               // 1–10 seconds
@@ -251,7 +251,7 @@ type StepImageEvent = {           // generation:step-image
 |--------|-------------|---------|
 | `getInfo()` | `system:get-info` | `Promise<{ gpu_available, gpu_name?, gpu_vram?, cuda_version?, comfyui_connected, models_count, backendConnected?, availability? }>` (`availability` passed through from the backend unchanged) |
 
-This is **enriched on the Main side** - it asks the backend for its `/api/system/info` AND inspects backend liveness, then merges. The renderer should treat `backendConnected` as "talking to the backend over HTTP works right now".
+This is **enriched on the Main side** - it asks the backend for its `/api/system/info` AND inspects backend liveness, then merges. The renderer should treat `backendConnected` as "talking to the backend over HTTP works right now". Each check waits up to 10 seconds, because loading a large model delays the answer.
 
 ### 1.9 `electron.models`
 
@@ -509,6 +509,7 @@ Body - `ImageGenerationRequest`:
 | `seed` | int | `-1` | -1 = random, else 0–4294967295 (2^32-1) |
 | `model` | string | `flux-dev` | a registry id (`GET /api/models`): `flux-dev`, `flux-schnell`, `sd3.5-large`, `sd3.5-medium`, `sdxl-base` (alias `sdxl`), `sd-1-5`, or an installed model. FLUX inpainting switches to `flux-fill` itself |
 | `scheduler` | string | `euler` | one of `Euler`, `Euler a`, `DPM++ 2M`, `DPM++ 2M Karras`, `DPM++ SDE`, `DPM++ SDE Karras`, `DDIM`, `UniPC` (case-insensitive; `euler_a` / `euler ancestral` alias `Euler a`). Any other name is `422` (it used to fall back to Euler a silently). The built-in engine applies it to SD 1.5 / SDXL only: FLUX, FLUX Fill and SD 3.5 always keep their flow-matching scheduler |
+| `clip_skip` | int | `1` | 1-2. The CLIP layer the prompt is read from, counted from the last. SD 1.5 only |
 | `acceleration_settings` | object \| null | `null` | M9 acceleration toggles (see below), typed: an unknown key or a value outside `auto`/`on`/`off` is `422`; `null` = all defaults |
 | `loras` | array | `[]` | `{ "id": "<installed LoRA id>", "weight": 0–2 (default 1.0) }` per adapter |
 | `controlnet` | array | `[]` | canvas ControlNet layers: `layer_id`, `source_path`, `preprocessor`, `strength` 0–2, `start_step` / `end_step` 0–1, `mask` |
@@ -534,10 +535,10 @@ Errors (each refusal is `{ "detail": { "error_code", "message" } }`; every check
 | `master_enable` | bool | `true` | `false` disables all acceleration for the run |
 | `sdpa` | string | `auto` | `auto` / `on` / `off` - fused scaled-dot-product attention |
 | `channels_last` | string | `auto` | `auto` / `on` / `off` - channels-last memory format (conv-UNet families) |
-| `compile` | string | `auto` | `auto` / `on` / `off` - `torch.compile` (reduce-overhead). Engaged only when Triton is importable, the backend is NOT the frozen release bundle, and the model is not CPU-offloaded - an explicit `on` is overridden (with a note in `acceleration.skipped`) otherwise. When engaged, a warm-up call compiles at load time inside a fallback: any compile error restores the eager model and is reported in `acceleration.fell_back` |
-| `quantization` | string | `auto` | `auto` / `on` / `off` - int8 / fp8 where the family + hardware allow (`optimum-quanto`, bundled in release builds) |
+| `compile` | string | `auto` | `auto` / `on` / `off` - `torch.compile` (reduce-overhead). Engaged only when Triton is importable, the backend is NOT the frozen release bundle, and the model is not CPU-offloaded - an explicit `on` is ignored otherwise. When engaged, a warm-up call compiles at load time inside a fallback: any compile error restores the eager model and is reported in `acceleration.fell_back` |
+| `quantization` | string | `auto` | `auto` / `on` / `off` - int8 / fp8 where the family + hardware allow (`optimum-quanto`, bundled in release builds). `on` picks the method as `auto` does, but never lets FLUX run one layer at a time. `auto` does that, uncompressed, when compressed FLUX does not fit the free VRAM, the card supports bf16 and about 44 GB of system memory is free (`offload_by_layer`, `backend/foundry/accelerator.py`) |
 | `attention_slicing` | string | `auto` | `auto` / `on` / `off` - only engaged under VRAM pressure |
-| `tensorrt` | string | `auto` | `auto` / `on` / `off` - TensorRT engine build (one-time); needs `torch_tensorrt` (bundled with the Windows/Linux CUDA builds). `auto` builds an engine only for a family in `TRT_PROVEN_FAMILIES` - none yet - and otherwise records `"tensorrt off: No model family has been verified for TensorRT yet"` in the result's `acceleration.skipped`. `on` forces a build for any family, with a hard fallback to eager (the verification sweep's path). `GET /api/system/info` `availability.tensorrt` reports whether the toggle is usable |
+| `tensorrt` | string | `auto` | `auto` / `on` / `off` - TensorRT engine build (one-time); needs `torch_tensorrt` (bundled with the Windows/Linux CUDA builds). `auto` builds an engine only for a family in `TRT_PROVEN_FAMILIES` - none yet. `on` forces a build for any family, with a hard fallback to eager (the verification sweep's path). `GET /api/system/info` `availability.tensorrt` reports whether the toggle is usable |
 
 Check `GET /api/system/info` → `availability` before offering the quantization or TensorRT toggle: each entry says whether the capability can run on this install and machine, and why not.
 
@@ -549,7 +550,7 @@ Response - `JobResponse`:
 
 The job runs asynchronously in `BackgroundTasks`. Poll via `GET /api/jobs/{id}` or subscribe via `/ws`.
 
-Requests with a guided field (`controlnet`, `reference_images`, `inpaint`, `outpaint`, `background_replace`) always run on the built-in engine. Any other request is offered to ComfyUI when one is connected ([README, Option C](../README.md#option-c-external-comfyui-advanced)), which receives the model, prompts, size, steps, CFG, scheduler and seed, but not `acceleration_settings`. ComfyUI's fixed workflow declines, and the built-in engine runs instead, a request with `loras`, a `model` with no mapped ComfyUI checkpoint (only the FLUX, SD 3.5, SDXL and SD 1.5 families are mapped) or a `scheduler` with no mapped sampler (`comfy_image_unsupported_reason`, `backend/utils/comfy_workflows.py`). If ComfyUI does not accept the job (its queue call fails, or it disconnected - the backend notices a dropped ComfyUI WebSocket), the job also runs on the built-in engine.
+Requests with a guided field (`controlnet`, `reference_images`, `inpaint`, `outpaint`, `background_replace`) always run on the built-in engine. Any other request is offered to ComfyUI when one is connected ([README, Option C](../README.md#option-c-external-comfyui-advanced)), which receives the model, prompts, size, steps, CFG, scheduler and seed, but not `acceleration_settings`. ComfyUI's fixed workflow declines, and the built-in engine runs instead, a request with `loras`, an SD 1.5 request with `clip_skip` 2, a `model` with no mapped ComfyUI checkpoint (only the FLUX, SD 3.5, SDXL and SD 1.5 families are mapped) or a `scheduler` with no mapped sampler (`comfy_image_unsupported_reason`, `backend/utils/comfy_workflows.py`). If ComfyUI does not accept the job (its queue call fails, or it disconnected - the backend notices a dropped ComfyUI WebSocket), the job also runs on the built-in engine.
 
 #### `POST /api/generate/image/batch` - `tags=[Generation]`, limit `10/min`
 
@@ -814,7 +815,7 @@ Snapshot of every download job (queue + progress). Returns `DownloadJob[]`:
   {
     "model_id": "flux-dev",
     "status": "downloading",
-    "progress": 42.5,
+    "progress": 0.425,
     "speed": 18350080.0,
     "eta": 312.4,
     "total_bytes": 12884901888,
@@ -904,7 +905,7 @@ Errors:
 
 #### `POST /api/models/{model_id}/resolve-runtime` - `tags=[Models]`, limit `30/min`
 
-The load plan for **this** machine (spec 6.4). No request body. Probes the hardware fresh (worker thread), then resolves the record + per-model consent into a concrete diffusers plan. Returns `RuntimePlan`:
+The load plan for **this** machine (spec 6.4). No request body. Probes the hardware fresh (worker thread), counting memory that loaded models hold as free, because a load releases it first; then resolves the record + per-model consent into a concrete diffusers plan. Returns `RuntimePlan`:
 
 ```json
 {
@@ -1437,4 +1438,4 @@ if status["status"] == "completed":
 
 ---
 
-_Last verified against the codebase on 2026-12-21, at v3.5.0. Canonical source: `backend/main.py`, `backend/api/{edit,retrieval,comfy_graph}.py`, `backend/utils/{media_paths,log_redaction,job_store,refusals,comfy_workflows}.py`, `backend/middleware/rate_limit.py`, `backend/services/retrieval/*`, `backend/foundry/{schemas,library_roots,index_service,hub_search,civitai_search,security_policy,download_manager,convert,hardware,runtime_resolver}.py`, `shared/{ipcContract,ipcTypes,retrieval}.ts`, `electron/preload.ts`, `electron/ipc-handlers/{generation,hostedJobStore}.ts`, `electron/services/{mainIpc,downloadTokens,pathGrants,retrievalClient,contextAssembler,promptAugmentation}.ts`, `electron/main.ts`._
+_Last verified against the codebase on 2026-12-27, at v4.0.3 (the parts changed since v4.0.1). Canonical source: `backend/main.py`, `backend/api/{edit,retrieval,comfy_graph}.py`, `backend/utils/{media_paths,log_redaction,job_store,refusals,comfy_workflows}.py`, `backend/middleware/rate_limit.py`, `backend/services/retrieval/*`, `backend/foundry/{schemas,library_roots,index_service,hub_search,civitai_search,security_policy,download_manager,convert,hardware,runtime_resolver}.py`, `shared/{ipcContract,ipcTypes,retrieval}.ts`, `electron/preload.ts`, `electron/ipc-handlers/{generation,hostedJobStore}.ts`, `electron/services/{mainIpc,downloadTokens,pathGrants,retrievalClient,contextAssembler,promptAugmentation}.ts`, `electron/main.ts`._

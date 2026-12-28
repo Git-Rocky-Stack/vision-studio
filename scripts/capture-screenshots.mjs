@@ -126,6 +126,11 @@ const SHOTS = [
  */
 async function dismissFirstRun(page) {
   const dialog = page.getByTestId('first-run-provisioning');
+  // It opens only once the app has connected to a backend, seconds after the
+  // window does, so with a backend up the script has to wait for it.
+  if (process.env.VISION_STUDIO_BACKEND_AUTH_TOKEN) {
+    await dialog.waitFor({ state: 'visible', timeout: 30_000 }).catch(() => {});
+  }
   if (!(await dialog.isVisible().catch(() => false))) return;
 
   await dialog.focus().catch(() => {});

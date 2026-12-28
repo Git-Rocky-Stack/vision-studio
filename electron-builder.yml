@@ -2,7 +2,7 @@
 # Vision Studio - Electron Builder Configuration
 # =============================================================================
 # This configuration file is used by electron-builder to package the app.
-# EV Code Signing is configured under the 'win' section.
+# Code signing (Azure Artifact Signing) is configured under the 'win' section.
 #
 # For more info: https://www.electron.build/configuration/configuration
 # =============================================================================
@@ -82,7 +82,7 @@ extraResources:
 # =============================================================================
 win:
   # Target formats: NSIS *web* installer + portable ZIP.
-  # nsis-web (not nsis): the app payload (~2.5 GB backend bundle) exceeds the
+  # nsis-web (not nsis): the app payload (over 4 GB compressed) exceeds the
   # 32-bit makensis mmap ceiling, so a single-file NSIS installer physically
   # cannot build. The web stub is tiny; it pulls the .nsis.7z app package from
   # the R2 delivery host (appPackageUrl below) at install time - same
@@ -155,8 +155,8 @@ nsisWeb:
 # electron-builder skips signing, so the afterPack hook
 # (scripts/adhoc-sign-mac.cjs) reseals the bundle with the ad-hoc identity
 # (mandatory for arm64 to launch at all); PyInstaller ad-hoc signs the
-# backend binary itself. Gatekeeper requires right-click-Open on first
-# launch until Developer ID signing and notarization land.
+# backend binary itself. Gatekeeper blocks the first launch (Open Anyway in
+# System Settings on macOS 15 and later, right-click-Open on macOS 14) until Developer ID signing and notarization land.
 mac:
   category: public.app-category.graphics-design
   # The bundled PyTorch arm64 wheel is tagged macosx_14_0 (torch 2.14.1): the
@@ -167,7 +167,7 @@ mac:
       arch:
         - arm64
     # electron-updater on macOS consumes the zip (dmg is for humans); both
-    # ride latest-mac.yml. Dormant until signed builds, like Windows.
+    # ride latest-mac.yml. Dormant until builds are signed.
     - target: zip
       arch:
         - arm64

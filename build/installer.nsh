@@ -3,7 +3,7 @@
 
 ; Stops every Vision Studio process before files are replaced or removed.
 ;
-; The packaged backend (resources\VisionStudio-Backend.exe) is a separate
+; The packaged backend (resources\backend\VisionStudio-Backend.exe) is a separate
 ; process that holds its executable and libraries open, and it can outlive the
 ; app (a crash, a killed shell). A locked backend makes an install, update or
 ; uninstall fail half-way, so it is terminated here, before electron-builder's

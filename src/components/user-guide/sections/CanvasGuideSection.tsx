@@ -105,9 +105,10 @@ export function CanvasGuideSection() {
               links to the Foundry when a model it needs is not installed.
             </span>,
             <span>
-              Set Weight, Start Step, and End Step to control how strongly and for how long a layer
-              steers the run. The steps are a percent of the run, from 0 to 100, so 0 to 50 steers only
-              the first half. An Inpaint Mask can carry its own prompt. Hide a layer to keep it without
+              On a ControlNet layer, set Weight, Start Step, and End Step to control how strongly
+              and for how long it steers the run. The steps are a percent of the run, from 0 to 100,
+              so 0 to 50 steers only the first half. Start Step must be lower than End Step. A
+              Reference layer has Weight only. An Inpaint Mask can carry its own prompt. Hide a layer to keep it without
               using it.
             </span>,
             <span>
