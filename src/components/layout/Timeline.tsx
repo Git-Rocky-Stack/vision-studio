@@ -24,6 +24,7 @@ import type {
 } from '@/types/timeline';
 import type { Scene } from '@/types/project';
 import { fieldClass } from '@/components/ui/field';
+import { needsMediaDuration, withMediaDuration } from '@/features/media/mediaDuration';
 import { formatTimecode } from '@/features/timeline/timecode';
 
 /** Shared fallback, so a project-less timeline keeps a stable scenes reference. */
@@ -1068,7 +1069,7 @@ export const Timeline = memo(function Timeline() {
     [activeSequence, createTimelineTrack, sequenceTracks],
   );
 
-  const insertClip = useCallback(
+  const placeClip = useCallback(
     (asset: MediaAsset, startMs: number, trackId?: string) => {
       if (!activeSequence) {
         return;
@@ -1106,6 +1107,22 @@ export const Timeline = memo(function Timeline() {
       }
     },
     [activeSceneId, activeSequence, createTimelineClip, ensureCompatibleTrack, sequenceTracks, setActiveTimelineClip],
+  );
+  // An import made before its length was read gets it read here, so the clip
+  // is as long as the file.
+  const placeClipRef = useRef(placeClip);
+  useEffect(() => {
+    placeClipRef.current = placeClip;
+  }, [placeClip]);
+  const insertClip = useCallback(
+    (asset: MediaAsset, startMs: number, trackId?: string) => {
+      if (needsMediaDuration(asset)) {
+        void withMediaDuration(asset).then((measured) => placeClipRef.current(measured, startMs, trackId));
+      } else {
+        placeClip(asset, startMs, trackId);
+      }
+    },
+    [placeClip],
   );
 
   const handleAddTrack = useCallback(() => {
