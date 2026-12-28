@@ -188,8 +188,10 @@ export function SettingsGuideSection() {
             <span>
               Covered optimizations: torch.compile, quantization, SDPA attention, channels-last
               memory format, attention slicing, and the TensorRT engine path. Auto lets Vision
-              Studio pick what fits your hardware; On and Off override one optimization. Compile
-              does not run in the installed app, whatever you choose.
+              Studio pick what fits your hardware; On and Off override one optimization. Your
+              choices are kept when the app restarts. Compile does not run in the installed app,
+              whatever you choose. Auto leaves Attention Slicing off: it is slower, and the default
+              attention uses less memory.
             </span>,
             <span>
               <strong>Quantization</strong> compresses a model so it needs less GPU memory. Auto

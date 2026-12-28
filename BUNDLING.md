@@ -205,7 +205,8 @@ a data file or package metadata didn't make it into the bundle. Run the bundle's
 `<resources>/backend/VisionStudio-Backend[.exe]`; a development run tries
 `backend/dist/VisionStudio-Backend/VisionStudio-Backend[.exe]` (fresh
 PyInstaller output), then `resources/backend/VisionStudio-Backend[.exe]`, then
-system Python with `backend-source/` (packaged) or `backend/` (dev).
+Python with `backend/main.py` (`backend-source/main.py` when packaged): the
+interpreter in `VISION_STUDIO_PYTHON`, else `backend/venv`, else the one on PATH.
 
 ## References
 

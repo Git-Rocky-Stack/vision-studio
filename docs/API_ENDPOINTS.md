@@ -180,9 +180,10 @@ The OpenRouter and HuggingFace image routes take prompt-only jobs: ControlNet, r
 ```ts
 type GenerateVideoParams = {
   prompt: string;
+  negative_prompt?: string;       // local engine; SVD reads no text
   image_path?: string;            // optional; absolute managed path, or a base64 data: URL of a PNG, JPEG or WebP up to 24 MB
   width: number;                  // 256–1920
-  height: number;                 // 256–1080
+  height: number;                 // 256–1920; at most 1920 x 1080 pixels in either direction
   duration: number;               // 1–10 seconds
   fps: number;                    // 12–60
   steps?: number;                 // 1–100
@@ -380,7 +381,7 @@ Base URL: `http://127.0.0.1:8000` (Uvicorn binds `127.0.0.1:8000` by default; `V
 
 #### Environment variables the backend reads
 
-The backend never loads a `.env` file; `backend/.env.example` documents the same list, except `VISION_STUDIO_ALLOWED_HOSTS`. The Main process sets the first six and `VISION_STUDIO_MEDIA_ROOTS` whenever it spawns the backend (`buildBackendEnvironment`, `electron/services/backendProcess.ts`).
+The backend never loads a `.env` file; `backend/.env.example` documents the same list. The Main process sets the first six and `VISION_STUDIO_MEDIA_ROOTS` whenever it spawns the backend (`buildBackendEnvironment`, `electron/services/backendProcess.ts`).
 
 | Variable | Default | Meaning |
 |----------|---------|---------|
@@ -1436,6 +1437,7 @@ if status["status"] == "completed":
 | `422` | Unprocessable | Request validation failure (FastAPI's default, a `detail` array - including an empty image prompt, an unknown `scheduler`, an untyped `acceleration_settings`, out-of-range crop/rotation/timeline bounds, a `generation_type` other than `image` on run-graph, out-of-bounds search params such as `page` outside 1–50 or an over-length `q`/`author`/`task`). Refusals with `detail.error_code`: `remote-code-unsupported` (`POST /api/models/{id}/download`); `comfy-graph-unsupported` (run-graph safety gate); `checkpoint-not-convertible` (convert-safetensors); `export-path-invalid \| export-path-on-network-share \| export-folder-missing` (timeline export `output_path`); `upscale-too-large` (`POST /api/v1/edit/upscale`); `guided-setup-unsupported \| guided-model-not-installed \| guided-source-missing \| flux-fill-not-installed \| background-weights-not-installed \| guided-stack-too-large` (image and batch guided pre-flight) |
 | `429` | Rate limited | Hit the per-client rate limit; response includes a `Retry-After: <seconds>` header (seconds until the window resets), `X-RateLimit-Limit` when the limiter reports it, and `{ "success": false, "error": "Rate limit exceeded", "error_code": "RATE_LIMITED", "retry_after": <seconds> }` |
 | `500` | Server error | `DELETE /api/models/{id}` with `detail.error_code` `model-files-in-use` (files could not be removed); retrieval ingest/query failures (`RETRIEVAL_INGEST_ERROR`, `RETRIEVAL_QUERY_ERROR`), each as `{ "detail": { "error", "error_code" } }`; or any unhandled exception. Generation and edit failures are not HTTP errors: they mark the job `failed` with its `error` |
+| `502` | Bad gateway | `GET /api/v1/comfy/checkpoints` when the ComfyUI server answered but its checkpoint list could not be read |
 | `503` | Unavailable | `POST /api/models/{id}/convert-safetensors` with `detail.error_code` `conversion-unavailable` - stub mode, `torch` is not installed; `POST /api/models/{id}/download` with `detail.error_code` `repo-signals-unverifiable` - a transient HF record's full safety signals could not be fetched, so the download fails closed |
 | WS `1008` | Policy violation | Missing or mismatched `x-vision-studio-token` header on `/ws` |
 

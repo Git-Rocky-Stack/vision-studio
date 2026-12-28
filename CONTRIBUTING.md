@@ -187,7 +187,7 @@ own:
 ```bash
 # Terminal 1 - backend only (uvicorn; backend/main.py __main__)
 cd backend
-python main.py
+VISION_STUDIO_BACKEND_AUTH_TOKEN=<same-token-in-both-terminals> python main.py
 
 # Terminal 2 - shell, using the backend you started
 VISION_STUDIO_SKIP_BACKEND=1 \
@@ -211,6 +211,10 @@ findable as the files change.
 ```bash
 # Build Python backend executable (bundles PyTorch + CUDA)
 npm run build:backend
+
+# Fetch the step-preview decoders and build the frontend
+node scripts/fetch-preview-decoders.cjs
+npm run build
 
 # Package distributable application
 npm run package          # Auto-detects platform

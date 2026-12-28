@@ -307,7 +307,7 @@ export function GenerateGuideSection() {
             <span>
               Each prompt gets its own card: use <strong>Add</strong> for another card, or{' '}
               <strong>Variations</strong> to add four variations of the last prompt. Empty cards
-              are skipped. Every prompt becomes a separate job with the shared size, model, steps,
+              are skipped, and a batch holds up to 500. Every prompt becomes a separate job with the shared size, model, steps,
               and CFG settings. <strong>Start Batch</strong> runs the queue and{' '}
               <strong>Cancel Batch</strong> stops it.
             </span>,

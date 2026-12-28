@@ -156,10 +156,18 @@ The prices below are each CA's EV tier; every CA also sells a cheaper OV tier. W
 
 3. **Configure Service Principal**
    ```powershell
+   $vault = az keyvault show --name "VisionStudioHSM" --query id --output tsv
    az ad sp create-for-rbac `
      --name "VisionStudioSigner" `
-     --role "Key Vault Certificate User"
+     --role "Key Vault Certificate User" `
+     --scopes $vault
+   az role assignment create `
+     --assignee "<appId from the output above>" `
+     --role "Key Vault Crypto User" `
+     --scope $vault
    ```
+   The first role reads the certificate, the second signs with its key. Both work
+   on a vault that uses Azure role-based access control.
 
 #### AWS HSM (CloudHSM)
 
@@ -245,6 +253,8 @@ The installer name comes from `nsisWeb.artifactName` in `electron-builder.yml` (
    $env:AZURE_CLIENT_ID = "your-client-id"
    $env:AZURE_CLIENT_SECRET = "your-client-secret"
    ```
+   AzureSignTool reads them itself, so the secret is never on a command line.
+   Without them it uses the account signed in with `az login`.
 
 2. **Run signing with Azure**:
    ```powershell
@@ -373,9 +383,10 @@ workflow enforce signing. Never distribute the unsigned dev output.
 
 **Solutions:**
 - Install Windows SDK from Microsoft
-- Add SDK path to PATH environment variable:
+- `code-sign.ps1` finds the newest installed SDK by itself. To run `signtool`
+  yourself, add its folder, which carries the SDK version, to PATH:
   ```powershell
-  $env:PATH += ";C:\Program Files (x86)\Windows Kits\10\bin\x64"
+  $env:PATH += ";C:\Program Files (x86)\Windows Kits\10\bin\<version>\x64"
   ```
 
 #### 3. SmartScreen Still Shows Warning
@@ -406,7 +417,7 @@ ERROR: Unauthorized access to Key Vault
 ```
 
 **Solutions:**
-- Verify service principal has "Key Vault Certificate User" role
+- Verify service principal has the "Key Vault Certificate User" and "Key Vault Crypto User" roles on the vault
 - Check tenant ID, client ID, client secret
 - Ensure Key Vault firewall allows access
 - Verify certificate name matches exactly
@@ -426,14 +437,11 @@ ERROR: Unauthorized access to Key Vault
 ### Verification Commands
 
 ```powershell
-# Verify signature details
+# Verify the signature and show the certificate chain
 signtool.exe verify /v /pa "Vision-Studio-<version>-Setup.exe"
 
-# Display certificate information
-signtool.exe verify /v /pa /c "Vision-Studio-<version>-Setup.exe"
-
-# Check timestamp
-signtool.exe verify /t "http://timestamp.digicert.com" "Vision-Studio-<version>-Setup.exe"
+# The same, with a warning when the file has no timestamp
+signtool.exe verify /pa /tw "Vision-Studio-<version>-Setup.exe"
 
 # PowerShell native verification
 Get-AuthenticodeSignature "Vision-Studio-<version>-Setup.exe"

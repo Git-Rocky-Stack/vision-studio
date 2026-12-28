@@ -132,7 +132,7 @@ Full details: [4.0.4 notes](docs/release-notes/v4.0.4.md), [4.0.3 notes](docs/re
 - **AI Director** - retrieval-augmented context drawn from your own prompt history and assets, sent with prompt tools routed to OpenRouter or Hugging Face
 - **GPU Acceleration** - per-optimization Performance panel (SDPA, channels-last, torch.compile, attention slicing, int8/fp8 quantization, and TensorRT - bundled on Windows/Linux, enabled per model family once that family passes the TensorRT correctness sweep) tuned to your hardware
 - **Batch Generation** - queue a list of prompts at once, one job per prompt, with one-click prompt variations
-- **Project Templates** - eight starting points (YouTube thumbnail, TikTok/Reels, Instagram post, stories, cinematic wide, product showcase, AI portrait, and 4K wallpaper) that set the model, prompt scaffold, steps and CFG for a new project
+- **Project Templates** - eight starting points (YouTube thumbnail, TikTok/Reels, Instagram post, stories, cinematic wide, product showcase, AI portrait, and 4K wallpaper) that set the model, size, prompt scaffold, steps and CFG for a new project
 - **Private by Default** - generation runs on your machine and every route starts on Local; no telemetry or analytics. The app goes online for model searches and downloads you start, an automatic update check (Windows and Linux; the macOS updater is off), and any cloud route you configure
 
 ## Quick Start (End Users)
@@ -195,7 +195,9 @@ npm install
 # Build the native backend bundle (heavy-by-design; ~30-60 min)
 npm run build:backend
 
-# Package the full app
+# Fetch the step-preview decoders, build the frontend, then package
+node scripts/fetch-preview-decoders.cjs
+npm run build
 npm run package:win    # macOS/Linux are built in CI (PyInstaller can't cross-compile)
 ```
 
@@ -277,9 +279,10 @@ there is no slim or "download on first run" variant. Model *weights* are the onl
 thing fetched later, through the consent-gated in-app Foundry.
 
 ```bash
-npm run build:backend   # PyInstaller bundle -> resources/ (only if backend/ changed)
-npm run build           # frontend -> dist/
-npm run package:win     # nsis-web installer + portable zip
+npm run build:backend                     # PyInstaller bundle -> resources/ (only if backend/ changed)
+node scripts/fetch-preview-decoders.cjs   # step-preview decoders -> resources/ (keeps files already there)
+npm run build                             # frontend -> dist/
+npm run package:win                       # nsis-web installer + portable zip
 ```
 
 See [BUNDLING.md](BUNDLING.md) for how the bundle is produced and

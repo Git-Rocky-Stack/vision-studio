@@ -473,7 +473,8 @@
         "responses": {
           "200": { "description": "Deleted", "content": { "application/json": { "schema": { "type": "object", "properties": { "success": { "type": "boolean" } } } } } },
           "404": { "$ref": "#/components/responses/NotFound" },
-          "409": { "description": "Model is a linked library reference - remove its library root instead", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+          "409": { "description": "Model is a linked library reference - remove its library root instead", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "500": { "description": "The files could not be removed, for example because another program holds them open", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
         }
       }
     },

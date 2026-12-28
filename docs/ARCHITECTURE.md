@@ -349,7 +349,6 @@ The app is single-instance: a second launch focuses the existing window instead 
 |----------|--------|
 | `VISION_STUDIO_PYTHON` | Development only: the Python interpreter that runs `backend/main.py` when no built backend exists. Must be an absolute path to an existing file; UNC paths are refused. Replaces the removed `pythonPath` setting. |
 | `VISION_STUDIO_DISABLE_UPDATES` | `1` turns the update check off entirely (`updater.ts`). |
-| `VISION_STUDIO_UPDATE_URL` | Staging override for the update feed in development builds; ignored in packaged builds. |
 | `VISION_STUDIO_ENABLE_MAC_UPDATES` | macOS builds are ad-hoc signed, so auto-update is off on macOS unless this is `1`. |
 | `VISION_STUDIO_BACKEND_HOST` | Host the FastAPI backend binds to. Defaults to loopback `127.0.0.1`; set to `0.0.0.0` only for deliberate LAN/debug exposure. Read in `backend/main.py`. |
 | `VISION_STUDIO_SKIP_BACKEND` | When set (truthy), the app does **not** spawn the bundled Python backend (`mainProcess.start()`). Used by E2E so a test can manage the backend itself. |
@@ -844,7 +843,11 @@ sequenceDiagram
     Note over R2: clients check the feed 15 s after launch, then every 4 h
 ```
 
-Local rehearsal: `npm run test:build` (= `build:windows` + a sanity message).
+Rehearsal: run both release workflows on a branch with `workflow_dispatch`
+(`release-mac-linux.yml` with `publish_r2` off); only a tag publishes. Locally,
+`npm run package:win` makes the installer users get. `npm run test:build` does not:
+it runs `scripts/build-windows.cjs`, which makes a separate Inno Setup installer and
+needs Inno Setup 6.
 
 > **Release state (checked 2026-11-12):** the Windows **Release** workflow
 > (`release.yml`) is enabled and signs through Azure Artifact Signing; a `v*`

@@ -199,7 +199,7 @@ Load an image first: open it in the viewer and click **Send to Edit**.
 
 | ID | Steps | Expected result | Win GPU | Win CPU | Mac | Lnx GPU | Lnx CPU |
 |----|-------|-----------------|---------|---------|-----|---------|---------|
-| STY-01 | **Story > Storyboard**: **Add Scene** three times; edit prompts; drag to reorder | Scenes created, edited, reordered | | | | | |
+| STY-01 | **Story > Storyboard**: **Add Scene** three times; edit titles and descriptions; drag to reorder | Scenes created, edited, reordered | | | | | |
 | STY-02 | **Import Script**: paste a short script; review the draft; commit | Draft lists scenes and elements; committing appends the accepted ones | | | | | |
 | STY-03 | Add scene and board references; assign a character | References and character attach to the scene / project | | | | | |
 | STY-04 | **Build Timeline**; then **Timeline** on one scene card | One clip per approved scene in order; single scene appended | | | | | |
@@ -213,9 +213,9 @@ Load an image first: open it in the viewer and click **Send to Edit**.
 | TL-06 | Select a clip; Delete (and Backspace) | Confirmation; clip removed; its media remains in Assets | | | | | |
 | TL-07 | **Range** group: **In**, move, **Out**; play; **Clear** | Playback limited to the range; cleared afterwards | | | | | |
 | TL-08 | **Add track** (audio); add an audio asset with **Add clip**; set gain and fades | Audio plays in preview with gain and fades | | | | | |
-| TL-09 | **Export MP4** with a range set and an audio clip | MP4 covers only the range; contains H.264 video and AAC audio; **Open** and **Reveal** work | | | | | |
+| TL-09 | **Export MP4** with a range set and an audio clip | MP4 covers only the range; contains H.264 video and AAC audio; **Open MP4** and **Show In Folder** work | | | | | |
 | TL-10 | **Retake** on a generated video clip; **In**, **Out**, **Create**, **Done**; **Generate Retake** in the clip inspector; **Accept**; then repeat and **Revert** | Take generated and compared; Accept replaces the clip in playback and export; Revert restores the original | | | | | |
-| TL-11 | **Regenerate In Place**, **Create Variant**, **Extend Shot** on a generated clip | Each produces a new take for the clip | | | | | |
+| TL-11 | **Regenerate In Place**, **Create Variant**, **Extend Shot** on a generated clip | Regenerate In Place replaces the clip's media where it is; Create Variant and Extend Shot each add a new clip after it | | | | | |
 | TL-12 | Storyboard mode: **Onion** | Neighbouring frames show over the current one | | | | | |
 | TL-13 | Tab to a track header; press Enter, then Space | The track is selected each time | | | | | |
 | TL-14 | Delete a track that holds clips *(new in this release)* | Confirmation; the track and its clips leave the timeline; their media stays in Assets | | | | | |

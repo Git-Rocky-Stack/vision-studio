@@ -129,8 +129,8 @@ export function StoryGuideSection() {
               Popular, Newest, or Name, and switch between the Cards and Compact views.
             </span>,
             <span>
-              <strong>Use Template</strong> loads a template&apos;s model, prompt, negative prompt, steps,
-              and CFG into Generate, creates a project named after the template, and switches to
+              <strong>Use Template</strong> loads a template&apos;s model, size, prompt, negative prompt,
+              steps, and CFG into Generate, creates a project named after the template, and switches to
               the Generate tab.
             </span>,
             <span>
