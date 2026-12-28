@@ -102,6 +102,29 @@ class EditApiTests(unittest.TestCase):
         self.assertEqual(args[2]["model"], "anime")
         self.assertTrue(args[2]["face_enhance"])
 
+    def test_the_tool_reports_progress_and_sees_a_cancel(self):
+        client, manager = _make_client(self.tmp_path)
+        seen = {}
+
+        def tool(job_id, _operation, _params, _output_dir, _models_dir, _resolve, progress, cancelled):
+            progress(1, 3)
+            seen["progress"], seen["before"] = manager.get_job(job_id).progress, cancelled()
+            manager.update_job(job_id, status=JobStatus.CANCELLED)
+            seen["after"] = cancelled()
+            return {"images": ["/outputs/x/edit.png"]}
+
+        with mock.patch.object(edit_api, "run_edit_operation", side_effect=tool):
+            job_id = client.post("/api/v1/edit/upscale", json={
+                "source_path": str(self.source), "scale": 2}).json()["job_id"]
+            self._wait_terminal(manager, job_id)
+            deadline = time.monotonic() + 5
+            while "after" not in seen and time.monotonic() < deadline:
+                time.sleep(0.01)
+        self.assertEqual(seen, {"progress": 33.3, "before": False, "after": True})
+        # A picture that arrives after the cancel does not undo it.
+        job = manager.get_job(job_id)
+        self.assertEqual((job.status, job.result), (JobStatus.CANCELLED, None))
+
     def test_missing_weights_fail_the_job_with_foundry_copy(self):
         client, manager = _make_client(self.tmp_path)
         with mock.patch.object(

@@ -103,6 +103,32 @@ class DownloadManagerEnqueueTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("sd-1-5", running)
 
 
+class DownloadManagerFinishTests(unittest.IsolatedAsyncioTestCase):
+    async def _finish(self, files_on_disk):
+        manager = make_manager()
+        seen = []
+        manager.on_installed = lambda model_id: seen.append((model_id, manager._jobs[model_id].status))
+        target = pathlib.Path(manager._target_dir(manager.get_record("sd-1-5")))
+        target.mkdir(parents=True, exist_ok=True)
+        for name in files_on_disk:
+            (target / name).write_bytes(b"x")
+        with mock.patch.object(manager, "_acquire", new=mock.AsyncMock(return_value=["a.bin", "b.bin"])):
+            job = manager.enqueue("sd-1-5")
+            await _drain(manager)
+        return seen, job
+
+    async def test_a_model_is_indexed_before_it_reads_ready(self):
+        # The library reloads on "ready": the index must already list the model.
+        seen, job = await self._finish(["a.bin", "b.bin"])
+        self.assertEqual(seen, [("sd-1-5", "verifying")])
+        self.assertEqual((job.status, job.progress), ("ready", 1.0))
+
+    async def test_a_download_with_a_file_missing_is_not_ready(self):
+        seen, job = await self._finish(["a.bin"])
+        self.assertEqual((seen, job.status), ([], "error"))
+        self.assertIn("b.bin", job.error)
+
+
 class DownloadManagerQueuedControlTests(unittest.IsolatedAsyncioTestCase):
     """Pause and cancel reach a job still waiting for a download slot."""
 

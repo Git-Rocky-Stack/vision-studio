@@ -135,6 +135,18 @@ def test_a_random_seed_is_the_one_reported(engine):
     assert _generate(engine, seed=None)[0]["seed"] != first["seed"]
 
 
+def test_each_memory_recovery_step_changes_the_plan():
+    from foundry.runtime_resolver import _ladder
+
+    steps = {}
+    for rung in _ladder("fits"):
+        plan = SimpleNamespace(offload=False, vae_tiling=False)
+        dg.apply_fallback_rung(plan, rung)
+        steps[rung] = vars(plan)
+    assert steps == {"offload:cpu": {"offload": True, "vae_tiling": False},
+                     "vae:tiling": {"offload": False, "vae_tiling": True}}
+
+
 def test_a_size_the_model_cannot_make_is_fitted_and_reported(engine, monkeypatch):
     monkeypatch.setattr(dg, "_resolve_record", lambda _id: {"base_architecture": "flux"})
     result, call, _progress = _generate(engine, width=1000, height=1368)
