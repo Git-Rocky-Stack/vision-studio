@@ -10,6 +10,8 @@
  *   settings come back too so an export round-trips.
  */
 
+import { BATCH_MAX_PROMPTS } from '../../../shared/localEngineLimits';
+
 export interface ImportedBatchSettings {
   width?: number;
   height?: number;
@@ -28,7 +30,7 @@ export type BatchPromptFormat = 'txt' | 'csv' | 'json';
 export const BATCH_IMPORT_ACCEPT = '.txt,.csv,.json,text/plain,text/csv,application/json';
 /** Larger files are refused before they are read: a prompt list is kilobytes. */
 export const BATCH_IMPORT_MAX_BYTES = 2 * 1024 * 1024;
-export const BATCH_IMPORT_MAX_PROMPTS = 1000;
+export const BATCH_IMPORT_MAX_PROMPTS = BATCH_MAX_PROMPTS;
 
 export class BatchPromptImportError extends Error {}
 

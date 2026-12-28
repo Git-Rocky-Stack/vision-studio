@@ -352,6 +352,16 @@ describe('BatchPromptQueue', () => {
     });
   });
 
+  it('names the limit instead of sending more prompts than one batch takes', async () => {
+    useAppStore.getState().appendBatchQueuePrompts(Array.from({ length: 501 }, (_, i) => `prompt ${i}`));
+    render(<BatchPromptQueue />);
+
+    fireEvent.click(await screen.findByRole('button', { name: /Start Batch/i }));
+
+    expect(await screen.findByText('A batch can have at most 500 prompts; this queue has 501.')).toBeInTheDocument();
+    expect(window.electron.generation.batch).not.toHaveBeenCalled();
+  });
+
   describe('queue tools (#J14)', () => {
     beforeEach(() => {
       useAppStore.getState().clearBatchQueue();

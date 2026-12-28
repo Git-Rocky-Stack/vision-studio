@@ -683,6 +683,21 @@ describe('SettingsPanel', () => {
       expect(screen.getByRole('button', { name: 'Rebuild index' })).toBeEnabled();
     });
 
+    it('reports the index failures the bridge answers with', async () => {
+      (window.electron as unknown as { director: unknown }).director = {
+        syncCorpus: vi.fn().mockResolvedValue({ ingested: 0, skipped: 0, total: 0, error: 'backend offline' }),
+        clearIndex: vi.fn().mockResolvedValue({ success: false, error: 'index is locked' }),
+        indexStats: vi.fn().mockResolvedValue({ count: 0, mode: 'lexical' }),
+      };
+      render(<SettingsPanel />);
+      fireEvent.click(screen.getByRole('button', { name: /AI & Models/i }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Rebuild index' }));
+      expect(await screen.findByText('Index rebuild failed: backend offline')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Clear index' }));
+      expect(await screen.findByText('Clearing the index failed: index is locked')).toBeInTheDocument();
+    });
+
     it('reports a failed cache clear and closes the confirm', async () => {
       (window.electron.assets.clearCache as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
         new Error('EBUSY: file in use'),

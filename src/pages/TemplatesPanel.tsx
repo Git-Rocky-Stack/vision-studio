@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore, PROJECT_TEMPLATES } from '@/store/appStore';
 import type { ProjectTemplate } from '@/types/template';
+import { reportActionError } from '@/features/notices';
+import { parseTemplate, TemplateFileError } from '@/features/templates/parseTemplate';
 import { TemplatePreviewModal } from '@/components/templates/TemplatePreviewModal';
 import { TemplateCreator } from '@/components/templates/TemplateCreator';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
@@ -110,14 +112,12 @@ export function TemplatesPanel() {
       if (!file) return;
       setImportStatus('importing');
       try {
-        const text = await file.text();
-        const template = JSON.parse(text) as ProjectTemplate;
-        template.id = crypto.randomUUID();
-        template.isCustom = true;
-        useAppStore.getState().addUserTemplate(template);
+        const template = parseTemplate(JSON.parse(await file.text()));
+        useAppStore.getState().addUserTemplate({ ...template, id: crypto.randomUUID() });
         setImportStatus('idle');
       } catch (err) {
-        console.error('Failed to import template:', err);
+        const reason = err instanceof TemplateFileError ? err.message : 'The file could not be read as a template.';
+        reportActionError(`Could not import ${file.name}: ${reason}`);
         setImportStatus('error');
       }
     };

@@ -86,6 +86,7 @@ import { pipelineInitialState, createPipelineActions } from './slices/pipelineSl
 import type { PipelineDefinition } from '@/types/pipeline';
 import { accelerationInitialState, createAccelerationActions } from './slices/accelerationSlice';
 import { batchQueueInitialState, createBatchQueueActions } from './slices/batchQueueSlice';
+import { readStoredTemplates } from '@/features/templates/parseTemplate';
 
 // Re-exports: local types
 export type {
@@ -1308,6 +1309,9 @@ export const useAppStore = create<AppState>()(
           persisted.mediaAssets = (persisted.mediaAssets as MediaAsset[]).map((asset) =>
             asset && typeof asset === 'object' ? restoreMediaAssetPlaceholders(asset) : asset,
           );
+        }
+        if (Array.isArray(persisted.userTemplates)) {
+          persisted.userTemplates = readStoredTemplates(persisted.userTemplates);
         }
         if (Array.isArray(persisted.promptTemplates)) {
           // #J16: built-ins come from the shipped catalog, user templates as stored.

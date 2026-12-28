@@ -38,6 +38,7 @@ import {
   BatchPromptImportError,
   parseBatchPromptFile,
 } from '@/features/generation/batchPromptImport';
+import { BATCH_MAX_PROMPTS } from '../../shared/localEngineLimits';
 import { formatCount, formatDimensions } from '@/utils/formatUtils';
 import { reportActionError, runExport } from '@/features/notices/notices';
 import { fieldClass } from '@/components/ui/field';
@@ -402,6 +403,13 @@ export function BatchPromptQueue() {
     // The ref closes the gap before isSubmitting renders: a second click
     // during the account lookup would otherwise submit the batch twice.
     if (validPrompts.length === 0 || isGenerating || isStartingRef.current) return;
+    if (validPrompts.length > BATCH_MAX_PROMPTS) {
+      setBatchNotice({
+        tone: 'error',
+        message: `A batch can have at most ${BATCH_MAX_PROMPTS} prompts; this queue has ${validPrompts.length}.`,
+      });
+      return;
+    }
     isStartingRef.current = true;
     try {
       await startBatch(validPrompts);

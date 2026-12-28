@@ -23,6 +23,7 @@
 
 import { z } from 'zod';
 
+import { BATCH_MAX_PROMPTS } from './localEngineLimits';
 import { isStartFrameDataUrl } from './startFrame';
 
 import type {
@@ -273,7 +274,7 @@ export const timelineExportRequestSchema = z.looseObject({
 
 export const batchRequestSchema = z
   .looseObject({
-    prompts: z.array(promptText).min(1).max(500),
+    prompts: z.array(promptText).min(1).max(BATCH_MAX_PROMPTS),
     negative_prompt: promptText.optional(),
     width: nonNegative,
     height: nonNegative,
@@ -283,7 +284,7 @@ export const batchRequestSchema = z
     /** One seed for every prompt. */
     seed: finite.optional(),
     /** One seed per prompt, in prompt order; wins over `seed`. */
-    seeds: z.array(finite).max(500).optional(),
+    seeds: z.array(finite).max(BATCH_MAX_PROMPTS).optional(),
   })
   .refine((request) => request.seeds === undefined || request.seeds.length === request.prompts.length, {
     message: 'seeds must have one entry per prompt',

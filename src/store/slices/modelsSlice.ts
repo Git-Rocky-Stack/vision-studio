@@ -111,6 +111,12 @@ export function createModelsActions(set: AppSet, get: AppGet) {
     return { ok: false, error: reason };
   };
 
+  // The last-known folders and models stay on screen.
+  const reportLibraryFailure = (action: string, error: unknown) => {
+    const reason = error instanceof Error && error.message ? error.message : 'the backend did not respond';
+    pushNotice('error', `Could not ${action}: ${reason}`);
+  };
+
   return {
     setAvailableModels: (models: ModelRecord[]) => set({ availableModels: models }),
     setSelectedImageModelId: (modelId: string) => set({ selectedImageModelId: modelId }),
@@ -158,8 +164,8 @@ export function createModelsActions(set: AppSet, get: AppGet) {
         const roots = (await window.electron.models.librariesList()) as LibraryRoot[];
         const models = await window.electron.models.list();
         set({ libraryRoots: roots, availableModels: models });
-      } catch {
-        /* local-first */
+      } catch (error) {
+        reportLibraryFailure('add the folder', error);
       }
     },
     removeLibraryRoot: async (rootId: string) => {
@@ -168,8 +174,8 @@ export function createModelsActions(set: AppSet, get: AppGet) {
         const roots = (await window.electron.models.librariesList()) as LibraryRoot[];
         const models = await window.electron.models.list();
         set({ libraryRoots: roots, availableModels: models });
-      } catch {
-        /* local-first */
+      } catch (error) {
+        reportLibraryFailure('remove the folder', error);
       }
     },
     scanLibraries: async () => {
@@ -177,16 +183,16 @@ export function createModelsActions(set: AppSet, get: AppGet) {
         await window.electron.models.scan();
         const models = await window.electron.models.list();
         set({ availableModels: models });
-      } catch {
-        /* local-first */
+      } catch (error) {
+        reportLibraryFailure('scan the folders', error);
       }
     },
     detectLibraries: async () => {
       try {
         const offers = (await window.electron.models.librariesDetect()) as DetectedRoot[];
         set({ detectedRoots: offers });
-      } catch {
-        /* local-first */
+      } catch (error) {
+        reportLibraryFailure('look for installs', error);
       }
     },
 

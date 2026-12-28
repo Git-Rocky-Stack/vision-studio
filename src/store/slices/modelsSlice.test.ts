@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { useNoticeStore } from '@/features/notices';
 import { useAppStore } from '../appStore';
 import { selectModelsByCapability } from './modelsSlice';
 import type { ModelRecord } from '@/types/model';
@@ -41,6 +42,36 @@ describe('modelsSlice', () => {
     await useAppStore.getState().loadModels();
 
     expect(useAppStore.getState().availableModels.map((m) => m.id)).toEqual(['keep']);
+  });
+});
+
+describe('library folder actions say why they failed', () => {
+  const models = {
+    importRoot: vi.fn(),
+    librariesList: vi.fn(),
+    librariesRemove: vi.fn(),
+    librariesDetect: vi.fn(),
+    list: vi.fn(),
+    scan: vi.fn(),
+  };
+
+  beforeEach(() => {
+    useAppStore.setState(useAppStore.getInitialState());
+    useNoticeStore.getState().clear();
+    for (const call of Object.values(models)) call.mockReset().mockRejectedValue(new Error('That folder is on a network share.'));
+    window.electron = { models } as unknown as typeof window.electron;
+  });
+
+  it.each([
+    ['add the folder', () => useAppStore.getState().addLibraryRoot('X:/models', 'generic')],
+    ['remove the folder', () => useAppStore.getState().removeLibraryRoot('root-1')],
+    ['scan the folders', () => useAppStore.getState().scanLibraries()],
+    ['look for installs', () => useAppStore.getState().detectLibraries()],
+  ])('could not %s', async (what, run) => {
+    await run();
+    expect(useNoticeStore.getState().notices.map((notice) => notice.message)).toEqual([
+      `Could not ${what}: That folder is on a network share.`,
+    ]);
   });
 });
 

@@ -21,6 +21,11 @@ describe('action notices', () => {
     expect(useNoticeStore.getState().notices[0]).toMatchObject({ tone: 'success' });
   });
 
+  it('does not call a partial export a failed one', () => {
+    expect(reportExportResult({ success: false, exportedCount: 2, error: '2 of 3 files were exported. Not exported: c.png.' })).toBe(false);
+    expect(useNoticeStore.getState().notices[0].message).toBe('2 of 3 files were exported. Not exported: c.png.');
+  });
+
   it('reports thrown export errors too', async () => {
     expect(await runExport(() => Promise.reject(new Error('IPC closed')))).toBe(false);
     expect(useNoticeStore.getState().notices[0].message).toBe('Export failed: IPC closed');

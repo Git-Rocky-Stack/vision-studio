@@ -6,6 +6,9 @@
  */
 export const LOCAL_MAX_PROMPT_CHARS = 4000;
 
+/** What one batch takes, on any route (the generation:batch contract). */
+export const BATCH_MAX_PROMPTS = 500;
+
 /** A clip is at most Full HD, in either direction. */
 export const VIDEO_MAX_EDGE = 1920;
 export const VIDEO_MAX_PIXELS = 1920 * 1080;
