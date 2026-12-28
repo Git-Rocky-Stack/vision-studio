@@ -78,7 +78,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, ImageChops, ImageOps, ImageSequence
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from slowapi.errors import RateLimitExceeded
 
 from version import APP_VERSION
@@ -885,11 +885,18 @@ def video_job_params(request: "VideoGenerationRequest") -> Dict[str, Any]:
     return params
 
 
+MAX_VIDEO_EDGE = 1920
+MAX_VIDEO_PIXELS = 1920 * 1080
+
+
 class VideoGenerationRequest(BaseModel):
     prompt: str = Field(..., max_length=MAX_PROMPT_LENGTH, description="Prompt for video generation")
+    negative_prompt: str = Field(
+        default="", max_length=MAX_PROMPT_LENGTH,
+        description="What to keep out of the clip; empty uses the engine's own (SVD reads no text)")
     image_path: Optional[str] = Field(default=None, description="Optional input image")
-    width: int = Field(default=1024, ge=256, le=1920, description="Snapped down to a multiple of 8")
-    height: int = Field(default=576, ge=256, le=1080, description="Snapped down to a multiple of 8")
+    width: int = Field(default=1024, ge=256, le=MAX_VIDEO_EDGE, description="Snapped down to a multiple of 8")
+    height: int = Field(default=576, ge=256, le=MAX_VIDEO_EDGE, description="Snapped down to a multiple of 8")
     fps: int = Field(default=24, ge=12, le=60)
     duration: int = Field(default=5, ge=1, le=10, description="Duration in seconds")
     steps: int = Field(default=25, ge=1, le=100)
@@ -903,6 +910,12 @@ class VideoGenerationRequest(BaseModel):
     @classmethod
     def _snap_dimension(cls, value: int) -> int:
         return snap_to_multiple_of_8(value)
+
+    @model_validator(mode="after")
+    def _within_full_hd(self) -> "VideoGenerationRequest":
+        if self.width * self.height > MAX_VIDEO_PIXELS:
+            raise ValueError("A clip can be at most 1920 x 1080 pixels, in either direction.")
+        return self
 
 
 class JobResponse(BaseModel):
@@ -2580,8 +2593,9 @@ async def generate_video(
     ### Request Body
     - `prompt`: Text description of the video to generate (required)
     - `image_path`: Optional input image for image-to-video (default: null)
-    - `width`: Video width in pixels (256-1920, default: 1024)
-    - `height`: Video height in pixels (256-1080, default: 576)
+    - `negative_prompt`: What to keep out of the clip (default: the engine's own)
+    - `width`, `height`: Video size in pixels (256-1920 each, default: 1024 x 576),
+      at most 1920 x 1080 in either direction
     - `fps`: Frames per second (12-60, default: 24)
     - `duration`: Video length in seconds (1-10, default: 5)
     - `steps`: Sampling iterations (1-100, default: 25)
@@ -2648,6 +2662,7 @@ async def generate_video_direct(job_id: str, request: VideoGenerationRequest) ->
     return await direct_video_generator.generate_video(
         job_id=job_id,
         prompt=request.prompt,
+        negative_prompt=request.negative_prompt,
         image_path=request.image_path,
         width=request.width,
         height=request.height,
@@ -3319,8 +3334,13 @@ async def control_download(request: Request, model_id: str, action: str):
     if action not in {"pause", "resume", "cancel"}:
         raise HTTPException(status_code=404, detail=f"Unknown action '{action}'")
     if action == "resume":
-        token = _acquisition_token(request, model_registry.get_record(model_id))
-        job = download_manager.resume(model_id, token=token)
+        record = model_registry.get_record(model_id)
+        if record is None or model_id not in download_manager.job_ids():
+            raise HTTPException(status_code=404, detail=f"No download job for '{model_id}'")
+        # The same rails as a new download: consent can be withdrawn meanwhile.
+        _raise_if_remote_code(record)
+        _raise_unless_consented(record)
+        job = download_manager.resume(model_id, token=_acquisition_token(request, record))
     else:
         job = getattr(download_manager, action)(model_id)
     if job is None:

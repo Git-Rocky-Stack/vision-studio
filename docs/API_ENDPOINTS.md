@@ -578,8 +578,9 @@ Body - `VideoGenerationRequest`:
 |-------|------|---------|----------------|
 | `prompt` | string | - (required) | at most 4000 characters |
 | `image_path` | string \| null | `null` | optional input image (image-to-video): a base64 `data:` URL of a PNG, JPEG or WebP image up to 24 MB, or a file path inside the media allow-list (`400` otherwise). A `data:` URL is not kept with the job: its `params` hold `image_path: null` and `start_frame: true` |
-| `width` | int | `1024` | 256–1920, snapped down to a multiple of 8 |
-| `height` | int | `576` | 256–1080, snapped down to a multiple of 8 |
+| `negative_prompt` | string | `""` | at most 4000 characters; empty uses the engine's own. SVD reads no text |
+| `width` | int | `1024` | 256–1920, snapped down to a multiple of 8 (LTX-Video: 32) |
+| `height` | int | `576` | as `width`; together at most 1920 x 1080 pixels, in either direction |
 | `fps` | int | `24` | 12–60 |
 | `duration` | int | `5` | 1–10 seconds |
 | `steps` | int | `25` | 1–100 |
@@ -881,7 +882,7 @@ Errors:
 
 #### `POST /api/models/{model_id}/download/{action}` - `tags=[Models]`, limit `30/min`
 
-Pause, resume, or cancel an in-flight download. `action` ∈ `pause | resume | cancel`. Returns the updated `DownloadJob`. `resume` re-reads the per-source token header (`X-Civitai-Token` for `civitai`-source records, `X-HF-Token` otherwise) so resumed transfers stay authenticated. `404` for an unknown action or when no download job exists for `model_id`.
+Pause, resume, or cancel an in-flight download. `action` ∈ `pause | resume | cancel`. Returns the updated `DownloadJob`. `resume` re-reads the per-source token header (`X-Civitai-Token` for `civitai`-source records, `X-HF-Token` otherwise) so resumed transfers stay authenticated, and makes the same safety checks as a new download (the `409` and `422` answers above). `404` for an unknown action or when no download job exists for `model_id`.
 
 #### `POST /api/models/{model_id}/convert-safetensors` - `tags=[Models]`, limit `5/min` (heavy)
 

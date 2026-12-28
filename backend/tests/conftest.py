@@ -56,7 +56,7 @@ os.environ.setdefault("VISION_STUDIO_ALLOWED_HOSTS", "testserver")
 # scratch database BEFORE any test imports main, so the suite never writes job
 # rows into a developer's real backend/data/vision_studio.db.
 _TEST_DATA_DIR = tempfile.mkdtemp(prefix="vision-studio-tests-")
-os.environ.setdefault("DATABASE_PATH", os.path.join(_TEST_DATA_DIR, "vision_studio.db"))
+os.environ["DATABASE_PATH"] = os.path.join(_TEST_DATA_DIR, "vision_studio.db")
 
 # Tests drive the real delete routes, so the app under test must never see a
 # developer's own files: a run once deleted a downloaded ControlNet from

@@ -119,6 +119,9 @@ def plan_video_frame_count(family: Optional[str], fps: int, duration: int) -> in
     return frames
 
 
+DEFAULT_NEGATIVE_PROMPT = "worst quality, blurry, distorted"
+
+
 def build_video_result(
     job_id: str,
     relative_video_path: str,
@@ -429,6 +432,7 @@ class DirectVideoGenerator:
         loras: Optional[List[Dict[str, Any]]] = None,
         should_cancel: Optional[Callable[[], bool]] = None,
         progress_fn: Optional[Callable[[int, int], None]] = None,
+        negative_prompt: str = "",
     ) -> Dict[str, object]:
         # Unknown ids (linked/downloaded checkpoints) resolve their family
         # through the registry record; the catalog ids never need the lookup.
@@ -469,7 +473,7 @@ class DirectVideoGenerator:
                 if strategy == "text-to-video":
                     output = pipeline(**apply_prompt_weights(pipeline, {
                         "prompt": prompt,
-                        "negative_prompt": "worst quality, blurry, distorted",
+                        "negative_prompt": negative_prompt.strip() or DEFAULT_NEGATIVE_PROMPT,
                         **call_kwargs,
                     }))
                 else:
@@ -525,6 +529,7 @@ class DirectVideoGenerator:
         acceleration_settings=None,
         loras: Optional[List[Dict[str, Any]]] = None,
         should_cancel: Optional[Callable[[], bool]] = None,
+        negative_prompt: str = "",
     ) -> Dict[str, object]:
         output_dir = os.path.join(self.output_dir, job_id)
         Path(output_dir).mkdir(parents=True, exist_ok=True)
@@ -574,6 +579,7 @@ class DirectVideoGenerator:
             loras,
             should_cancel,
             progress_fn,
+            negative_prompt,
         )
 
         finished["done"] = True

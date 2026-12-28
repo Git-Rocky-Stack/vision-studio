@@ -717,10 +717,15 @@ class DownloadManager:
                     with open(incomplete, "ab" if offset else "wb") as handle:
                         for chunk in response.iter_content(chunk_size=_CIVITAI_CHUNK_BYTES):
                             sink.add(len(chunk))  # raises DownloadCancelledError on signal
-                            handle.write(chunk)
                             offset += len(chunk)
+                            if offset > size:
+                                break
+                            handle.write(chunk)
                 finally:
                     response.close()
+                if offset > size:  # not the file in the list, however often it is fetched
+                    os.remove(incomplete)
+                    raise DownloadFailedError(f"{name} is larger than listed")
                 if offset < size:
                     raise ConnectionError(f"{name} ended early ({offset} of {size} bytes)")
             except (DownloadCancelledError, DownloadFailedError):

@@ -170,6 +170,12 @@ class GenerateVideoTests(unittest.IsolatedAsyncioTestCase):
             await self._run(should_cancel=lambda: bool(self.pipeline.calls))
         self.pipeline.maybe_free_model_hooks.assert_called_once_with()
 
+    async def test_the_negative_prompt_replaces_the_standard_one(self):
+        await self._run(negative_prompt="grain")
+        await self._run(negative_prompt=" ")
+        self.assertEqual([call["negative_prompt"] for call in self.pipeline.calls],
+                         ["grain", "worst quality, blurry, distorted"])
+
     async def test_no_seed_draws_a_random_one_and_reports_it(self):
         with mock.patch.object(dvg.random, "randint", return_value=123456789):
             result = await self._run(seed=None)

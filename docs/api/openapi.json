@@ -345,7 +345,9 @@
         ],
         "responses": {
           "200": { "description": "Updated download job", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DownloadJob" } } } },
-          "404": { "$ref": "#/components/responses/NotFound" }
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "description": "resume only: detail.error_code pickle-consent-required", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "422": { "description": "resume only: detail.error_code remote-code-unsupported", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
         }
       }
     },
@@ -1086,9 +1088,10 @@
         "required": ["prompt"],
         "properties": {
           "prompt": { "type": "string", "maxLength": 4000 },
+          "negative_prompt": { "type": "string", "maxLength": 4000, "default": "", "description": "What to keep out of the clip; empty uses the engine's own. SVD reads no text" },
           "image_path": { "type": "string", "nullable": true, "description": "Optional input image for image-to-video: a base64 data: URL of a PNG, JPEG or WebP image up to 24 MB, or a file path inside the allowed media roots (400 otherwise)" },
-          "width": { "type": "integer", "minimum": 256, "maximum": 1920, "default": 1024, "description": "Snapped down to a multiple of 8" },
-          "height": { "type": "integer", "minimum": 256, "maximum": 1080, "default": 576, "description": "Snapped down to a multiple of 8" },
+          "width": { "type": "integer", "minimum": 256, "maximum": 1920, "default": 1024, "description": "Snapped down to a multiple of 8 (LTX-Video: 32). width x height is at most 1920 x 1080 pixels, in either direction" },
+          "height": { "type": "integer", "minimum": 256, "maximum": 1920, "default": 576, "description": "As width" },
           "fps": { "type": "integer", "minimum": 12, "maximum": 60, "default": 24 },
           "duration": { "type": "integer", "minimum": 1, "maximum": 10, "default": 5, "description": "Requested seconds. The built-in engine caps the frame count per family (AnimateDiff 32, SVD 25, LTX 8k+1 up to 257); the result reports the produced duration and requested_duration" },
           "steps": { "type": "integer", "minimum": 1, "maximum": 100, "default": 25 },

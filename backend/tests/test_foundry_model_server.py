@@ -141,6 +141,37 @@ def test_a_brief_server_error_is_tried_again(tmp_path, status):
     assert len(server.requests) == 3
 
 
+def test_a_file_larger_than_listed_is_refused_at_once(tmp_path):
+    # It used to be fetched, deleted and fetched again for ever.
+    server = Server({"w.safetensors": LARGE + b"more"})
+    server.on_chunk = lambda _index: len(server.requests) < 4 or pytest.fail("fetched again and again")
+    upstream = mock.AsyncMock(side_effect=RuntimeError("offline"))
+    job = _run(_manager(tmp_path, _stanza(_file("w.safetensors", LARGE))), server, upstream=upstream)
+    assert len(server.requests) == 1
+    assert job.status == "error" and "larger than listed" in job.error
+    assert not list((tmp_path / "models").rglob("*.incomplete"))
+
+
+def test_a_cancel_while_waiting_to_try_again_stops_the_download(tmp_path):
+    manager = _manager(tmp_path, _stanza(_file("w.safetensors", LARGE)))
+    server = Server({"w.safetensors": LARGE}, status=503)
+    waits = []
+
+    def wait(_seconds):
+        waits.append(1)
+        manager.cancel(MODEL_ID)
+
+    async def go():
+        with mock.patch("requests.get", side_effect=server), mock.patch("time.sleep", wait), \
+                mock.patch.object(dm_module, "_RETRY_DELAYS", (60, 60, 60)):
+            manager.enqueue(MODEL_ID)
+            await asyncio.gather(*manager._tasks.values(), return_exceptions=True)
+
+    asyncio.run(go())
+    assert manager._jobs[MODEL_ID].status == "cancelled"
+    assert len(waits) == len(server.requests) == 1
+
+
 def test_a_missing_file_is_not_asked_for_again(tmp_path):
     server = Server({}, status=404)
     _run(_manager(tmp_path, _stanza(_file("w.json", SMALL))), server, upstream=mock.AsyncMock(return_value=[]))
