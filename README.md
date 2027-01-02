@@ -8,9 +8,13 @@
 
 A professional AI-powered desktop application for image and video generation, free and open source under the [MIT license](LICENSE). No cloud required - generation runs locally on your own GPU by default, and the hosted OpenRouter and Hugging Face routes are opt-in, with your own key. No subscription.
 
-> **Current release: v4.0.5** - see [What's New](#whats-new) and the [release notes](docs/release-notes/v4.0.5.md); features below marked *(4.0.1)* arrived with that version. Download at **[vision-studio-x.com/download](https://vision-studio-x.com/download)**.
+> **Current release: v4.0.6** - see [What's New](#whats-new) and the [release notes](docs/release-notes/v4.0.6.md); features below marked *(4.0.1)* arrived with that version. Download at **[vision-studio-x.com/download](https://vision-studio-x.com/download)**.
 
 ## What's New
+
+### New in 4.0.6
+
+- **The update check no longer identifies your copy** - on Windows and Linux, it sent a random number that stayed the same for each copy of the app. Every copy now sends the same zeros
 
 ### New in 4.0.5
 
@@ -64,7 +68,7 @@ A professional AI-powered desktop application for image and video generation, fr
 - **RTX 50-series support** - PyTorch 2.14 on CUDA 13.2, for RTX 20 / GTX 16 cards and newer
 - **Jobs that survive a restart** - generation jobs outlive a backend restart, and a crashed backend restarts itself
 
-Full details: [4.0.5 notes](docs/release-notes/v4.0.5.md), [4.0.4 notes](docs/release-notes/v4.0.4.md), [4.0.3 notes](docs/release-notes/v4.0.3.md), [4.0.2 notes](docs/release-notes/v4.0.2.md), [4.0.1 notes](docs/release-notes/v4.0.1.md), [3.5.0 notes](docs/release-notes/v3.5.0.md) and the [changelog](CHANGELOG.md).
+Full details: [4.0.6 notes](docs/release-notes/v4.0.6.md), [4.0.5 notes](docs/release-notes/v4.0.5.md), [4.0.4 notes](docs/release-notes/v4.0.4.md), [4.0.3 notes](docs/release-notes/v4.0.3.md), [4.0.2 notes](docs/release-notes/v4.0.2.md), [4.0.1 notes](docs/release-notes/v4.0.1.md), [3.5.0 notes](docs/release-notes/v3.5.0.md) and the [changelog](CHANGELOG.md).
 
 ## Screenshots
 
