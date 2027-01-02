@@ -9,7 +9,7 @@ what we consider a vulnerability and how we handle one.
 
 Only the latest release receives security fixes. Vision Studio ships as a
 single stable line with an auto-update feed; there are no maintained LTS
-branches. The latest release is **v4.0.5**.
+branches. The latest release is **v4.0.6**.
 
 | Version | Supported |
 | ------- | --------- |
@@ -109,7 +109,9 @@ If you would rather use GitHub, open a
   reporting. Its network traffic is limited to model searches and downloads you
   initiate, the automatic update check on Windows and Linux (set
   `VISION_STUDIO_DISABLE_UPDATES=1` to turn it off), and any hosted provider you
-  configure with your own key.
+  configure with your own key. The update check is the same for every copy of a
+  system: it carries no number or name that belongs to yours. Versions up to 4.0.5
+  sent a random number that stayed the same for each copy.
 
 ## Safe Harbour
 

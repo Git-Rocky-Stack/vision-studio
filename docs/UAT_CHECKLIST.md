@@ -40,7 +40,7 @@ On CPU-only machines generation is slow; use SD 1.5 at 512 x 512 and a low step
 count, and record a pass when the result is correct, however long it takes.
 
 Rows marked *(fixed in this release)*, *(new in this release)* or *(changed in
-this release)* cover behaviour changed since 3.4.1, in 3.5.0 to 4.0.5; give them
+this release)* cover behaviour changed since 3.4.1, in 3.5.0 to 4.0.6; give them
 extra attention.
 
 ## 1. Install and launch
@@ -57,6 +57,7 @@ extra attention.
 | INS-08 | Windows: uninstall from Settings > Apps | Uninstaller removes the app and shortcuts | | | N/A | N/A | N/A |
 | INS-09 | Windows and Linux: with the app focused and no text field active, press Ctrl+W *(new in this release)* | The window stays open | | | N/A | | |
 | INS-10 | Start a generation (or a Batch), then close the window while it runs *(new in this release)* | A confirmation asks first; cancelling it keeps the app open and the jobs running; with no jobs running, the window closes without asking | | | | | |
+| INS-11 | Windows and Linux, fresh profile: start the app, wait one minute, then look in the app data folder *(fixed in this release)* | There is no file named `.updaterId`; **Settings > About** still checks for updates | | | N/A | | |
 
 ## 2. First run and model provisioning
 

@@ -2,6 +2,19 @@
 
 All notable changes to Vision Studio will be documented in this file.
 
+## [4.0.6] - 2027-01-01
+
+A privacy fix for the update check. Curated release notes:
+[`docs/release-notes/v4.0.6.md`](docs/release-notes/v4.0.6.md).
+
+### Fixed
+
+- **The update check carries no number that belongs to your copy.** On Windows and
+  Linux, versions up to 4.0.5 made a random number at the first check, kept it in
+  the file `.updaterId` in the user data folder, and sent it to
+  `updates.vision-studio-x.com` with every check. Now every copy sends the same
+  zeros. The old file is no longer read, and you can delete it.
+
 ## [4.0.5] - 2026-12-28
 
 Fixes from a full sweep of the app: ComfyUI, LoRAs, linked models, lost work and
