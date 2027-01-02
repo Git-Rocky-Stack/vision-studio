@@ -77,6 +77,15 @@ export const UPDATE_RECHECK_INTERVAL_MS = 4 * 60 * 60 * 1000;
 
 const STATUS_CHANNEL = 'updater:status';
 
+/**
+ * Stands in for the number electron-updater makes for each copy of an app. The
+ * package keeps that number in `.updaterId` in the user data folder and sends
+ * it with every check, so that a release can go to a part of the copies first.
+ * Vision Studio has no such releases. All zeros is the same for every copy,
+ * and it is always in the first part.
+ */
+const SAME_FOR_EVERY_COPY = '00000000-0000-0000-0000-000000000000';
+
 const MAC_UPDATES_OFF_MESSAGE =
   'Automatic updates are off on macOS. Install a new version by downloading it.';
 
@@ -188,6 +197,12 @@ export function createUpdaterService({
     autoUpdater.autoDownload = false;
     // Only ever installs an update the user chose to download.
     autoUpdater.autoInstallOnAppQuit = true;
+    // The public `requestHeaders` would only cover the number: the package would
+    // make it and write it all the same. This member is protected, so the type
+    // check does not see it go; updater-identity.test.ts does.
+    Object.assign(autoUpdater, {
+      stagingUserIdPromise: { value: Promise.resolve(SAME_FOR_EVERY_COPY) },
+    });
 
     if (env.VISION_STUDIO_UPDATE_URL) {
       logger.warn('updater: VISION_STUDIO_UPDATE_URL is ignored in packaged builds; using app-update.yml');

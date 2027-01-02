@@ -1042,8 +1042,8 @@ only for:
   from the model's original publisher. The OpenPose annotator always comes from its
   publisher.
 - **The automatic update check**, in the installed app on Windows and Linux -
-  to `updates.vision-studio-x.com`. The update itself downloads only when you
-  click **Download update**.
+  to `updates.vision-studio-x.com`. It carries no number or name that belongs to
+  your copy. The update itself downloads only when you click **Download update**.
 - **Hosted routes you configure** - OpenRouter or Hugging Face receive the
   prompts (and, for AI Director, the retrieved excerpts) of the jobs you route
   there, plus the Verify, model-list and usage requests for your key.
